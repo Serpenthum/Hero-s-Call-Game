@@ -18,7 +18,8 @@
 //
 // Read by the end-of-battle tally and never drawn: entry { actorHpBefore, actorMaxHp, orderedBy: { side, slot } | null,
 // totems (Elemental Strike) }, row { hpBefore, maxHpBefore }, roll { reasons: [name], accBonuses: [{ source, value }] },
-// Poison chip { gained, by: { side, slot } | null }, Collect Weapons reaction { sets }
+// Poison chip { gained, by: { side, slot } | null } (Poison Aura's stacks left out), Collect Weapons reaction { sets },
+// Poison Aura reaction (or entry) { poisonGiven: [{ side, slot, gained }] }
 
 const SUMMONS = {
   totem_count: { label: 'Totems', max: 3 },
@@ -350,6 +351,8 @@ function build(game, kind, before, result, meta) {
   // ---- what answered it: specials the engine named ----
   const HIDDEN = new Set(['attack_roll', 'death', 'silence_expired', 'attack_disable_expired', 'taunt_expired', 'stat_modifier_expired', 'damage', 'heal', 'status_applied']);
   const AREA = new Set(['Aura of Death', 'Endless Burn', 'Poison Aura', 'Peace Treaty']);
+  const auras = []; // each Poison Aura that fired: the log object that shows it (its actor is the Shroomguard)
+  const auraSeen = new Set();
   pieces.forEach(({ raw: p, when }) => {
     if (HIDDEN.has(p.type)) return;
     let casterName = p.caster || p.source || p.defender || null;
@@ -402,16 +405,20 @@ function build(game, kind, before, result, meta) {
       const taunted = Object.keys(A).find(k => A[k].se.taunt && A[k].se.taunt.source === 'Shield of Faith' && !(B[k].se.taunt && B[k].se.taunt.source === 'Shield of Faith'));
       if (taunted) { const row = makeRow(taunted); attachChips(row, taunted); reaction.rows.push(row); }
     }
+    let holder = reaction;
     if (when) {
       // Start- and end-of-turn effects stand on their own
       const entry = makeEntry(reaction.actor, action, action === 'Poison' ? 'effect' : 'special', { when, note: reaction.text, rows: reaction.rows });
       if (action === 'Poison' && reaction.rows[0]) { entry.actor = reaction.rows[0].target; }
       entries.push(entry);
+      holder = entry;
     } else if (main) {
       main.reactions.push(reaction);
     } else {
-      entries.push(makeEntry(reaction.actor, action, 'special', { note: reaction.text, rows: reaction.rows }));
+      holder = makeEntry(reaction.actor, action, 'special', { note: reaction.text, rows: reaction.rows });
+      entries.push(holder);
     }
+    if (action === 'Poison Aura' && !auraSeen.has(p)) { auraSeen.add(p); auras.push({ holder }); }
   });
 
   const host = main || entries[entries.length - 1] || null;
@@ -554,6 +561,26 @@ function build(game, kind, before, result, meta) {
 
   // ---- for the end-of-battle tally, not drawn ----
   const pos = h => (h ? { side: h.side, slot: h.slot } : null);
+  // Poison Aura gives every hero 1 stack each time it fires, inside the same action. Those stacks are the
+  // Shroomguard's (`poisonGiven` on its reaction), not the action's: take them out of each Poison chip's `gained`.
+  if (auras.length) {
+    const fromAura = {};
+    Object.keys(A).forEach(k => {
+      if (!B[k]) return;
+      const gain = (A[k].se.poison || 0) - (B[k].se.poison || 0);
+      fromAura[k] = Math.max(0, Math.min(auras.length, gain));
+    });
+    auras.forEach(aura => { aura.holder.poisonGiven = []; });
+    // One stack per hero from each aura, in the order they fired
+    Object.keys(fromAura).forEach(k => {
+      for (let i = 0; i < fromAura[k]; i++) auras[i].holder.poisonGiven.push({ side: A[k].side, slot: A[k].slot, gained: 1 });
+    });
+    const allRows = entries.flatMap(e => [...e.rows, ...e.reactions.flatMap(r => r.rows)]);
+    allRows.forEach(row => row.chips.forEach(c => {
+      const k = key(row.target.side, row.target.slot);
+      if (c.tone === 'poison' && c.gained && fromAura[k]) c.gained -= fromAura[k];
+    }));
+  }
   const giveBy = (rows, giver) => rows.forEach(row => row.chips.forEach(c => { if (c.tone === 'poison' && c.gained) c.by = giver; }));
   entries.forEach(entry => {
     const b = entry.actor ? B[key(entry.actor.side, entry.actor.slot)] : null;

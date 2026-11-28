@@ -280,6 +280,23 @@ describe('data for the tally', () => {
     assert.deepEqual(chip, { text: 'Poison 5', tone: 'poison', gained: 3, by: { side: 0, slot: 0 } });
   });
 
+  test("Poison Aura's stacks go to the Shroomguard, not to the hero that hit it", () => {
+    const game = startBattle(gm, ['Plague Spreader', 'Fighter', 'Swordsman'], ['Shroomguard', 'Swordsman', 'Brawler']);
+    // Aura of Death at the battle's start already hit Shroomguard once; start everyone from 0 Poison
+    game.players.forEach(p => p.team.forEach(h => { h.statusEffects.poison = 0; }));
+    ability('p0', 'Shroomguard'); // 3 damage: the aura gives everyone 1, then Poison Touch gives 3
+    const entry = last(game);
+    const row = entry.rows.find(r => r.target.name === 'Shroomguard');
+    const chip = row.chips.find(c => c.tone === 'poison');
+    assert.deepEqual(chip, { text: 'Poison 4', tone: 'poison', gained: 3, by: { side: 0, slot: 0 } });
+    const aura = reaction(entry, 'Poison Aura');
+    assert.deepEqual(aura.actor, { name: 'Shroomguard', side: 1, slot: 0 });
+    assert.equal(aura.text, 'everyone gains 1 Poison');
+    assert.equal(aura.poisonGiven.length, 6, 'every hero got 1 stack from the aura');
+    assert.ok(aura.poisonGiven.every(g => g.gained === 1));
+    assert.deepEqual(aura.poisonGiven.find(g => g.side === 1 && g.slot === 0), { side: 1, slot: 0, gained: 1 });
+  });
+
   test("rows carry the target's HP before and entries the actor's", () => {
     const game = startBattle(gm, ['Reaper', 'Fighter', 'Swordsman'], FOES);
     const swordsman = hero(game, 1, 'Swordsman');
