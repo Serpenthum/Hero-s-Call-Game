@@ -56,6 +56,9 @@ function chooseQuests(pool, canSurvival, random) {
 const DAILY_BY_ID = new Map(DAILY_QUESTS.map(q => [q.id, q]));
 const WEEKLY_BY_ID = new Map(WEEKLY_QUESTS.map(q => [q.id, q]));
 
+// Locking: runExclusive runs one task per account at a time and cannot be entered twice by the same caller.
+// getQuests takes the lock. ensureQuests, questsView and applyQuestProgress do not: they expect to run inside
+// a runExclusive task (as recordBattle does), or alone in a test.
 class ProgressService {
   constructor({ database, getHeroes, now = () => new Date() }) {
     this.database = database;
@@ -107,28 +110,31 @@ class ProgressService {
     }
   }
 
-  // The day's three dailies (play, win, battle), the week's weekly, and when each resets.
+  // The day's three dailies (play, win, battle), the week's weekly, and when each resets. Takes the lock:
+  // never call it from inside a runExclusive task (the queue is not re-entrant); use questsView there.
   getQuests(userId) {
-    return this.runExclusive(userId, async () => {
-      const date = this.now();
-      await this.ensureQuests(userId, date);
-      const dailyRows = await this.database.getQuestRows(userId, dayKey(date), 'daily');
-      const weeklyRows = await this.database.getQuestRows(userId, weekKey(date), 'weekly');
+    return this.runExclusive(userId, () => this.questsView(userId, this.now()));
+  }
 
-      const order = id => DAILY_QUESTS.findIndex(q => q.id === id);
-      const daily = dailyRows
-        .filter(row => DAILY_BY_ID.has(row.quest_id))
-        .sort((a, b) => order(a.quest_id) - order(b.quest_id))
-        .map(row => questView(DAILY_BY_ID.get(row.quest_id), row));
-      const weeklyRow = weeklyRows.find(row => WEEKLY_BY_ID.has(row.quest_id));
+  // The same view without the lock, for code already inside runExclusive (chooses the quests if needed).
+  async questsView(userId, date = this.now()) {
+    await this.ensureQuests(userId, date);
+    const dailyRows = await this.database.getQuestRows(userId, dayKey(date), 'daily');
+    const weeklyRows = await this.database.getQuestRows(userId, weekKey(date), 'weekly');
 
-      return {
-        daily,
-        weekly: weeklyRow ? questView(WEEKLY_BY_ID.get(weeklyRow.quest_id), weeklyRow) : null,
-        dailyResetAt: new Date(utcMidnight(date) + DAY_MS).toISOString(),
-        weeklyResetAt: new Date(utcMonday(date) + 7 * DAY_MS).toISOString(),
-      };
-    });
+    const order = id => DAILY_QUESTS.findIndex(q => q.id === id);
+    const daily = dailyRows
+      .filter(row => DAILY_BY_ID.has(row.quest_id))
+      .sort((a, b) => order(a.quest_id) - order(b.quest_id))
+      .map(row => questView(DAILY_BY_ID.get(row.quest_id), row));
+    const weeklyRow = weeklyRows.find(row => WEEKLY_BY_ID.has(row.quest_id));
+
+    return {
+      daily,
+      weekly: weeklyRow ? questView(WEEKLY_BY_ID.get(weeklyRow.quest_id), weeklyRow) : null,
+      dailyResetAt: new Date(utcMidnight(date) + DAY_MS).toISOString(),
+      weeklyResetAt: new Date(utcMonday(date) + 7 * DAY_MS).toISOString(),
+    };
   }
 
   // Advances the quests of the day and week that `date` falls in (chosen then if needed) by a battle's counts.

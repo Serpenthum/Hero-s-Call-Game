@@ -120,6 +120,27 @@ describe('the day\'s quests', () => {
     assert.equal((await questRows(userId, 'weekly')).length, 1);
   });
 
+  test('reading the quest view inside runExclusive returns and does not hang', async () => {
+    setClock('2026-11-28T10:00:00Z');
+    const userId = await newPlayer();
+    await presetQuests(database, userId, ['d_play3', 'd_win1', 'd_damage40'], { weekly: 'w_play20', date: clock.current });
+    let timer;
+    const hang = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('hung')), 2000); });
+    try {
+      const view = await Promise.race([hang, service.runExclusive(userId, async () => {
+        await service.applyQuestProgress(userId, { battles: 1 }, clock.current);
+        return service.questsView(userId, clock.current);
+      })]);
+      assert.equal(view.daily.find(q => q.id === 'd_play3').progress, 1);
+      assert.equal(view.weekly.progress, 1);
+      // The account's queue is free afterwards.
+      const later = await Promise.race([hang, service.getQuests(userId)]);
+      assert.deepEqual(ids(later.daily), ['d_play3', 'd_win1', 'd_damage40']);
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
   test('progress on a day with no quests yet chooses them first, never a row without a kind', async () => {
     setClock('2026-11-28T10:00:00Z');
     const userId = await newPlayer();
