@@ -1,19 +1,22 @@
 // Pace simulation: plays simulated accounts through the real rule functions (packs, crafting, battle
-// coins and XP, level-up coins, quests) and checks how many battles an average player needs to reach
-// Survival (21 heroes) and the full collection. Every amount comes from the rule modules.
+// coins and XP, level-up coins, daily and weekly quests, the first-win and streak bonuses) and checks how
+// many battles an average player needs to reach Survival (21 heroes) and the full collection. Every
+// amount comes from the rule modules. Achievement shards are left out, so it is slightly slow if anything.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { rollPack, PACK_PRICE, CRAFT_PRICE } = require('../packs');
-const { applyXP, battleCoins, battleXP, QUEST_COINS, TUTORIAL_REWARD_COINS } = require('../economy');
-const { QUEST_REWARD } = require('../quests');
+const {
+  applyXP, battleCoins, battleXP, streakBonus, QUEST_COINS, QUEST_XP, WEEKLY_QUEST_COINS, WEEKLY_QUEST_XP,
+  FIRST_WIN_COINS, SURVIVAL_UNLOCK_HEROES, TUTORIAL_REWARD_COINS,
+} = require('../economy');
 const { GAUNTLET_STARTER_HEROES } = require('../database');
 const heroes = require('../heros.json');
 
 const ACCOUNTS = 2000;
 const SEED = 20261123;
-const SURVIVAL_HEROES = 21;
-const QUESTS_EVERY = 6; // battles between quest pay-outs
-const QUESTS_AT_ONCE = 2;
+const DAY = 6; // battles a day: the dailies pay after each day, the first win of each day pays a bonus
+const DAILIES = 3;
+const WEEK = 42; // battles a week: the weekly pays after each week
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -56,8 +59,10 @@ function playAccount(random) {
 
   let battles = 0;
   let toSurvival = null;
+  let streak = 0;
+  let wonToday = false;
   const record = () => {
-    if (toSurvival === null && acct.owned.length >= SURVIVAL_HEROES) toSurvival = battles;
+    if (toSurvival === null && acct.owned.length >= SURVIVAL_UNLOCK_HEROES) toSurvival = battles;
   };
   spend();
   record();
@@ -66,10 +71,23 @@ function playAccount(random) {
     const ending = random() < 0.5 ? 'win' : 'loss';
     const alive = 1 + Math.floor(random() * 3);
     acct.coins += battleCoins('random', ending, alive);
+    if (ending === 'win') {
+      streak += 1;
+      acct.coins += streakBonus(streak);
+      if (!wonToday) acct.coins += FIRST_WIN_COINS;
+      wonToday = true;
+    } else {
+      streak = 0;
+    }
     gainXP(battleXP(ending));
-    if (battles % QUESTS_EVERY === 0) {
-      acct.coins += QUESTS_AT_ONCE * QUEST_COINS;
-      gainXP(QUESTS_AT_ONCE * QUEST_REWARD.xp);
+    if (battles % DAY === 0) {
+      acct.coins += DAILIES * QUEST_COINS;
+      gainXP(DAILIES * QUEST_XP);
+      wonToday = false;
+    }
+    if (battles % WEEK === 0) {
+      acct.coins += WEEKLY_QUEST_COINS;
+      gainXP(WEEKLY_QUEST_XP);
     }
     spend();
     record();
@@ -84,7 +102,7 @@ const percentile = (xs, p) => {
   return sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)];
 };
 
-test('average player reaches Survival in 35-50 battles and the full collection in 250-350', t => {
+test('average player reaches Survival in 15-30 battles and the full collection in 100-170', t => {
   assert.equal(enabled.length, 40);
   const random = mulberry32(SEED);
   const runs = Array.from({ length: ACCOUNTS }, () => playAccount(random));
@@ -98,6 +116,6 @@ test('average player reaches Survival in 35-50 battles and the full collection i
 
   const survivalMean = mean(survival);
   const fullMean = mean(full);
-  assert.ok(survivalMean >= 35 && survivalMean <= 50, `Survival mean ${survivalMean} outside 35-50`);
-  assert.ok(fullMean >= 250 && fullMean <= 350, `full collection mean ${fullMean} outside 250-350`);
+  assert.ok(survivalMean >= 15 && survivalMean <= 30, `Survival mean ${survivalMean} outside 15-30`);
+  assert.ok(fullMean >= 100 && fullMean <= 170, `full collection mean ${fullMean} outside 100-170`);
 });

@@ -1,8 +1,21 @@
 // The economy rules in one place: XP needed per level, coins for a level up, coins and XP for a battle,
-// the daily quest, the Survival run prize and the tutorial payout. Nothing here changes a hero or a battle.
+// the daily and weekly quests, the win bonuses, achievement shards, the Survival run prize and the
+// tutorial payout. Nothing here changes a hero or a battle.
 const LEVEL_UP_COINS = 20;
 const TUTORIAL_REWARD_COINS = 80;
-const QUEST_COINS = 5;
+const QUEST_COINS = 10;
+const QUEST_XP = 15;
+const WEEKLY_QUEST_COINS = 50;
+const WEEKLY_QUEST_XP = 50;
+// First win of the UTC day, and the win streak: +2 coins for each win from the third in a row onward.
+const FIRST_WIN_COINS = 5;
+const STREAK_COINS = 2;
+const STREAK_FROM = 3;
+// Achievement shards: career steps 1 to 5, and feats by kind.
+const CAREER_SHARDS = [10, 20, 40, 80, 150];
+const FEAT_SHARDS = { hard: 60, very_hard: 120 };
+// Survival is offered once a player owns this many heroes (a full run uses 7 wins x 3 heroes)
+const SURVIVAL_UNLOCK_HEROES = 21;
 // Survival run prize, by wins in the run (1 to 7).
 const SURVIVAL_PRIZE = { 1: 2, 2: 4, 3: 7, 4: 10, 5: 15, 6: 20, 7: 27 };
 
@@ -46,6 +59,11 @@ function battleCoins(mode, ending, heroesAlive) {
   }
 }
 
+// Streak coins for a win, given the streak including that win.
+function streakBonus(streak) {
+  return streak >= STREAK_FROM ? STREAK_COINS : 0;
+}
+
 function battleXP(ending) {
   switch (ending) {
     case 'win':
@@ -58,6 +76,7 @@ function battleXP(ending) {
 }
 
 module.exports = {
-  LEVEL_UP_COINS, TUTORIAL_REWARD_COINS, QUEST_COINS, SURVIVAL_PRIZE,
-  xpForNextLevel, applyXP, endingFor, battleCoins, battleXP,
+  LEVEL_UP_COINS, TUTORIAL_REWARD_COINS, QUEST_COINS, QUEST_XP, WEEKLY_QUEST_COINS, WEEKLY_QUEST_XP,
+  FIRST_WIN_COINS, STREAK_COINS, STREAK_FROM, CAREER_SHARDS, FEAT_SHARDS, SURVIVAL_UNLOCK_HEROES,
+  SURVIVAL_PRIZE, xpForNextLevel, applyXP, endingFor, battleCoins, battleXP, streakBonus,
 };

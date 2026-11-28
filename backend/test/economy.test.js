@@ -10,7 +10,7 @@ describe('amounts', () => {
   test('fixed amounts match the spec', () => {
     assert.equal(LEVEL_UP_COINS, 20);
     assert.equal(TUTORIAL_REWARD_COINS, 80);
-    assert.equal(QUEST_COINS, 5);
+    assert.equal(QUEST_COINS, 10);
     assert.deepEqual(SURVIVAL_PRIZE, { 1: 2, 2: 4, 3: 7, 4: 10, 5: 15, 6: 20, 7: 27 });
   });
 });

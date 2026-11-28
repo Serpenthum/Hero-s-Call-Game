@@ -28,7 +28,7 @@ const battleLog = require('./battleLog');
 const reasonName = reasons => (reasons || []).map(r => r.replace(/\s*\(.*\)$/, '').replace(/^.*'s /, '').replace(/ effect$/, '')).filter((r, i, all) => all.indexOf(r) === i).join(', ') || null;
 const { classifyAbility, lostWithFallenFocus } = require('./abilityTargeting');
 const { noteSound } = require('./battleEvents');
-const { endingFor, battleCoins, SURVIVAL_PRIZE } = require('./economy');
+const { endingFor, battleCoins, SURVIVAL_PRIZE, SURVIVAL_UNLOCK_HEROES } = require('./economy');
 // Battles that pay coins (and XP) by how each player's battle ended; other modes keep their own payouts
 const BATTLE_COIN_MODES = new Set(['random', 'draft']);
 
@@ -41,9 +41,6 @@ const FOCUS_FALLEN = 'Your focused target has fallen';
 // Debug mode - set to false in production for better performance
 const DEBUG = typeof process !== 'undefined' && process.env && process.env.DEBUG_GAME === 'true';
 const debugLog = DEBUG ? console.log.bind(console) : () => {};
-
-// Survival is offered once a player owns this many heroes (a full run uses 7 wins x 3 heroes)
-const SURVIVAL_UNLOCK_HEROES = 21;
 
 // Draft Mode unlocks at this player level, and each ban-phase hand has this many heroes
 const DRAFT_HAND_SIZE = 5;
