@@ -70,7 +70,8 @@ describe('hero achievements from a real battle', () => {
     shots.forEach(shot => {
       assert.deepEqual(shot.actor, { name: 'Engineer', side: 0, slot: 0 });
       assert.deepEqual(shot.rows[0].target, { name: 'Engineer', side: 1, slot: 1 });
-      assert.equal(shot.rows[0].amount, -3, 'the log still shows the roll');
+      assert.equal(shot.rows[0].outcome, 'blocked', 'a shot Protective Gear stopped reads as blocked');
+      assert.equal(shot.rows[0].amount, 0);
       assert.equal(shot.rows[0].taken, 0);
     });
     const [side0, side1] = tally(game);

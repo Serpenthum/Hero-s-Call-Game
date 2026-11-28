@@ -467,3 +467,27 @@ describe('actions, heroes standing and turns', () => {
     assert.deepEqual(game.turnsTaken, [1, 1]);
   });
 });
+
+describe('blocked reactions', () => {
+  test('a Turret shot that Protective Gear stopped reads as blocked', () => {
+    const game = startBattle(gm, ['Engineer', 'Fighter', 'Swordsman'], ['Fighter', 'Engineer', 'Brawler']);
+    hero(game, 0, 'Engineer').statusEffects.turret_count = 1;
+    hero(game, 1, 'Engineer').statusEffects.turret_count = 1; // random 0.5 picks the middle enemy, this Engineer
+    gm.endTurn('p0');
+    const shot = game.log.find(e => e.action === 'Turret');
+    assert.equal(shot.rows[0].target.side, 1);
+    assert.equal(shot.rows[0].outcome, 'blocked');
+    assert.equal(shot.rows[0].amount, 0);
+    assert.ok(game.log.some(e => e.action === 'Protective Gear'), 'the Engineer sacrificed a Turret');
+  });
+
+  test('a Turret shot that lands shows the damage taken', () => {
+    const game = startBattle(gm, ['Engineer', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Engineer').statusEffects.turret_count = 1;
+    gm.endTurn('p0'); // 1D4 = 3 on the Swordsman
+    const shot = game.log.find(e => e.action === 'Turret');
+    assert.equal(shot.rows[0].outcome, 'hit');
+    assert.equal(shot.rows[0].amount, -3);
+    assert.equal(shot.rows[0].taken, -3);
+  });
+});

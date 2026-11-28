@@ -22,7 +22,7 @@
 // Poison Aura reaction (or entry) { poisonGiven: [{ side, slot, gained }] },
 // entry { actionId: number | null (shared by the entries of one attack, ability or special; null on turn changes),
 // standing: [side 0, side 1] heroes above 0 HP after the action },
-// reaction row with a rolled amount (Turret, Shield Bash, Healing Word...) { taken: HP it really moved, signed }
+// reaction row (Turret, Shield Bash, Healing Word...) { taken: HP it really moved, signed }
 
 const SUMMONS = {
   totem_count: { label: 'Totems', max: 3 },
@@ -434,8 +434,10 @@ function build(game, kind, before, result, meta) {
       const k = ledger.find(targetName, { side: targetSide, sign: Math.sign(amount), fresh: true });
       if (k) {
         const taken = ledger.take(k, amount) || 0;
-        // `amount` shows what was rolled; `taken` is the HP it really moved (0 for a shot Protective Gear stopped)
+        // `taken` is the HP it really moved; a shot that moved none reads as blocked
         const row = makeRow(k, { outcome: amount > 0 ? 'heal' : 'hit', amount: taken || amount, taken });
+        // Damage that moved no HP on a standing hero was stopped (Protective Gear): it reads as blocked, like a main row
+        if (amount < 0 && taken === 0 && B[k].hp > 0 && A[k].hp === B[k].hp) { row.outcome = 'blocked'; row.amount = 0; }
         attachChips(row, k);
         reaction.rows.push(row);
       }
