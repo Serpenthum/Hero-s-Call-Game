@@ -25,7 +25,8 @@ const {
 } = require('./utils');
 const battleLog = require('./battleLog');
 // "Cavalier's Ride Down (target debuffed)" -> "Ride Down"
-const reasonName = reasons => (reasons || []).map(r => r.replace(/\s*\(.*\)$/, '').replace(/^.*'s /, '').replace(/ effect$/, '')).filter((r, i, all) => all.indexOf(r) === i).join(', ') || null;
+const reasonList = reasons => (reasons || []).map(r => r.replace(/\s*\(.*\)$/, '').replace(/^.*'s /, '').replace(/ effect$/, '')).filter((r, i, all) => all.indexOf(r) === i);
+const reasonName = reasons => reasonList(reasons).join(', ') || null;
 const { classifyAbility, lostWithFallenFocus } = require('./abilityTargeting');
 const { noteSound } = require('./battleEvents');
 const { endingFor, battleCoins, SURVIVAL_PRIZE, SURVIVAL_UNLOCK_HEROES } = require('./economy');
@@ -2031,6 +2032,7 @@ class GameManager {
     // Calculate net advantage/disadvantage
     const netAdvantage = advantageCount - disadvantageCount;
     rollNote.why = null;
+    rollNote.reasons = [];
     
     if (netAdvantage > 0) {
       debugLog(` ${attacker.name} has advantage: ${advantageReasons.join(', ')} (${advantageCount} sources)`);
@@ -2038,6 +2040,7 @@ class GameManager {
         debugLog(` Disadvantage sources cancelled: ${disadvantageReasons.join(', ')} (${disadvantageCount} sources)`);
       }
       rollNote.why = reasonName(advantageReasons);
+      rollNote.reasons = reasonList(advantageReasons);
       return { advantage: true, disadvantage: false, advantageReasons, disadvantageReasons };
     } else if (netAdvantage < 0) {
       debugLog(` ${attacker.name} has disadvantage: ${disadvantageReasons.join(', ')} (${disadvantageCount} sources)`);
@@ -2045,6 +2048,7 @@ class GameManager {
         debugLog(` Advantage sources cancelled: ${advantageReasons.join(', ')} (${advantageCount} sources)`);
       }
       rollNote.why = reasonName(disadvantageReasons);
+      rollNote.reasons = reasonList(disadvantageReasons);
       return { advantage: false, disadvantage: true, advantageReasons, disadvantageReasons };
     } else if (advantageCount > 0 && disadvantageCount > 0) {
       debugLog(` ${attacker.name} has equal advantage and disadvantage - they cancel out (${advantageCount} vs ${disadvantageCount})`);
