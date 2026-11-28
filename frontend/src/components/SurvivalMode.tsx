@@ -4,6 +4,7 @@ import SurvivalProgress from './SurvivalProgress';
 import SurvivalUsedHeroes from './SurvivalUsedHeroes';
 import RewardsDisplay from './RewardsDisplay';
 import Coin from './Coin';
+import type { CoinLine } from '../types';
 import '../styles/SurvivalMode.css';
 import '../styles/Survival.css'; // last, so it wins over the older Survival sheets
 
@@ -54,6 +55,7 @@ interface SurvivalModeProps {
     newVictoryPoints: number;
     victoryPointsGained: number;
     leveledUp: boolean;
+    coinLines?: CoinLine[];
   };
 }
 
@@ -268,6 +270,7 @@ const SurvivalMode: React.FC<SurvivalModeProps> = ({ onReturnToLobby, onStartBat
               newVictoryPoints={rewardsData.newVictoryPoints}
               victoryPointsGained={rewardsData.victoryPointsGained}
               leveledUp={rewardsData.leveledUp}
+              coinLines={rewardsData.coinLines}
             />
           )}
           

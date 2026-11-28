@@ -45,7 +45,7 @@ import { SearchCancels } from './lobby/searchCancels';
 import { lazyWithReload } from './app/lazyWithReload';
 import AppErrorBoundary from './app/AppErrorBoundary';
 import { tutorialStageOnRestore, tutorialBattleFinished } from './app/tutorialResume';
-import { rewardsFromXPUpdate } from './app/battleRewards';
+import { rewardsFromXPUpdate, withSurvivalBonus } from './app/battleRewards';
 
 // Code-split screens reload the page once if their chunk is gone after a deploy (see lazyWithReload)
 const DraftPhase = lazyWithReload(() => import('./components/DraftPhase'));
@@ -1029,8 +1029,8 @@ function App() {
         const newVP = data.totalVictoryPoints;
         const vpGained = data.pointsAwarded || (newVP - oldVP);
         
-        // Update rewards data with VP information
-        setRewardsData(prevRewards => ({
+        // Update rewards data with VP information (Survival's bonus coins are added to it by the listener below)
+        if (data.type !== 'survival_bonus') setRewardsData(prevRewards => ({
           oldXP: prevRewards?.oldXP || prev.user?.xp || 0,
           newXP: prevRewards?.newXP || prev.user?.xp || 0,
           xpGained: prevRewards?.xpGained || 0,
@@ -1094,6 +1094,12 @@ function App() {
     socket.on('victory-points-update', (data) => {
       console.log('🏆 Received Victory Points update:', data);
       setState(prev => {
+        // Survival's first-win and streak coins come after the run's own rewards: add them, don't replace
+        if (data.type === 'survival_bonus') {
+          setRewardsData(prevRewards => withSurvivalBonus(prevRewards, data,
+            { xp: prev.user?.xp || 0, level: prev.user?.level || 1 }));
+          return { ...prev, victoryPoints: data.newVictoryPoints ?? prev.victoryPoints };
+        }
         // Update rewards data with VP information
         setRewardsData(prevRewards => ({
           ...prevRewards,

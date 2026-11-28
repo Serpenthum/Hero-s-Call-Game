@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import RequirementModal from '../RequirementModal';
 import SettingsModal from '../SettingsModal';
 import HowToPlayModal from '../HowToPlayModal';
+import RewardsDisplay from '../RewardsDisplay';
 import PackOpening from '../packs/PackOpening';
 import type { PackCardKind, PackResult } from '../packs/packTypes';
 import TutorialOverlay from '../tutorial/TutorialOverlay';
@@ -335,6 +336,31 @@ const DevScreens: React.FC = () => {
     // The day-one summary plaque: what past play had already earned
     case 'day-one':
       return <DevRevealLobby reveals={[{ id: 21, kind: 'summary', steps: 6, shards: 150, totalsBefore: { shards: 40 } }]} live={{ ...DEV_LIVE, xp: 60 }} />;
+    // The end of a win with its coin lines (the mockup's battle-end): /#screens/battle-end, or ?lines=none for an
+    // old server's single amount
+    case 'battle-end': {
+      const coinLines = new URLSearchParams(query).get('lines') === 'none' ? undefined : [
+        { label: 'Win, 2 heroes alive', coins: 4, bonus: false },
+        { label: 'First win of the day', coins: 5, bonus: true },
+        { label: '3 wins in a row', coins: 2, bonus: true },
+      ];
+      return (
+        <div className="game-over-overlay">
+          <div className="game-over-modal">
+            <div className="game-over-content">
+              <h2 className="game-over-title winner">You win!</h2>
+              <p className="game-over-message">Congratulations! You have defeated your opponent!</p>
+              <RewardsDisplay
+                oldXP={95} newXP={120} xpGained={25} oldLevel={7} newLevel={7}
+                oldVictoryPoints={135} newVictoryPoints={146} victoryPointsGained={11} leveledUp={false}
+                coinLines={coinLines}
+              />
+              <button className="return-to-lobby-button" onClick={noop}>Return to Lobby</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
     case 'requirement':
       return <RequirementModal isOpen onClose={noop} message="You need at least 21 heroes to play Survival Mode." currentCount={12} requiredCount={21} type="heroes" />;
     case 'settings':
@@ -370,7 +396,7 @@ const DevScreens: React.FC = () => {
     case 'tutorial':
       return <TutorialOverlay step={{ key: 'dev', text: 'This is your Binder. Every hero you own lives here.', showNext: true, nextLabel: 'Got it', anchor: 'center' }} onNext={noop} />;
     default:
-      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, requirement, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, badges, tutorial</div>;
+      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, badges, tutorial</div>;
   }
 };
 

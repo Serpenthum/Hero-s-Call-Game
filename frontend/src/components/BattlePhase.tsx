@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { GameState, Player, Hero } from '../types';
+import { GameState, Player, Hero, CoinLine } from '../types';
 import { socketService } from '../socketService';
 import HeroCard from './HeroCard';
 import BattleDetailsPanel from './BattleDetailsPanel';
@@ -71,6 +71,7 @@ interface BattlePhaseProps {
     newVictoryPoints: number;
     victoryPointsGained: number;
     leveledUp: boolean;
+    coinLines?: CoinLine[];
   };
   // The card shown in the details panel (null when it is closed), for the tutorial
   onInspectChange?: (inspected: InspectedCard | null) => void;
@@ -1017,6 +1018,7 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                 newVictoryPoints={rewardsData.newVictoryPoints}
                 victoryPointsGained={rewardsData.victoryPointsGained}
                 leveledUp={rewardsData.leveledUp}
+                coinLines={rewardsData.coinLines}
               />
             )}
             
