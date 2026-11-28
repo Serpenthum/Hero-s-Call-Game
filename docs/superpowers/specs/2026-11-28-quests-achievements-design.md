@@ -1,5 +1,7 @@
 # Progression revamp, project 2: quests and achievements
 
+Approved by the owner 2026-11-28.
+
 Date: 2026-11-28. Brainstormed with the owner the same day. This is the second of four projects that revamp coins,
 XP and quests. Project 1 (economy core, `2026-11-23-economy-core-design.md`) is live. It held this project back:
 rotating daily quests, the weekly quest, the achievements book, and the first-win and win-streak bonuses.
@@ -62,7 +64,7 @@ These are the owner's standing rejections. Nothing in this project may bring the
 
 - **No battle power from progression.** No reward changes a hero's stats or a battle's rules.
 - **No hero gated by level**, and no hero rarer or stronger than another.
-- **No set-completion rewards.** (See the open question: two general achievements come close.)
+- **No set-completion rewards.** ("Own heroes 40" and "Own holographics 40" come close; the owner chose to keep them, 2026-11-28.)
 - **Survival stays gated on "own 21 heroes" only** (`SURVIVAL_UNLOCK_HEROES`).
 - **No quest that names a hero.** The player cannot choose their heroes freely (Random gives a random team), so a
   named-hero quest is luck.
@@ -239,6 +241,8 @@ Notes:
 - "Win with different heroes on your team" counts the different heroes that were on your team in battles you won.
 - "Win with one hero left" needs a full win with exactly one of your heroes standing.
 - "Craft cards" counts hero crafts and holographic crafts.
+- "Own heroes 40" and "Own holographics 40" stay (owner decision, 2026-11-28: "Keep the collection completion you
+  made").
 - Own heroes, Own holographics, Open packs, Craft cards and Reach level move outside battles too (shop, Binder,
   XP from quests). They are checked whenever those numbers change.
 
@@ -664,17 +668,15 @@ Browser tests use the dev database, as always.
 
 ## Open questions
 
-Only the owner can answer this.
-
-1. **Own heroes 40 and Own holographics 40.** The owner has ruled out set-completion rewards, and these two steps
-   pay for completing the collection (80 and 150 shards). Should they stay, or should "Own heroes" stop at 30 and
-   "Own holographics" at 20? Until he answers, the default is to keep them. (my call)
+None. All were answered.
 
 Answered by the owner on 2026-11-28:
 
 - **The pace:** he accepts the faster pace (see "Pace").
 - **Card wording:** he approves the six texts in the appendix, including Champion's Last Stand.
 - **The achievements book:** it goes inside the Binder (placement B).
+- **Own heroes 40 and Own holographics 40:** they stay ("Keep the collection completion you made"), paying 80 and 150
+  shards, although they reward completing the collection.
 
 ## Appendix: card wording
 
