@@ -317,12 +317,13 @@ describe('Battle coins', () => {
     assert.equal(gm.getPayout('no-such-game'), null);
   });
 
-  // With the progress service on a fixed clock, and quests one battle never finishes (no quest coins)
+  // With the progress service on a fixed clock, and no wins quest: these battles finish none of the quests
+  // (no draft battle, no hit landed, so no defeats or crits), so no quest coins or XP
   const DAY = new Date('2026-11-28T10:00:00Z');
   const FIRST_WIN = { label: 'First win of the day', coins: 5, bonus: true };
   const withProgress = async (...ids) => {
     gm.progress = new ProgressService({ database, getHeroes: () => heroList, now: () => DAY });
-    for (const id of ids) await presetQuests(database, id, ['d_draft2', 'd_win2', 'd_crit2'], { weekly: 'w_play20', date: DAY });
+    for (const id of ids) await presetQuests(database, id, ['d_draft2', 'd_defeat4', 'd_crit2'], { weekly: 'w_play20', date: DAY });
   };
 
   test("getPayout's coins include the bonus once", async () => {

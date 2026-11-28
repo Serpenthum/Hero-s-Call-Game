@@ -13,16 +13,21 @@ before(async () => {
   io = createHub();
   router = createRouter();
   server = await createGameServer({ io, router, database: testDb.database, env: { ADMIN_PASSWORD: 'pw123456' } });
+  // Quests, the first win of the day and the streak read one fixed day, so a run across UTC midnight cannot miss
+  server.gameManager.progress.now = () => CLOCK;
 });
 after(async () => {
   server.stop();
   await testDb.cleanup();
 });
 
-// Today's dailies (and the weekly) set to quests one battle never finishes, so no quest coins land in a test.
-// The server's progress service reads the real clock, so the preset uses today.
-const presetUnfinishable = userId => presetQuests(testDb.database, userId, ['d_draft2', 'd_win2', 'd_crit2'],
-  { weekly: 'w_play20', date: new Date() });
+// The server's progress service reads this fixed clock (set in before), and every preset uses its date
+const CLOCK = new Date('2026-11-28T10:00:00Z');
+// The day's dailies (and the weekly) set to quests one battle never finishes, so no quest coins land in a test.
+// "Win 2 battles" finishes on a second win: a test that wins more than once passes NO_WIN_QUEST.
+const NO_WIN_QUEST = ['d_draft2', 'd_defeat4', 'd_crit2'];
+const presetUnfinishable = (userId, dailies = ['d_draft2', 'd_win2', 'd_crit2']) =>
+  presetQuests(testDb.database, userId, dailies, { weekly: 'w_play20', date: CLOCK });
 const FIRST_WIN = { label: 'First win of the day', coins: 5, bonus: true };
 
 const api = async (method, path, body) => {
@@ -430,7 +435,8 @@ test('friendly wins still do not count toward quests', async () => {
 test('the third win in a row shows "3 wins in a row +2"', async () => {
   const winner = await loggedInClient('streakW1');
   const { userId: winnerId } = await winner.waitFor('authentication-success');
-  await presetUnfinishable(winnerId);
+  // No wins quest: three surrender wins (no hits) finish none of these, so no quest coins or XP
+  await presetUnfinishable(winnerId, NO_WIN_QUEST);
   const updates = [];
   for (let round = 1; round <= 3; round++) {
     const quitter = await loggedInClient(`streakQ${round}`);
@@ -450,10 +456,12 @@ test('the third win in a row shows "3 wins in a row +2"', async () => {
   assert.deepEqual(updates[1].lines, [surrenderWin], 'two in a row pays no streak coins yet');
   assert.deepEqual(updates[2].lines, [surrenderWin, { label: '3 wins in a row', coins: 2, bonus: true }]);
   assert.equal(updates[2].pointsAwarded, 3);
-  // The third win's 10 XP also takes level 1 to 2 (30 XP of 25), so the gain holds level-up coins too
-  const levelUp = winner.frames.find(f => f.t === 'xp-update').d[0].leveledUp ? 20 : 0;
-  assert.equal(updates[2].victoryPointsGained, 3 + 2 + levelUp);
-  assert.equal(updates[2].newVictoryPoints - updates[2].oldVictoryPoints, updates[2].victoryPointsGained);
+  // XP goes 10, 20, then 30: the third win takes level 1 to 2 (25 XP), so its gain holds the 20 level-up coins
+  const xp = winner.frames.find(f => f.t === 'xp-update').d[0];
+  assert.equal(xp.leveledUp, true);
+  assert.equal(xp.newLevel, 2);
+  assert.equal(updates[2].victoryPointsGained, 3 + 2 + 20);
+  assert.equal(updates[2].newVictoryPoints - updates[2].oldVictoryPoints, 3 + 2 + 20);
   assert.equal((await testDb.database.getPlayerStats(winnerId)).win_streak, 3);
 });
 
