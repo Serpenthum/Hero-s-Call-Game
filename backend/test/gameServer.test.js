@@ -4,6 +4,7 @@ const { createHub } = require('../realtime/hub');
 const { createRouter, handleFetch } = require('../http/router');
 const { createGameServer } = require('../gameServer');
 const { createTestDatabase } = require('./support/db');
+const { presetQuests } = require('./support/quests');
 
 let testDb, io, router, server;
 
@@ -17,6 +18,12 @@ after(async () => {
   server.stop();
   await testDb.cleanup();
 });
+
+// Today's dailies (and the weekly) set to quests one battle never finishes, so no quest coins land in a test.
+// The server's progress service reads the real clock, so the preset uses today.
+const presetUnfinishable = userId => presetQuests(testDb.database, userId, ['d_draft2', 'd_win2', 'd_crit2'],
+  { weekly: 'w_play20', date: new Date() });
+const FIRST_WIN = { label: 'First win of the day', coins: 5, bonus: true };
 
 const api = async (method, path, body) => {
   const res = await handleFetch(router, new Request('http://t' + path, {
@@ -201,7 +208,8 @@ test('a player who surrenders at once gets no XP and no coins; the winner gets 1
   const quitter = await loggedInClient('quitA1');
   const stayer = await loggedInClient('stayB1');
   await quitter.waitFor('authentication-success');
-  await stayer.waitFor('authentication-success');
+  const { userId: stayerId } = await stayer.waitFor('authentication-success');
+  await presetUnfinishable(stayerId);
   quitter.send('join-game', { name: 'Quinn', mode: 'random' });
   stayer.send('join-game', { name: 'Sam', mode: 'random' });
   // Random mode goes straight to battle
@@ -213,11 +221,13 @@ test('a player who surrenders at once gets no XP and no coins; the winner gets 1
   const xp = await stayer.waitFor('xp-update');
   await new Promise(r => setTimeout(r, 100));
 
-  assert.equal(won.victoryPointsGained, 3);
   assert.equal(won.pointsAwarded, 3);
-  assert.equal(won.newVictoryPoints - won.oldVictoryPoints, 3);
+  assert.equal(won.victoryPointsGained, 8);
+  assert.deepEqual(won.lines, [{ label: 'Win by surrender', coins: 3, bonus: false }, FIRST_WIN]);
+  assert.equal(won.newVictoryPoints - won.oldVictoryPoints, 8);
   assert.match(won.message, /coins/);
   assert.equal(xp.xpGained, 10);
+  assert.deepEqual(quit.lines, []);
   assert.equal(quit.victoryPointsGained, 0);
   assert.equal(quit.newVictoryPoints, quit.oldVictoryPoints);
   assert.equal(quitter.frames.some(f => f.t === 'xp-update'), false, 'no XP for quitting at once');
@@ -237,6 +247,7 @@ test('a winner who levels up gets the XP first, then a coin update with battle a
   await quitter.waitFor('authentication-success');
   const { userId: winnerId } = await winner.waitFor('authentication-success');
   await setXP(winnerId, 20); // level 1 needs 25: the 10 win XP levels up
+  await presetUnfinishable(winnerId);
   quitter.send('join-game', { name: 'Quinn', mode: 'random' });
   winner.send('join-game', { name: 'Wren', mode: 'random' });
   await quitter.waitFor('game-start', s => s.gameState && s.gameState.phase === 'battle');
@@ -250,12 +261,11 @@ test('a winner who levels up gets the XP first, then a coin update with battle a
   assert.deepEqual(order, ['xp-update', 'victory-points-update'], 'the coin update comes last');
 
   assert.equal(coins.pointsAwarded, 3, 'battle coins: random win by surrender');
-  assert.equal(coins.victoryPointsGained, 3 + levelUpCoins);
-  assert.equal(coins.newVictoryPoints - coins.oldVictoryPoints, 3 + levelUpCoins);
-  // A daily quest the win completes pays after this, with its own 'quests-update'; leave those coins out
+  assert.equal(coins.victoryPointsGained, 3 + 5 + levelUpCoins, 'battle, first win of the day and level-up coins');
+  assert.deepEqual(coins.lines, [{ label: 'Win by surrender', coins: 3, bonus: false }, FIRST_WIN]);
+  assert.equal(coins.newVictoryPoints - coins.oldVictoryPoints, 3 + 5 + levelUpCoins);
   await new Promise(r => setTimeout(r, 300));
-  const questCoins = winner.frames.filter(f => f.t === 'quests-update').reduce((sum, f) => sum + (f.d[0].vpGained || 0), 0);
-  const balance = (await api('GET', `/api/user/${winnerId}`)).json.user.victory_points - questCoins;
+  const balance = (await api('GET', `/api/user/${winnerId}`)).json.user.victory_points;
   assert.equal(coins.newVictoryPoints, balance);
   assert.equal(coins.totalVictoryPoints, balance);
 });
@@ -411,9 +421,73 @@ test('friendly wins still do not count toward quests', async () => {
   await host.waitFor('victory-points-update');
   await new Promise(r => setTimeout(r, 300));
   assert.equal(host.frames.some(f => f.t === 'quests-update'), false);
-  const rows = await new Promise((resolve, reject) => testDb.database.db.all(
-    'SELECT * FROM player_quests WHERE user_id = ?', [hostId], (e, r) => (e ? reject(e) : resolve(r))));
-  assert.deepEqual(rows, []);
+  const all = sql => new Promise((resolve, reject) => testDb.database.db.all(
+    sql, [hostId], (e, r) => (e ? reject(e) : resolve(r))));
+  assert.deepEqual(await all('SELECT * FROM player_quests WHERE user_id = ? AND progress > 0'), []);
+  assert.deepEqual(await all('SELECT * FROM pending_reveals WHERE user_id = ?'), []);
+});
+
+test('the third win in a row shows "3 wins in a row +2"', async () => {
+  const winner = await loggedInClient('streakW1');
+  const { userId: winnerId } = await winner.waitFor('authentication-success');
+  await presetUnfinishable(winnerId);
+  const updates = [];
+  for (let round = 1; round <= 3; round++) {
+    const quitter = await loggedInClient(`streakQ${round}`);
+    await quitter.waitFor('authentication-success');
+    winner.frames.length = 0;
+    quitter.send('join-game', { name: 'Quinn', mode: 'random' });
+    winner.send('join-game', { name: 'Wren', mode: 'random' });
+    await quitter.waitFor('game-start', s => s.gameState && s.gameState.phase === 'battle');
+    quitter.send('surrender-game');
+    updates.push(await winner.waitFor('victory-points-update'));
+    await new Promise(r => setTimeout(r, 100));
+    winner.send('return-to-lobby');
+    await winner.waitFor('returned-to-lobby');
+  }
+  const surrenderWin = { label: 'Win by surrender', coins: 3, bonus: false };
+  assert.deepEqual(updates[0].lines, [surrenderWin, FIRST_WIN]);
+  assert.deepEqual(updates[1].lines, [surrenderWin], 'two in a row pays no streak coins yet');
+  assert.deepEqual(updates[2].lines, [surrenderWin, { label: '3 wins in a row', coins: 2, bonus: true }]);
+  assert.equal(updates[2].pointsAwarded, 3);
+  // The third win's 10 XP also takes level 1 to 2 (30 XP of 25), so the gain holds level-up coins too
+  const levelUp = winner.frames.find(f => f.t === 'xp-update').d[0].leveledUp ? 20 : 0;
+  assert.equal(updates[2].victoryPointsGained, 3 + 2 + levelUp);
+  assert.equal(updates[2].newVictoryPoints - updates[2].oldVictoryPoints, updates[2].victoryPointsGained);
+  assert.equal((await testDb.database.getPlayerStats(winnerId)).win_streak, 3);
+});
+
+test('a Survival match win sends its bonus lines', async () => {
+  const run = (sql, params) => new Promise((resolve, reject) => testDb.database.db.run(sql, params, e => (e ? reject(e) : resolve())));
+  const allHeroes = JSON.stringify(require('../heros.json').filter(h => !h.disabled).map(h => h.name));
+  const quitter = await loggedInClient('survQ1');
+  const winner = await loggedInClient('survW1');
+  const { userId: quitterId } = await quitter.waitFor('authentication-success');
+  const { userId: winnerId } = await winner.waitFor('authentication-success');
+  // Survival opens at 21 heroes owned
+  for (const id of [quitterId, winnerId]) await run('UPDATE users SET available_heroes = ? WHERE id = ?', [allHeroes, id]);
+  await presetUnfinishable(winnerId);
+  const team = names => names.map(name => ({ name }));
+  quitter.send('join-survival-game', { name: 'Quinn', team: team(['Barbarian', 'Ranger', 'Assassin']) });
+  await quitter.waitFor('join-result', r => r.waiting);
+  winner.send('join-survival-game', { name: 'Wren', team: team(['Druid', 'Paladin', 'Monk']) });
+  const start = await winner.waitFor('game-start');
+  const game = server.gameManager.games.get(start.gameState.id);
+  assert.equal(game.mode, 'survival');
+  game.phase = 'battle'; // Survival starts at the initiative roll; surrender needs the battle
+  quitter.send('surrender-game');
+
+  const bonus = await winner.waitFor('victory-points-update', d => d.type === 'survival_bonus');
+  assert.equal(bonus.gameMode, 'survival');
+  assert.equal(bonus.pointsAwarded, 0);
+  assert.equal(bonus.victoryPointsGained, 5);
+  assert.deepEqual(bonus.lines, [FIRST_WIN]);
+  assert.equal(bonus.newVictoryPoints - bonus.oldVictoryPoints, 5);
+  const balance = (await api('GET', `/api/user/${winnerId}`)).json.user.victory_points;
+  assert.equal(bonus.newVictoryPoints, balance);
+  assert.equal(bonus.totalVictoryPoints, balance);
+  await new Promise(r => setTimeout(r, 100));
+  assert.equal(quitter.frames.some(f => f.t === 'victory-points-update'), false, 'the quitter got no bonus');
 });
 
 test('a finished game whose result is handled twice pays XP once', async () => {

@@ -59,6 +59,17 @@ function battleCoins(mode, ending, heroesAlive) {
   }
 }
 
+// The battle's own line on the end screen (CoinLine: { label, coins, bonus }), or null for quitting early.
+function battleLine(ending, heroesAlive, coins) {
+  switch (ending) {
+    case 'win': return { label: `Win, ${heroesAlive} ${heroesAlive === 1 ? 'hero' : 'heroes'} alive`, coins, bonus: false };
+    case 'win_by_surrender': return { label: 'Win by surrender', coins, bonus: false };
+    case 'loss': return { label: 'Good fight', coins, bonus: false };
+    case 'tie': return { label: 'Tie', coins, bonus: false };
+    default: return null; // quit_early
+  }
+}
+
 // Streak coins for a win, given the streak including that win.
 function streakBonus(streak) {
   return streak >= STREAK_FROM ? STREAK_COINS : 0;
@@ -78,5 +89,5 @@ function battleXP(ending) {
 module.exports = {
   LEVEL_UP_COINS, TUTORIAL_REWARD_COINS, QUEST_COINS, QUEST_XP, WEEKLY_QUEST_COINS, WEEKLY_QUEST_XP,
   FIRST_WIN_COINS, STREAK_COINS, STREAK_FROM, CAREER_SHARDS, FEAT_SHARDS, SURVIVAL_UNLOCK_HEROES,
-  SURVIVAL_PRIZE, xpForNextLevel, applyXP, endingFor, battleCoins, battleXP, streakBonus,
+  SURVIVAL_PRIZE, xpForNextLevel, applyXP, endingFor, battleCoins, battleLine, battleXP, streakBonus,
 };

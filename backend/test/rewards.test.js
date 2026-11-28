@@ -3,6 +3,9 @@ const { test, before, after, beforeEach, afterEach, describe } = require('node:t
 const assert = require('node:assert/strict');
 const { makeManager, startBattle, hero, setD20, setRandom, resetDice } = require('./support/battle');
 const { createTestDatabase, createUser } = require('./support/db');
+const { presetQuests } = require('./support/quests');
+const { ProgressService } = require('../progress');
+const heroList = require('../heros.json');
 
 let env, database, gm, userId, userCount = 0;
 const SOCK = 'sock-a';
@@ -285,7 +288,10 @@ describe('Battle coins', () => {
   test('a friend who quits at once by surrender: nobody gets coins', async () => {
     const game = await friendGame();
     gm.surrenderGame('p1');
-    assert.deepEqual(await gm.getPayout(game.id).coins, { p0: { coins: 0, total: 0 }, p1: { coins: 0, total: 0 } });
+    assert.deepEqual(await gm.getPayout(game.id).coins, {
+      p0: { coins: 0, battleCoins: 0, total: 0, lines: [] },
+      p1: { coins: 0, battleCoins: 0, total: 0, lines: [] },
+    });
     assert.equal(await coinsOf(userId), 0);
     assert.equal(await coinsOf(rivalId), 0);
   });
@@ -304,7 +310,55 @@ describe('Battle coins', () => {
     gm.surrenderGame('p1');
     const payout = gm.getPayout(game.id);
     assert.deepEqual(payout.endings, { p0: 'win_by_surrender', p1: 'quit_early' });
-    assert.deepEqual(await payout.coins, { p0: { coins: 3, total: 3 }, p1: { coins: 0, total: 0 } });
+    assert.deepEqual(await payout.coins, {
+      p0: { coins: 3, battleCoins: 3, total: 3, lines: [{ label: 'Win by surrender', coins: 3, bonus: false }] },
+      p1: { coins: 0, battleCoins: 0, total: 0, lines: [] },
+    });
     assert.equal(gm.getPayout('no-such-game'), null);
+  });
+
+  // With the progress service on a fixed clock, and quests one battle never finishes (no quest coins)
+  const DAY = new Date('2026-11-28T10:00:00Z');
+  const FIRST_WIN = { label: 'First win of the day', coins: 5, bonus: true };
+  const withProgress = async (...ids) => {
+    gm.progress = new ProgressService({ database, getHeroes: () => heroList, now: () => DAY });
+    for (const id of ids) await presetQuests(database, id, ['d_draft2', 'd_win2', 'd_crit2'], { weekly: 'w_play20', date: DAY });
+  };
+
+  test("getPayout's coins include the bonus once", async () => {
+    const game = await finishedGame('random');
+    await withProgress(userId, rivalId);
+    game.players[1].team.forEach(h => { h.currentHP = 0; });
+    for (let i = 0; i < 4; i++) gm.checkWinCondition(game);
+    const paid = await gm.getPayout(game.id).coins;
+    await sleep(100);
+    assert.deepEqual(paid.p0, {
+      coins: 10, battleCoins: 5, total: 10,
+      lines: [{ label: 'Win, 3 heroes alive', coins: 5, bonus: false }, FIRST_WIN],
+    });
+    assert.deepEqual(paid.p1.lines, [{ label: 'Good fight', coins: 2, bonus: false }]);
+    assert.equal(await coinsOf(userId), 5 + 5, 'the battle and the first win of the day, once');
+    assert.equal(await coinsOf(rivalId), 2);
+  });
+
+  // Two devices on one account: two battles that end at the same moment share one first win of the day
+  test('two battles one account wins at once pay the first win of the day once', async () => {
+    const first = await finishedGame('random');
+    const firstRival = rivalId;
+    const second = startBattle(gm, ['Fighter', 'Cleric', 'Monk'], ['Wizard', 'Silencer', 'Warden'], { mode: 'random' });
+    const secondRival = await createUser(database, `rival${++userCount}`);
+    second.players[0].userId = userId;
+    second.players[1].userId = secondRival;
+    await withProgress(userId, firstRival, secondRival);
+    first.players[1].team.forEach(h => { h.currentHP = 0; });
+    second.players[1].team.forEach(h => { h.currentHP = 0; });
+    gm.checkWinCondition(first);
+    gm.checkWinCondition(second);
+    const [a, b] = await Promise.all([gm.getPayout(first.id).coins, gm.getPayout(second.id).coins]);
+    const withBonus = [a.p0, b.p0].filter(p => p.lines.some(line => line.label === FIRST_WIN.label));
+    assert.equal(withBonus.length, 1, 'one battle shows the first win of the day');
+    assert.equal(a.p0.coins + b.p0.coins, 5 + 5 + 5);
+    assert.equal(await coinsOf(userId), 15);
+    assert.equal((await database.getPlayerStats(userId)).win_streak, 2);
   });
 });

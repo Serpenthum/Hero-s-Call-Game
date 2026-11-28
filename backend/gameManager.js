@@ -29,7 +29,7 @@ const reasonList = reasons => (reasons || []).map(r => r.replace(/\s*\(.*\)$/, '
 const reasonName = reasons => reasonList(reasons).join(', ') || null;
 const { classifyAbility, lostWithFallenFocus } = require('./abilityTargeting');
 const { noteSound } = require('./battleEvents');
-const { endingFor, battleCoins, SURVIVAL_PRIZE, SURVIVAL_UNLOCK_HEROES } = require('./economy');
+const { endingFor, battleCoins, battleLine, SURVIVAL_PRIZE, SURVIVAL_UNLOCK_HEROES } = require('./economy');
 // Battles that pay coins (and XP) by how each player's battle ended; other modes keep their own payouts
 const BATTLE_COIN_MODES = new Set(['random', 'draft']);
 const { tallyBattle } = require('./tally');
@@ -8312,7 +8312,7 @@ class GameManager {
   }
 
   // How each player's random or draft battle ended, and the coins it paid:
-  // { endings: { playerId: ending }, coins: Promise<{ playerId: { coins, total } }> }, or null.
+  // { endings: { playerId: ending }, coins: Promise<{ playerId: { coins, battleCoins, total, lines } }> }, or null.
   getPayout(gameId) {
     const game = this.games.get(gameId);
     return (game && game.payout) || null;
@@ -8320,7 +8320,9 @@ class GameManager {
 
   // Works out every player's ending at once (so the server can read it straight away), then pays the
   // coins. A friend room pays Random's amounts whatever its mode, and nothing to anyone when a friend
-  // quit early. total is the player's coin balance after the payout, or null if it could not be read.
+  // quit early. Per player: coins = battle + bonus coins (first win, streak; already paid by the progress
+  // service), battleCoins = the battle's own, total = the coin balance after the payout (null if it could not
+  // be read), lines = the end screen's coin lines (the battle's first, then the bonuses).
   payBattle(game, winnerId, reason) {
     const players = game.players.filter(Boolean);
     const endings = {};
@@ -8333,12 +8335,26 @@ class GameManager {
     const coins = (async () => {
       // The battle's progress (with the day-one credit) is recorded first: the server waits for these coins
       // before it adds the win to player_stats, so the credit never already holds this battle's win
-      if (game.progressSettled) await game.progressSettled;
+      let progress = {};
+      try {
+        if (game.progressSettled) progress = (await game.progressSettled) || {};
+      } catch (error) {
+        // settleProgress never rejects; if it did, the battle's coins are still paid
+        console.error('❌ Error reading battle progress:', error);
+      }
       const paid = {};
       for (const player of players) {
         const heroesAlive = player.team.filter(h => h.currentHP > 0).length;
         const amount = friendQuitEarly ? 0 : battleCoins(coinMode, endings[player.id], heroesAlive);
-        paid[player.id] = { coins: amount, total: await this.payBattleCoins(player, amount, `${game.mode}_mode_${reason}`) };
+        const bonus = progress[player.id] || {};
+        const bonusCoins = bonus.bonusCoins || 0;
+        const line = friendQuitEarly ? null : battleLine(endings[player.id], heroesAlive, amount);
+        paid[player.id] = {
+          coins: amount + bonusCoins,
+          battleCoins: amount,
+          total: await this.payBattleCoins(player, amount, `${game.mode}_mode_${reason}`),
+          lines: [...(line ? [line] : []), ...(bonus.lines || [])],
+        };
       }
       return paid;
     })();

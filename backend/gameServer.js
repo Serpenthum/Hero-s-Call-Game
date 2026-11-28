@@ -1176,13 +1176,16 @@ async function handleRegularGameCompletion(result) {
       if (coins && coins.total !== null) {
         const user = await database.getUserById(userId);
         const balance = user ? user.victory_points : coins.total + levelUpCoins;
+        const gained = coins.coins + levelUpCoins; // battle + bonus + level-up coins
         io.to(player.id).emit('victory-points-update', {
           type: isTie ? 'game_tie' : 'game_end',
-          oldVictoryPoints: coins.total - coins.coins, // before this battle paid anything
+          // A quest the battle finished paid during the tally: its coins count as before, for the lobby reveal
+          oldVictoryPoints: balance - gained,
           newVictoryPoints: balance,
-          victoryPointsGained: coins.coins + levelUpCoins,
+          victoryPointsGained: gained,
           totalVictoryPoints: balance,
-          pointsAwarded: coins.coins,
+          pointsAwarded: coins.battleCoins,
+          lines: coins.lines || [],
           gameMode: gs.mode,
           message: friendQuitEarly && ending !== 'quit_early' ?
             'No coins or XP when a friend leaves before any of their heroes fall.' :
@@ -1227,6 +1230,34 @@ function emitSurvivalSettlement(socketId, settlement, label) {
   });
 }
 
+// Survival pays its coins per run, but a match win's first-win and streak coins are paid at once (by the tally):
+// tell each player who got any, with their own coin lines. Never throws.
+async function emitSurvivalBonuses(progressSettled, players) {
+  try {
+    const settled = (progressSettled && await progressSettled) || {};
+    for (const player of players) {
+      const bonus = player && settled[player.id];
+      if (!bonus || !(bonus.bonusCoins > 0)) continue;
+      const userId = userIdOf(player.id);
+      const user = userId ? await database.getUserById(userId) : null;
+      if (!user) continue;
+      const balance = user.victory_points;
+      io.to(player.id).emit('victory-points-update', {
+        type: 'survival_bonus',
+        gameMode: 'survival',
+        pointsAwarded: 0,
+        victoryPointsGained: bonus.bonusCoins,
+        oldVictoryPoints: balance - bonus.bonusCoins,
+        newVictoryPoints: balance,
+        totalVictoryPoints: balance,
+        lines: bonus.lines || [],
+      });
+    }
+  } catch (error) {
+    console.error('❌ Error sending Survival bonus coins:', error);
+  }
+}
+
 async function checkSurvivalGameCompletion(result) {
   // A finished match changes the run (win/loss, bans, payout) exactly once, however often completion is reported
   const finishedGame = result.success && result.gameState && result.gameState.winner ? gameManager.games.get(result.gameId) : null;
@@ -1234,6 +1265,8 @@ async function checkSurvivalGameCompletion(result) {
     if (finishedGame.survivalSettled) return;
     finishedGame.survivalSettled = true;
   }
+  // The match's tally (with its first-win and streak coins), read now while the game is surely still there
+  const progressSettled = finishedGame ? gameManager.getProgressSettled(result.gameId) : null;
 
   console.log('🔍 Checking survival game completion. Result success:', result.success);
   console.log('🔍 Result gameState exists:', !!result.gameState);
@@ -1298,6 +1331,7 @@ async function checkSurvivalGameCompletion(result) {
     });
     
     console.log('📡 Sent survival tie state updates to both players');
+    await emitSurvivalBonuses(progressSettled, [player1, player2]);
     return;
   }
   
@@ -1409,6 +1443,7 @@ async function checkSurvivalGameCompletion(result) {
             `Defeat! You now have ${loserState.wins} wins and ${loserState.losses} losses.`
         });
       }
+      await emitSurvivalBonuses(progressSettled, [winnerPlayer, loserPlayer]);
     } else {
       console.log('❌ Could not find winner or loser player in game state');
     }
