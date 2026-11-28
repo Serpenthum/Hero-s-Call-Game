@@ -77,13 +77,15 @@ class ProgressService {
     this.queues = new Map();
   }
 
-  // Tasks for the same account run one at a time, in the order asked (as in shop.js).
+  // Tasks for the same account run one at a time, in the order asked (as in shop.js). Sockets give the id as a
+  // string ("5") and HTTP routes as a number (5), so the lock is keyed by the id as a string: both share it.
   runExclusive(userId, task) {
-    const previous = this.queues.get(userId) || Promise.resolve();
+    const key = String(userId);
+    const previous = this.queues.get(key) || Promise.resolve();
     const run = previous.then(task, task);
     const tail = run.catch(() => {});
-    this.queues.set(userId, tail);
-    tail.then(() => { if (this.queues.get(userId) === tail) this.queues.delete(userId); });
+    this.queues.set(key, tail);
+    tail.then(() => { if (this.queues.get(key) === tail) this.queues.delete(key); });
     return run;
   }
 

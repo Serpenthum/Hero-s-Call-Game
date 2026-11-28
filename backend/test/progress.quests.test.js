@@ -141,6 +141,26 @@ describe('the day\'s quests', () => {
     }
   });
 
+  test('a task queued with "5" and one with 5 run one after the other, not interleaved', async () => {
+    const steps = [];
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const first = service.runExclusive('5', async () => {
+      steps.push('string start');
+      await gate;
+      steps.push('string end');
+    });
+    const second = service.runExclusive(5, async () => {
+      steps.push('number start');
+      steps.push('number end');
+    });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.deepEqual(steps, ['string start'], 'the number task waits for the string task');
+    release();
+    await Promise.all([first, second]);
+    assert.deepEqual(steps, ['string start', 'string end', 'number start', 'number end']);
+  });
+
   test('progress on a day with no quests yet chooses them first, never a row without a kind', async () => {
     setClock('2026-11-28T10:00:00Z');
     const userId = await newPlayer();
