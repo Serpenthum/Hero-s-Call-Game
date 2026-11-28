@@ -29,6 +29,7 @@
   --mode-random:#cfa95f;--mode-draft:#c9705a;--mode-survival:#d98a3d;--mode-flame-core:#ffd27a;--mode-ink:#17110b;
   --draft-felt-hi:#1d3d34;--draft-bar-bottom:#1c1410;--draft-step-well:#120d0a;--draft-act-top:#d4ae63;--draft-act-bottom:#a07a35;--draft-act-edge:#5e4519;
   --ember-spark:#ffcf7a;--ember-glow:#ffaa3c;--pack-light:#fff0be;--pack-glow:#ffe196;--pack-spark:#f0d590;
+  --holo-pink:#ff3c8c;--holo-yellow:#ffd63c;--holo-mint:#3cffbe;--holo-blue:#5a82ff;--holo-violet:#c85aff;--holo-spark-cool:#bee6ff;--holo-spark-warm:#fff0c8;--fav-gold-edge:#7a5a12;
   --shard-hot:#eaf3ff;--shard:#7fb0ff;--shard-deep:#2f58d8;
   --font-display:'Grenze Gotisch',Georgia,serif;--font-label:'IM Fell English',Georgia,serif;--font-ui:'Alegreya Sans','Segoe UI',system-ui,sans-serif;
   --radius-control:4px;--radius-panel:8px;
@@ -497,6 +498,119 @@ html.bare .frame{margin:0;border-radius:0;box-shadow:none}
 .pocket i{width:74%;height:86%;border-radius:6px;border:1px solid var(--brass-dim);background:linear-gradient(160deg,var(--leather-hi),var(--draft-bar-bottom))}
 .cards-note{position:absolute;left:50%;top:50%;z-index:8;transform:translate(-50%,-50%);padding:6px 12px;font:italic 400 15px/1.2 var(--font-label);color:var(--bone);background:var(--scrim);border:1px solid var(--brass-dim);border-radius:6px;white-space:nowrap}
 
+/* ---------- NOT YET APPROVED (1): the day-one summary plaque. One plaque for everything past play had already earned. ---------- */
+.dayone .ach-plaque{flex-direction:column;align-items:stretch;gap:calc(8px*var(--k));width:calc(var(--d1w)*var(--k));padding:calc(12px*var(--k)) calc(14px*var(--k))}
+.d1-head{display:flex;align-items:center;gap:calc(12px*var(--k))}
+.dayone .ach-medal{width:calc(50px*var(--k));height:calc(50px*var(--k))}
+.dayone .ach-kicker{color:var(--brass-hi)}
+.dayone .ach-name{font-size:calc(22px*var(--k))}
+.d1-list{display:grid;grid-auto-flow:column;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),auto);gap:calc(1px*var(--k)) calc(26px*var(--k));
+  padding:calc(6px*var(--k)) calc(12px*var(--k));border-radius:6px;background:color-mix(in srgb,var(--card-black) 32%,transparent);
+  box-shadow:inset 0 2px 6px color-mix(in srgb,var(--card-black) 70%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--brass) 25%,transparent)}
+.d1-line{display:flex;align-items:center;justify-content:space-between;gap:calc(10px*var(--k));font:500 calc(13px*var(--k))/1.2 var(--font-ui);color:var(--bone);white-space:nowrap}
+.d1-line b{color:var(--brass-hi);font-weight:700;font-variant-numeric:tabular-nums}
+.d1-line span:last-child{display:inline-flex;align-items:center;gap:calc(3px*var(--k));color:var(--shard-hot);font-weight:700;font-variant-numeric:tabular-nums}
+.d1-line .shard-icon{width:calc(13px*var(--k));height:calc(13px*var(--k));vertical-align:0}
+.d1-foot{display:flex;justify-content:center}
+.dayone .ach-reward{padding:calc(4px*var(--k)) calc(16px*var(--k)) calc(4px*var(--k)) calc(10px*var(--k));gap:calc(6px*var(--k));font-size:calc(22px*var(--k));background:color-mix(in srgb,var(--card-black) 45%,transparent);border:1px solid var(--shard);border-radius:999px}
+.dayone .ach-word{display:inline;font-size:.72em}
+
+/* ---------- NOT YET APPROVED (2): Craft holographic, in the Binder's large card view (BinderBook.css: the large view,
+   the craft panel and the forge, as they are for crafting a hero) ---------- */
+.hero-card .card-sheen,.hero-card .card-spark{position:absolute;inset:0;z-index:5;border-radius:inherit;pointer-events:none}
+.hero-card .card-sheen{background:linear-gradient(115deg,transparent 30%,color-mix(in srgb,var(--holo-pink) 15%,transparent) 38%,color-mix(in srgb,var(--holo-yellow) 16%,transparent) 45%,color-mix(in srgb,var(--holo-mint) 15%,transparent) 52%,color-mix(in srgb,var(--holo-blue) 17%,transparent) 59%,color-mix(in srgb,var(--holo-violet) 14%,transparent) 65%,transparent 72%);
+  background-position:50% 50%;background-size:260% 260%;mix-blend-mode:color-dodge;animation:card-holo-drift 6s ease-in-out infinite}
+.hero-card .card-spark{background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--card-white) 20%,transparent),transparent 28%),
+    radial-gradient(circle,color-mix(in srgb,var(--card-white) 40%,transparent) 0 .04em,transparent .08em) 0 0/1.64em 2.21em,
+    radial-gradient(circle,color-mix(in srgb,var(--holo-spark-cool) 35%,transparent) 0 .04em,transparent .08em) .79em .93em/2.64em 2.07em,
+    radial-gradient(circle,color-mix(in srgb,var(--holo-spark-warm) 35%,transparent) 0 .045em,transparent .09em) .36em 1.5em/2.93em 3.36em;
+  -webkit-mask:linear-gradient(115deg,transparent 25%,#000 45%,#000 58%,transparent 76%);mask:linear-gradient(115deg,transparent 25%,#000 45%,#000 58%,transparent 76%);
+  -webkit-mask-size:260% 260%;mask-size:260% 260%;-webkit-mask-position:50% 50%;mask-position:50% 50%;mix-blend-mode:screen;animation:card-holo-mask 6s ease-in-out infinite}
+@keyframes card-holo-drift{0%,100%{background-position:10% 20%}50%{background-position:90% 80%}}
+@keyframes card-holo-mask{0%,100%{-webkit-mask-position:10% 20%;mask-position:10% 20%}50%{-webkit-mask-position:90% 80%;mask-position:90% 80%}}
+.stage.still :is(.card-sheen,.card-spark){animation:none}
+.binder-large{--ctl:28px;--dark:var(--draft-bar-bottom);position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;font-size:13.5px;line-height:1.2;
+  background:color-mix(in srgb,color-mix(in srgb,var(--felt-deep) 45%,var(--card-black)) 86%,transparent)}
+.vp-d .binder-large{--ctl:36px;font-size:16px}
+.binder-large-body{position:relative;display:flex;align-items:center;justify-content:center;gap:22px}
+.binder-large-card.hero-card.hero-layout-card{--card-w:min(222px,calc((var(--fh) - 26px)*260/391))}
+.vp-d .binder-large-card.hero-card.hero-layout-card{--card-w:351px}
+.binder-large .card-details{font-size:max(12px,1.08em)}
+.binder-large .binder-large-close{position:absolute;top:6px;right:6px}
+.binder-large .abook-shards{position:absolute;top:9px;right:40px;z-index:5;margin:0}
+.vp-d .binder-large .binder-large-close{top:8px;right:14px}
+.vp-d .binder-large .abook-shards{top:11px;right:60px}
+.binder-icon{display:inline-block;flex:none;width:1.15em;height:1.15em}
+.binder-large-fav{height:calc(var(--ctl) + 8px);padding:0 14px;font-size:1.05em}
+.binder-large-fav .binder-icon{color:var(--fav-gold-edge)}
+.binder-owned{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.binder-owned p,.binder-craft p{margin:0}
+.binder-craft{display:flex;flex-direction:column;align-items:stretch;gap:10px;width:262px;padding:13px 13px 12px;border:2px solid var(--brass);border-radius:8px;text-align:left;
+  background:radial-gradient(ellipse at 50% 0,var(--leather),var(--dark) 80%);box-shadow:inset 0 0 0 3px var(--dark),inset 0 0 0 4px var(--brass-dim),0 12px 30px color-mix(in srgb,var(--card-black) 70%,transparent)}
+.binder-craft-state{display:flex;align-items:center;gap:6px;color:var(--bone-dim);font:italic 400 17px/1 var(--font-label)}
+.binder-craft-state .binder-icon{width:15px;height:15px}
+.binder-craft-btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:46px;padding:0 14px;border:1px solid var(--draft-act-edge);border-radius:6px;
+  background:linear-gradient(var(--draft-act-top),var(--draft-act-bottom));box-shadow:0 3px 8px var(--shade),inset 0 1px 0 color-mix(in srgb,var(--card-white) 40%,transparent);color:var(--mode-ink);white-space:nowrap;font:800 19px/1 var(--font-ui)}
+.binder-craft-price{display:inline-flex;align-items:center;gap:4px;padding-left:10px;border-left:1px solid color-mix(in srgb,var(--mode-ink) 40%,transparent);font-variant-numeric:tabular-nums}
+.binder-craft-price .shard-icon{width:22px;height:22px;vertical-align:0}
+/* NEW: "Craft holographic" is too long to share a line with its price in this panel, so the price goes under it */
+.binder-craft-btn.two{flex-direction:column;gap:5px;padding:8px 14px 7px}
+.binder-craft-btn.two .binder-craft-price{align-self:stretch;justify-content:center;padding:5px 0 0;border-left:0;border-top:1px solid color-mix(in srgb,var(--mode-ink) 40%,transparent);font-size:.9em}
+.binder-craft-btn.is-off{border-color:var(--brass-dim);background:var(--leather);box-shadow:none;color:var(--bone-dim);cursor:not-allowed}
+.binder-craft-btn.is-off .binder-craft-price{border-color:var(--brass-dim)}
+.binder-craft-btn.is-off .shard-icon{filter:grayscale(1);opacity:.6}
+.binder-craft-note{color:var(--bone);font-size:15px;line-height:1.25}
+.binder-craft-note b{font-weight:700}
+.binder-craft-note .shard-icon{width:15px;height:15px;margin-right:3px}
+.binder-craft-fine{color:var(--bone-dim);font-size:13.5px;line-height:1.25}
+.binder-craft-message{color:var(--ember-hi);font-size:15px;font-weight:700;line-height:1.25}
+.binder-craft-short{display:flex;flex-direction:column;gap:5px}
+.binder-craft-short b{display:flex;align-items:center;gap:5px;color:var(--ember-hi);font:700 16px/1.2 var(--font-ui)}
+.binder-craft-short b .shard-icon{width:17px;height:17px}
+.binder-craft-meter{display:block;position:relative;height:8px;overflow:hidden;border:1px solid var(--brass-dim);border-radius:999px;background:var(--felt-deep)}
+.binder-craft-meter span{position:absolute;inset:0;transform-origin:0 50%;background:linear-gradient(90deg,var(--shard-deep),var(--shard))}
+.binder-craft-have{color:var(--bone-dim);font-size:14px}
+.binder-craft .binder-large-fav{align-self:flex-start;margin-top:2px}
+.binder-craft-ask{color:var(--bone);font:500 27px/1.1 var(--font-display);text-shadow:0 2px 0 var(--card-black)}
+.binder-craft-ask b{color:var(--brass-hi);font-weight:600}
+.binder-craft-nw{white-space:nowrap}
+.binder-craft-ask .shard-icon{width:22px;height:22px;margin-right:2px;vertical-align:-.12em}
+.binder-craft-row{display:grid;grid-template-columns:auto 1fr;gap:8px;margin-top:2px}
+.ui-btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 14px;font:700 18px/1 var(--font-ui);color:var(--bone);background:var(--leather);border:1px solid var(--brass-dim);border-radius:6px}
+.binder-craft-row .binder-craft-btn{padding:0 10px}
+.binder-craft-done{display:flex;flex-direction:column;gap:8px}
+.binder-craft-done h3{margin:0;color:var(--brass-hi);font:500 44px/1 var(--font-display);text-shadow:0 2px 4px var(--card-black);transform-origin:0 60%}
+.binder-craft-done p{color:var(--bone);font-size:17px;line-height:1.3}
+.vp-d .binder-large-body{gap:40px}
+.vp-d .binder-craft{gap:16px;width:360px;padding:20px 20px 18px}
+.vp-d .binder-craft-state{font-size:21px}
+.vp-d .binder-craft-btn{min-height:58px;font-size:24px}
+.vp-d :is(.binder-craft-note,.binder-craft-message){font-size:19px}
+.vp-d .binder-craft-short b{font-size:20px}
+.vp-d .binder-craft-have{font-size:17px}
+.vp-d .binder-craft-meter{height:10px}
+.vp-d .binder-craft-fine{font-size:16px}
+.vp-d .binder-craft-ask{font-size:38px}
+.vp-d .binder-craft-ask .shard-icon{width:30px;height:30px}
+.vp-d .binder-craft-price .shard-icon{width:28px;height:28px}
+.vp-d .binder-craft-note .shard-icon{width:18px;height:18px}
+.vp-d .binder-craft-short b .shard-icon{width:20px;height:20px}
+.vp-d .binder-craft-done h3{font-size:68px}
+.vp-d .binder-craft-done p{font-size:21px}
+.vp-d .ui-btn{min-height:58px;padding:0 20px;font-size:20px}
+/* the forge's layers over the card (the live forge builds a shell of crystal facets; here it is one slab) */
+.binder-forge-dark{position:absolute;inset:0;background:var(--card-black);opacity:0;pointer-events:none}
+.binder-forge-card{position:relative;display:grid;z-index:3}
+.binder-forge{position:absolute;inset:0;z-index:7;overflow:hidden;border-radius:.75em;pointer-events:none}
+.binder-forge>*{position:absolute;inset:0;border-radius:inherit;opacity:0}
+.binder-forge-gloss{background:linear-gradient(125deg,color-mix(in srgb,var(--card-white) 60%,transparent),transparent 30%,transparent 64%,color-mix(in srgb,var(--card-white) 22%,transparent)),
+    linear-gradient(160deg,color-mix(in srgb,var(--shard-hot) 74%,transparent),color-mix(in srgb,var(--shard) 76%,transparent) 40%,color-mix(in srgb,var(--shard-deep) 78%,transparent));
+  box-shadow:inset 0 0 0 2px var(--shard-hot),inset 0 0 14px color-mix(in srgb,var(--shard-hot) 80%,transparent),inset 0 0 40px var(--shard)}
+.binder-forge-heat{background:radial-gradient(ellipse at 50% 55%,var(--card-white),var(--pack-light) 28%,var(--ember-glow) 58%,color-mix(in srgb,var(--ember) 80%,transparent) 100%)}
+.binder-forge-white{background:var(--card-white)}
+.binder-forge-glint{background:linear-gradient(105deg,transparent 35%,color-mix(in srgb,var(--card-white) 55%,transparent) 50%,transparent 65%);transform:translateX(-100%)}
+.seg[hidden]{display:none}
+
 /* ---------- After a battle (GameScreens.css game-over + RewardsDisplay.css), with the NEW bonus lines ---------- */
 .over{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;
   background:linear-gradient(color-mix(in srgb,var(--felt-deep) 80%,transparent),color-mix(in srgb,var(--felt-deep) 80%,transparent)),radial-gradient(ellipse at 50% 28%,color-mix(in srgb,var(--verdigris) 9%,var(--felt)),var(--felt) 58%,var(--felt-deep))}
@@ -581,6 +695,8 @@ html.bare .frame{margin:0;border-radius:0;box-shadow:none}
       <li><b>The step track</b> in the book (10 · 50 · 200 · 1,000 with the reached steps in brass). Clear enough?</li>
       <li><b>Phones: mode cards in one column.</b> Random, Draft and Survival now stack beside the featured card, and the player panel on the right is wider (273 px in place of 172 on the smallest phone), so the quest rows have more air and all three tiles fit in one row. OK?</li>
       <li><b>End of battle.</b> One line for each thing that paid coins; the bonus lines are gold. OK?</li>
+      <li><b>Not yet approved: the day-one plaque.</b> The first time an existing player reaches the lobby, one plaque lists every step past play had already earned, the total counts up, and the shards fly into the Binder (about as strong as a hard feat). Only five achievements carry over, so it is never more than 20 lines, and all 20 fit on the smallest phone in two columns: no scrolling and no "+6 more". OK, or would you rather one line for each achievement (at most five)?</li>
+      <li><b>Not yet approved: Craft holographic.</b> In the Binder's large view of a card you own, the same leather panel as crafting a hero: "Craft holographic" with "200 shards" under it (the two do not fit on one line), greyed with "50 more shards needed" when you are short, the same question, and the forge ends on the holographic card. OK?</li>
     </ol>
   </div>
 
@@ -679,9 +795,9 @@ const GENERAL = [
   { name: 'Own holographics', steps: [1, 5, 10, 20, 40], p: 6 },
   { name: 'Play battles', steps: [25, 100, 500, 2000], p: 141 },
   { name: 'Finish daily quests', steps: [10, 50, 200], p: 38 },
-  { name: 'Own heroes', steps: [10, 25, 40], p: 40 },
+  { name: 'Own heroes', steps: [20, 30, 40], p: 23 },
   { name: 'Open packs', steps: [5, 25, 100], p: 31 },
-  { name: 'Reach level', steps: [5, 10, 20, 40], p: 7 },
+  { name: 'Reach level', steps: [5, 10, 20, 30, 50], p: 7 },
   { name: 'Win Draft battles', steps: [5, 25, 100], p: 3 }
 ];
 const HEROES = [
@@ -705,6 +821,15 @@ const RARE = [
   { name: 'Win with your last hero after the enemy still had all three', feat: 'vhard' },
   { name: 'Win 5 battles in a row', feat: 'hard' }
 ];
+
+/* day one: the steps past play had already reached (only these five achievements carry over, per the spec) */
+const D1 = (name, steps, n, unit = '') => steps.slice(0, n).map((s, i) => [name, fmt(s) + unit, STEP_PAY[i]]);
+const DAYONE = {
+  small: D1('Win battles', [10, 50, 200, 1000], 2),
+  big: [...D1('Reach level', [5, 10, 20, 30, 50], 5), ...D1('Win battles', [10, 50, 200, 1000], 4), ...D1('Own heroes', [20, 30, 40], 1), ...D1('Own holographics', [1, 5, 10, 20, 40], 1), ...D1('Best Survival run', [3, 5, 7], 1, ' wins')],
+  most: [...D1('Win battles', [10, 50, 200, 1000], 4), ...D1('Best Survival run', [3, 5, 7], 3, ' wins'), ...D1('Own heroes', [20, 30, 40], 3), ...D1('Own holographics', [1, 5, 10, 20, 40], 5), ...D1('Reach level', [5, 10, 20, 30, 50], 5)]
+};
+const HOLO_PRICE = 200;
 
 /* =====================================================================================
    Page state
@@ -802,7 +927,7 @@ function earned() {
   return { n, sh };
 }
 function drawBook() {
-  const rows = VP === 'desk' ? 6 : 4, cards = PLACE === 'B' && book.view === 'cards';
+  const rows = VP === 'desk' ? 6 : 4, cards = book.view === 'cards';
   const list = book.sec === 'general' ? GENERAL : book.sec === 'heroes' ? HEROES : RARE;
   const per = book.sec === 'rare' ? 2 : rows, pages = Math.max(1, Math.ceil(list.length / (per * 2)));
   book.page = Math.max(0, Math.min(pages - 1, book.page));
@@ -813,9 +938,9 @@ function drawBook() {
   const e = earned();
   abook.innerHTML = `
   <div class="abook-top">
-    ${PLACE === 'A' ? `<h2 class="abook-title">Achievements</h2>${tabs}`
+    ${PLACE === 'A' && !cards ? `<h2 class="abook-title">Achievements</h2>${tabs}`
       : `<button type="button" class="brass-btn sq" title="Filter">${I.filter}</button>
-         <div class="seg"><button type="button" class="brass-btn" data-view="cards" aria-pressed="${cards}">Cards</button><button type="button" class="brass-btn" data-view="ach" aria-pressed="${!cards}">Achievements</button></div>${cards ? '' : tabs}`}
+         <div class="seg"${PLACE === 'A' ? ' hidden' : ''}><button type="button" class="brass-btn" data-view="cards" aria-pressed="${cards}">Cards</button><button type="button" class="brass-btn" data-view="ach" aria-pressed="${!cards}">Achievements</button></div>${cards ? '' : tabs}`}
     <div class="abook-shards">${SHARD}<span>${fmt(S.shards)}</span></div>
     <button type="button" class="game-close-btn" data-go="close" title="Close">${I.close}</button>
   </div>
@@ -1222,6 +1347,145 @@ async function battleEnd(r) {
   }
 }
 
+/* ---- NOT YET APPROVED: the Binder's large card view, with Craft holographic ---- */
+const GEM = (k, v) => `<div class="card-gem card-gem-${k}">${I[k]}<b class="card-gem-value">${v}</b></div>`;
+const STAR_ICON = '<svg class="binder-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.600.9-4.800 4.600 1.200 6.600L12 17.500l-5.900 3.200 1.200-6.600L2.500 9.500l6.600-.9z"/></svg>';
+const HOLO_ICON = '<svg class="binder-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 2.500l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><path d="M18.500 13.500l1 2.800 2.800 1-2.800 1-1 2.800-1-2.800-2.800-1 2.800-1z"/></svg>';
+const OWNED_ICON = '<svg class="binder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.500 12.500l5 5L19.500 7"/></svg>';
+const FOIL = '<div class="card-sheen"></div><div class="card-spark"></div>';
+function largeCard(holo) {
+  return `<div class="hero-card hero-layout-card binder-large-card"><img class="card-art" src="${ART}" alt=""><div class="card-edge"></div>
+    <div class="card-stats">${GEM('hp', '16/16')}${GEM('defense', 6)}${GEM('accuracy', '+2')}${GEM('attack', '1D4')}</div>
+    <div class="card-lower"><div class="card-hero-name">Angel</div><div class="card-rule"></div><div class="card-details">
+      <div class="card-text-section"><h4><span class="card-type-label">Ability:</span> Health Link</h4><p>Deal 1D4 damage and link the target to the Angel. The next time Angel takes damage, it is also dealt to the target.</p></div>
+      <div class="card-text-section"><h4><span class="card-type-label">Special:</span> Resurrect</h4><p>Once: When an ally dies, resurrect them at half health.</p></div></div></div>${holo ? FOIL : ''}</div>`;
+}
+const FAV = `<button type="button" class="brass-btn binder-large-fav">${STAR_ICON}Add to favourites</button>`;
+function craftPanel(kind) {
+  const sh = S.shards, left = sh - HOLO_PRICE;
+  if (kind === 'owned') return `<div class="binder-owned"><p class="binder-craft-state">${HOLO_ICON} Owned, holographic.</p>${FAV}</div>`;
+  if (kind === 'done') return `<div class="binder-craft"><p class="binder-craft-state">${HOLO_ICON} Owned, holographic.</p><div class="binder-craft-done"><h3>Crafted!</h3><p>Angel is now holographic.</p></div></div>`;
+  if (kind === 'ask') return `<div class="binder-craft"><p class="binder-craft-state">${OWNED_ICON} Owned.</p>
+    <p class="binder-craft-ask">Craft the holographic <b>Angel</b> for <span class="binder-craft-nw">${SHARD}<b>${HOLO_PRICE}</b> shards?</span></p>
+    <p class="binder-craft-note">You will have <b>${left}</b> shards left.</p>
+    <div class="binder-craft-row"><button type="button" class="ui-btn" data-large="can">Cancel</button><button type="button" class="binder-craft-btn" data-large="forge">Yes, craft</button></div></div>`;
+  const btn = off => `<button type="button" class="binder-craft-btn two${off ? ' is-off' : ''}" data-large="${off ? 'msg' : 'ask'}"${off ? ' aria-disabled="true"' : ''}><span>Craft holographic</span><span class="binder-craft-price">${SHARD}${HOLO_PRICE} shards</span></button>`;
+  if (kind === 'cant') return `<div class="binder-craft"><p class="binder-craft-state">${OWNED_ICON} Owned.</p>${btn(true)}<p class="binder-craft-message" hidden>Not enough shards.</p>
+    <div class="binder-craft-short"><b>${SHARD}${HOLO_PRICE - sh} more shards needed</b><span class="binder-craft-meter"><span style="transform:scaleX(${sh / HOLO_PRICE})"></span></span><span class="binder-craft-have">You have ${sh} of ${HOLO_PRICE}.</span></div>
+    <p class="binder-craft-fine">A hero you already own, pulled from a pack, gives 10 shards.</p>${FAV}</div>`;
+  return `<div class="binder-craft"><p class="binder-craft-state">${OWNED_ICON} Owned.</p>${btn(false)}
+    <p class="binder-craft-note">You have ${SHARD}<b>${sh}</b> shards. You will have <b>${left}</b> left.</p>
+    <p class="binder-craft-fine">Adds the holographic finish to this card.</p>${FAV}</div>`;
+}
+function drawLarge(kind) {
+  const holo = kind === 'owned' || kind === 'done';
+  $('.cards-note', abook)?.remove(); $('.abook-top .abook-shards', abook)?.remove(); $('.abook-top .game-close-btn', abook)?.remove();
+  const d = document.createElement('div'); d.className = 'binder-large';
+  d.innerHTML = `<div class="binder-forge-dark"></div><div class="abook-shards">${SHARD}<span id="lshards">${fmt(S.shards)}</span></div>
+    <button type="button" class="game-close-btn binder-large-close" data-go="cards" title="Close">${I.close}</button>
+    <div class="binder-large-body"><div class="binder-forge-card">${largeCard(holo)}<div class="binder-forge"><div class="binder-forge-gloss"></div><div class="binder-forge-heat"></div><div class="binder-forge-white"></div><div class="binder-forge-glint"></div></div></div>
+    <div class="binder-panel-slot">${craftPanel(kind)}</div></div>`;
+  abook.appendChild(d);
+}
+/* the forge, shortened: shards leave the balance and cover the card in crystal, it heats white, the strike, and the
+   card is holographic (the live forge builds the crystal from many facets; the order and the look are the same) */
+async function holoForge(r) {
+  const large = $('.binder-large'), slot = $('.binder-panel-slot'), card = $('.binder-large-card'), dark = $('.binder-forge-dark'), bal = $('#lshards');
+  const gloss = $('.binder-forge-gloss'), heat = $('.binder-forge-heat'), white = $('.binder-forge-white'), glint = $('.binder-forge-glint'), wrap = $('.binder-forge-card'), k = K();
+  const before = S.shards; S.shards -= HOLO_PRICE;
+  if (!r.fast) {
+    slot.style.opacity = 0; r.anim(slot, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 });
+    dark.style.opacity = .55; r.anim(dark, [{ opacity: 0 }, { opacity: .55 }], { duration: 300 });
+    const a = box($('.abook-shards .shard-icon', large)), c = box(card), jobs = [];
+    for (let i = 0; i < 14; i++) {
+      const n = put('pt shardp', SHARD.replace('class="shard-icon"', ''), a.cx, a.cy, { '--sz': 20 * k + 'px' });
+      jobs.push(flight(r, n, { x: rnd(4, 26) * k, y: rnd(8, 30) * k }, { x: c.x + c.w * rnd(.15, .85) - a.cx, y: c.y + c.h * rnd(.12, .88) - a.cy },
+        { delay: 180 + i * 26, out: 120, hang: 0, dur: 600, bend: rnd(-50, 50) * k, s1: 1.5, spin: 160 }));
+    }
+    r.wait(300).then(() => countTo(r, v => { bal.textContent = fmt(v); }, before, S.shards, 500));
+    gloss.style.opacity = 1; r.anim(gloss, [{ opacity: 0 }, { opacity: 1 }], { duration: 500, delay: 650 });
+    await Promise.all(jobs); await r.wait(160);
+    /* heat */
+    heat.style.opacity = .9; r.anim(heat, [{ opacity: 0 }, { opacity: .35, offset: .6 }, { opacity: .9 }], { duration: 900, easing: 'ease-in' });
+    r.anim(wrap, [{ transform: 'translate(0,0)' }, { transform: 'translate(-2px,1px)' }, { transform: 'translate(2px,-1px)' }, { transform: 'translate(-1px,-1px)' }, { transform: 'translate(1px,1px)' }, { transform: 'translate(0,0)' }], { duration: 300, iterations: 3, easing: 'linear' });
+    await r.wait(900);
+  }
+  /* the strike: the card is holographic from here */
+  card.insertAdjacentHTML('beforeend', FOIL);
+  bal.textContent = fmt(S.shards);
+  gloss.style.opacity = heat.style.opacity = 0;
+  if (!r.fast) {
+    const c = box(card);
+    r.anim(white, [{ opacity: 1 }, { opacity: 1, offset: .2 }, { opacity: 0 }], { duration: 520, easing: 'ease-in' });
+    r.anim(wrap, [{ transform: 'scale(1.07)' }, { transform: 'scale(.985)', offset: .5 }, { transform: 'scale(1)' }], { duration: 420 });
+    ring(r, c.cx, c.cy, { size: 150, color: 'var(--pack-light)', to: 3.4, dur: 700 });
+    burst(r, c.cx, c.cy, { n: 26, dist: 190, size: 5, colors: ['var(--card-white)', 'var(--pack-glow)', 'var(--shard-hot)', 'var(--shard)'], dur: 1000, grav: 30 });
+    r.anim(glint, [{ transform: 'translateX(-100%)', opacity: 1 }, { transform: 'translateX(100%)', opacity: 1 }], { duration: 650, delay: 300, easing: 'ease-in-out' });
+    await r.wait(420);
+    dark.style.opacity = 0; r.anim(dark, [{ opacity: .55 }, { opacity: 0 }], { duration: 500 });
+  } else dark.style.opacity = 0;
+  slot.innerHTML = craftPanel('done'); slot.style.opacity = '';
+  r.anim(slot, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+  r.anim($('.binder-craft-done h3', slot), [{ transform: 'scale(2.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320 });
+  r.anim($('.binder-craft-done p', slot), [{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: 250 });
+  await r.wait(700);
+}
+
+/* ---- NOT YET APPROVED: the day-one summary. About as strong as a hard feat; the lines tick in and the total climbs ---- */
+async function dayOne(r, lines) {
+  const k = K(), W = stage.offsetWidth, H = stage.offsetHeight, n = lines.length, total = lines.reduce((s, l) => s + l[2], 0), cols = n > 6 ? 2 : 1;
+  ach.className = 'ach t2 dayone'; ach.hidden = false;
+  ach.style.setProperty('--d1w', (cols === 2 ? 520 : 350) + 'px');
+  ach.innerHTML = `<div class="ach-scrim"></div><div class="ach-center"><div class="ach-rays"></div><div class="ach-ring"></div>
+    <div class="ach-pos"><div class="ach-plaque"><div class="ach-clip"><i class="ach-glint"></i></div>
+      <div class="d1-head"><div class="ach-medal">${MEDAL[1]}</div><div class="ach-body"><div class="ach-kicker">Achievements</div><div class="ach-name">Past play earned ${n} achievement steps</div></div></div>
+      <div class="d1-list" style="--cols:${cols};--rows:${Math.ceil(n / cols)}">${lines.map(l => `<div class="d1-line"><span>${l[0]}: <b>${l[1]}</b></span><span>+${l[2]}${SHARD}</span></div>`).join('')}</div>
+      <div class="d1-foot"><div class="ach-reward">${SHARD}<span id="d1total">+${fmt(total)}</span><span class="ach-word">shards</span></div></div>
+    </div></div></div>`;
+  const q = s => $(s, ach), plaque = q('.ach-plaque'), scrim = q('.ach-scrim'), rays = q('.ach-rays'), medal = q('.ach-medal'), rew = q('.ach-reward'), tot = q('#d1total'), rows = $$('.d1-line', ach);
+  q('.ach-center').style.left = W / 2 + 'px'; q('.ach-center').style.top = H / 2 + 'px';
+  S.shards += total;
+  if (!ANIM) {
+    scrim.style.opacity = 1;
+    const tb = box($('.binder-tile')), g = put('gain shards', `${SHARD}+${fmt(total)}`, 0, 0);
+    g.style.left = Math.max(4, Math.min(W - g.offsetWidth - 4, tb.cx - g.offsetWidth / 2)) + 'px'; g.style.top = tb.y - g.offsetHeight - 6 * k + 'px';
+    await r.hold(2200 + 60 * n); g.remove(); ach.hidden = true; ach.innerHTML = ''; return;
+  }
+  const step = Math.min(90, 1100 / n), start = 620;
+  scrim.style.opacity = 1; r.anim(scrim, [{ opacity: 0 }, { opacity: 1 }], { duration: 280 });
+  rays.style.opacity = .5; r.anim(rays, [{ opacity: 0 }, { opacity: .5 }], { duration: 500, delay: 150 });
+  r.loop(rays, [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: 16000 });
+  r.anim(plaque, [{ transform: 'scale(.5)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: .5 }, { transform: 'scale(.98)', offset: .78 }, { transform: 'none', opacity: 1 }], { duration: 540, delay: 80 });
+  r.anim(q('.ach-ring'), [{ transform: 'scale(.3)', opacity: 1 }, { transform: 'scale(5)', opacity: 0 }], { duration: 800, delay: 300 });
+  r.anim(medal, [{ transform: 'scale(2.4) rotate(-30deg)', opacity: 0 }, { transform: 'scale(.88)', opacity: 1, offset: .6 }, { transform: 'none', opacity: 1 }], { duration: 440, delay: 300, easing: 'ease-in' });
+  rows.forEach((l, i) => r.anim(l, [{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: start + i * step }));
+  r.anim(q('.ach-glint'), [{ transform: 'translateX(-130%)' }, { transform: 'translateX(420%)' }], { duration: 1000, delay: start + n * step, easing: 'ease-in-out' });
+  tot.textContent = '+0';
+  await r.wait(560);
+  { const m = box(medal); ring(r, m.cx, m.cy, { size: 50, color: 'var(--ember-glow)', to: 2.4, dur: 520 }); burst(r, m.cx, m.cy, { n: 14, dist: 70, colors: ['var(--ember-glow)', 'var(--pack-glow)', 'var(--brass-hi)'], dur: 850, grav: 24 }); }
+  await r.wait(start - 560);
+  let sum = 0;
+  for (const l of lines) { await r.wait(step); sum += l[2]; tot.textContent = '+' + fmt(sum); }
+  tot.textContent = '+' + fmt(total);
+  r.anim(rew, [{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(.96)' }, { transform: 'scale(1)' }], { duration: 420 });
+  await r.wait(1500 + Math.min(1500, 90 * n));       /* time to read: longer for a longer list */
+  const leave = async () => {
+    for (const e of [scrim, rays]) { const o = e.style.opacity; e.style.opacity = 0; r.anim(e, [{ opacity: o }, { opacity: 0 }], { duration: 450, easing: 'ease-in' }); }
+    plaque.style.opacity = 0; await r.anim(plaque, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-12px) scale(.96)' }], { duration: 300, easing: 'ease-in' });
+  };
+  await flyShards(r, $('.shard-icon', rew), { n: Math.max(4, Math.min(12, Math.round(total / 45))), size: 20, radius: 50, out: 260, hang: 260, dur: 620, stagger: 65, tier: 2, pay: fmt(total), spin: 200, leave });
+  for (const l of r.loops) l.cancel(); r.loops.length = 0;
+  ach.hidden = true; ach.innerHTML = '';
+  await r.wait(260);
+}
+/* for checking: is the plaque or the craft panel inside the frame? */
+window.chk = () => { const out = [], W = stage.offsetWidth, H = stage.offsetHeight;
+  for (const s of ['.ach-plaque', '.binder-craft', '.binder-owned', '.binder-large-card']) { const e = $(s); if (!e) continue; const b = box(e);
+    out.push(s + ' ' + [b.x, b.y, b.x + b.w, b.y + b.h].map(Math.round).join(',') + (b.x < 0 || b.y < 0 || b.x + b.w > W || b.y + b.h > H ? ' OUT' : '')); }
+  $$('.d1-line,.binder-craft-btn,.binder-craft-ask,.ui-btn').forEach(e => { if (e.scrollWidth > e.clientWidth + 1) out.push('WIDE ' + e.className + ' ' + e.scrollWidth + '/' + e.clientWidth); });
+  let small = 0; $$('.ach *, .binder-large *').forEach(el => { if (!el.closest('.hero-card') && el.children.length === 0 && el.textContent.trim() && parseFloat(getComputedStyle(el).fontSize) < 12) small++; });
+  out.push('under12 ' + small); return out.join(' | '); };
+
 /* =====================================================================================
    The states
    ===================================================================================== */
@@ -1244,6 +1508,15 @@ const STATES = [
   { g: '4 · The achievements book', id: 'book-rare', label: 'Rare feats', note: 'The rare ones get a framed plate and a medal. The medal is dark until the feat is done.', book: 'rare' },
   { g: '4 · The achievements book', id: 'binder-cards', label: 'B only: the Binder\'s Cards side', note: '<b>Placement B:</b> the Binder gets two brass buttons beside the filter button, Cards and Achievements.', book: 'general', view: 'cards', onlyB: true },
   { g: '5 · End of battle', id: 'battle-end', label: 'Win, with bonus lines', note: 'The coin lines come in one after another: the win, then <b>First win of the day +5</b> and <b>3 wins in a row +2</b> in gold; the total climbs.', over: true, seq: r => battleEnd(r) }
+,
+  { g: '6 · Not yet approved', id: 'day-one-small', label: 'Day one: a little (2 lines, 30 shards)', note: '<b>The first visit after this goes live.</b> One plaque for what past play had already earned; the shards fly into the Binder. It plays before any other achievement.', seq: r => dayOne(r, DAYONE.small) },
+  { g: '6 · Not yet approved', id: 'day-one-big', label: 'Day one: a lot (12 lines, 480 shards)', note: '<b>A long-time player.</b> The lines tick in, the total climbs, a little longer to read, then the shards fly into the Binder.', seq: r => dayOne(r, DAYONE.big) },
+  { g: '6 · Not yet approved', id: 'day-one-most', label: 'Day one: the most there can be (20 lines)', note: '<b>Every step of the five achievements that carry over</b> (wins, best Survival run, heroes, holographics, level): 20 lines, 890 shards. This is the longest it can ever be.', seq: r => dayOne(r, DAYONE.most) },
+  { g: '6 · Not yet approved', id: 'holo-can', label: 'Craft holographic: enough shards', note: '<b>A card you own, not holographic yet.</b> The same leather panel as crafting a hero. Tap the button to see the question.', large: 'can', pre: s => { s.shards = 260; } },
+  { g: '6 · Not yet approved', id: 'holo-cant', label: 'Craft holographic: not enough', note: '<b>150 shards, 200 needed.</b> The button is grey and the panel says how many more are needed. Tap the grey button for the "Not enough shards." message.', large: 'cant', pre: s => { s.shards = 150; } },
+  { g: '6 · Not yet approved', id: 'holo-ask', label: 'The question', note: '<b>The same confirm step as crafting a hero.</b> Only "Yes, craft" spends the shards.', large: 'ask', pre: s => { s.shards = 260; } },
+  { g: '6 · Not yet approved', id: 'holo-forge', label: 'The forge ends holographic', note: '<b>After "Yes, craft".</b> The existing forge (shortened here): shards cover the card in crystal, it heats, the strike, and the card is holographic. No coloured border on the card, only the foil on its face.', large: 'ask', pre: s => { s.shards = 260; }, seq: r => holoForge(r) },
+  { g: '6 · Not yet approved', id: 'holo-owned', label: 'Already holographic', note: '<b>As today:</b> "Owned, holographic." and the favourites button; no craft button.', large: 'owned', pre: s => { s.shards = 60; } }
 ];
 const byId = id => STATES.find(s => s.id === id) || STATES[0];
 
@@ -1258,6 +1531,8 @@ function go(id) {
   over.hidden = !st.over; abook.hidden = !st.book;
   if (st.over) drawOver();
   if (st.book) { book = { sec: st.book, page: 0, view: st.view || 'ach' }; drawBook(); }
+  if (st.large) { abook.hidden = false; book = { sec: 'general', page: 0, view: 'cards' }; drawBook(); drawLarge(st.large); }
+  stage.classList.toggle('still', !ANIM);
   marks();
   $('#caption').innerHTML = st.note + (st.seq ? (ANIM ? ' <i>(Tap the frame to skip.)</i>' : ' <i>Animations are off: the values just change.</i>') : '');
   const r = run = new Run();
@@ -1310,6 +1585,9 @@ stage.addEventListener('click', e => {
   if (b.dataset.go === 'book') go('book-general');
   else if (b.dataset.go === 'binder' && PLACE === 'B') go('binder-cards');
   else if (b.dataset.go === 'close') go('panel');
+  else if (b.dataset.go === 'cards') go(PLACE === 'B' ? 'binder-cards' : 'panel');
+  else if (b.dataset.large === 'msg') { const m = $('.binder-craft-message'); if (m) m.hidden = false; }
+  else if (b.dataset.large) go('holo-' + b.dataset.large);
   else if (b.dataset.sec) go('book-' + b.dataset.sec);
   else if (b.dataset.view) go(b.dataset.view === 'cards' ? 'binder-cards' : 'book-general');
   else if (b.dataset.turn) { book.page += +b.dataset.turn; drawBook(); }
