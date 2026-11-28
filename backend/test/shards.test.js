@@ -1,4 +1,5 @@
-// Shard balance storage: the shards column, savePack adding shards, craftHero spending them, and shards on user objects.
+// Shard balance storage: the shards column, savePack adding shards, craftHero and craftHolo spending them, and shards on
+// user objects.
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -10,7 +11,7 @@ const { createNodeDriver } = require('../sql/nodeDriver');
 const { createHub } = require('../realtime/hub');
 const { createRouter, handleFetch } = require('../http/router');
 const { createGameServer } = require('../gameServer');
-const { PACK_PRICE, REPEAT_SHARDS, CRAFT_PRICE } = require('../packs');
+const { PACK_PRICE, REPEAT_SHARDS, CRAFT_PRICE, HOLO_CRAFT_PRICE } = require('../packs');
 const { createTestDatabase, createUser } = require('./support/db');
 
 // createTables issues its statements synchronously; let their callbacks (microtasks) run.
@@ -171,6 +172,34 @@ describe('craftHero', () => {
     assert.equal(user.shards, 0);
     assert.equal(user.available_heroes.length, 2, 'exactly one new hero');
     assert.deepEqual(user.available_heroes, won[0].available_heroes);
+  });
+});
+
+describe('craftHolo', () => {
+  let env, database;
+  before(async () => { env = await createTestDatabase(); database = env.database; });
+  after(async () => { await env.cleanup(); });
+
+  test('craftHolo spends 200 shards and adds the holographic', async () => {
+    const id = await createUser(database, 'holo1', { heroes: ['Fighter', 'Bard'], victoryPoints: 30 });
+    await setShards(database, id, HOLO_CRAFT_PRICE + 7);
+    const result = await database.craftHolo(id, 'Bard', HOLO_CRAFT_PRICE);
+    assert.deepEqual(result, { success: true, shards: 7, holo_heroes: ['Bard'] });
+    const user = await database.getUserById(id);
+    assert.equal(user.shards, 7);
+    assert.deepEqual(user.holo_heroes, ['Bard']);
+    assert.deepEqual(user.available_heroes, ['Fighter', 'Bard'], 'the owned heroes are untouched');
+    assert.equal(user.victory_points, 30, 'coins are untouched');
+  });
+
+  test('craftHolo refuses with 199 shards', async () => {
+    const id = await createUser(database, 'holo2', { heroes: ['Fighter'] });
+    await setShards(database, id, HOLO_CRAFT_PRICE - 1);
+    const result = await database.craftHolo(id, 'Fighter', HOLO_CRAFT_PRICE);
+    assert.deepEqual(result, { success: false, error: 'Not enough shards.' });
+    const user = await database.getUserById(id);
+    assert.equal(user.shards, HOLO_CRAFT_PRICE - 1);
+    assert.deepEqual(user.holo_heroes, []);
   });
 });
 

@@ -124,6 +124,9 @@ describe('shop', () => {
   };
   const pack = user => call('/api/shop/purchase-pack', { token: user.token, body: { userId: user.id } });
   const craft = (user, body) => call('/api/shop/craft', { token: user.token, body: { userId: user.id, ...body } });
+  const craftHolo = (user, body) => call('/api/shop/craft-holo', { token: user.token, body: { userId: user.id, ...body } });
+  const setHolo = (id, holo) => new Promise((resolve, reject) => database.db.run(
+    'UPDATE users SET holo_heroes = ? WHERE id = ?', [JSON.stringify(holo), id], err => (err ? reject(err) : resolve())));
 
   test('every endpoint requires a login token', async () => {
     const user = await newUser(50, { shards: 100 });
@@ -295,6 +298,114 @@ describe('shop', () => {
     assert.equal(after.available_heroes.length, 11);
   });
 
+  test('crafting a holographic needs a login', async () => {
+    const user = await newUser(0, { shards: 200 });
+    const res = await call('/api/shop/craft-holo', { body: { userId: user.id, heroName: 'Fighter' } });
+    assert.equal(res.status, 401);
+    const after = await database.getUserById(user.id);
+    assert.equal(after.shards, 200);
+    assert.deepEqual(after.holo_heroes, []);
+  });
+
+  test('it spends 200 and the holographic is owned', async () => {
+    const user = await newUser(0, { shards: 230 });
+    const res = await craftHolo(user, { heroName: 'Fighter' });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.success, true);
+    assert.equal(res.json.heroName, 'Fighter');
+    assert.equal(res.json.hero.name, 'Fighter');
+    assert.equal(res.json.shards, 30);
+    assert.deepEqual(res.json.holo_heroes, ['Fighter']);
+    const after = await database.getUserById(user.id);
+    assert.equal(after.shards, 30);
+    assert.deepEqual(after.holo_heroes, ['Fighter']);
+    assert.deepEqual(res.json.available_heroes, after.available_heroes);
+    assert.equal(after.available_heroes.length, 10, 'no hero is added');
+  });
+
+  test('a holographic craft needs a hero name', async () => {
+    const user = await newUser(0, { shards: 200 });
+    const res = await craftHolo(user, {});
+    assert.equal(res.status, 400);
+    assert.equal(res.json.message, 'Hero name is required');
+    assert.equal((await database.getUserById(user.id)).shards, 200);
+  });
+
+  test('the holographic of an unknown or disabled hero cannot be crafted', async () => {
+    const user = await newUser(0, { shards: 200, heroes: [...starters, disabledHero] });
+    for (const heroName of ['Nobody At All', disabledHero]) {
+      const res = await craftHolo(user, { heroName });
+      assert.equal(res.status, 400);
+      assert.equal(res.json.message, 'Hero not available');
+    }
+    const after = await database.getUserById(user.id);
+    assert.equal(after.shards, 200);
+    assert.deepEqual(after.holo_heroes, []);
+  });
+
+  test('the holographic of a hero not owned cannot be crafted', async () => {
+    const user = await newUser(0, { shards: 200 });
+    const res = await craftHolo(user, { heroName: unowned });
+    assert.equal(res.status, 400);
+    assert.equal(res.json.message, "You don't have this hero yet.");
+    const after = await database.getUserById(user.id);
+    assert.equal(after.shards, 200);
+    assert.deepEqual(after.holo_heroes, []);
+    assert.equal(after.available_heroes.includes(unowned), false);
+  });
+
+  test('a holographic already owned cannot be crafted', async () => {
+    const user = await newUser(0, { shards: 200 });
+    await setHolo(user.id, ['Fighter']);
+    const res = await craftHolo(user, { heroName: 'Fighter' });
+    assert.equal(res.status, 400);
+    assert.equal(res.json.message, 'You already have this holographic.');
+    const after = await database.getUserById(user.id);
+    assert.equal(after.shards, 200);
+    assert.deepEqual(after.holo_heroes, ['Fighter']);
+  });
+
+  test('a holographic craft needs 200 shards', async () => {
+    const user = await newUser(500, { shards: 199 });
+    const res = await craftHolo(user, { heroName: 'Fighter' });
+    assert.equal(res.status, 400);
+    assert.equal(res.json.message, 'Not enough shards.');
+    const after = await database.getUserById(user.id);
+    assert.equal(after.shards, 199);
+    assert.equal(after.victory_points, 500);
+    assert.deepEqual(after.holo_heroes, []);
+  });
+
+  test('two holographic crafts at once with 200 shards make exactly one', async () => {
+    const user = await newUser(0, { shards: 200 });
+    const results = await Promise.all([craftHolo(user, { heroName: 'Fighter' }), craftHolo(user, { heroName: 'Cleric' })]);
+    assert.equal(results.filter(r => r.status === 200).length, 1);
+    const refused = results.filter(r => r.status === 400);
+    assert.equal(refused.length, 1);
+    assert.equal(refused[0].json.message, 'Not enough shards.');
+    const after = await database.getUserById(user.id);
+    assert.equal(after.shards, 0);
+    assert.equal(after.holo_heroes.length, 1);
+  });
+
+  test('a pack still treats a crafted holographic as a repeat', async () => {
+    // random 0 draws the first enabled hero and makes it holographic
+    const first = enabled[0];
+    const user = await newUser(20, { shards: 200, heroes: [...new Set([...starters, first])] });
+    assert.equal((await craftHolo(user, { heroName: first })).status, 200);
+    random = () => 0;
+    const res = await pack(user);
+    assert.equal(res.status, 200);
+    assert.equal(res.json.card.name, first);
+    assert.equal(res.json.card.holo, true);
+    assert.equal(res.json.card.kind, 'repeat');
+    assert.equal(res.json.shardsGained, 10);
+    assert.equal(res.json.shards, 10);
+    const after = await database.getUserById(user.id);
+    assert.equal(after.shards, 10);
+    assert.deepEqual(after.holo_heroes, [first]);
+  });
+
   test('the rotation and purchase-hero routes are gone', async () => {
     const user = await newUser(50);
     assert.equal((await call('/api/shop/rotation', { token: user.token, method: 'GET' })).status, 404);
@@ -336,6 +447,30 @@ describe('shop', () => {
     // "Craft cards" step 1 is one craft: its 10 shards are paid after the craft
     assert.equal((await database.getAchievementSteps(user.id)).g_crafts, 1);
     assert.equal((await database.getUserById(user.id)).shards, 10);
+  });
+
+  test('a holographic craft moves "Craft cards" and "Own holographics"', async () => {
+    const shop = shopWith(new ProgressService({ database, getHeroes: () => heroList }));
+    const user = await newUser(0, { shards: 200 });
+    const res = await postTo(shop, '/api/shop/craft-holo', user, { heroName: 'Fighter' });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.shards, 0, 'the reply leaves out the step shards the craft just paid');
+    assert.equal((await database.getCounters(user.id)).crafts, 1);
+    const steps = await database.getAchievementSteps(user.id);
+    assert.equal(steps.g_crafts, 1);
+    assert.equal(steps.g_holo, 1);
+    // Step 1 of each pays 10 shards after the craft
+    assert.equal((await database.getUserById(user.id)).shards, 20);
+  });
+
+  test('a refused holographic craft pays and counts nothing', async () => {
+    const shop = shopWith(new ProgressService({ database, getHeroes: () => heroList }));
+    const user = await newUser(0, { shards: 199 });
+    const res = await postTo(shop, '/api/shop/craft-holo', user, { heroName: 'Fighter' });
+    assert.equal(res.status, 400);
+    assert.equal((await database.getCounters(user.id)).crafts || 0, 0);
+    assert.equal((await database.getAchievementSteps(user.id)).g_crafts || 0, 0);
+    assert.equal((await database.getUserById(user.id)).shards, 199);
   });
 
   test('a pack still opens when progress fails', async () => {

@@ -1263,6 +1263,29 @@ class Database {
     });
   }
 
+  // Crafts a hero's holographic in one guarded statement: spends `price` shards and adds the hero to the
+  // holographics only (the route checks the plain hero is owned). Applies only if the player still has `price`
+  // shards, so two simultaneous crafts can never spend the same shards twice.
+  // Resolves { success: true, shards, holo_heroes } or { success: false, error }.
+  async craftHolo(userId, heroName, price) {
+    const user = await this.getUserById(userId);
+    if (!user) return { success: false, error: 'User not found' };
+    if (user.shards < price) return { success: false, error: 'Not enough shards.' };
+
+    const updatedHolo = [...new Set([...user.holo_heroes, heroName])];
+    return new Promise((resolve, reject) => {
+      this.db.run(
+        'UPDATE users SET shards = shards - ?, holo_heroes = ? WHERE id = ? AND shards >= ?',
+        [price, JSON.stringify(updatedHolo), userId, price],
+        function(err) {
+          if (err) return reject(err);
+          if (this.changes !== 1) return resolve({ success: false, error: 'Not enough shards.' });
+          resolve({ success: true, shards: user.shards - price, holo_heroes: updatedHolo });
+        }
+      );
+    });
+  }
+
   async updateHeroUsage(userId, heroName) {
     return new Promise((resolve, reject) => {
       this.getPlayerStats(userId)
