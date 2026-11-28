@@ -581,5 +581,195 @@ test('an account with all 40 heroes, 500 coins and level 20 loads unchanged, buy
   assert.equal(after.level, 21);
   assert.equal(after.victory_points, 500);
   assert.equal(after.available_heroes.length, 40);
-  assert.equal(after.shards, pack.shards);
+  // The pack ran the day-one credit (40 heroes, 3 holographics, level 20): its shards land after the pack reply
+  const credited = (await testDb.database.getReveals(id)).reduce((n, r) => n + (r.payload.shards || 0), 0);
+  assert.ok(credited > 0);
+  assert.equal(after.shards, pack.shards + credited);
+});
+
+// ---- Quests, reveals and achievements over the wire ----
+
+// An account logged in over the router: its id and its newest token (a new login replaces the old token)
+async function account(username) {
+  await api('POST', '/api/register', { username, password: 'secret1' });
+  const login = (await api('POST', '/api/login', { username, password: 'secret1' })).json;
+  return { id: login.user.id, token: login.token };
+}
+// A new socket (a device) authenticated as the account
+function device({ id, token }) {
+  const client = connect();
+  client.send('authenticate', { userId: id, token });
+  return client;
+}
+// Asks for the pending reveals and waits for this answer
+async function askReveals(client) {
+  client.frames.length = 0;
+  client.send('get-reveals');
+  return client.waitFor('reveals');
+}
+const runSql = (sql, params) => new Promise((resolve, reject) => testDb.database.db.run(sql, params, e => (e ? reject(e) : resolve())));
+const plaque = id => ({ kind: 'achievement', achievementId: id, tab: 'heroes', text: 'A feat', strength: 'hero', step: null,
+  stepTarget: null, shards: 60, totalsBefore: { shards: 0 } });
+
+test('get-quests answers three dailies, the weekly, reset times, and the old fields', async () => {
+  const c = await loggedInClient('questList1');
+  const { userId } = await c.waitFor('authentication-success');
+  await presetUnfinishable(userId);
+  c.send('get-quests');
+  const q = await c.waitFor('quests-update');
+  assert.deepEqual(q.daily.map(d => d.id), ['d_draft2', 'd_win2', 'd_crit2']);
+  assert.deepEqual(q.daily[1], {
+    id: 'd_win2', scope: 'daily', text: 'Win 2 battles', progress: 0, target: 2, completed: false, reward: { coins: 10, xp: 15 },
+  });
+  assert.equal(q.weekly.id, 'w_play20');
+  assert.equal(q.weekly.target, 20);
+  assert.equal(q.dailyResetAt, '2026-11-29T00:00:00.000Z');
+  assert.equal(q.weeklyResetAt, '2026-11-30T00:00:00.000Z');
+  // For pages from before the daily/weekly split
+  assert.equal(q.quests.length, 4);
+  assert.deepEqual(q.quests, [...q.daily, q.weekly]);
+  assert.deepEqual(q.completed, []);
+});
+
+test('a finished battle sends both players a fresh quest list', async () => {
+  const quitter = await loggedInClient('questEndQ1');
+  const stayer = await loggedInClient('questEndS1');
+  const { userId: quitterId } = await quitter.waitFor('authentication-success');
+  const { userId: stayerId } = await stayer.waitFor('authentication-success');
+  await presetUnfinishable(quitterId);
+  await presetUnfinishable(stayerId);
+  quitter.send('join-game', { name: 'Quinn', mode: 'random' });
+  stayer.send('join-game', { name: 'Sam', mode: 'random' });
+  await quitter.waitFor('game-start', s => s.gameState && s.gameState.phase === 'battle');
+  quitter.send('surrender-game');
+
+  const won = await stayer.waitFor('quests-update');
+  const quit = await quitter.waitFor('quests-update');
+  const progressOf = (list, id) => [...list.daily, list.weekly].find(x => x.id === id).progress;
+  assert.equal(progressOf(won, 'd_win2'), 1);
+  assert.equal(progressOf(won, 'w_play20'), 1);
+  assert.equal(won.quests.length, 4);
+  assert.deepEqual(won.completed, []);
+  // Quitting before losing a hero moves no quest
+  assert.equal(progressOf(quit, 'd_win2'), 0);
+  assert.equal(progressOf(quit, 'w_play20'), 0);
+});
+
+test('get-reveals sends pending reveals and the account totals', async () => {
+  const acct = await account('reveal1');
+  const c = device(acct);
+  await c.waitFor('authentication-success');
+  const revealId = await testDb.database.addReveal(acct.id, 'achievement', null, plaque('h_monk'));
+  await testDb.database.getPlayerStats(acct.id);
+  await runSql('UPDATE users SET victory_points = 42, shards = 7 WHERE id = ?', [acct.id]);
+  await runSql('UPDATE player_stats SET level = 3, xp = 5 WHERE user_id = ?', [acct.id]);
+
+  const answer = await askReveals(c);
+  assert.deepEqual(answer.reveals, [{ ...plaque('h_monk'), id: revealId }]);
+  assert.deepEqual(answer.totals, { coins: 42, level: 3, xp: 5, shards: 7 });
+});
+
+test('reveals-seen deletes them', async () => {
+  const acct = await account('reveal2');
+  const c = device(acct);
+  await c.waitFor('authentication-success');
+  const first = await testDb.database.addReveal(acct.id, 'achievement', null, plaque('h_monk'));
+  const second = await testDb.database.addReveal(acct.id, 'achievement', null, plaque('h_wizard'));
+  assert.deepEqual((await askReveals(c)).reveals.map(r => r.id), [first, second]);
+
+  // Anything but a whole number is ignored
+  c.send('reveals-seen', { ids: [first, String(second), null, 1.5, { id: second }] });
+  assert.deepEqual((await askReveals(c)).reveals.map(r => r.id), [second]);
+  c.send('reveals-seen', { ids: [second] });
+  assert.deepEqual((await askReveals(c)).reveals, []);
+  assert.deepEqual(await testDb.database.getReveals(acct.id), []);
+});
+
+test("reveals-seen cannot delete another account's reveals", async () => {
+  const owner = await account('revealOwn1');
+  const other = await account('revealThf1');
+  const ownerDevice = device(owner);
+  const otherDevice = device(other);
+  await ownerDevice.waitFor('authentication-success');
+  await otherDevice.waitFor('authentication-success');
+  const revealId = await testDb.database.addReveal(owner.id, 'achievement', null, plaque('h_monk'));
+
+  // A userId in the message is not believed: only the sender's rows can go
+  otherDevice.send('reveals-seen', { ids: [revealId], userId: owner.id });
+  assert.deepEqual((await askReveals(otherDevice)).reveals, [], "the owner's reveal is never sent to someone else");
+  assert.deepEqual((await testDb.database.getReveals(owner.id)).map(r => r.id), [revealId]);
+  assert.deepEqual((await askReveals(ownerDevice)).reveals.map(r => r.id), [revealId]);
+});
+
+test('two devices get the same reveals and one "seen" clears both', async () => {
+  const phone = await account('revealDev1');
+  const phoneDevice = device(phone);
+  await phoneDevice.waitFor('authentication-success');
+  const revealId = await testDb.database.addReveal(phone.id, 'achievement', null, plaque('h_monk'));
+  const onPhone = await askReveals(phoneDevice);
+
+  // The same account on a computer (a new login; this server keeps one live socket per account)
+  const computerDevice = device(await account('revealDev1'));
+  await computerDevice.waitFor('authentication-success');
+  const onComputer = await askReveals(computerDevice);
+  assert.deepEqual(onComputer.reveals, onPhone.reveals);
+  assert.deepEqual(onComputer.reveals.map(r => r.id), [revealId]);
+
+  computerDevice.send('reveals-seen', { ids: [revealId] });
+  assert.deepEqual((await askReveals(computerDevice)).reveals, []);
+  // Back on the phone: nothing left to play
+  const phoneAgain = device(await account('revealDev1'));
+  await phoneAgain.waitFor('authentication-success');
+  assert.deepEqual((await askReveals(phoneAgain)).reveals, []);
+});
+
+test('the first login after go-live credits old progress once', async () => {
+  // An account from before go-live: 12 wins, the 10 starter heroes, level 1, no holographics
+  const acct = await account('dayOne1');
+  await testDb.database.getPlayerStats(acct.id);
+  await runSql('UPDATE player_stats SET total_wins = 12 WHERE user_id = ?', [acct.id]);
+
+  const c = device(acct);
+  await c.waitFor('authentication-success');
+  await server.gameManager.progress.runExclusive(acct.id, async () => {}); // the login's credit has run
+  assert.equal((await testDb.database.getCounters(acct.id)).wins, 12, 'the login itself ran the credit');
+
+  const first = await askReveals(c);
+  const summaries = first.reveals.filter(r => r.kind === 'summary');
+  assert.equal(summaries.length, 1);
+  assert.equal(summaries[0].steps, 1);
+  assert.equal(summaries[0].shards, 10);
+  assert.equal((await testDb.database.getAchievementSteps(acct.id)).g_wins, 1);
+  assert.equal(first.totals.shards, 10);
+
+  // A second login adds nothing
+  const again = device(await account('dayOne1'));
+  await again.waitFor('authentication-success');
+  const second = await askReveals(again);
+  assert.equal(second.reveals.filter(r => r.kind === 'summary').length, 1);
+  assert.equal(second.reveals.length, first.reveals.length);
+  assert.equal(second.totals.shards, 10);
+  assert.equal((await testDb.database.getCounters(acct.id)).wins, 12);
+});
+
+test('/api/achievements needs a login and answers 19, 40 and 7 entries', async () => {
+  const acct = await account('achView1');
+  const other = await account('achView2');
+  const get = async (path, token) => {
+    const res = await handleFetch(router, new Request('http://t' + path, {
+      method: 'GET',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }));
+    return { status: res.status, json: await res.json() };
+  };
+  assert.equal((await get('/api/achievements')).status, 401);
+  assert.equal((await get(`/api/achievements?userId=${other.id}`, acct.token)).status, 403, 'only the logged-in account');
+
+  const res = await get('/api/achievements', acct.token);
+  assert.equal(res.status, 200);
+  assert.equal(res.json.success, true);
+  assert.equal(res.json.tabs.general.length, 19);
+  assert.equal(res.json.tabs.heroes.length, 40);
+  assert.equal(res.json.tabs.rare.length, 7);
+  assert.equal(res.json.stepsTotal, 166);
 });

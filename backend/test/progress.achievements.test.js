@@ -335,6 +335,26 @@ describe('unseen reveals', () => {
     assert.ok(left.some(r => r.kind === 'quest' && r.questId === 'w_play20'));
   });
 
+  test('a "seen" from a device that fetched before a merge cannot delete the merged reveal', async () => {
+    const userId = await newPlayer({ dailies: ['d_play3', 'd_win2', 'd_crit2'] });
+    await service.recordBattle(credit(userId, { ending: 'loss' }));
+
+    // The first device fetches the reveals; a battle on the second device merges into them before the first says "seen"
+    const fetched = await service.getReveals(userId);
+    const oldPlay = fetched.find(r => r.questId === 'd_play3');
+    assert.equal(oldPlay.after, 1);
+    await service.recordBattle(credit(userId, { ending: 'loss' }));
+    assert.equal(await service.markSeen(userId, fetched.map(r => r.id)), 0);
+
+    const left = await service.getReveals(userId);
+    const play = left.filter(r => r.questId === 'd_play3');
+    assert.equal(play.length, 1);
+    assert.notEqual(play[0].id, oldPlay.id);
+    assert.equal(play[0].before, 0);
+    assert.equal(play[0].after, 2);
+    assert.ok(left.some(r => r.questId === 'w_play20' && r.before === 0 && r.after === 2));
+  });
+
   test('getReveals runs the day-one credit first', async () => {
     const userId = await newPlayer({ backfill: false });
     await database._run('UPDATE player_stats SET total_wins = 12 WHERE user_id = ?', [userId]);

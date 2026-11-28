@@ -517,6 +517,17 @@ router.get('/api/player-stats/:userId', async (req, res) => {
   }
 });
 
+// The logged-in account's achievements: each tab, steps done and shards earned (login token required)
+router.get('/api/achievements', auth.requireUser, async (req, res) => {
+  try {
+    const view = await progress.getAchievements(req.userId);
+    res.json({ success: true, ...view });
+  } catch (error) {
+    console.error('Get achievements error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load achievements' });
+  }
+});
+
 // API endpoint to update profile icon
 router.post('/api/update-profile-icon', auth.requireUser, async (req, res) => {
   try {
@@ -597,8 +608,12 @@ router.get('/api/favorite-heroes/:userId', async (req, res) => {
   }
 });
 
+// Quests, bonuses and achievements: the game manager counts every finished battle through it, the shop its packs
+// and crafts
+const progress = new ProgressService({ database, getHeroes });
+
 // Shop API endpoints (see shop.js): login token required, 20 coin one-card pack, crafting for 100 shards
-router.use('/api/shop', createShopRouter({ database, getHeroes, auth }));
+router.use('/api/shop', createShopRouter({ database, getHeroes, auth, progress }));
 
 router.get('/api/heroes', (req, res) => {
   try {
@@ -643,8 +658,6 @@ const gameManager = new GameManager(heroes, database);
 if (timing.reconnectGraceMs) gameManager.reconnectGraceMs = timing.reconnectGraceMs;
 if (timing.reconnectBudgetMs) gameManager.reconnectBudgetMs = timing.reconnectBudgetMs;
 if (timing.reconnectMinMs !== undefined) gameManager.reconnectMinMs = timing.reconnectMinMs;
-// Quests, bonuses and achievements: the game manager counts every finished battle through it
-const progress = new ProgressService({ database, getHeroes });
 gameManager.progress = progress;
 
 // The account behind a seat. A player who dropped out has no live socket session any more, but the
@@ -1027,6 +1040,12 @@ async function grantTutorialRewards(userId) {
   // Level-ups already pay coins, so only top up to the fixed reward
   const topUp = Math.max(0, TUTORIAL_REWARD_COINS - (xpUpdate.vpGained || 0));
   if (topUp > 0) await database.updateUserVictoryPoints(userId, topUp);
+  // The tutorial's level-up can reach "Reach level"; a progress failure never fails the reward
+  try {
+    await progress.checkLive(userId);
+  } catch (err) {
+    console.error('Failed to check achievements after the tutorial:', err.message);
+  }
   const after = await database.getUserById(userId);
   return {
     xpGained,
@@ -1136,7 +1155,8 @@ async function handleRegularGameCompletion(result) {
 
   // Each player's progress (and the day-one credit) is recorded before the win is added to player_stats below,
   // so the credit never already holds this battle's win (payBattle's coins wait for it too). Never rejects.
-  await gameManager.getProgressSettled(result.gameId);
+  const progressSettled = gameManager.getProgressSettled(result.gameId);
+  await progressSettled;
 
   // A friend room's opponent is chosen, so a win over a friend who quit at once pays no XP either
   const friendQuitEarly = !!gs.isFriendly && !!payout && Object.values(payout.endings).includes('quit_early');
@@ -1197,6 +1217,29 @@ async function handleRegularGameCompletion(result) {
     } catch (error) {
       console.error('❌ Error updating player stats for regular game:', error);
     }
+  }
+  await emitQuestLists(progressSettled, players);
+}
+
+// The quest list as the site reads it. `quests` (dailies then weekly) and an empty `completed` are only for pages
+// from before the daily/weekly split; finished quests now come as pending reveals.
+function questsMessage(view) {
+  return { ...view, quests: [...view.daily, view.weekly].filter(Boolean), completed: [] };
+}
+
+// After a counted battle is settled, each of its players with an account gets a fresh quest list (a battle that
+// does not count settles with no players in it, so nobody is sent one). Never throws.
+async function emitQuestLists(progressSettled, players) {
+  try {
+    const settled = (progressSettled && await progressSettled) || {};
+    for (const player of players) {
+      if (!player || !settled[player.id]) continue;
+      const userId = userIdOf(player.id);
+      if (!userId) continue;
+      io.to(player.id).emit('quests-update', questsMessage(await progress.getQuests(userId)));
+    }
+  } catch (error) {
+    console.error('❌ Error sending quest lists:', error);
   }
 }
 
@@ -1332,6 +1375,7 @@ async function checkSurvivalGameCompletion(result) {
     
     console.log('📡 Sent survival tie state updates to both players');
     await emitSurvivalBonuses(progressSettled, [player1, player2]);
+    await emitQuestLists(progressSettled, [player1, player2]);
     return;
   }
   
@@ -1444,6 +1488,7 @@ async function checkSurvivalGameCompletion(result) {
         });
       }
       await emitSurvivalBonuses(progressSettled, [winnerPlayer, loserPlayer]);
+      await emitQuestLists(progressSettled, [winnerPlayer, loserPlayer]);
     } else {
       console.log('❌ Could not find winner or loser player in game state');
     }
@@ -1624,6 +1669,9 @@ io.on('connection', (socket) => {
       return;
     }
     if (userId) {
+      // The day-one credit, queued before anything else on this login can read or add to the stats (a rejoined
+      // battle's result waits behind it). Not awaited by the reply.
+      progress.ensureBackfill(userId).catch(err => console.error('Failed to credit old progress:', err.message));
       // Check if user is already connected from another socket
       if (loggedInUsers.has(userId)) {
         const existingSocketId = loggedInUsers.get(userId);
@@ -2521,10 +2569,44 @@ io.on('connection', (socket) => {
     const userId = userSessions.get(socket.id);
     if (!userId) return;
     try {
-      const view = await progress.getQuests(userId);
-      socket.emit('quests-update', { ...view, quests: [...view.daily, view.weekly].filter(Boolean), completed: [] });
+      socket.emit('quests-update', questsMessage(await progress.getQuests(userId)));
     } catch (err) {
       console.error('Failed to load quests:', err.message);
+    }
+  });
+
+  // The reveals this account has not seen yet (on any device), with the account's totals now
+  socket.on('get-reveals', async () => {
+    const userId = userSessions.get(socket.id);
+    if (!userId) return;
+    try {
+      const reveals = await progress.getReveals(userId);
+      const user = await database.getUserById(userId);
+      socket.emit('reveals', {
+        reveals,
+        totals: {
+          coins: (user && user.victory_points) || 0,
+          level: (user && user.level) || 1,
+          xp: (user && user.xp) || 0,
+          shards: (user && user.shards) || 0,
+        },
+      });
+    } catch (err) {
+      console.error('Failed to load reveals:', err.message);
+    }
+  });
+
+  // Reveals the site has played: deleted for every device. Only this account's rows; anything but a whole number
+  // is ignored.
+  socket.on('reveals-seen', async (data) => {
+    const userId = userSessions.get(socket.id);
+    if (!userId) return;
+    const ids = (data && Array.isArray(data.ids) ? data.ids : []).filter(id => Number.isInteger(id));
+    if (ids.length === 0) return;
+    try {
+      await progress.markSeen(userId, ids);
+    } catch (err) {
+      console.error('Failed to mark reveals seen:', err.message);
     }
   });
   socket.on('get-survival-state', async () => {

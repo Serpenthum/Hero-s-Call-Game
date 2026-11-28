@@ -644,6 +644,14 @@ class Database {
     await this._run('UPDATE pending_reveals SET payload = ? WHERE id = ?', [JSON.stringify(payload), id]);
   }
 
+  // Stores a changed reveal under a new id and deletes the old row, so a "seen" for the old id (sent by a
+  // device that fetched it before the change) cannot delete the changed reveal. Resolves the new id.
+  async replaceReveal(userId, oldId, kind, mergeKey, payload) {
+    const id = await this.addReveal(userId, kind, mergeKey, payload);
+    await this._run('DELETE FROM pending_reveals WHERE user_id = ? AND id = ?', [userId, oldId]);
+    return id;
+  }
+
   // Deletes only the caller's own rows; resolves how many went.
   async deleteReveals(userId, ids) {
     const list = (ids || []).filter((id) => Number.isInteger(id));

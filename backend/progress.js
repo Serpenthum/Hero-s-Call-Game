@@ -451,7 +451,8 @@ class ProgressService {
   }
 
   // Stores the reveals. A quest reveal merges into an unseen one for the same quest: the first before and
-  // totalsBefore stay, the last after and done win.
+  // totalsBefore stay, the last after and done win. The merged reveal gets a new id, so a "seen" from a device
+  // that fetched the older version cannot delete it before it was shown.
   async _writeReveals(userId, pending) {
     if (pending.length === 0) return;
     const stored = pending.some(r => r.mergeKey) ? await this.database.getReveals(userId) : [];
@@ -459,7 +460,7 @@ class ProgressService {
       const existing = mergeKey ? stored.find(row => row.merge_key === mergeKey) : null;
       if (existing) {
         const merged = { ...payload, before: existing.payload.before, totalsBefore: existing.payload.totalsBefore };
-        await this.database.updateRevealPayload(existing.id, merged);
+        existing.id = await this.database.replaceReveal(userId, existing.id, kind, mergeKey, merged);
         existing.payload = merged;
       } else {
         const id = await this.database.addReveal(userId, kind, mergeKey || null, payload);

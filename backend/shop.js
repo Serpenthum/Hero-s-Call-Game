@@ -5,9 +5,20 @@
 const { createRouter } = require('./http/router');
 const { rollPack, PACK_PRICE, CRAFT_PRICE } = require('./packs');
 
-function createShopRouter({ database, getHeroes, auth, random = Math.random }) {
+function createShopRouter({ database, getHeroes, auth, random = Math.random, progress = null }) {
   const router = createRouter();
   router.use(auth.requireUser);
+
+  // "Open packs", "Craft cards" and the collection achievements move after the purchase is saved. A progress
+  // failure is logged and never fails the purchase.
+  async function countProgress(method, userId) {
+    if (!progress) return;
+    try {
+      await progress[method](userId);
+    } catch (error) {
+      console.error(`Failed to record shop progress (${method}):`, error.message);
+    }
+  }
 
   // Requests for the same user run one at a time (read balance -> spend -> write heroes)
   const queues = new Map();
@@ -36,6 +47,7 @@ function createShopRouter({ database, getHeroes, auth, random = Math.random }) {
 
       const purchase = await database.savePack(req.userId, { cost: PACK_PRICE, shards, addHeroes, addHolo });
       if (!purchase.success) return fail(res, 400, purchase.error);
+      await countProgress('afterPack', req.userId);
       const shown = { ...card, hero: heroes.find(h => h.name === card.name) };
       res.json({
         success: true,
@@ -70,6 +82,7 @@ function createShopRouter({ database, getHeroes, auth, random = Math.random }) {
 
       const crafted = await database.craftHero(req.userId, heroName, CRAFT_PRICE);
       if (!crafted.success) return fail(res, 400, crafted.error);
+      await countProgress('afterCraft', req.userId);
       res.json({
         success: true,
         heroName,

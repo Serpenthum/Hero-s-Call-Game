@@ -301,6 +301,64 @@ describe('shop', () => {
     assert.equal((await call('/api/shop/purchase-hero', { token: user.token, body: { userId: user.id, heroName: unowned } })).status, 404);
     assert.equal((await database.getUserById(user.id)).victory_points, 50);
   });
+
+  // The shop with a progress service: packs and crafts move their achievements once the purchase is saved
+  const { ProgressService } = require('../progress');
+  const shopWith = progress => {
+    const shop = createRouter();
+    shop.use('/api/shop', createShopRouter({ database, getHeroes: () => heroList, auth, random: () => random(), progress }));
+    return shop;
+  };
+  const postTo = async (shop, path, user, body = {}) => {
+    const res = await handleFetch(shop, new Request('http://t' + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user.token}` },
+      body: JSON.stringify({ userId: user.id, ...body })
+    }));
+    return { status: res.status, json: await res.json() };
+  };
+
+  test('a pack moves "Open packs"', async () => {
+    const shop = shopWith(new ProgressService({ database, getHeroes: () => heroList }));
+    const user = await newUser(20);
+    const res = await postTo(shop, '/api/shop/purchase-pack', user);
+    assert.equal(res.status, 200);
+    assert.equal((await database.getCounters(user.id)).packs, 1);
+  });
+
+  test('a craft moves "Craft cards"', async () => {
+    const shop = shopWith(new ProgressService({ database, getHeroes: () => heroList }));
+    const user = await newUser(0, { shards: 100 });
+    const res = await postTo(shop, '/api/shop/craft', user, { heroName: unowned });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.shards, 0);
+    assert.equal((await database.getCounters(user.id)).crafts, 1);
+    // "Craft cards" step 1 is one craft: its 10 shards are paid after the craft
+    assert.equal((await database.getAchievementSteps(user.id)).g_crafts, 1);
+    assert.equal((await database.getUserById(user.id)).shards, 10);
+  });
+
+  test('a pack still opens when progress fails', async () => {
+    const shop = shopWith({
+      afterPack() { throw new Error('progress is down'); },
+      afterCraft() { throw new Error('progress is down'); },
+    });
+    const user = await newUser(20);
+    const res = await postTo(shop, '/api/shop/purchase-pack', user);
+    assert.equal(res.status, 200);
+    assert.equal(res.json.success, true);
+    assert.equal(res.json.newVP, 0);
+    const after = await database.getUserById(user.id);
+    assert.equal(after.victory_points, 0);
+    assert.equal(after.available_heroes.length, 11);
+
+    // A progress call that rejects instead of throwing fails nothing either
+    const crafter = await newUser(0, { shards: 100 });
+    const rejecting = shopWith({ afterCraft: () => Promise.reject(new Error('progress is down')) });
+    const crafted = await postTo(rejecting, '/api/shop/craft', crafter, { heroName: unowned });
+    assert.equal(crafted.status, 200);
+    assert.ok((await database.getUserById(crafter.id)).available_heroes.includes(unowned));
+  });
 });
 
 describe('Survival team selection', () => {
