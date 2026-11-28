@@ -14,7 +14,8 @@ import config from '../../config';
 import BadgeSprite from '../badges/BadgeSprite';
 import BadgeToken from '../badges/BadgeToken';
 import type { Badge } from '../../battle/badges';
-import type { AchievementStrength, Reveal } from '../../types';
+import type { AchievementStrength, AchievementView, AchievementsView, Reveal } from '../../types';
+import type { AchievementsTab } from '../binder/AchievementsBook';
 import '../../styles/HeroCard.css';
 
 // The shop with canned replies, so it can be looked at without signing in: /#screens/shop?coins=12&owned=all
@@ -82,12 +83,120 @@ const DevShop: React.FC<{ query: string }> = ({ query }) => {
 // signedin=0: signed out. owned: some (default: the mockup's 27 of 40), all or none. holo: how many owned heroes are
 // holographic (5). hero: open on this hero. filter: the filter to open on (all, owned, favourites, holo, not-owned,
 // disabled). fail=1: the heroes request fails. shards: the shard balance (140). craft: ok (default), refuse (the
-// server says "Not enough shards."), old (an old server: 404) or slow (the reply takes 3 seconds).
+// server says "Not enough shards."), old (an old server: 404) or slow (the reply takes 3 seconds). achievements=old:
+// an old server with no achievements (404).
 const BINDER_NOT_OWNED = ['Assassin', 'Bomber', 'Champion', 'Cleric', 'Diplomat', 'Elementalist', 'Hoarder', 'Mech',
   'Plague Spreader', 'Shaman', 'Silencer', 'Timekeeper', 'Warden'];
 const BINDER_HOLO = ['Angel', 'Blood Hunter', 'Paladin', 'Ninja', 'Dragon Rider'];
 const BINDER_FAVOURITES = ['Arcane Archer', 'Barbarian', 'Blood Hunter', 'Monk', 'Wizard', 'Reaper'];
-const DevBinder: React.FC<{ query: string }> = ({ query }) => {
+// The achievements book: /#screens/achievements?tab=general (default), heroes or rare (the mockup's book-* states)
+const DEV_CAREER_PAY = [10, 20, 40, 80, 150];
+const DEV_FEAT_PAY = { hard: 60, very_hard: 120 };
+const devOwned = (hero?: string) => (hero ? { hero, owned: !BINDER_NOT_OWNED.includes(hero) } : {});
+const devCareer = (id: string, text: string, steps: number[], value: number, hero?: string): AchievementView => {
+  const paid = steps.filter(s => value >= s).length;
+  const done = paid >= steps.length;
+  return { id, text, kind: 'career', steps, value, done, shards: done ? 0 : DEV_CAREER_PAY[paid], ...devOwned(hero) };
+};
+const devFeat = (id: string, text: string, kind: 'hard' | 'very_hard', done: boolean, hero?: string): AchievementView =>
+  ({ id, text, kind, done, shards: DEV_FEAT_PAY[kind], ...devOwned(hero) });
+const devHeroId = (hero: string) => `h_${hero.toLowerCase().replace(/ /g, '_')}`;
+const DEV_HERO_VALUES = [0, 2, 7, 0, 31, 4, 0, 11, 26, 1, 0, 5];
+const devHero = (hero: string, text: string, steps: number[] | 'hard' | 'very_hard', i: number): AchievementView =>
+  (Array.isArray(steps)
+    ? devCareer(devHeroId(hero), text, steps, DEV_HERO_VALUES[i % DEV_HERO_VALUES.length] * Math.ceil(steps[0] / 5), hero)
+    : devFeat(devHeroId(hero), text, steps, hero === 'Monk', hero));
+function devAchievementBook(): AchievementsView {
+  const general = [
+    devCareer('g_wins', 'Win battles', [10, 50, 200, 1000], 63),
+    devCareer('g_draft_wins', 'Win Draft battles', [10, 50, 200], 3),
+    devCareer('g_survival_wins', 'Win Survival matches', [10, 50, 200], 12),
+    devCareer('g_best_survival', 'Best Survival run', [3, 5, 7], 7),
+    devCareer('g_one_left', 'Win with one hero left', [5, 25, 100], 9),
+    devCareer('g_second', 'Win going second', [10, 50], 28),
+    devCareer('g_streak', 'Wins in a row', [3, 5, 10], 4),
+    devCareer('g_won_heroes', 'Win with different heroes on your team', [10, 20, 40], 22),
+    devCareer('g_damage', 'Deal damage', [500, 5000, 25000], 6240),
+    devCareer('g_defeats', 'Defeat enemy heroes', [50, 500, 2500], 188),
+    devCareer('g_crits', 'Land critical hits', [25, 250, 1000], 71),
+    devCareer('g_heals', 'Heal HP', [100, 1000, 5000], 940),
+    devCareer('g_heroes', 'Own heroes', [20, 30, 40], 27),
+    devCareer('g_holo', 'Own holographics', [1, 5, 10, 20, 40], 6),
+    devCareer('g_packs', 'Open packs', [10, 50, 200], 31),
+    devCareer('g_crafts', 'Craft cards', [1, 5, 20], 0),
+    devCareer('g_dailies', 'Complete daily quests', [10, 50, 200], 38),
+    devCareer('g_weeklies', 'Complete weekly quests', [5, 20, 50], 3),
+    devCareer('g_level', 'Reach level', [5, 10, 20, 30, 50], 7),
+  ];
+  const heroes = ([
+    ['Ace', 'Turn a roll of 1 into a crit with Ace Up The Sleeve', [3, 10, 30]],
+    ['Angel', 'Resurrect an ally that then defeats an enemy', 'hard'],
+    ['Arcane Archer', 'Hit with Far Shot at full HP', [5, 25, 100]],
+    ['Assassin', 'Give Poison with Poison Strike', [15, 75, 300]],
+    ['Barbarian', 'Defeat heroes with Reckless Swing', [3, 15, 60]],
+    ['Beast Tamer', 'Deal damage with Command Attack', [40, 200, 800]],
+    ['Berserker', 'Deal 10 damage in one hit', 'hard'],
+    ['Blood Hunter', 'Deal damage with Crimson Rite', [40, 200, 800]],
+    ['Bomber', 'Defeat the hero that defeated Bomber, with Explosion', 'hard'],
+    ['Brawler', 'Hit with both attacks in one turn', [10, 40, 150]],
+    ['Cavalier', 'Allies hit Ridden Down enemies', [5, 25, 100]],
+    ['Champion', 'Win with Champion as your last hero standing', 'hard'],
+    ['Cleric', 'Allies hit thanks to Bless', [5, 25, 100]],
+    ['Diplomat', 'Allies deal damage with Declare War', [30, 150, 600]],
+    ['Dragon Rider', 'Defeat heroes with Fire Breath', [3, 15, 60]],
+    ['Druid', 'Heal HP', [30, 150, 600]],
+    ['Dual Defender', 'Stun enemies', [10, 40, 150]],
+    ['Elementalist', 'Hit 2 enemies with one Thunderclap', [10, 40, 150]],
+    ['Engineer', 'Turrets deal 10 damage in one battle', 'hard'],
+    ['Fighter', 'Defeat 2 heroes with one Cleave', 'hard'],
+    ['Hoarder', 'Collect Weapons', [10, 40, 150]],
+    ['Mech', 'Defeat 2 enemies with Self Destruct', 'hard'],
+    ['Medic', 'Heal HP with Emergency Heal', [30, 150, 600]],
+    ['Monk', 'Deflect 2 attacks in one battle', 'hard'],
+    ['Ninja', 'Vanish', [10, 40, 150]],
+    ['Paladin', 'Taunt enemies with Shield of Faith', [5, 25, 100]],
+    ['Piercer', "Deal Piercing Strike's extra 1D6", [5, 25, 100]],
+    ['Plague Spreader', 'Give 8 Poison in one battle', 'hard'],
+    ['Pyromancer', 'Defeat 2 heroes with one Incinerate', 'very_hard'],
+    ['Ranger', 'Deal damage with Ranger', [50, 250, 1000]],
+    ['Reaper', 'Heal to full with Soul Harvest', [3, 15, 60]],
+    ['Shaman', 'Hit with Elemental Strike at 3 Totems', [5, 25, 100]],
+    ['Shroomguard', 'Remove Poison from allies with Cleansing Spores', [5, 25, 100]],
+    ['Silencer', 'Silence enemies', [10, 40, 150]],
+    ['Sorcerer', 'Cast again with Twin Spell', [5, 25, 100]],
+    ['Swordsman', 'Land critical hits', [5, 25, 100]],
+    ['Timekeeper', 'Defeat heroes with Chrono Shift', [3, 15, 60]],
+    ['Warden', 'Shield Bash attackers', [10, 40, 150]],
+    ['Warlock', 'Heal HP with Vitality Drain', [25, 120, 500]],
+    ['Wizard', 'Defeat 2 heroes with one Fireball', 'hard'],
+  ] as [string, string, number[] | 'hard' | 'very_hard'][]).map(([hero, text, steps], i) => devHero(hero, text, steps, i));
+  const rare = [
+    devFeat('r_all_alive', 'Win with all three heroes alive', 'hard', true),
+    devFeat('r_one_hp', 'Win with a hero at exactly 1 HP', 'hard', false),
+    devFeat('r_two_one_action', 'Defeat 2 enemies with one action', 'hard', false),
+    devFeat('r_eight_turns', 'Win within 8 of your turns', 'hard', false),
+    devFeat('r_three_one_action', 'Defeat all 3 enemies with one action', 'very_hard', false),
+    devFeat('r_last_vs_three', 'Win with your last hero after the enemy still had all three', 'very_hard', false),
+    devFeat('r_full_hp_crit', 'Land a crit that defeats a hero at full HP', 'very_hard', false),
+  ];
+  let stepsDone = 0;
+  let stepsTotal = 0;
+  let shardsEarned = 0;
+  for (const a of [...general, ...heroes, ...rare]) {
+    if (a.steps) {
+      const paid = a.steps.filter(s => (a.value ?? 0) >= s).length;
+      stepsDone += paid;
+      stepsTotal += a.steps.length;
+      for (let i = 0; i < paid; i++) shardsEarned += DEV_CAREER_PAY[i];
+    } else {
+      stepsTotal += 1;
+      if (a.done) { stepsDone += 1; shardsEarned += a.shards; }
+    }
+  }
+  return { tabs: { general, heroes, rare }, stepsDone, stepsTotal, shardsEarned };
+}
+
+const DevBinder: React.FC<{ query: string; side?: 'achievements' }> = ({ query, side }) => {
   const params = new URLSearchParams(query);
   const signedIn = params.get('signedin') !== '0';
   const filterParam = params.get('filter');
@@ -115,6 +224,9 @@ const DevBinder: React.FC<{ query: string }> = ({ query }) => {
           return reply(url.includes('showAll=true') ? list : list.filter(h => !h.disabled));
         }
         if (url.includes('/api/favorite-heroes/')) return reply({ favoriteHeroes: favourites });
+        if (url.includes('/api/achievements')) {
+          return params.get('achievements') === 'old' ? reply({ error: 'Not found' }, 404) : reply({ success: true, ...devAchievementBook() });
+        }
         if (url.includes('/api/user/')) return reply({ success: true, user: { available_heroes: owned, holo_heroes: holo, shards } });
         if (url.includes('/api/shop/craft')) {
           if (craftMode === 'old') return reply({ error: 'Not found' }, 404);
@@ -146,6 +258,8 @@ const DevBinder: React.FC<{ query: string }> = ({ query }) => {
       userId={signedIn ? 1 : undefined}
       initialHero={params.get('hero') ?? undefined}
       initialView={{ ...DEFAULT_VIEW, filter }}
+      initialSide={side}
+      initialTab={(['general', 'heroes', 'rare'] as AchievementsTab[]).find(t => t === params.get('tab'))}
     />
   );
 };
@@ -391,12 +505,14 @@ const DevScreens: React.FC = () => {
       return <DevShop query={query} />;
     case 'binder':
       return <DevBinder query={query} />;
+    case 'achievements':
+      return <DevBinder query={query} side="achievements" />;
     case 'badges':
       return <DevBadges query={query} />;
     case 'tutorial':
       return <TutorialOverlay step={{ key: 'dev', text: 'This is your Binder. Every hero you own lives here.', showNext: true, nextLabel: 'Got it', anchor: 'center' }} onNext={noop} />;
     default:
-      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, badges, tutorial</div>;
+      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, tutorial</div>;
   }
 };
 

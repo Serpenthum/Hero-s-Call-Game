@@ -1,0 +1,258 @@
+// The Binder's Achievements side: three tabs (General, Heroes, Rare feats) above a book that shows every
+// achievement the server sent, with its steps, how far along it is and the shards it pays, and the status line.
+//
+// The page turn is the card pages' own (BinderBook): each half of the book is a slot holding the page lying there
+// and, during a turn, one face of the turning leaf. Pages are keyed by spread and their entries worked out once per
+// list, so no page is rebuilt while the leaf moves.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Shard from '../ui/Shard';
+import { NextIcon, PrevIcon } from './BinderIcons';
+import { BinderStatus } from './BinderStatus';
+import useBinderTurn, { TURN_MS } from './useBinderTurn';
+import { turnLayout } from './binderRules';
+import type { AchievementView, AchievementsView } from '../../types';
+
+export type AchievementsTab = 'general' | 'heroes' | 'rare';
+
+interface AchievementsBookProps {
+  view: AchievementsView;
+  tab: AchievementsTab;
+  onTab: (tab: AchievementsTab) => void;
+}
+
+const TAB_LABELS: Record<AchievementsTab, string> = { general: 'General', heroes: 'Heroes', rare: 'Rare feats' };
+const TABS = Object.keys(TAB_LABELS) as AchievementsTab[];
+
+// Entries a page: 4 on a phone, 6 on a computer (the binder's computer size), 2 rare feats at any size
+const PHONE_PER_PAGE = 4;
+const COMPUTER_PER_PAGE = 6;
+const RARE_PER_PAGE = 2;
+const COMPUTER = '(min-width: 1000px) and (min-height: 560px)';
+
+const SIDES = [0, 1] as const;
+const SIDE_NAME = ['left', 'right'] as const;
+const NO_ART = (): string[] => [];
+
+const fmt = (n: number) => n.toLocaleString('en-US');
+
+const KIND_LABEL = { hard: 'Hard feat', very_hard: 'Very hard feat' } as const;
+const KIND_CLASS = { career: 'ae--career', hard: 'ae--hard', very_hard: 'ae--very-hard' } as const;
+
+function useMatches(query: string): boolean {
+  const get = () => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches;
+  const [matches, setMatches] = useState(get);
+  useEffect(() => {
+    const list = window.matchMedia?.(query);
+    if (!list) return;
+    const onChange = () => setMatches(list.matches);
+    onChange();
+    list.addEventListener?.('change', onChange);
+    return () => list.removeEventListener?.('change', onChange);
+  }, [query]);
+  return matches;
+}
+
+const TickIcon = () => (
+  <svg className="ae-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.2}
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7" /></svg>
+);
+
+const MedalIcon = () => (
+  <svg className="ae-medal-art" viewBox="0 0 48 48" aria-hidden="true">
+    <path d="M15 3h8l-4 16h-8zM25 3h8l4 16h-8z" fill="currentColor" opacity="0.6" />
+    <circle cx="24" cy="31" r="13" fill="currentColor" />
+  </svg>
+);
+
+// What an achievement pays: a tick once it is all done, else the shards (a career's next step, or the feat)
+const Pay: React.FC<{ done: boolean; shards: number }> = ({ done, shards }) => (done ? (
+  <span className="ae-pay ae-done" title="Done"><TickIcon /></span>
+) : (
+  <span className="ae-pay"><Shard label="shards" /><span className="ae-pay-n">{fmt(shards)}</span></span>
+));
+
+const Name: React.FC<{ a: AchievementView }> = ({ a }) => (
+  <span className="ae-name">{a.hero && <b className="ae-hero">{a.hero}</b>}{a.hero ? ' ' : ''}{a.text}</span>
+);
+
+const NotOwned: React.FC<{ a: AchievementView }> = ({ a }) =>
+  (a.hero && a.owned === false ? <span className="ae-unowned">Not owned</span> : null);
+
+const featState = (a: AchievementView) => (a.done ? `Done · ${fmt(a.shards)} shards earned` : 'Not done yet');
+
+function entryClass(a: AchievementView, extra = ''): string {
+  return `ae ${KIND_CLASS[a.kind]}${extra}${a.done ? ' is-done' : ''}${a.hero && a.owned === false ? ' is-unowned' : ''}`;
+}
+
+// One achievement on a page
+const Entry = React.memo<{ a: AchievementView; rare: boolean }>(({ a, rare }) => {
+  if (rare) {
+    return (
+      <div className={entryClass(a, ' rare')} data-id={a.id} data-kind={a.kind}>
+        <span className="ae-medal"><MedalIcon /></span>
+        <div className="ae-body">
+          <span className="ae-kind">{a.kind === 'career' ? '' : KIND_LABEL[a.kind]}</span>
+          <span className="ae-name">{a.text}</span>
+          <span className="ae-state">{featState(a)}</span>
+        </div>
+        <Pay done={a.done} shards={a.shards} />
+      </div>
+    );
+  }
+
+  if (a.kind !== 'career') {
+    return (
+      <div className={entryClass(a)} data-id={a.id} data-kind={a.kind}>
+        <div className="ae-top"><Name a={a} /><NotOwned a={a} /><Pay done={a.done} shards={a.shards} /></div>
+        <div className="ae-feat">
+          <span className="ae-kind">{KIND_LABEL[a.kind]}</span>
+          <span className="ae-state">{featState(a)}</span>
+        </div>
+      </div>
+    );
+  }
+
+  const steps = a.steps ?? [];
+  const value = a.value ?? 0;
+  const next = steps.findIndex(s => value < s);
+  const target = steps[next < 0 ? steps.length - 1 : next];
+  return (
+    <div className={entryClass(a)} data-id={a.id} data-kind={a.kind}>
+      <div className="ae-top"><Name a={a} /><NotOwned a={a} /><Pay done={a.done} shards={a.shards} /></div>
+      <div className="ae-track">
+        {steps.map((s, i) => {
+          const from = i === 0 ? 0 : steps[i - 1];
+          const fill = Math.max(0, Math.min(1, (value - from) / (s - from)));
+          return (
+            <React.Fragment key={s}>
+              {i > 0 && <span className="ae-link" style={{ '--fill': fill } as React.CSSProperties} />}
+              <span className={`ae-pip${value >= s ? ' on' : i === next ? ' next' : ''}`}>
+                {value >= s && <TickIcon />}{fmt(s)}
+              </span>
+            </React.Fragment>
+          );
+        })}
+        <span className="ae-num">{a.done ? 'Done' : `${fmt(value)} / ${fmt(target ?? value)}`}</span>
+      </div>
+    </div>
+  );
+});
+Entry.displayName = 'AchievementEntry';
+
+// One page: its entries in rows, the empty rows left blank
+const Page = React.memo<{ entries: AchievementView[]; rows: number; rare: boolean }>(({ entries, rows, rare }) => (
+  <div className={`abook-page${rare ? ' abook-page--rare' : ''}`} style={{ '--abook-rows': rows } as React.CSSProperties}>
+    {entries.map(a => <Entry key={a.id} a={a} rare={rare} />)}
+  </div>
+));
+Page.displayName = 'AchievementsPage';
+
+// A page in a slot: lying flat, or a face of the turning leaf.
+interface Sheet { spread: number; role: 'flat' | 'front' | 'back' }
+
+export const AchievementsBook: React.FC<AchievementsBookProps> = ({ view, tab, onTab }) => {
+  const computer = useMatches(COMPUTER);
+  const rare = tab === 'rare';
+  const per = rare ? RARE_PER_PAGE : computer ? COMPUTER_PER_PAGE : PHONE_PER_PAGE;
+  const list = view.tabs[tab];
+  const spreads = Math.max(1, Math.ceil(list.length / (2 * per)));
+
+  // The spread showing, for the tab it was turned on: a new tab opens on its first spread
+  const [at, setAt] = useState<{ tab: AchievementsTab; spread: number }>({ tab, spread: 0 });
+  const spread = at.tab === tab ? Math.min(at.spread, spreads - 1) : 0;
+  const tabNow = useRef(tab);
+  tabNow.current = tab;
+
+  // A spread's two pages, worked out once per list so a page's props stay the same from one render to the next
+  const pagesOf = useMemo(() => {
+    const cache = new Map<number, [AchievementView[], AchievementView[]]>();
+    return (s: number) => {
+      let pages = cache.get(s);
+      if (!pages) {
+        const start = s * 2 * per;
+        cache.set(s, pages = [list.slice(start, start + per), list.slice(start + per, start + 2 * per)]);
+      }
+      return pages;
+    };
+  }, [list, per]);
+
+  const { turn, request, land } = useBinderTurn({
+    spread,
+    spreads,
+    viewKey: `${tab}|${per}`,
+    onSpreadChange: s => setAt({ tab: tabNow.current, spread: s }),
+    artFor: NO_ART,
+  });
+
+  const sheets = (side: 0 | 1): Sheet[] => {
+    if (!turn) return [{ spread, role: 'flat' }];
+    const layout = turnLayout(turn.from, turn.to, turn.dir);
+    const under = side === 0 ? layout.underLeft : layout.underRight;
+    const leaf: Sheet = layout.leafFront.side === side
+      ? { spread: layout.leafFront.spread, role: 'front' }
+      : { spread: layout.leafBack.spread, role: 'back' };
+    return [{ spread: under.spread, role: 'flat' }, leaf];
+  };
+
+  const spreadRef = useRef<HTMLDivElement>(null);
+
+  // The leaf has landed when the front face's animation ends
+  useEffect(() => {
+    const el = spreadRef.current;
+    if (!el) return;
+    const onEnd = (e: Event) => {
+      if ((e.target as Element).classList?.contains('binder-leaf--front')) land();
+    };
+    el.addEventListener('animationend', onEnd);
+    return () => el.removeEventListener('animationend', onEnd);
+  }, [land]);
+
+  const steps = `${view.stepsDone} ${view.stepsDone === 1 ? 'step' : 'steps'} done`;
+  const status = `Page ${spread + 1} of ${spreads} · ${steps} · ${fmt(view.shardsEarned)} shards earned from achievements`;
+  const bookClass = `binder-book abook${turn ? ' binder-book--leafed' : ''}${turn?.phase === 'moving' ? ' binder-book--turning' : ''}`;
+
+  return (
+    <>
+      <div className="abook-tabs" role="group" aria-label="Achievement lists">
+        {TABS.map(t => (
+          <button key={t} type="button" className={`abook-tab abook-tab--${t}`} aria-pressed={t === tab} onClick={() => onTab(t)}>
+            {TAB_LABELS[t]} <small className="abook-tab-count">{view.tabs[t].length}</small>
+          </button>
+        ))}
+      </div>
+      <div className="binder-stage abook-stage">
+        <div className={bookClass} data-tab={tab} style={{ '--turn-ms': `${TURN_MS}ms` } as React.CSSProperties}>
+          <div className="binder-spread abook-spread" ref={spreadRef}>
+            {SIDES.map(side => {
+              const inSlot = sheets(side);
+              return (
+                <div key={side} className={`binder-slot binder-slot--${SIDE_NAME[side]}`}>
+                  {inSlot.map(sheet => (
+                    <div
+                      key={sheet.spread}
+                      className={`binder-side binder-side--${SIDE_NAME[side]}${sheet.role === 'flat' ? '' : ` binder-leaf binder-leaf--${sheet.role}`}`}
+                    >
+                      <Page entries={pagesOf(sheet.spread)[side]} rows={per} rare={rare} />
+                      {sheet.role !== 'flat' && <div className="binder-shade" />}
+                    </div>
+                  ))}
+                  {turn && <div className={`binder-cast binder-cast--${inSlot[1].role === 'front' ? 'lift' : 'fall'}`} />}
+                </div>
+              );
+            })}
+            <div className="binder-rings" aria-hidden="true"><span /><span /><span /></div>
+          </div>
+          {spreads > 1 && (
+            <>
+              <button type="button" className="binder-arrow binder-arrow--prev abook-arrow" aria-label="Previous page" title="Previous page"
+                onClick={() => request(-1)}><PrevIcon /></button>
+              <button type="button" className="binder-arrow binder-arrow--next abook-arrow" aria-label="Next page" title="Next page"
+                onClick={() => request(1)}><NextIcon /></button>
+            </>
+          )}
+        </div>
+      </div>
+      <BinderStatus text={status} />
+    </>
+  );
+};

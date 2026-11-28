@@ -1,0 +1,341 @@
+/* The Binder's Cards / Achievements buttons and the achievements book, plain: layout and readable sizes only.
+   The book reuses the binder's cover, pages, rings, arrows, status line and page turn (BinderBook.css); its final
+   look comes later. Approved layout: docs/superpowers/specs/2026-11-28-quests-achievements-mockup.html, placement B. */
+
+/* ---- Signed in: the filter button and the Cards / Achievements buttons in one row at the top left ---- */
+.binder--shards .binder-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  box-sizing: border-box;
+  padding: calc(var(--ctl-top) + var(--safe-top)) 0 0 calc(var(--ctl-side) + var(--safe-left));
+}
+
+.binder--shards .binder-filter {
+  position: relative;
+  top: auto;
+  left: auto;
+}
+
+/* Sideways phones wider than 720px: the book would reach the top corners, so it starts under the row of buttons */
+@media (min-width: 721px) and (max-width: 999px), (min-width: 1000px) and (max-height: 559px) {
+  .binder--shards {
+    --top: calc(var(--ctl-top) + var(--ctl) + 4px);
+  }
+}
+
+.binder-switch {
+  display: inline-flex;
+}
+
+.binder-switch-btn,
+.abook-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--ctl);
+  padding: 0 10px;
+  border: 1px solid var(--brass-dim);
+  background: color-mix(in srgb, var(--card-black) 50%, transparent);
+  color: var(--bone);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.binder-switch-btn:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.binder-switch-btn:last-child {
+  margin-left: -1px;
+  border-radius: 0 6px 6px 0;
+}
+
+.binder-switch-btn[aria-pressed='true'],
+.abook-tab[aria-pressed='true'] {
+  border-color: var(--draft-act-edge);
+  background: linear-gradient(var(--draft-act-top), var(--draft-act-bottom));
+  color: var(--mode-ink);
+}
+
+/* Brighten only: .binder button:hover already stops the site-wide lift */
+.binder .binder-switch-btn:hover,
+.binder .abook-tab:hover {
+  border-color: var(--brass-hi);
+}
+
+/* ---- The three tabs, at the top right beside the X ---- */
+.abook-tabs {
+  position: absolute;
+  top: calc(var(--ctl-top) + var(--safe-top));
+  right: calc(var(--ctl-side) + var(--ctl) + 6px + var(--safe-right));
+  z-index: 20;
+  display: flex;
+  gap: 4px;
+}
+
+.abook-tab {
+  border-radius: 5px;
+}
+
+.abook-tab-count {
+  font: inherit;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+/* ---- The book fills the stage; each page holds its entries in equal rows ---- */
+.abook .abook-spread {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+}
+
+.abook-spread > .binder-slot {
+  flex: 1 1 0;
+}
+
+.abook-page {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: repeat(var(--abook-rows), minmax(0, 1fr));
+  gap: var(--g);
+  height: 100%;
+}
+
+/* ---- One achievement ---- */
+.ae {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--card-black) 28%, transparent);
+  text-align: left;
+}
+
+.ae-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ae-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--bone);
+  font-size: 1em;
+  line-height: 1.15;
+}
+
+.ae-hero {
+  color: var(--brass-hi);
+}
+
+.ae-unowned {
+  flex: none;
+  color: var(--bone-dim);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.ae-pay {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--shard-hot);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.ae-pay .shard-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.ae-done {
+  color: var(--verdigris);
+}
+
+.ae-tick {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
+/* A career's steps: each step a small plate, reached ones (.on) with a tick */
+.ae-track {
+  display: flex;
+  align-items: center;
+}
+
+.ae-pip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 17px;
+  padding: 0 6px;
+  border: 1px solid var(--brass-dim);
+  border-radius: 9px;
+  background: var(--draft-step-well);
+  color: var(--bone-dim);
+  font: 700 12px/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.ae-pip .ae-tick {
+  width: 10px;
+  height: 10px;
+}
+
+.ae-pip.on {
+  border-color: var(--brass-hi);
+  background: linear-gradient(var(--draft-act-top), var(--draft-act-bottom));
+  color: var(--mode-ink);
+}
+
+.ae-pip.next {
+  border-color: var(--brass-hi);
+  color: var(--bone);
+}
+
+.ae-link {
+  flex: 1;
+  min-width: 6px;
+  height: 4px;
+  background: linear-gradient(90deg, var(--brass-hi) calc(var(--fill) * 100%), color-mix(in srgb, var(--walnut) 55%, var(--card-black)) 0);
+}
+
+.ae-num {
+  flex: none;
+  margin-left: 8px;
+  color: var(--brass-hi);
+  font: 700 12px/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A feat: Hard feat or Very hard feat, and whether it is done */
+.ae-feat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--bone-dim);
+  font-size: 12px;
+}
+
+.ae-kind {
+  color: var(--ember-hi);
+  font-style: italic;
+}
+
+.ae.is-done .ae-name {
+  color: var(--bone-dim);
+}
+
+/* A hero the player does not own: greyed */
+.ae.is-unowned {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+/* A rare feat: a framed plate with a medal, dark until the feat is done */
+.ae.rare {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 8px 12px 8px 8px;
+  box-shadow: inset 0 0 0 1px var(--pack-glow);
+}
+
+.ae-medal {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  color: var(--brass-hi);
+}
+
+.ae.rare:not(.is-done) .ae-medal {
+  filter: grayscale(0.85) brightness(0.55);
+}
+
+.ae-medal-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ae-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ae.rare .ae-name {
+  font-size: 1.1em;
+}
+
+.ae-state {
+  font-size: 12px;
+}
+
+.ae.rare .ae-state {
+  color: var(--bone-dim);
+}
+
+.ae.rare.is-done .ae-state {
+  color: var(--verdigris);
+  font-weight: 700;
+}
+
+@media (min-width: 1000px) and (min-height: 560px) {
+  .abook-tab,
+  .binder-switch-btn {
+    padding: 0 14px;
+  }
+
+  .ae {
+    gap: 8px;
+    padding: 8px 16px;
+  }
+
+  .ae-pay .shard-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .ae-pip {
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 12px;
+    font-size: 15px;
+  }
+
+  .ae-pip .ae-tick {
+    width: 13px;
+    height: 13px;
+  }
+
+  .ae-num,
+  .ae-feat,
+  .ae-state,
+  .ae-unowned {
+    font-size: 15px;
+  }
+
+  .ae-medal {
+    width: 96px;
+    height: 96px;
+  }
+}

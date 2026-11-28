@@ -1,5 +1,6 @@
 // The binder: every hero in pockets, two pages at a time, with one filter button and a large view for reading a card.
-// Signed in, the shard balance sits under the filter button and a hero not owned can be crafted from its large view.
+// Signed in, the shard balance sits under the filter button and a hero not owned can be crafted from its large view,
+// and two buttons beside the filter turn the binder between its Cards and its Achievements (the achievements book).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CloseButton from './CloseButton';
 import BinderOpening from './BinderOpening';
@@ -8,6 +9,8 @@ import { BinderBook } from './binder/BinderBook';
 import { BinderFilter } from './binder/BinderFilter';
 import { BinderStatus } from './binder/BinderStatus';
 import { BinderLargeView } from './binder/BinderLargeView';
+import { AchievementsBook, type AchievementsTab } from './binder/AchievementsBook';
+import useAchievements from './binder/useAchievements';
 import Shard from './ui/Shard';
 import { CRAFT_PRICE } from './binder/craftRules';
 import { playForge, type ForgePhase } from './binder/craftForge';
@@ -19,6 +22,7 @@ import {
 import '../styles/HeroCollection.css'; // shared form styles other screens still rely on
 import '../styles/Binder.css'; // the opening
 import '../styles/BinderBook.css';
+import '../styles/AchievementsBook.css';
 
 interface HeroCollectionProps {
   onClose: () => void;
@@ -28,7 +32,11 @@ interface HeroCollectionProps {
   onPurchaseComplete?: () => void; // After a craft: the lobby refreshes its user, as after a pack
   initialHero?: string; // Open on this hero's page and light its pocket
   initialView?: BinderView; // Dev screen only: the filter, sort and search to open on
+  initialSide?: BinderSide; // Dev screen only: open on the Achievements side (signed in)
+  initialTab?: AchievementsTab; // Dev screen only: the achievements tab to open on
 }
+
+type BinderSide = 'cards' | 'achievements';
 
 // How long the pocket of the hero the binder opened on stays lit
 const SPOTLIGHT_MS = 1600;
@@ -36,11 +44,24 @@ const SPOTLIGHT_MS = 1600;
 // The crafting animation in play: whose card, how far it has got, and the balance on show as the shards leave
 interface Forge { name: string; phase: ForgePhase; shown: number }
 
-const HeroCollection: React.FC<HeroCollectionProps> = ({ onClose, userId, onFavoritesChange, onPurchaseComplete, initialHero, initialView }) => {
+const HeroCollection: React.FC<HeroCollectionProps> = ({
+  onClose, userId, onFavoritesChange, onPurchaseComplete, initialHero, initialView, initialSide, initialTab,
+}) => {
   const {
     heroes, collection: loaded, loading, error, retry, toggleFavourite, shards, craft,
   } = useBinderData(userId, onFavoritesChange, onPurchaseComplete);
   const signedIn = !!userId;
+
+  // The binder opens on its Cards; the achievements load the first time their side opens
+  const [side, setSide] = useState<BinderSide>(initialSide ?? 'cards');
+  const onAchievements = signedIn && side === 'achievements';
+  const [achievementsOpened, setAchievementsOpened] = useState(side === 'achievements');
+  const showSide = useCallback((s: BinderSide) => {
+    setSide(s);
+    if (s === 'achievements') setAchievementsOpened(true);
+  }, []);
+  const achievements = useAchievements(signedIn && achievementsOpened);
+  const [achievementsTab, setAchievementsTab] = useState<AchievementsTab>(initialTab ?? 'general');
 
   // A craft on its way (the hero's name): "Yes, craft" stays disabled until it is answered, in any large view
   const [crafting, setCrafting] = useState<string | null>(null);
@@ -202,9 +223,17 @@ const HeroCollection: React.FC<HeroCollectionProps> = ({ onClose, userId, onFavo
   const largeHero = openHero ? heroes.find(h => h.name === openHero) : undefined;
 
   return (
-    <div ref={rootEl} className={`binder${cardMotionOff() ? ' binder--still' : ''}${opened ? '' : ' binder--unopened'}${signedIn ? ' binder--shards' : ''}`}>
+    <div ref={rootEl} className={`binder${cardMotionOff() ? ' binder--still' : ''}${opened ? '' : ' binder--unopened'}${signedIn ? ' binder--shards' : ''}${onAchievements ? ' binder--achievements' : ''}`}>
       <div className="binder-top">
         <BinderFilter view={view} onChange={changeView} signedIn={signedIn} />
+        {signedIn && (
+          <div className="binder-switch" role="group" aria-label="Binder side">
+            <button type="button" className="binder-switch-btn binder-switch-btn--cards" aria-pressed={side === 'cards'}
+              onClick={() => showSide('cards')}>Cards</button>
+            <button type="button" className="binder-switch-btn binder-switch-btn--achievements" aria-pressed={side === 'achievements'}
+              onClick={() => showSide('achievements')}>Achievements</button>
+          </div>
+        )}
         <CloseButton className="binder-close" onClick={onClose} />
       </div>
       {/* Below the filter button, and over the large view, which crafting spends from */}
@@ -216,6 +245,22 @@ const HeroCollection: React.FC<HeroCollectionProps> = ({ onClose, userId, onFavo
           <span className="binder-shards-said" role="status">{shards} shards</span>
         </div>
       )}
+      {onAchievements ? (
+        achievements.view ? (
+          <AchievementsBook view={achievements.view} tab={achievementsTab} onTab={setAchievementsTab} />
+        ) : (
+          <div className="binder-stage abook-stage">
+            {achievements.error ? (
+              <div className="binder-error" role="alert">
+                <p>{achievements.error}</p>
+                <button type="button" className="binder-retry" onClick={achievements.retry}>Try again</button>
+              </div>
+            ) : (
+              <p className="binder-loading" role="status">Loading achievements</p>
+            )}
+          </div>
+        )
+      ) : (<>
       <div className="binder-stage">
         {error ? (
           <div className="binder-error" role="alert">
@@ -238,6 +283,7 @@ const HeroCollection: React.FC<HeroCollectionProps> = ({ onClose, userId, onFavo
         )}
       </div>
       {!error && !loading && <BinderStatus text={status} />}
+      </>)}
       {largeHero && (
         <BinderLargeView
           key={largeHero.name}
