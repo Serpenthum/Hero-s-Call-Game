@@ -83,8 +83,10 @@ const DevShop: React.FC<{ query: string }> = ({ query }) => {
 // signedin=0: signed out. owned: some (default: the mockup's 27 of 40), all or none. holo: how many owned heroes are
 // holographic (5). hero: open on this hero. filter: the filter to open on (all, owned, favourites, holo, not-owned,
 // disabled). fail=1: the heroes request fails. shards: the shard balance (140). craft: ok (default), refuse (the
-// server says "Not enough shards."), old (an old server: 404) or slow (the reply takes 3 seconds). achievements=old:
-// an old server with no achievements (404).
+// server says "Not enough shards."), old (an old server: 404) or slow (the reply takes 3 seconds); it answers the
+// holographic craft the same way. achievements=old: an old server with no achievements (404). craft-holo: open on an
+// owned hero without its holographic (Monk, unless hero says otherwise) with enough shards for it (yes: 260) or too
+// few (short: 150), unless shards says otherwise.
 const BINDER_NOT_OWNED = ['Assassin', 'Bomber', 'Champion', 'Cleric', 'Diplomat', 'Elementalist', 'Hoarder', 'Mech',
   'Plague Spreader', 'Shaman', 'Silencer', 'Timekeeper', 'Warden'];
 const BINDER_HOLO = ['Angel', 'Blood Hunter', 'Paladin', 'Ninja', 'Dragon Rider'];
@@ -196,8 +198,12 @@ function devAchievementBook(): AchievementsView {
   return { tabs: { general, heroes, rare }, stepsDone, stepsTotal, shardsEarned };
 }
 
+const DEV_HOLO_SHARDS: Record<string, number> = { yes: 260, short: 150 };
+
 const DevBinder: React.FC<{ query: string; side?: 'achievements' }> = ({ query, side }) => {
   const params = new URLSearchParams(query);
+  const craftHolo = params.get('craft-holo') ?? '';
+  const holoShards = DEV_HOLO_SHARDS[craftHolo];
   const signedIn = params.get('signedin') !== '0';
   const filterParam = params.get('filter');
   const filter = filterParam && filterParam in FILTER_LABELS ? filterParam as BinderFilter : DEFAULT_VIEW.filter;
@@ -212,10 +218,10 @@ const DevBinder: React.FC<{ query: string; side?: 'achievements' }> = ({ query, 
       const enabled: string[] = list.filter(h => !h.disabled).map(h => h.name);
       const ownedMode = params.get('owned') ?? 'some';
       let owned = ownedMode === 'all' ? enabled : ownedMode === 'none' ? [] : enabled.filter(n => !BINDER_NOT_OWNED.includes(n));
-      let shards = Number(params.get('shards') ?? 140);
+      let shards = Number(params.get('shards') ?? holoShards ?? 140);
       const craftMode = params.get('craft') ?? 'ok';
       const holoCount = Number(params.get('holo') ?? BINDER_HOLO.length);
-      const holo = [...BINDER_HOLO.filter(n => owned.includes(n)), ...owned.filter(n => !BINDER_HOLO.includes(n))].slice(0, holoCount);
+      let holo = [...BINDER_HOLO.filter(n => owned.includes(n)), ...owned.filter(n => !BINDER_HOLO.includes(n))].slice(0, holoCount);
       window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input instanceof Request ? input.url : input);
         if (url.includes('/api/heroes')) {
@@ -228,6 +234,16 @@ const DevBinder: React.FC<{ query: string; side?: 'achievements' }> = ({ query, 
           return params.get('achievements') === 'old' ? reply({ error: 'Not found' }, 404) : reply({ success: true, ...devAchievementBook() });
         }
         if (url.includes('/api/user/')) return reply({ success: true, user: { available_heroes: owned, holo_heroes: holo, shards } });
+        if (url.includes('/api/shop/craft-holo')) {
+          if (craftMode === 'old') return reply({ error: 'Not found' }, 404);
+          if (craftMode === 'refuse') return reply({ success: false, message: 'Not enough shards.' }, 400);
+          const { heroName } = JSON.parse(String(init?.body)) as { heroName: string };
+          holo = [...holo, heroName];
+          shards -= 200;
+          const body = { success: true, heroName, hero: list.find(h => h.name === heroName), shards, holo_heroes: holo, available_heroes: owned };
+          if (craftMode !== 'slow') return reply(body);
+          return new Promise<Response>(resolve => { window.setTimeout(() => { void reply(body).then(resolve); }, 3000); });
+        }
         if (url.includes('/api/shop/craft')) {
           if (craftMode === 'old') return reply({ error: 'Not found' }, 404);
           if (craftMode === 'refuse') return reply({ success: false, message: 'Not enough shards.' }, 400);
@@ -256,7 +272,7 @@ const DevBinder: React.FC<{ query: string; side?: 'achievements' }> = ({ query, 
     <HeroCollection
       onClose={() => undefined}
       userId={signedIn ? 1 : undefined}
-      initialHero={params.get('hero') ?? undefined}
+      initialHero={params.get('hero') ?? (holoShards !== undefined ? 'Monk' : undefined)}
       initialView={{ ...DEFAULT_VIEW, filter }}
       initialSide={side}
       initialTab={(['general', 'heroes', 'rare'] as AchievementsTab[]).find(t => t === params.get('tab'))}

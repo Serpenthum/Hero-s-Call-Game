@@ -380,4 +380,125 @@ describe('useBinderData', () => {
       expect(latest.shards).toBe(40);
     });
   });
+
+  describe('craftHolo', () => {
+    afterEach(() => { vi.useRealTimers(); });
+    const holoRoute = (answer: Route): Route => (url, init) => url === `${API}/api/shop/craft-holo` ? answer(url, init) : happyRoute(url, init);
+
+    it('posts only { heroName } to /api/shop/craft-holo with auth headers, takes holo and shards from the reply and tells the lobby', async () => {
+      setAuthToken('tok');
+      const fetchMock = stubFetch(holoRoute(() => reply({
+        success: true, heroName: 'Ninja', hero: HEROES[1], shards: 60, holo_heroes: ['Monk', 'Ninja'], available_heroes: ['Monk', 'Ninja'],
+      })));
+      const onPurchaseComplete = vi.fn();
+      render(<Probe userId={7} onPurchaseComplete={onPurchaseComplete} />);
+      await settle();
+
+      let result: Awaited<ReturnType<BinderData['craftHolo']>> | undefined;
+      await act(async () => { result = await latest.craftHolo('Ninja'); });
+      expect(result).toEqual({ ok: true });
+      const [url, init] = fetchMock.mock.calls[fetchMock.mock.calls.length - 1];
+      expect(url).toBe(`${API}/api/shop/craft-holo`);
+      expect(init?.method).toBe('POST');
+      expect(init?.headers).toEqual({ 'Content-Type': 'application/json', Authorization: 'Bearer tok' });
+      expect(JSON.parse(init?.body as string)).toEqual({ heroName: 'Ninja' });
+      expect(latest.collection.holo).toEqual(['Monk', 'Ninja']);
+      expect(latest.collection.owned).toEqual(['Monk', 'Ninja']);
+      expect(latest.shards).toBe(60);
+      expect(onPurchaseComplete).toHaveBeenCalledTimes(1);
+    });
+
+    it('a refusal hands back the server\'s message and changes nothing', async () => {
+      const onPurchaseComplete = vi.fn();
+      stubFetch(holoRoute(() => reply({ success: false, message: 'Not enough shards.' }, false, 400)));
+      render(<Probe userId={7} onPurchaseComplete={onPurchaseComplete} />);
+      await settle();
+
+      let result: Awaited<ReturnType<BinderData['craftHolo']>> | undefined;
+      await act(async () => { result = await latest.craftHolo('Ninja'); });
+      expect(result).toEqual({ ok: false, message: 'Not enough shards.' });
+      expect(latest.collection.holo).toEqual(['Monk']);
+      expect(latest.shards).toBe(140);
+      expect(onPurchaseComplete).not.toHaveBeenCalled();
+    });
+
+    it('a 404 (an old server) or no network: "Crafting isn\'t available right now."', async () => {
+      stubFetch(holoRoute(() => reply({}, false, 404)));
+      render(<Probe userId={7} />);
+      await settle();
+
+      let result: Awaited<ReturnType<BinderData['craftHolo']>> | undefined;
+      await act(async () => { result = await latest.craftHolo('Ninja'); });
+      expect(result).toEqual({ ok: false, message: "Crafting isn't available right now." });
+
+      vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))));
+      await act(async () => { result = await latest.craftHolo('Ninja'); });
+      expect(result).toEqual({ ok: false, message: "Crafting isn't available right now." });
+      await settle();
+      expect(latest.collection.holo).toEqual(['Monk']);
+      expect(latest.shards).toBe(140);
+      expect(latest.error).toBe(false);
+    });
+
+    it('a craft that ends unavailable, already holographic or not owned reloads the account; a plain refusal does not', async () => {
+      let body: unknown = { success: false, message: 'Not enough shards.' };
+      let status = 400;
+      const fetchMock = stubFetch(holoRoute(() => reply(body, false, status)));
+      render(<Probe userId={7} />);
+      await settle();
+      const userLoads = () => fetchMock.mock.calls.filter(([url]) => url === `${API}/api/user/7`).length;
+      const crafts = () => fetchMock.mock.calls.filter(([url]) => url === `${API}/api/shop/craft-holo`).length;
+      expect(userLoads()).toBe(1);
+
+      await act(async () => { await latest.craftHolo('Ninja'); });
+      await settle();
+      expect(userLoads()).toBe(1);
+
+      body = { success: false, message: 'You already have this holographic.' };
+      let result: Awaited<ReturnType<BinderData['craftHolo']>> | undefined;
+      await act(async () => { result = await latest.craftHolo('Ninja'); });
+      await settle();
+      expect(result).toEqual({ ok: false, message: 'You already have this holographic.' });
+      expect(userLoads()).toBe(2);
+
+      body = { success: false, message: "You don't have this hero yet." };
+      await act(async () => { result = await latest.craftHolo('Ninja'); });
+      await settle();
+      expect(result).toEqual({ ok: false, message: "You don't have this hero yet." });
+      expect(userLoads()).toBe(3);
+
+      body = { success: false, message: 'D1_ERROR: database is locked' };
+      status = 500;
+      await act(async () => { result = await latest.craftHolo('Ninja'); });
+      await settle();
+      expect(result).toEqual({ ok: false, message: "Crafting isn't available right now." });
+      expect(userLoads()).toBe(4);
+      expect(crafts()).toBe(4);
+    });
+
+    it('a holographic craft that gets no answer within 15 seconds gives up', async () => {
+      vi.useFakeTimers();
+      const fetchMock = stubFetch(holoRoute((_url, init) => new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')));
+      })));
+      render(<Probe userId={7} />);
+      await settle();
+
+      let result: Awaited<ReturnType<BinderData['craftHolo']>> | undefined;
+      let pending!: Promise<void>;
+      act(() => { pending = latest.craftHolo('Ninja').then(r => { result = r; }); });
+      await settle();
+      const signal = fetchMock.mock.calls[fetchMock.mock.calls.length - 1][1]?.signal;
+      expect(signal).toBeDefined();
+      act(() => { vi.advanceTimersByTime(14999); });
+      await settle();
+      expect(result).toBeUndefined();
+      act(() => { vi.advanceTimersByTime(1); });
+      await act(async () => { await pending; });
+      expect(signal!.aborted).toBe(true);
+      expect(result).toEqual({ ok: false, message: "Crafting isn't available right now." });
+      expect(latest.collection.holo).toEqual(['Monk']);
+      expect(latest.shards).toBe(140);
+    });
+  });
 });

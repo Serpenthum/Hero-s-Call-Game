@@ -29,10 +29,14 @@ const reply = (body: unknown, ok = true, status = ok ? 200 : 500) =>
   Promise.resolve({ ok, status, json: () => Promise.resolve(body) } as Response);
 
 // shards: the player's balance (140), or null for an old server that sends none.
-// craft: answers the craft request instead of the server's success.
-function stubFetch(opts: { failHeroes?: boolean; shards?: number | null; craft?: (heroName: string) => Promise<Response> } = {}) {
+// craft / craftHolo: answers the craft (or holographic craft) request instead of the server's success.
+function stubFetch(opts: {
+  failHeroes?: boolean; shards?: number | null;
+  craft?: (heroName: string) => Promise<Response>; craftHolo?: (heroName: string) => Promise<Response>;
+} = {}) {
   let favourites = [...FAVOURITES];
   let owned = [...OWNED];
+  let holo = [...HOLO];
   let shards = opts.shards === undefined ? 140 : opts.shards;
   let failHeroes = !!opts.failHeroes;
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -42,7 +46,14 @@ function stubFetch(opts: { failHeroes?: boolean; shards?: number | null; craft?:
     }
     if (url === `${API}/api/favorite-heroes/7`) return reply({ favoriteHeroes: favourites });
     if (url === `${API}/api/user/7`) {
-      return reply({ success: true, user: { available_heroes: owned, holo_heroes: HOLO, ...(shards === null ? {} : { shards }) } });
+      return reply({ success: true, user: { available_heroes: owned, holo_heroes: holo, ...(shards === null ? {} : { shards }) } });
+    }
+    if (url === `${API}/api/shop/craft-holo` && init?.method === 'POST') {
+      const { heroName } = JSON.parse(String(init.body)) as { heroName: string };
+      if (opts.craftHolo) return opts.craftHolo(heroName);
+      holo = [...holo, heroName];
+      shards = (shards ?? 0) - 200;
+      return reply({ success: true, heroName, hero: HEROES.find(h => h.name === heroName), shards, holo_heroes: holo, available_heroes: owned });
     }
     if (url === `${API}/api/shop/craft` && init?.method === 'POST') {
       const { heroName } = JSON.parse(String(init.body)) as { heroName: string };
@@ -750,6 +761,144 @@ describe('the binder', () => {
       startCraft(root);
       await settle();
       expect(onPurchaseComplete).toHaveBeenCalledTimes(1);
+    });
+
+    describe('crafting a holographic', () => {
+      // H04 is owned and not holographic; H01 is owned and holographic; H11 is not owned
+      const holoButton = (root: ParentNode) => large(root)!.querySelector('.binder-craft-btn--holo') as HTMLButtonElement | null;
+      const holoCalls = (fetchMock: ReturnType<typeof stubFetch>) =>
+        fetchMock.mock.calls.filter(([url]) => url === `${API}/api/shop/craft-holo`);
+      // Opens H04, taps Craft holographic and, if asked, Yes, craft
+      function startHolo(root: ParentNode, confirm = true) {
+        click(pocket(root, 'H04'));
+        click(holoButton(root));
+        if (confirm) click(buttonByText(large(root)!, 'Yes, craft'));
+      }
+
+      it('an owned card without its holographic shows Craft holographic for 200 shards', async () => {
+        stubFetch({ shards: 260 });
+        const root = await openBinder();
+        click(pocket(root, 'H04'));
+        const button = holoButton(root)!;
+        expect(button.className).toBe('binder-craft-btn binder-craft-btn--holo');
+        expect(button.disabled).toBe(false);
+        expect(button.textContent).toBe('Craft holographic200 shards');
+        expect(button.getAttribute('aria-label')).toBe('Craft the holographic H04 for 200 shards');
+        expect(large(root)!.querySelector('.binder-owned .binder-craft-state')!.textContent!.trim()).toBe('Owned.');
+        expect(large(root)!.textContent).toContain('You have 260 shards. You will have 60 left.');
+        // Already holographic: no holographic button
+        click(large(root)!.querySelector('.binder-large-close'));
+        click(pocket(root, 'H01'));
+        expect(holoButton(root)).toBeNull();
+      });
+
+      it('with 150 shards it is disabled and says 50 more shards needed', async () => {
+        const fetchMock = stubFetch({ shards: 150 });
+        const root = await openBinder();
+        click(pocket(root, 'H04'));
+        const button = holoButton(root)!;
+        expect(button.disabled).toBe(true);
+        expect(large(root)!.textContent).toContain('50 more shards needed');
+        expect(large(root)!.textContent).toContain('You have 150 of 200.');
+        click(button);
+        expect(buttonByText(large(root)!, 'Yes, craft')).toBeUndefined();
+        await settle();
+        expect(holoCalls(fetchMock)).toHaveLength(0);
+      });
+
+      it('the confirm names the holographic hero and the price', async () => {
+        const fetchMock = stubFetch({ shards: 260 });
+        const root = await openBinder();
+        startHolo(root, false);
+        const view = large(root)!;
+        expect(view.textContent).toContain('Craft the holographic H04 for 200 shards?');
+        expect(view.textContent).toContain('You will have 60 shards left.');
+        expect(buttonByText(view, 'Yes, craft')).toBeDefined();
+        click(buttonByText(view, 'Cancel'));
+        expect(holoButton(root)).not.toBeNull();
+        await settle();
+        expect(holoCalls(fetchMock)).toHaveLength(0);
+      });
+
+      it('crafting makes the card holographic and lowers the balance', async () => {
+        vi.useFakeTimers();
+        const fetchMock = stubFetch({ shards: 260 });
+        const onPurchaseComplete = vi.fn();
+        const root = await openBinder({ onPurchaseComplete });
+        startHolo(root);
+        await settle();
+        expect(holoCalls(fetchMock)).toHaveLength(1);
+        expect(craftCalls(fetchMock)).toHaveLength(0);
+        expect(JSON.parse(String(holoCalls(fetchMock)[0][1]?.body))).toEqual({ heroName: 'H04' });
+        expect(onPurchaseComplete).toHaveBeenCalledTimes(1);
+        // The forge plays on the owned card; the binder lists the holographic only when the card is home
+        expect(large(root)!.dataset.forge).toBe('shell');
+        expect(large(root)!.querySelectorAll('.binder-forge-shell polygon')).toHaveLength(FORGE_SHARDS);
+        expect(said(root)).toBe('60 shards');
+        expect(shown(root)).toBe(260);
+        expect(status(root)).toBe('Page 1 of 3 · 10 of 30 heroes · 2 holographic');
+        advance(FORGE_HIT_MS);
+        expect(large(root)!.dataset.forge).toBe('struck');
+        expect(shown(root)).toBe(60);
+        expect(large(root)!.querySelector('.binder-owned .binder-craft-state')!.textContent!.trim()).toBe('Owned, holographic.');
+        advance(FORGE_DONE_MS - FORGE_HIT_MS);
+        expect(large(root)!.querySelector('.binder-craft-done')?.textContent).toBe('Crafted!The holographic H04 joins your binder.');
+        advance(FORGE_LAND_MS - FORGE_DONE_MS);
+        expect(large(root)).toBeNull();
+        expect(status(root)).toBe('Page 1 of 3 · 10 of 30 heroes · 3 holographic');
+        advance(FORGE_END_MS - FORGE_LAND_MS);
+        expect(said(root)).toBe('60 shards');
+        expect(shown(root)).toBe(60);
+        // Now holographic: the button is gone
+        click(pocket(root, 'H04'));
+        expect(holoButton(root)).toBeNull();
+        expect(large(root)!.querySelector('.binder-owned .binder-craft-state')!.textContent!.trim()).toBe('Owned, holographic.');
+      });
+
+      it('with animations off the card is holographic at once', async () => {
+        animationsOff();
+        stubFetch({ shards: 260 });
+        const root = await openBinder();
+        startHolo(root);
+        await settle();
+        expect(large(root)).toBeNull();
+        expect(root.querySelector('[data-forge]')).toBeNull();
+        expect(status(root)).toBe('Page 1 of 3 · 10 of 30 heroes · 3 holographic');
+        expect(said(root)).toBe('60 shards');
+      });
+
+      it('a refusal shows the server\'s message', async () => {
+        stubFetch({ shards: 260, craftHolo: () => reply({ success: false, message: 'Not enough shards.' }, false, 400) });
+        const root = await openBinder();
+        startHolo(root);
+        await settle();
+        const view = large(root)!;
+        expect(view.querySelector('[role=alert]')?.textContent).toBe('Not enough shards.');
+        expect(buttonByText(view, 'Yes, craft')).toBeUndefined();
+        expect(holoButton(root)).not.toBeNull();
+        expect(view.dataset.forge).toBeUndefined();
+        expect(said(root)).toBe('260 shards');
+        expect(status(root)).toBe('Page 1 of 3 · 10 of 30 heroes · 2 holographic');
+      });
+
+      it('a 404 shows "Crafting isn\'t available right now."', async () => {
+        stubFetch({ shards: 260, craftHolo: () => reply({}, false, 404) });
+        const root = await openBinder();
+        startHolo(root);
+        await settle();
+        expect(large(root)!.querySelector('[role=alert]')?.textContent).toBe("Crafting isn't available right now.");
+        expect(said(root)).toBe('260 shards');
+      });
+
+      it('a locked card still shows the 100-shard Craft only', async () => {
+        stubFetch({ shards: 260 });
+        const root = await openBinder();
+        click(pocket(root, 'H11'));
+        expect(holoButton(root)).toBeNull();
+        const crafts = Array.from(large(root)!.querySelectorAll('.binder-craft-btn'));
+        expect(crafts).toHaveLength(1);
+        expect(crafts[0].textContent).toBe('Craft100 shards');
+      });
     });
   });
 

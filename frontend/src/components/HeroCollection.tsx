@@ -1,5 +1,6 @@
 // The binder: every hero in pockets, two pages at a time, with one filter button and a large view for reading a card.
-// Signed in, the shard balance sits under the filter button and a hero not owned can be crafted from its large view,
+// Signed in, the shard balance sits under the filter button and a hero not owned can be crafted from its large view
+// (and the holographic of one owned without it),
 // and two buttons beside the filter turn the binder between its Cards and its Achievements (the achievements book).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CloseButton from './CloseButton';
@@ -12,7 +13,7 @@ import { BinderLargeView } from './binder/BinderLargeView';
 import { AchievementsBook, type AchievementsTab } from './binder/AchievementsBook';
 import useAchievements from './binder/useAchievements';
 import Shard from './ui/Shard';
-import { CRAFT_PRICE } from './binder/craftRules';
+import { CRAFT_PRICE, HOLO_CRAFT_PRICE } from './binder/craftRules';
 import { playForge, type ForgePhase } from './binder/craftForge';
 import { cardMotionOff } from '../cards/cardMotion';
 import {
@@ -41,14 +42,16 @@ type BinderSide = 'cards' | 'achievements';
 // How long the pocket of the hero the binder opened on stays lit
 const SPOTLIGHT_MS = 1600;
 
+// A craft: whose card, and whether it is the hero (holo false) or the holographic of one already owned
+interface Craft { name: string; holo: boolean }
 // The crafting animation in play: whose card, how far it has got, and the balance on show as the shards leave
-interface Forge { name: string; phase: ForgePhase; shown: number }
+interface Forge extends Craft { phase: ForgePhase; shown: number }
 
 const HeroCollection: React.FC<HeroCollectionProps> = ({
   onClose, userId, onFavoritesChange, onPurchaseComplete, initialHero, initialView, initialSide, initialTab,
 }) => {
   const {
-    heroes, collection: loaded, loading, error, retry, toggleFavourite, shards, craft,
+    heroes, collection: loaded, loading, error, retry, toggleFavourite, shards, craft, craftHolo,
   } = useBinderData(userId, onFavoritesChange, onPurchaseComplete);
   const signedIn = !!userId;
 
@@ -64,17 +67,24 @@ const HeroCollection: React.FC<HeroCollectionProps> = ({
   const [achievementsTab, setAchievementsTab] = useState<AchievementsTab>(initialTab ?? 'general');
 
   // A craft on its way (the hero's name): "Yes, craft" stays disabled until it is answered, in any large view
-  const [crafting, setCrafting] = useState<string | null>(null);
+  const [crafting, setCrafting] = useState<Craft | null>(null);
   const [forge, setForge] = useState<Forge | null>(null);
   // The server owns the hero the moment it says yes, but the binder shows it owned only when the forge has struck
   // and the card is home. Until the forge is over the hero also keeps its place in the list, so its pocket is there
-  // to land in whatever the filter.
-  const unlanded = crafting ?? (forge && forge.phase !== 'landed' ? forge.name : null);
-  const unlisted = crafting ?? forge?.name ?? null;
+  // to land in whatever the filter. A holographic craft likewise shows the holographic only once the card is home.
+  const unlandedCraft = crafting ?? (forge && forge.phase !== 'landed' ? forge : null);
+  const unlanded = unlandedCraft && !unlandedCraft.holo ? unlandedCraft.name : null;
+  const unlandedHolo = unlandedCraft?.holo ? unlandedCraft.name : null;
+  const unlistedCraft = crafting ?? forge;
+  const unlisted = unlistedCraft && !unlistedCraft.holo ? unlistedCraft.name : null;
   // The hook hands back a new object every render; the pages only re-render when a list really changes.
   const collection: Collection = useMemo(
-    () => ({ owned: unlanded ? loaded.owned.filter(n => n !== unlanded) : loaded.owned, favourites: loaded.favourites, holo: loaded.holo }),
-    [loaded.owned, loaded.favourites, loaded.holo, unlanded],
+    () => ({
+      owned: unlanded ? loaded.owned.filter(n => n !== unlanded) : loaded.owned,
+      favourites: loaded.favourites,
+      holo: unlandedHolo ? loaded.holo.filter(n => n !== unlandedHolo) : loaded.holo,
+    }),
+    [loaded.owned, loaded.favourites, loaded.holo, unlanded, unlandedHolo],
   );
   const listCollection: Collection = useMemo(
     () => (unlisted === unlanded ? collection : { ...collection, owned: collection.owned.filter(n => n !== unlisted) }),
@@ -160,24 +170,26 @@ const HeroCollection: React.FC<HeroCollectionProps> = ({
 
   const shardsNow = useRef(shards);
   shardsNow.current = shards;
-  const craftHero = useCallback(async (name: string) => {
+  const runCraft = useCallback(async (name: string, holo: boolean) => {
     const before = shardsNow.current;
-    setCrafting(name);
+    setCrafting({ name, holo });
     let result: Awaited<ReturnType<typeof craft>>;
     // However the craft ends, even by throwing, it is over: the large view can close again
     try {
-      result = await craft(name);
+      result = await (holo ? craftHolo : craft)(name);
     } finally {
       setCrafting(null);
     }
     // The one place a craft of `name` is known to have worked (result.ok). A refused or failed craft plays nothing.
     if (result.ok) {
-      // With animations off the card is simply owned in its pocket
+      // With animations off the card is simply owned (or holographic) in its pocket
       if (cardMotionOff()) closeToPocket(name);
-      else setForge({ name, phase: 'shell', shown: before });
+      else setForge({ name, holo, phase: 'shell', shown: before });
     }
     return result;
-  }, [craft, closeToPocket]);
+  }, [craft, craftHolo, closeToPocket]);
+  const craftHero = useCallback((name: string) => runCraft(name, false), [runCraft]);
+  const craftHeroHolo = useCallback((name: string) => runCraft(name, true), [runCraft]);
 
   // The forge plays once per craft, over this binder's own elements
   const rootEl = useRef<HTMLDivElement>(null);
@@ -191,7 +203,7 @@ const HeroCollection: React.FC<HeroCollectionProps> = ({
       root: rootEl.current,
       hero: forging,
       from: start.shown,
-      cost: CRAFT_PRICE,
+      cost: start.holo ? HOLO_CRAFT_PRICE : CRAFT_PRICE,
       onShards: shown => setForge(f => f && { ...f, shown }),
       onPhase: phase => {
         setForge(f => f && { ...f, phase });
@@ -294,6 +306,7 @@ const HeroCollection: React.FC<HeroCollectionProps> = ({
           onClose={closeLargeView}
           shards={shards}
           onCraft={craftHero}
+          onCraftHolo={craftHeroHolo}
           crafting={!!crafting}
           forge={forge && forge.phase !== 'landed' && forge.name === largeHero.name ? forge.phase : undefined}
         />

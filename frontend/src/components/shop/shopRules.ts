@@ -12,10 +12,12 @@ const KNOWN_SERVER_TEXTS = new Set([
   'Hero not available',
 ]);
 
-// The craft route's refusals, and the login check's (an expired login, see backend/auth.js)
+// The craft routes' refusals (/craft and /craft-holo), and the login check's (an expired login, see backend/auth.js)
 const KNOWN_CRAFT_TEXTS = new Set([
   'Not enough shards.',
   'You already have this hero.',
+  "You don't have this hero yet.",
+  'You already have this holographic.',
   'Hero not available',
   'Hero name is required',
   'Please log in again',
