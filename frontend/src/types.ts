@@ -469,7 +469,7 @@ export interface SocketEvents {
   'error': (data: { message: string }) => void;
   'survival-state-response': (data: { state: { wins: number; losses: number; usedHeroes: string[]; isActive: boolean } }) => void;
   'survival-state-update': (data: { type: 'win' | 'loss' | 'reset'; state: { wins: number; losses: number; usedHeroes: string[]; isActive: boolean }; message: string; victoryPoints?: number }) => void;
-  'victory-points-update': (data: { type?: string; pointsAwarded?: number; totalVictoryPoints?: number; gameMode?: string; message?: string; oldVictoryPoints?: number; newVictoryPoints?: number; victoryPointsGained?: number; lines?: CoinLine[] }) => void;
+  'victory-points-update': (data: { type?: string; gameId?: string; pointsAwarded?: number; totalVictoryPoints?: number; gameMode?: string; message?: string; oldVictoryPoints?: number; newVictoryPoints?: number; victoryPointsGained?: number; lines?: CoinLine[] }) => void;
   'xp-update': (data: { xpGained: number; newXP: number; newLevel: number; leveledUp: boolean; message: string; vpGained?: number; oldLevel?: number; levelsGained?: number }) => void;
   'tutorial-skipped': (data: { newXP: number; newLevel: number; newVictoryPoints: number }) => void;
   'quests-update': (data: QuestsUpdate) => void;

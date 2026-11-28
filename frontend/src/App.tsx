@@ -308,7 +308,19 @@ function App() {
     victoryPointsGained: number;
     leveledUp: boolean;
     coinLines?: CoinLine[]; // each thing that paid coins; missing from old servers
+    gameId?: string | null; // the battle these rewards are for
+    survivalBonus?: boolean; // that battle's Survival bonus is already in
   } | null>(null);
+  // The latest battle this tab has seen. A new one starts with an empty rewards box, so no battle's coins show
+  // in another's (Survival's matches between run ends send no XP message to replace it)
+  const rewardsGameRef = useRef<string | null>(null);
+  const currentGameId = state.gameState?.id;
+  useEffect(() => {
+    if (currentGameId && currentGameId !== rewardsGameRef.current) {
+      rewardsGameRef.current = currentGameId;
+      setRewardsData(null);
+    }
+  }, [currentGameId]);
 
   // Save Victory Points to localStorage whenever it changes
   useEffect(() => {
@@ -1066,7 +1078,10 @@ function App() {
         const oldLevel = prev.user?.level || 1;
         
         // XP for this battle; its coins come from the 'victory-points-update' that follows
-        setRewardsData(rewardsFromXPUpdate(data, { xp: oldXP, level: oldLevel, victoryPoints: prev.victoryPoints }));
+        setRewardsData({
+          ...rewardsFromXPUpdate(data, { xp: oldXP, level: oldLevel, victoryPoints: prev.victoryPoints }),
+          gameId: rewardsGameRef.current,
+        });
         
         return {
           ...prev,
@@ -1097,7 +1112,7 @@ function App() {
         // Survival's first-win and streak coins come after the run's own rewards: add them, don't replace
         if (data.type === 'survival_bonus') {
           setRewardsData(prevRewards => withSurvivalBonus(prevRewards, data,
-            { xp: prev.user?.xp || 0, level: prev.user?.level || 1 }));
+            { xp: prev.user?.xp || 0, level: prev.user?.level || 1 }, rewardsGameRef.current));
           return { ...prev, victoryPoints: data.newVictoryPoints ?? prev.victoryPoints };
         }
         // Update rewards data with VP information
@@ -1112,7 +1127,8 @@ function App() {
           newVictoryPoints: data.newVictoryPoints,
           victoryPointsGained: data.victoryPointsGained,
           leveledUp: prevRewards?.leveledUp || false,
-          coinLines: data.lines
+          coinLines: data.lines,
+          gameId: rewardsGameRef.current
         }));
         
         return {

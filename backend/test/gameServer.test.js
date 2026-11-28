@@ -487,6 +487,7 @@ test('a Survival match win sends its bonus lines', async () => {
 
   const bonus = await winner.waitFor('victory-points-update', d => d.type === 'survival_bonus');
   assert.equal(bonus.gameMode, 'survival');
+  assert.equal(bonus.gameId, start.gameState.id); // the site adds it only to that battle's box
   assert.equal(bonus.pointsAwarded, 0);
   assert.equal(bonus.victoryPointsGained, 5);
   assert.deepEqual(bonus.lines, [FIRST_WIN]);

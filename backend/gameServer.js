@@ -1279,7 +1279,7 @@ function emitSurvivalSettlement(socketId, settlement, label) {
 
 // Survival pays its coins per run, but a match win's first-win and streak coins are paid at once (by the tally):
 // tell each player who got any, with their own coin lines. Never throws.
-async function emitSurvivalBonuses(progressSettled, players) {
+async function emitSurvivalBonuses(progressSettled, players, gameId) {
   try {
     const settled = (progressSettled && await progressSettled) || {};
     for (const player of players) {
@@ -1291,6 +1291,7 @@ async function emitSurvivalBonuses(progressSettled, players) {
       const balance = user.victory_points;
       io.to(player.id).emit('victory-points-update', {
         type: 'survival_bonus',
+        gameId,
         gameMode: 'survival',
         pointsAwarded: 0,
         victoryPointsGained: bonus.bonusCoins,
@@ -1385,7 +1386,7 @@ async function checkSurvivalGameCompletion(result) {
     });
     
     console.log('📡 Sent survival tie state updates to both players');
-    await emitSurvivalBonuses(progressSettled, [player1, player2]);
+    await emitSurvivalBonuses(progressSettled, [player1, player2], result.gameId);
     await emitQuestLists(progressSettled, [player1, player2]);
     return;
   }
@@ -1498,7 +1499,7 @@ async function checkSurvivalGameCompletion(result) {
             `Defeat! You now have ${loserState.wins} wins and ${loserState.losses} losses.`
         });
       }
-      await emitSurvivalBonuses(progressSettled, [winnerPlayer, loserPlayer]);
+      await emitSurvivalBonuses(progressSettled, [winnerPlayer, loserPlayer], result.gameId);
       await emitQuestLists(progressSettled, [winnerPlayer, loserPlayer]);
     } else {
       console.log('❌ Could not find winner or loser player in game state');
