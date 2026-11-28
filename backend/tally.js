@@ -61,32 +61,35 @@ function tallyBattle(input) {
     if (entry.orderedBy === null || entry.orderedBy === undefined) sides[entry.actor.side].counters.abilities += 1;
   });
 
-  // Defeats: once per hero per action (or per turn effect), for the enemy side when one of its rows was the blow.
-  // A hero defeated by itself or its own side counts for nobody; a revived hero defeated again counts again.
-  const groups = new Map(); // action id or turn-effect entry -> Map(target -> the credited killing row)
-  credited.forEach(credit => {
-    if (!credit.row.killed) return;
-    const group = isAction(credit.entry) ? `action:${credit.entry.actionId}` : credit.entry;
-    if (!groups.has(group)) groups.set(group, new Map());
-    const blows = groups.get(group);
-    const target = posKey(credit.row.target);
-    const byEnemy = isSide(credit.side) && credit.row.target.side === 1 - credit.side;
-    if (byEnemy && !blows.get(target)) blows.set(target, credit);
-  });
-  groups.forEach((blows, group) => {
-    const perSide = [0, 0];
-    blows.forEach(({ row, side }) => {
-      sides[side].counters.defeats += 1;
-      perSide[side] += 1;
-      const fullHp = typeof row.hpBefore === 'number' && row.hpBefore === row.maxHpBefore;
-      if (row.outcome === 'crit' && fullHp) feat(side, 'r_full_hp_crit');
-    });
+  // Defeats: a hero falls once until the log shows it revived (Resurrect, Rebirth), however many rows are marked
+  // `killed` (battleLog marks every damaging row on a hero who fell). The defeat counts for the enemy side when
+  // one of its rows in that action (or turn effect) was a blow; a hero defeated by itself or its own side counts
+  // for nobody. A revived hero defeated again counts again.
+  const down = new Map(); // side:slot -> { group, counted } while the hero is down
+  const perAction = new Map(); // action id -> defeats per side in that one action
+  credited.forEach(({ entry, reaction, row, side }) => {
+    const target = posKey(row.target);
+    const holder = reaction || entry;
+    if (row.outcome === 'heal' && REVIVES.has(holder.action)) { down.delete(target); return; }
+    if (!row.killed) return;
+    const group = isAction(entry) ? `action:${entry.actionId}` : entry;
+    const fell = down.get(target);
+    // Already down: only an enemy blow in the same action can still take a fall nobody was credited with
+    if (fell && (fell.group !== group || fell.counted)) return;
+    const byEnemy = isSide(side) && row.target.side === 1 - side;
+    down.set(target, { group, counted: byEnemy });
+    if (!byEnemy) return;
+    sides[side].counters.defeats += 1;
+    const fullHp = typeof row.hpBefore === 'number' && row.hpBefore === row.maxHpBefore;
+    if (row.outcome === 'crit' && fullHp) feat(side, 'r_full_hp_crit');
     if (typeof group !== 'string') return; // a turn effect is not one action
-    perSide.forEach((n, side) => {
-      if (n >= 2) feat(side, 'r_two_one_action');
-      if (n >= 3) feat(side, 'r_three_one_action');
-    });
+    if (!perAction.has(group)) perAction.set(group, [0, 0]);
+    perAction.get(group)[side] += 1;
   });
+  perAction.forEach(perSide => perSide.forEach((n, side) => {
+    if (n >= 2) feat(side, 'r_two_one_action');
+    if (n >= 3) feat(side, 'r_three_one_action');
+  }));
 
   // How the battle ended: only a full win (every enemy hero defeated) gives these
   if (isSide(winnerSide) && fullWin) {

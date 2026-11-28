@@ -76,6 +76,27 @@ describe('counts', () => {
     assert.equal(mine.counters.defeats, 2);
   });
 
+  test('one fall in a turn change counts once, whatever rows marked it', () => {
+    // battleLog marks every damaging row on a hero who fell; here Poison and Aura of Death in one turn change
+    const aura = entry({
+      actor: hero(0, 0, 'Reaper'), action: 'Aura of Death', kind: 'special', when: 'end', rows: [row(X, 'hit', -3, killed)]
+    });
+    const [mine, theirs] = tally([poison(X, -1, killed), aura]);
+    assert.equal(mine.counters.defeats, 1);
+    assert.equal(theirs.counters.defeats, 0);
+  });
+
+  test('defeat, revive, defeat counts 2', () => {
+    const revive = entry({
+      actor: hero(1, 1, 'Angel'), action: 'Attack', kind: 'attack', actionId: 2, rows: [row(A, 'hit', -2)],
+      reactions: [reaction(hero(1, 1, 'Angel'), 'Resurrect', [row(X, 'heal', 5)])]
+    });
+    const log = [poison(X, -1, killed), revive, attack(A, [row(X, 'hit', -5, killed)], { actionId: 3 })];
+    assert.equal(tally(log)[0].counters.defeats, 2);
+    // Without the revive the second killing row is the same fall
+    assert.equal(tally([log[0], log[2]])[0].counters.defeats, 1);
+  });
+
   test('crits count your crit rows, Ace Up The Sleeve included', () => {
     const ace = { d20: 1, mod: 2, total: null, vs: 8, adv: null, rolls: null, why: null, auto: 'Ace Up The Sleeve', reasons: [], accBonuses: [] };
     const log = [
