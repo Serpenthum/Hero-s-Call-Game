@@ -456,4 +456,14 @@ describe('actions, heroes standing and turns', () => {
     gm.endTurn('p1');
     assert.deepEqual(game.turnsTaken, [2, 1]);
   });
+
+  test("a Mech's Self Destruct hands the turn over and counts it", () => {
+    const game = startBattle(gm, ['Mech', 'Fighter', 'Swordsman'], FOES);
+    assert.deepEqual(game.turnsTaken, [1, 0]);
+    gm.selectTarget('p0', 'Swordsman');
+    gm.activateSpecial('p0'); // the Mech is defeated by its own blast; the turn passes without endTurn
+    assert.equal(hero(game, 0, 'Mech').currentHP, 0, 'precondition: the Mech fell');
+    assert.equal(game.currentPlayerTurn, 1, 'precondition: side 1 is up');
+    assert.deepEqual(game.turnsTaken, [1, 1]);
+  });
 });

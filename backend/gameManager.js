@@ -4741,6 +4741,13 @@ class GameManager {
     return null;
   }
 
+  // Every turn hand-over (endTurn, or a Mech defeated by its own Self Destruct) counts the turn that starts,
+  // for the tally's turns per side. A hand-over that ended the battle starts no turn.
+  countTurnStarted(game, nextTurnInfo) {
+    if (!nextTurnInfo || game.phase !== 'battle' || !Array.isArray(game.turnsTaken)) return;
+    game.turnsTaken[nextTurnInfo.playerIndex] += 1;
+  }
+
   // Advance to the next player's turn (strict alternation)
   advanceToNextValidTurn(game) {
     // Initialize tracking if needed
@@ -5260,6 +5267,7 @@ class GameManager {
 
         // Caster-specific expiry at the new hero's turn start, as endTurn does
         this.processCasterDurationEffects(game, nextTurnInfo.hero);
+        this.countTurnStarted(game, nextTurnInfo);
       }
     } else {
       // Check for game over condition
@@ -5689,6 +5697,7 @@ class GameManager {
       game.phase = 'ended';
       game.winner = winner;
     }
+    this.countTurnStarted(game, nextTurnInfo);
 
     // Include turn start effects and clear them after sending
     const turnStartEffects = game.turnStartEffects || [];
@@ -9492,7 +9501,6 @@ Object.keys(LOGGED).forEach(method => {
         if (meta.kind === 'turn') game.logTurn = (game.logTurn || 0) + 1;
         const next = game.phase === 'battle' ? this.getCurrentTurnInfo(game) : null;
         meta.turnAfter = next ? { n: game.logTurn || 0, side: next.playerIndex, hero: next.hero.name } : meta.turn;
-        if (meta.kind === 'turn' && next && Array.isArray(game.turnsTaken)) game.turnsTaken[next.playerIndex] += 1;
         if (outer && game.logCut) { meta.after = game.logCut; }
         battleLog.record(game, meta.kind, before, result, meta);
         if (result.gameState) result.gameState.log = battleLog.tail(game);
