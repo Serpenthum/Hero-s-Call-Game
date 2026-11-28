@@ -76,9 +76,9 @@ html.bare .frame{margin:0;border-radius:0;box-shadow:none}
 /* =====================================================================================
    THE GAME: everything inside .stage is drawn as the site would draw it
    ===================================================================================== */
-.stage{--fw:640px;--fh:360px;--k:1;position:absolute;left:0;top:0;width:var(--fw);height:var(--fh);overflow:hidden;isolation:isolate;
+.stage{--k:1;position:absolute;left:0;top:0;width:var(--fw);height:var(--fh);overflow:hidden;isolation:isolate;
   transform:scale(var(--zoom,1));transform-origin:0 0;color:var(--bone);font-family:var(--font-ui);user-select:none}
-.stage.vp-d{--fw:1280px;--fh:720px;--k:1.6}
+.stage.vp-d{--k:1.6}
 .stage :is(h1,h2,h3,h4,p,ul){margin:0}
 .stage button:focus-visible{outline:2px solid var(--brass-hi);outline-offset:2px}
 
@@ -183,6 +183,7 @@ html.bare .frame{margin:0;border-radius:0;box-shadow:none}
 .lobby-featured .hero-card.hero-layout-card{--card-w:228px}
 .lobby-stage-hint{position:absolute;left:50%;bottom:0;z-index:3;transform:translateX(-50%);font-size:13px;color:var(--bone-dim);white-space:nowrap}
 .mode-cards{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:12px}
+.mode-cards[data-count="2"]{grid-template-columns:1.25fr 1fr}
 .mode-card{--acc:var(--brass);position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px;overflow:hidden;
   background:linear-gradient(color-mix(in srgb,var(--leather) 70%,var(--walnut)),color-mix(in srgb,var(--walnut) 80%,var(--card-black)));
   border:1px solid var(--brass-dim);border-radius:var(--radius-panel);box-shadow:inset 0 3px 0 var(--acc),0 12px 24px var(--shade)}
@@ -198,44 +199,62 @@ html.bare .frame{margin:0;border-radius:0;box-shadow:none}
 .mode-card--main .mode-card-go{background:var(--acc);color:var(--mode-ink)}
 .mode-card--main .mode-card-go .mode-card-icon{color:inherit}
 
-/* Sideways phone, 640 x 360 (the two phone blocks of Lobby.css) */
-.vp-p .lobby{--lobby-bar-h:50px;--lobby-gap:8px}
+/* Sideways phones (the two phone blocks of Lobby.css). NEW: the mode cards stack in one column beside the
+   featured card, and the player panel takes the width that frees (the panel is twice the mode column). */
+.vp-p .lobby{--lobby-bar-h:50px;--lobby-gap:10px}
 .vp-p .lobby-bar{gap:10px;padding:5px 12px}
-.vp-p .lobby-title{font-size:19px}
-.vp-p .lobby-level{min-width:96px}
+.vp-p .lobby-title{font-size:22px}
+.vp-p .lobby-level{min-width:110px}
 .vp-p .lobby-bar-btn-label{display:none}
-.vp-p .lobby-main{grid-template-columns:auto minmax(0,1fr) 172px;grid-template-rows:minmax(0,1fr)}
+.vp-p .lobby-main{grid-template-columns:auto minmax(136px,1fr) minmax(0,2fr);grid-template-rows:minmax(0,1fr)}
 .vp-p .lobby-table{display:contents}
 .vp-p .lobby-stage{grid-column:1;grid-row:1;place-items:start center;padding:0}
-.vp-p .lobby-float{margin-top:2px}
-.vp-p .lobby-featured .hero-card.hero-layout-card{--card-w:198.8px}
+.vp-p .lobby-float{margin-top:0}
+.vp-p .lobby-featured .hero-card.hero-layout-card{--card-w:calc((var(--fh) - 61px)*260/391)}
 .vp-p :is(.lobby-pedestal,.lobby-stage-hint){display:none}
-.vp-p .mode-cards{grid-column:2;grid-row:1;grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;gap:6px}
-.vp-p .mode-card{gap:5px;padding:7px}
-.vp-p :is(.mode-card-text,.mode-card-head){display:none}
-.vp-p .mode-card-icon{width:20px;height:20px}
-.vp-p .mode-card-go{gap:5px;padding:5px 4px;font-size:14px;white-space:nowrap}
-.vp-p .lobby-panel{grid-column:3;grid-row:1;gap:4px;padding:7px}
-.vp-p .lobby-portrait{width:28px;height:28px}
-.vp-p .lobby-who-name{font-size:16px}
+.vp-p .mode-cards{grid-column:2;grid-row:1;grid-template-columns:minmax(0,1fr);align-content:center;gap:8px}
+.vp-p .mode-card{gap:4px;padding:8px 9px}
+.vp-p .mode-card-text{display:none}
+.vp-p .mode-card-icon{width:24px;height:24px}
+.vp-p .mode-card-go{gap:6px;padding:5px;white-space:nowrap}
+.vp-p .lobby-panel{grid-column:3;grid-row:1;gap:6px;padding:9px}
+.vp-p .lobby-portrait{width:34px;height:34px}
+.vp-p .lobby-who-name{font-size:18px}
 .vp-p :is(.lobby-record,.lobby-collection){display:none}
 .vp-p .lobby-sec{margin-top:0}
-.vp-p .lobby-sec-title{font-size:15px}
-.vp-p .lobby-sec-note{font-size:12px}
-.vp-p .lobby-quests{gap:2px}
-.vp-p .lobby-quest{padding:3px 6px 4px;font-size:12px;line-height:1.2}
-.vp-p .lobby-quest-foot{gap:6px;margin-top:1px}
-.vp-p .lobby-quest-bar{height:4px}
-.vp-p .lobby-quest-reward{gap:3px;font-size:12px}
-.vp-p .lobby-quest-reward .coin-icon{width:12px;height:12px}
-.vp-p .lobby-quest--weekly{margin-top:6px;padding-top:6px}
-.vp-p .lobby-quest-when{top:-8px;left:5px;padding:0 4px;font-size:12px;line-height:1.2}
-.vp-p .lobby-tiles{gap:4px 6px}
-.vp-p .lobby-tile,.vp-p .lobby-tiles.three .lobby-tile{flex-direction:row;justify-content:center;gap:5px;min-height:0;padding:6px 2px;font-size:14px}
-.vp-p .lobby-tile-icon,.vp-p .lobby-tiles.three .lobby-tile-icon{width:20px;height:20px}
-.vp-p .lobby-tiles.three{gap:3px 6px}
-.vp-p .lobby-tiles.three .lobby-tile{padding:2px}
-.vp-p .lobby-tiles.three .lobby-tile-icon{width:18px;height:18px}
+.vp-p .lobby-sec-title{font-size:17px}
+.vp-p .lobby-sec-note{font-size:13px}
+.vp-p .lobby-quests{gap:4px}
+.vp-p .lobby-quest{padding:4px 8px;font-size:13px;line-height:1.2}
+.vp-p .lobby-quest-foot{gap:8px;margin-top:2px}
+.vp-p .lobby-quest-bar{height:5px}
+.vp-p .lobby-quest-reward{gap:3px;font-size:13px}
+.vp-p .lobby-quest-reward .coin-icon{width:13px;height:13px}
+.vp-p .lobby-quest--weekly{margin-top:7px;padding-top:7px}
+.vp-p .lobby-quest-when{top:-8px;left:6px;padding:0 4px;font-size:12px;line-height:1.2}
+.vp-p .lobby-tiles{gap:6px}
+.vp-p .lobby-tile,.vp-p .lobby-tiles.three .lobby-tile{flex-direction:row;justify-content:center;gap:5px;min-height:0;padding:6px 2px;font-size:15px}
+.vp-p .lobby-tile-icon,.vp-p .lobby-tiles.three .lobby-tile-icon{width:22px;height:22px}
+/* placement A: the wider panel takes all three tiles in one row */
+.vp-p .lobby-tiles.three{grid-template-columns:1fr 1fr 1.6fr}
+.vp-p .ach-tile{grid-column:auto}
+/* small sideways phones (under 700 wide) */
+.vp-s .lobby{--lobby-gap:8px}
+.vp-s .lobby-title{font-size:19px}
+.vp-s .lobby-level{min-width:96px}
+.vp-s .lobby-float{margin-top:2px}
+.vp-s .mode-cards{gap:6px}
+.vp-s .mode-card{gap:5px;padding:6px}
+.vp-s .mode-card-head{display:none}
+.vp-s .mode-card-icon{width:20px;height:20px}
+.vp-s .mode-card-go{gap:5px;padding:5px 4px;font-size:14px}
+.vp-s .lobby-panel{gap:4px;padding:7px}
+.vp-s .lobby-portrait{width:28px;height:28px}
+.vp-s .lobby-who-name{font-size:16px}
+.vp-s .lobby-sec-title{font-size:15px}
+.vp-s .lobby-quest{padding:3px 8px}
+.vp-s .lobby-tile,.vp-s .lobby-tiles.three .lobby-tile{font-size:14px}
+.vp-s .lobby-tile-icon,.vp-s .lobby-tiles.three .lobby-tile-icon{width:20px;height:20px}
 
 /* ---------- Hero card (frontend/src/styles/HeroCard.css, the parts the lobby's featured card needs) ---------- */
 .hero-card.hero-layout-card{--card-frame:var(--brass);position:relative;display:block;flex:0 0 auto;width:var(--card-w);height:calc(var(--card-w)*391/260);border-radius:.75em;color:var(--card-text);background:var(--card-ink);
@@ -549,7 +568,7 @@ html.bare .frame{margin:0;border-radius:0;box-shadow:none}
 
 <div class="page">
   <h1>Hero's Call: quests and achievements</h1>
-  <p class="lead">A mockup to react to before anything is built. The frame below is the game on a <b>sideways phone (640 × 360)</b>; switch to the computer size at any time.
+  <p class="lead">A mockup to react to before anything is built. The frame below is the game on a <b>sideways phone (640 × 360, the smallest)</b>; switch to the computer size at any time.
     Press a button to see a state or play an animation. <b>Nothing needs a tap to move on</b>; a tap on the frame skips to the end. Turn animations off to see the still version of each.</p>
 
   <div class="asks">
@@ -560,6 +579,7 @@ html.bare .frame{margin:0;border-radius:0;box-shadow:none}
       <li><b>The three achievement strengths.</b> Normal about 3 s, hard feat about 4 s, very hard feat about 6 s. Does the hard one pop enough more than the normal one? Is the very hard one too long?</li>
       <li><b>Where the achievements live.</b> <b>A</b>: its own "Achievements" tile under Shop and Binder. <b>B</b>: inside the Binder, next to the filter button. Pick one.</li>
       <li><b>The step track</b> in the book (10 · 50 · 200 · 1,000 with the reached steps in brass). Clear enough?</li>
+      <li><b>Phones: mode cards in one column.</b> Random, Draft and Survival now stack beside the featured card, and the player panel on the right is wider (273 px in place of 172 on the smallest phone), so the quest rows have more air and all three tiles fit in one row. OK?</li>
       <li><b>End of battle.</b> One line for each thing that paid coins; the bonus lines are gold. OK?</li>
     </ol>
   </div>
@@ -567,6 +587,7 @@ html.bare .frame{margin:0;border-radius:0;box-shadow:none}
   <div class="bar">
     <div class="grp">Size
       <button class="chip" data-vp="p640">Phone 640 × 360</button>
+      <button class="chip" data-vp="p844">Phone 844 × 390</button>
       <button class="chip" data-vp="p640x2">Phone, shown double</button>
       <button class="chip" data-vp="desk">Computer 1280 × 720</button></div>
     <div class="grp">Animations
@@ -575,6 +596,9 @@ html.bare .frame{margin:0;border-radius:0;box-shadow:none}
     <div class="grp">Achievements live
       <button class="chip" data-place="A">A: own tile</button>
       <button class="chip" data-place="B">B: inside the Binder</button></div>
+    <div class="grp">Modes
+      <button class="chip" data-modes="3">Three</button>
+      <button class="chip" data-modes="2">Two (Survival locked)</button></div>
     <button class="chip replay" id="replay">Replay</button>
   </div>
 
@@ -688,7 +712,8 @@ const RARE = [
 const root = document.documentElement, $ = (s, p = document) => p.querySelector(s), $$ = (s, p = document) => [...p.querySelectorAll(s)];
 const stage = $('#stage'), fx = $('#fx'), lobby = $('#lobby'), over = $('#over'), abook = $('#abook'), ach = $('#ach');
 const P = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
-let VP = 'p640', BIG = false, PLACE = P.place === 'B' ? 'B' : 'A', ANIM = P.anim !== 'off', current = P.state || 'panel', run = null, S = BASE();
+const SIZES = { p640: [640, 360], p667: [667, 375], p844: [844, 390], p932: [932, 430], desk: [1280, 720] };
+let VP = 'p640', BIG = false, PLACE = P.place === 'A' ? 'A' : 'B', MODES = P.modes === '2' ? 2 : 3, ANIM = P.anim !== 'off', current = P.state || 'panel', run = null, S = BASE();
 let book = { sec: 'general', page: 0, view: 'ach' };
 if (P.bare) root.classList.add('bare');
 const K = () => VP === 'desk' ? 1.6 : 1;
@@ -738,7 +763,7 @@ function drawLobby() {
             <div class="card-text-section"><h4><span class="card-type-label">Ability:</span> Health Link</h4><p>Deal 1D4 damage and link the target to the Angel. The next time Angel takes damage, it is also dealt to the target.</p></div>
             <div class="card-text-section"><h4><span class="card-type-label">Special:</span> Resurrect</h4><p>Once: When an ally dies, resurrect them at half health.</p></div></div></div></div>
       </div></div><p class="lobby-stage-hint">Tap the card to read it</p></div>
-      <div class="mode-cards">${mode('random', 'Random', 'Quick battle with random teams.', 'Normal', 'Play random', I.dice)}${mode('draft', 'Draft', 'Ban, then pick your team.', 'Ranked', 'Play draft', I.swords)}${mode('survival', 'Survival', 'Win with each hero once.', 'Ranked', 'Enter survival', I.flame)}</div>
+      <div class="mode-cards" data-count="${MODES}">${mode('random', 'Random', 'Quick battle with random teams.', 'Normal', 'Play random', I.dice)}${mode('draft', 'Draft', 'Ban, then pick your team.', 'Ranked', 'Play draft', I.swords)}${MODES === 3 ? mode('survival', 'Survival', 'Win with each hero once.', 'Ranked', 'Enter survival', I.flame) : ''}</div>
     </div>
   </div>`;
   setLvl(S.level, S.xp);
@@ -1247,19 +1272,21 @@ function go(id) {
 }
 function marks() {
   $$('[data-state]').forEach(b => b.setAttribute('aria-pressed', b.dataset.state === current));
-  $$('[data-vp]').forEach(b => b.setAttribute('aria-pressed', b.dataset.vp === (VP === 'desk' ? 'desk' : BIG ? 'p640x2' : 'p640')));
+  $$('[data-vp]').forEach(b => b.setAttribute('aria-pressed', b.dataset.vp === (BIG ? 'p640x2' : VP)));
+  $$('[data-modes]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.modes === MODES));
   $$('[data-anim]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.anim === 'on') === ANIM));
   $$('[data-place]').forEach(b => b.setAttribute('aria-pressed', b.dataset.place === PLACE));
 }
 function fit() {
-  const fw = VP === 'desk' ? 1280 : 640, fh = VP === 'desk' ? 720 : 360;
-  stage.className = 'stage ' + (VP === 'desk' ? 'vp-d' : 'vp-p');
+  const [fw, fh] = SIZES[VP];
+  stage.className = 'stage ' + (VP === 'desk' ? 'vp-d' : fw <= 700 ? 'vp-p vp-s' : 'vp-p');
+  stage.style.setProperty('--fw', fw + 'px'); stage.style.setProperty('--fh', fh + 'px');
   const avail = P.bare ? fw : $('.page').clientWidth - 32;
   const z = P.bare ? 1 : Math.min(BIG ? 2 : 1, avail / fw);
   const f = $('#frame'); f.style.setProperty('--fw', fw + 'px'); f.style.setProperty('--fh', fh + 'px'); f.style.setProperty('--zoom', z);
-  $('#zoomnote').textContent = (VP === 'desk' ? 'Computer, 1280 × 720' : 'Sideways phone, 640 × 360') + (Math.abs(z - 1) > .01 ? ` · shown at ${Math.round(z * 100)}%` : ' · actual size');
+  $('#zoomnote').textContent = (VP === 'desk' ? 'Computer' : 'Sideways phone') + `, ${fw} × ${fh}` + (Math.abs(z - 1) > .01 ? ` · shown at ${Math.round(z * 100)}%` : ' · actual size');
 }
-function setVP(v) { VP = v === 'desk' ? 'desk' : 'p640'; BIG = v === 'p640x2'; fit(); go(current); }
+function setVP(v) { BIG = v === 'p640x2'; VP = SIZES[v] ? v : 'p640'; fit(); go(current); }
 
 /* the buttons */
 {
@@ -1271,6 +1298,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.state) go(b.dataset.state);
   else if (b.dataset.vp) setVP(b.dataset.vp);
+  else if (b.dataset.modes) { MODES = +b.dataset.modes; go(current); }
   else if (b.dataset.anim) { ANIM = b.dataset.anim === 'on'; go(current); }
   else if (b.dataset.place) { PLACE = b.dataset.place; go(current === 'binder-cards' && PLACE === 'A' ? 'book-general' : current); }
   else if (b.id === 'replay') go(current);
@@ -1289,13 +1317,16 @@ stage.addEventListener('click', e => {
 }, true);
 window.addEventListener('resize', fit);
 window.addEventListener('error', e => { $('#caption').textContent = 'Mockup error: ' + e.message; root.dataset.debug = 'ERR ' + e.message; });
-VP = P.vp === 'desk' ? 'desk' : 'p640'; BIG = P.vp === 'p640x2';
+VP = SIZES[P.vp] ? P.vp : 'p640'; BIG = P.vp === 'p640x2';
 fit(); go(current);
 if (P.page) { book.page = +P.page; drawBook(); }
 /* for checking the layout: does anything overflow? */
 requestAnimationFrame(() => {
   const p = $('.lobby-panel'), out = [];
   out.push(`panel ${p.scrollHeight}/${p.clientHeight}`);
+  out.push('card/modes/panel ' + ['.lobby-featured .hero-card', '.mode-cards', '.lobby-panel'].map(s => Math.round(box($(s)).w * 10) / 10).join('/'));
+  $$('.mode-card-go,.lobby-tile,.lobby-sec,.lobby-quest-top,.lobby-quest-foot,.lobby-who,.lobby-bar', lobby).forEach(el => { if (el.scrollWidth > el.clientWidth + 3) out.push('WIDE ' + el.className.split(' ')[0] + ' ' + el.scrollWidth + '/' + el.clientWidth); });
+  { const m = box($('.mode-cards')), s = box($('.lobby-main')); if (m.y < s.y || m.y + m.h > s.y + s.h) out.push('MODES TALL ' + Math.round(m.h)); }
   $$('.abook-page .ae').forEach((a, i) => { if (a.scrollHeight > a.clientHeight + 1) out.push(`ae${i} ${a.scrollHeight}/${a.clientHeight}`); });
   const m = $('.game-over-modal'); if (m && !over.hidden) out.push(`modal ${Math.round(m.getBoundingClientRect().height)}`);
   let small = 0; $$('.stage *').forEach(el => { if (!el.closest('.hero-card') && el.children.length === 0 && el.textContent.trim() && el.getClientRects().length && parseFloat(getComputedStyle(el).fontSize) < 12) small++; });
