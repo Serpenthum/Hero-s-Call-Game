@@ -4,6 +4,10 @@ Date: 2026-11-28. Brainstormed with the owner the same day. This is the second o
 XP and quests. Project 1 (economy core, `2026-11-23-economy-core-design.md`) is live. It held this project back:
 rotating daily quests, the weekly quest, the achievements book, and the first-win and win-streak bonuses.
 
+**Branch.** Economy core, the badges and card wording work (`redesign-badges`) and the leftover fixes were all
+merged into main on 2026-11-28 (main d393872, live). The branch `quests-achievements` was cut from that main,
+builds on it, and merges back to main. Nothing else is pending.
+
 In code, coins are `victory_points` ("VP"). This document says "coins" everywhere, and "defeat" where the code says
 "kill" or "death".
 
@@ -11,7 +15,7 @@ Where a rule is marked **(my call)**, the designer chose it and the owner has no
 the owner's decision.
 
 **The visual source of truth** is the approved mockup, `2026-11-28-quests-achievements-mockup.html` (first
-committed in ac1a704; a phone-lobby state is being added to it). Layouts, the reveals and their timings come from
+committed in ac1a704; the stacked phone lobby was added in d2b81bb). Layouts, the reveals and their timings come from
 it. Its sample lists (quest texts, achievement names, step numbers) are placeholders: where they differ from the
 lists in this document, this document wins.
 
@@ -50,6 +54,7 @@ These are agreed for later projects and must not be built here:
 - Project 4: ranked ladder with seasons, a public leaderboard, Survival entry fee with a bigger prize.
 - Later: alternate-art card skins, card backs to buy, hero mastery.
 - New sounds. This project reuses existing sounds (see "Sound").
+- Achievements for heroes enabled in future. Each gets its line of data when that hero is enabled.
 
 ## Anti-goals
 
@@ -100,6 +105,11 @@ The owner approved approach 1.
 | Friend rooms and friend challenges | Never count |
 | Tutorial | Does not count (my call) |
 | Gauntlet (hidden) | Does not count (my call) |
+
+The check names its modes and does not lean on an existing list (my call): `PVP_MODES` in `gameManager.js`
+includes `'gauntlet'`, so it cannot be used as "the modes that count". Counted battles are those whose mode is
+`random`, `draft` or `survival` and where `game.isFriendly` is not set. Tutorial and Gauntlet are left out by
+name.
 
 **Every ending of a counted battle is tallied the same way**: a win by defeating every enemy, a tie, a surrender,
 a quit, a disconnect that ran out of time, a turn-timer timeout. The tally updates both players.
@@ -174,8 +184,9 @@ My numbers, shown to the owner, not objected.
   games do not touch it.
 - Both bonuses are paid with the battle's coins and show on the end-of-battle screen as their own gold lines
   ("First win of the day +5", "3 wins in a row +2"), as in the mockup's state 5.
-- Survival pays its coins per run, not per match. The bonuses are still paid per Survival match win; how its end
-  screen shows them is left to the builder, within the same style.
+- Survival pays its coins per run, not per match. The bonuses are still paid per Survival match win: they go into
+  the account at once when the match is won, and the player sees them in the next rewards display they meet. The
+  builder picks the exact place, within the same style. (my call)
 
 ### What the tally counts
 
@@ -314,8 +325,10 @@ three" means at some moment you had one hero standing and the enemy had all thre
 | Rare feats | 7 feats | 600 |
 | **All achievements** | **166** | **5,180** |
 
-5,180 shards is 25 crafted holographics at 200 (with 180 shards over). The brainstorm's "roughly 5,800" was an
-estimate; 5,180 is the exact total of the lists above.
+5,180 shards is 25 crafted holographics at 200 (with 180 shards over). This is the exact total of the lists
+above.
+
+A hero enabled in future gets its own achievement then, as one more line of data. That is out of scope here.
 
 ### What the battle log has, and what it needs
 
@@ -415,13 +428,17 @@ This reverses the economy-core rule "a holographic can never be crafted". Crafti
   forge animation (`craftForge.ts`), ending on the holographic finish (my call).
 - The server checks the balance, that the hero is enabled and owned, and that its holographic is not, and spends
   through a guarded statement, the way `craftHero` does.
+- Packs need no change. `rollPack` in `backend/packs.js` already treats a holographic the player owns as a
+  repeat worth 10 shards, crafted or not.
 
 ### Old progress (day one)
 
 - **Credited on day one**, from what the server already knows: heroes owned, holographics owned, level, total
   wins (`player_stats.total_wins`) and best Survival run (`highest_survival_run`).
+- **The credit sets the counters** from those stored values, so later wins and levels carry on from them, and it
+  pays every step already reached, once for each account. (my call)
 - **Everything else starts counting at go-live**: wins by mode, damage, defeats, hero achievements, streaks, packs,
-  crafts and quests.
+  crafts and quests. "Complete daily quests" and "Complete weekly quests" count from go-live too. (my call)
 - `total_wins` today includes friend-room wins and leaves out Survival match wins. It cannot be split, so day-one
   credit uses it as it is. (my call)
 - The credit runs once for each account, the first time it logs in after go-live, guarded so it never runs twice
@@ -438,7 +455,7 @@ this is the shape:
 
 | Table / column | Holds |
 |---|---|
-| `player_quests` (exists) | Reused for the assignment. The day's three quests are written as rows with progress 0 when chosen; the weekly one as a row whose date is that week's Monday. The guarded write (`WHERE completed = 0`) stays. Old rows with old quest ids are ignored. |
+| `player_quests` (exists) | Reused for the assignment. The day's three quests are written as rows with progress 0 when chosen; the weekly one as a row whose date is that week's Monday. Daily and weekly rows must be told apart explicitly, by a kind column or an id prefix (my call; builder picks). Otherwise today's read (`WHERE quest_date = ?`) would show the weekly as a fourth daily on Mondays. The guarded write (`WHERE completed = 0`) stays. Old rows with old quest ids are ignored. |
 | `player_counters` (new): user, key, value | Every career count: wins, Draft wins, Survival wins, damage, defeats, crits, heals, packs opened, crafts, dailies and weeklies done, and one key per hero achievement. One row per counter. |
 | `player_won_heroes` (new): user, hero | The different heroes a player has won with. |
 | `player_achievements` (new): user, achievement, steps paid, when | Which steps or feats have been paid, so each pays exactly once (guarded). |
@@ -490,6 +507,7 @@ achievement and are not added. Storage stays small: about a hundred short rows f
 - Achievements reached outside a battle (a pack, a craft) are shown the same way, the next time the player is in
   the lobby: after closing the shop or the Binder. (my call)
 - Between Survival matches the reveals wait until the player is back in the main lobby. (my call)
+- If two devices are in the lobby at once, both may play the same reveal. That is accepted. (my call)
 
 ### Site
 
@@ -523,8 +541,13 @@ The mockup shows every layout and motion named here.
   the shards it pays. A feat shows "Hard feat" or "Very hard feat", "Done" or "Not done yet", and its shards. Rare
   feats get a framed plate with a medal that stays dark until done. The status line says the page, the steps done
   and the shards earned from achievements. The shard balance shows at the top, as it does today.
-- **Phone lobby** (owner): on phones, the Random, Draft and Survival mode cards stack vertically, giving the
-  right-hand panel (quests) more room. The phone-lobby state being added to the mockup shows it.
+- **Heroes the player does not own** still show on the Heroes tab, greyed, with "Not owned". A hero not owned can
+  never be on the player's team, so it never counts. (my call)
+- **Phone lobby** (owner): on phones, the Random, Draft and Survival mode cards stack in one column, giving the
+  right-hand panel (quests) more room. As the mockup shows (d2b81bb): the hero card stays as wide as it is live;
+  the mode column and the panel share the rest 1 to 2, and the mode column is never narrower than 136px; quest
+  rows use 13px text. At 640×360, four quest rows plus the tile row fill the panel's height exactly, so there is
+  no room for a fifth row.
 - **Holographic craft button** in the Binder's large view (see "Holographic crafting").
 
 ### Sound
@@ -588,12 +611,15 @@ the bar's line, weekly last), the pause before the amounts fly (about a second),
 (3, 4 and about 6 s), the placement (A or B), the step track and the end-of-battle lines. All are taken as
 approved except the placement (open question 1).
 
-Two pictures are not in it yet and need the owner's look before they are built:
+The stacked phone lobby is now in the mockup (d2b81bb).
+
+Two pictures are not mocked yet:
 
 1. The day-one summary plaque.
 2. The "Craft holographic" button and its can-afford and cannot-afford states (the forge itself is approved).
 
-The phone lobby with the mode cards stacked is being added to the mockup now.
+The plan must put a small mockup of these two, shown to the owner, as a gate before their visual tasks.
+Everything else can be built first. (my call)
 
 ## Testing
 
