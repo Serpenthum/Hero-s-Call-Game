@@ -193,17 +193,34 @@ describe('the achievements book', () => {
     expect(pyromancer.className).toMatch(/ae--very-hard/);
   });
 
-  it('a hero not owned is greyed and says Not owned', async () => {
+  it('a hero not owned is greyed and says Locked', async () => {
     stubFetch();
     const root = await openBinder();
     await openAchievements(root);
     click(buttonByText(root, 'Heroes'));
     const assassin = entry(root, 'h_assassin');
     expect(assassin.className).toMatch(/is-unowned/);
-    expect(text(assassin.querySelector('.ae-unowned'))).toBe('Not owned');
+    expect(text(assassin.querySelector('.ae-unowned'))).toBe('Locked');
     const monk = entry(root, 'h_monk');
     expect(monk.className).not.toMatch(/is-unowned/);
     expect(monk.querySelector('.ae-unowned')).toBeNull();
+  });
+
+  it('a rare feat not done has a dark medal; done, a lit one', async () => {
+    stubFetch();
+    const root = await openBinder();
+    await openAchievements(root);
+    click(buttonByText(root, 'Rare feats'));
+    const done = entry(root, 'r_all_alive').querySelector('.ae-medal')!;
+    expect(done.className).toMatch(/is-lit/);
+    expect(done.className).not.toMatch(/is-dark/);
+    const notDone = entry(root, 'r_three_one_action').querySelector('.ae-medal')!;
+    expect(notDone.className).toMatch(/is-dark/);
+    expect(notDone.className).not.toMatch(/is-lit/);
+    // Each medal is drawn, and the hero lists have none
+    expect(root.querySelectorAll('.ae.rare .ae-medal svg')).toHaveLength(4);
+    click(buttonByText(root, 'Heroes'));
+    expect(root.querySelector('.ae-medal')).toBeNull();
   });
 
   it('the status line counts steps and shards earned', async () => {
