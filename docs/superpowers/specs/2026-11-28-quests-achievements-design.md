@@ -62,7 +62,7 @@ These are the owner's standing rejections. Nothing in this project may bring the
 
 - **No battle power from progression.** No reward changes a hero's stats or a battle's rules.
 - **No hero gated by level**, and no hero rarer or stronger than another.
-- **No set-completion rewards.** (See open question 2: two general achievements come close.)
+- **No set-completion rewards.** (See the open question: two general achievements come close.)
 - **Survival stays gated on "own 21 heroes" only** (`SURVIVAL_UNLOCK_HEROES`).
 - **No quest that names a hero.** The player cannot choose their heroes freely (Random gives a random team), so a
   named-hero quest is luck.
@@ -535,7 +535,7 @@ The mockup shows every layout and motion named here.
 - `QuestRewardModal.tsx` and its OK button go. `useQuestReveal.ts` is replaced by the new reveal sequence.
 - **End of battle** (`RewardsDisplay.tsx`): one line for each thing that paid coins ("Win, 2 heroes alive +4"),
   with the bonus lines in gold; the lines come in one after another and the total climbs.
-- **The achievements book lives inside the Binder** (placement B; see open question 1). Two brass buttons beside the
+- **The achievements book lives inside the Binder** (placement B, owner, 2026-11-28). Two brass buttons beside the
   filter button, "Cards" and "Achievements". The Achievements side has tabs General, Heroes and Rare feats, with
   counts. Each career shows its steps as a track (reached steps in brass with a tick), how far to the next step and
   the shards it pays. A feat shows "Hard feat" or "Very hard feat", "Done" or "Not done yet", and its shards. Rare
@@ -595,21 +595,20 @@ Most of the speed-up comes from the doubled daily quests, the third daily, the w
 achievements' shards (about 400 for a new player by the full collection) take off only about 3 battles to
 Survival and 20 to the full collection.
 
-**This is something the owner should look at** (open question 3). The new quests and bonuses roughly halve both
-economy-core milestones, which the owner chose on 2026-11-23. The economy-core rule was "if the real rules miss,
-raise it with the owner before changing any number". The holographic goal, by contrast, looks right for the
-League of Legends model: about five times as long as the heroes.
+**The owner accepted this faster pace (2026-11-28).** The new quests and bonuses roughly halve both
+economy-core milestones he chose on 2026-11-23: about 21 battles to Survival and about 123 to the full
+collection. The pack stays 20 coins. The holographic goal fits the League of Legends model: it takes about five
+times as long as the heroes.
 
-**The simulation test must be updated** to the numbers the owner accepts: its quest amounts, the weekly and
-bonuses, and its bounds. With the numbers in this document, bounds of about 15 to 30 for Survival and 100 to 170
-for the full collection would hold.
+**The simulation test changes** (owner, 2026-11-28): its quest amounts, the weekly and the bonuses follow this
+document, and its bounds become 15 to 30 battles for Survival and 100 to 170 for the full collection.
 
 ## Mockups first
 
 The mockup is approved ("everything looks great"). Its "Things to decide" box asked about the quest rows (reward on
 the bar's line, weekly last), the pause before the amounts fly (about a second), the three achievement strengths
-(3, 4 and about 6 s), the placement (A or B), the step track and the end-of-battle lines. All are taken as
-approved except the placement (open question 1).
+(3, 4 and about 6 s), the placement (A or B), the step track and the end-of-battle lines. All are approved, and
+the owner chose placement B on 2026-11-28.
 
 The stacked phone lobby is now in the mockup (d2b81bb).
 
@@ -665,38 +664,32 @@ Browser tests use the dev database, as always.
 
 ## Open questions
 
-Only the owner can answer these.
+Only the owner can answer this.
 
-1. **Where the achievements book lives.** This design uses B: inside the Binder, with Cards and Achievements
-   buttons beside the filter button. The owner said "everything looks great" without choosing between A (its own
-   lobby tile) and B. Please confirm B.
-2. **Own heroes 40 and Own holographics 40.** The owner has ruled out set-completion rewards. These two steps pay
-   for completing the collection (80 and 150 shards). Keep them, or stop "Own heroes" at 30 and "Own holographics"
-   at 20?
-3. **The new pace.** With these quests and bonuses an average player reaches Survival in about 21 battles (was 41)
-   and the full collection in about 123 (was 295). Accept the faster pace, or keep the economy-core targets by
-   changing a number (for example the daily quest back to 5 coins)?
-4. **The card wording** in the appendix: approve each new text, and say whether Champion's "fallen ally" changes
-   too.
+1. **Own heroes 40 and Own holographics 40.** The owner has ruled out set-completion rewards, and these two steps
+   pay for completing the collection (80 and 150 shards). Should they stay, or should "Own heroes" stop at 30 and
+   "Own holographics" at 20? Until he answers, the default is to keep them. (my call)
+
+Answered by the owner on 2026-11-28:
+
+- **The pace:** he accepts the faster pace (see "Pace").
+- **Card wording:** he approves the six texts in the appendix, including Champion's Last Stand.
+- **The achievements book:** it goes inside the Binder (placement B).
 
 ## Appendix: card wording
 
 The owner asked for "defeat" wording on the cards instead of "dies" and "kills". These are every enabled hero's
 texts in `backend/heros.json` that say "dies" or "kills". Disabled heroes are not shown to players and are left as
-they are. Effect names (Plague Spreader's "Aura of Death") do not change.
+they are. Effect names (Plague Spreader's "Aura of Death") do not change. The owner approved all six new texts
+below on 2026-11-28.
 
-| Hero | Card line | Today | Proposed |
+| Hero | Card line | Today | New |
 |---|---|---|---|
 | Angel | Special: Resurrect | Once per game: when an ally dies, revive it at half HP. | Once per game: when an ally is defeated, revive it at half HP. |
 | Bomber | Special: Explosion | When Bomber dies, deal 1D6 damage to its killer. | When Bomber is defeated, deal 1D6 damage to the hero that defeated it. |
 | Hoarder | Special: Collect Weapons | When any hero dies, Hoarder adds its basic attack dice to its own. | When any hero is defeated, Hoarder adds its basic attack dice to its own. |
 | Pyromancer | Ability: Incinerate | Deal 1D6 damage. If this kills the target, deal 1D6 damage to enemies adjacent to it. | Deal 1D6 damage. If this defeats the target, deal 1D6 damage to enemies adjacent to it. |
 | Reaper | Ability: Soul Harvest | Deal 1D8 damage. If this kills the target, heal Reaper to full HP. | Deal 1D8 damage. If this defeats the target, heal Reaper to full HP. |
-
-Optional, not "dies" or "kills", for the owner to choose:
-
-| Hero | Card line | Today | Possible |
-|---|---|---|---|
 | Champion | Special: Last Stand | For each fallen ally, Champion gains +1 Defense and deals an extra 1D6 damage. | For each defeated ally, Champion gains +1 Defense and deals an extra 1D6 damage. |
 
 Only the text changes; no rule changes. The approved wording in `2026-11-22-badges-wording-design.md` and
