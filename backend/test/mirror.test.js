@@ -185,3 +185,83 @@ describe('Diplomat Declare War', () => {
     assert.equal(hero(game, 1, 'Wizard').currentHP, 15);
   });
 });
+
+describe('the battle log credits the side that reacted', () => {
+  const last = game => game.log[game.log.length - 1];
+  const reaction = (entry, name) => entry.reactions.find(r => r.action === name);
+  const lastOf = (game, action) => [...game.log].reverse().find(e => e.action === action);
+
+  test('in a Monk mirror, Deflect belongs to the defending Monk', () => {
+    const game = startBattle(gm, ['Monk', 'Fighter', 'Cleric'], ['Monk', 'Wizard', 'Warden']);
+    setD20(4); // 4 + 2 + 1 (Bless) = 7: hits Wizard (Defense 5) but is below the Monk's Defense 9
+    select(gm, 'p0', 'Wizard');
+    gm.basicAttack('p0', 'Wizard');
+    const deflect = reaction(last(game), 'Deflect');
+    assert.ok(deflect, 'precondition: the enemy Monk deflected');
+    assert.equal(deflect.actor.side, 1);
+  });
+
+  test('in a Warden mirror, Shield Bash belongs to the defending Warden', () => {
+    const game = startBattle(gm, ['Warden', 'Fighter', 'Cleric'], ['Warden', 'Wizard', 'Cleric']);
+    setD20(2); // a miss against Defense 11
+    select(gm, 'p0', 'Warden');
+    gm.basicAttack('p0', 'Warden');
+    const bash = reaction(last(game), 'Shield Bash');
+    assert.ok(bash, 'precondition: the enemy Warden bashed');
+    assert.equal(bash.actor.side, 1);
+  });
+
+  test('in a Paladin mirror, Shield of Faith belongs to the defending Paladin', () => {
+    const game = startBattle(gm, ['Fighter', 'Paladin', 'Cleric'], ['Fighter', 'Paladin', 'Cleric']);
+    select(gm, 'p0', 'Fighter');
+    gm.basicAttack('p0', 'Fighter'); // hits the enemy Fighter, next to the enemy Paladin
+    gm.endTurn('p0'); // the taunt lands at the end of the attacker's turn
+    const faith = lastOf(game, 'Shield of Faith');
+    assert.ok(faith, 'precondition: Shield of Faith taunted the attacker');
+    assert.equal(faith.actor.side, 1);
+  });
+
+  test('in a Bomber mirror, Explosion belongs to the Bomber that fell', () => {
+    const game = startBattle(gm, ['Bomber', 'Fighter', 'Cleric'], ['Bomber', 'Fighter', 'Cleric']);
+    hero(game, 1, 'Bomber').currentHP = 1;
+    select(gm, 'p0', 'Bomber');
+    gm.basicAttack('p0', 'Bomber');
+    assert.equal(hero(game, 1, 'Bomber').currentHP, 0, 'precondition: side 1 Bomber defeated by side 0');
+    const boom = reaction(last(game), 'Explosion');
+    assert.ok(boom, 'precondition: the Bomber exploded');
+    assert.equal(boom.actor.side, 1);
+  });
+
+  test("in an Engineer mirror, Turret damage at the end of side 0's turn belongs to side 0", () => {
+    const game = startBattle(gm, ['Engineer', 'Fighter', 'Cleric'], ['Engineer', 'Fighter', 'Cleric']);
+    hero(game, 0, 'Engineer').statusEffects.turret_count = 1;
+    gm.endTurn('p0');
+    assert.equal(lastOf(game, 'Turret').actor.side, 0);
+    // and the other way round: the enemy Engineer's own turn
+    hero(game, 1, 'Engineer').statusEffects.turret_count = 1;
+    gm.endTurn('p1');
+    assert.equal(lastOf(game, 'Turret').actor.side, 1);
+  });
+
+  test("in a Medic mirror, Emergency Heal at the end of side 0's turn belongs to side 0", () => {
+    const game = startBattle(gm, ['Medic', 'Fighter', 'Cleric'], ['Medic', 'Fighter', 'Cleric']);
+    hero(game, 0, 'Medic').statusEffects.med_bot_count = 1;
+    hero(game, 0, 'Fighter').currentHP = 5;
+    gm.endTurn('p0');
+    assert.equal(lastOf(game, 'Emergency Heal').actor.side, 0);
+    hero(game, 1, 'Medic').statusEffects.med_bot_count = 1;
+    hero(game, 1, 'Fighter').currentHP = 5;
+    gm.endTurn('p1');
+    assert.equal(lastOf(game, 'Emergency Heal').actor.side, 1);
+  });
+
+  test("in a Druid mirror, Healing Word at the end of side 0's turn belongs to side 0", () => {
+    const game = startBattle(gm, ['Druid', 'Fighter', 'Cleric'], ['Druid', 'Fighter', 'Cleric']);
+    hero(game, 0, 'Fighter').currentHP = 5;
+    gm.endTurn('p0');
+    assert.equal(lastOf(game, 'Healing Word').actor.side, 0);
+    hero(game, 1, 'Fighter').currentHP = 5;
+    gm.endTurn('p1');
+    assert.equal(lastOf(game, 'Healing Word').actor.side, 1);
+  });
+});

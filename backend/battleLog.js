@@ -19,7 +19,9 @@
 // Read by the end-of-battle tally and never drawn: entry { actorHpBefore, actorMaxHp, orderedBy: { side, slot } | null,
 // totems (Elemental Strike) }, row { hpBefore, maxHpBefore }, roll { reasons: [name], accBonuses: [{ source, value }] },
 // Poison chip { gained, by: { side, slot } | null } (Poison Aura's stacks left out), Collect Weapons reaction { sets },
-// Poison Aura reaction (or entry) { poisonGiven: [{ side, slot, gained }] }
+// Poison Aura reaction (or entry) { poisonGiven: [{ side, slot, gained }] },
+// entry { actionId: number | null (shared by the entries of one attack, ability or special; null on turn changes),
+// standing: [side 0, side 1] heroes above 0 HP after the action }
 
 const SUMMONS = {
   totem_count: { label: 'Totems', max: 3 },
@@ -353,6 +355,40 @@ function build(game, kind, before, result, meta) {
   const AREA = new Set(['Aura of Death', 'Endless Burn', 'Poison Aura', 'Peace Treaty']);
   const auras = []; // each Poison Aura that fired: the log object that shows it (its actor is the Shroomguard)
   const auraSeen = new Set();
+  // The hero a Paladin's Shield of Faith taunted in this action (the Paladin is on the other side)
+  const sofTaunted = Object.keys(A).find(k => B[k] && A[k].se.taunt && A[k].se.taunt.source === 'Shield of Faith' && !(B[k].se.taunt && B[k].se.taunt.source === 'Shield of Faith'));
+  // Both teams can field the named hero: the side whose copy of it reacted (null: no preference)
+  const TURN_EFFECTS = new Set(['Turret', 'Emergency Heal', 'Healing Word', 'Aura of Death', 'Endless Burn']);
+  const DEFENDS = new Set(['Deflect', 'Shield Bash', 'Shield of Faith', 'Protective Gear', 'Arcane Shield', 'Vanish', 'Poison Aura', 'Anti-Magic Field']);
+  const OWN = new Set(['Twin Spell', 'Ace Up The Sleeve']);
+  const sideOf = t => (t && typeof t.side === 'number' ? t.side : null);
+  const casterSideFor = (name, action, when) => {
+    const named = Object.keys(A).filter(k => A[k].name === name && B[k]);
+    if (TURN_EFFECTS.has(action)) {
+      // The side whose turn ends, or starts
+      if (when) return sideOf(when === 'start' ? meta.turnAfter : meta.turn);
+      return actor ? actor.side : null;
+    }
+    if (action === 'Explosion') {
+      const fell = named.filter(k => B[k].hp > 0 && A[k].hp <= 0);
+      if (fell.length === 1) return A[fell[0]].side;
+      return actor ? 1 - actor.side : null;
+    }
+    if (DEFENDS.has(action)) {
+      if (action === 'Shield of Faith' && sofTaunted) return 1 - A[sofTaunted].side;
+      if (action === 'Poison Aura') {
+        // The Shroomguard that was hurt
+        const hurt = named.filter(k => A[k].hp < B[k].hp);
+        if (hurt.length === 1) return A[hurt[0]].side;
+      }
+      if (actor) return 1 - actor.side;
+      // A turn change: the side the ending turn struck
+      const ending = sideOf(meta.turn);
+      return ending === null ? null : 1 - ending;
+    }
+    if (OWN.has(action)) return actor ? actor.side : null;
+    return null;
+  };
   pieces.forEach(({ raw: p, when }) => {
     if (HIDDEN.has(p.type)) return;
     let casterName = p.caster || p.source || p.defender || null;
@@ -367,7 +403,7 @@ function build(game, kind, before, result, meta) {
     if (!action) return;
     // These are read off the state below, so they show once, when they actually take effect
     if (action === 'Vanish' || action === 'Arcane Shield') return;
-    const casterKey = casterName ? ledger.find(casterName, {}) : null;
+    const casterKey = casterName ? ledger.find(casterName, { side: casterSideFor(casterName, action, when) }) : null;
     const reaction = { actor: casterKey ? ref(A[casterKey]) : null, action, text: null, rows: [] };
 
     const amount = p.damage ? -p.damage : (p.healing || p.healAmount || 0);
@@ -402,7 +438,7 @@ function build(game, kind, before, result, meta) {
     if (action === 'Vanish') reaction.text = "can't be Focused until its next turn";
     if (action === 'Twin Spell') reaction.text = 'may cast again';
     if (action === 'Shield of Faith') {
-      const taunted = Object.keys(A).find(k => A[k].se.taunt && A[k].se.taunt.source === 'Shield of Faith' && !(B[k].se.taunt && B[k].se.taunt.source === 'Shield of Faith'));
+      const taunted = sofTaunted;
       if (taunted) { const row = makeRow(taunted); attachChips(row, taunted); reaction.rows.push(row); }
     }
     let holder = reaction;
@@ -582,7 +618,11 @@ function build(game, kind, before, result, meta) {
     }));
   }
   const giveBy = (rows, giver) => rows.forEach(row => row.chips.forEach(c => { if (c.tone === 'poison' && c.gained) c.by = giver; }));
+  // Heroes still standing on each side after the action
+  const standing = [0, 0];
+  Object.keys(A).forEach(k => { if (A[k].hp > 0 && (A[k].side === 0 || A[k].side === 1)) standing[A[k].side] += 1; });
   entries.forEach(entry => {
+    entry.standing = standing.slice();
     const b = entry.actor ? B[key(entry.actor.side, entry.actor.slot)] : null;
     entry.actorHpBefore = b ? b.hp : null;
     entry.actorMaxHp = b ? b.maxHp : null;
@@ -607,8 +647,11 @@ function record(game, kind, before, result, meta) {
     console.error('battle log failed:', err.message);
     return [];
   }
+  // One id for every entry of an attack, ability or special; a turn change is no action
+  const actionId = kind !== 'turn' && entries.length ? (game.actionSeq = (game.actionSeq || 0) + 1) : null;
   entries.forEach(entry => {
     entry.id = ++game.logSeq;
+    entry.actionId = actionId;
     entry.turn = entry.when === 'start' ? meta.turnAfter : meta.turn;
   });
   // Entries of an action that ran inside this one (a turn that ended itself) were added first; put ours ahead

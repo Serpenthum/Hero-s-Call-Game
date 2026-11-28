@@ -412,3 +412,48 @@ describe('data for the tally', () => {
     assert.deepEqual(drawn, { d20: 15, mod: 2, total: 17, vs: 7, adv: null, rolls: null, why: null, auto: null });
   });
 });
+
+describe('actions, heroes standing and turns', () => {
+  test('all entries of one action share an actionId', () => {
+    const game = startBattle(gm, ['Fighter', 'Swordsman', 'Brawler'], ['Warden', 'Swordsman', 'Brawler']);
+    hero(game, 0, 'Fighter').currentHP = 1;
+    setD20(2); // a miss against Defense 11: Shield Bash answers and defeats the Fighter
+    attack('p0', 'Warden');
+    const act = game.log.filter(e => e.when === null);
+    const entry = act.find(e => e.action === 'Attack');
+    assert.ok(reaction(entry, 'Shield Bash'), 'precondition: Shield Bash answered');
+    assert.deepEqual(entry.falls.map(f => f.name), ['Fighter'], 'precondition: the Fighter was defeated');
+    assert.equal(typeof entry.actionId, 'number');
+    assert.ok(act.every(e => e.actionId === entry.actionId), 'one id for the whole action');
+    setD20(15);
+    attack('p1', 'Swordsman');
+    assert.ok(last(game).actionId > entry.actionId, 'the next action has a higher id');
+  });
+
+  test('start- and end-of-turn entries have no actionId', () => {
+    const game = startBattle(gm, ['Druid', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Fighter').currentHP = 5;
+    gm.endTurn('p0');
+    assert.equal(last(game).action, 'Healing Word');
+    assert.equal(last(game).when, 'end');
+    assert.equal(last(game).actionId, null);
+  });
+
+  test('each entry says how many heroes stand on each side', () => {
+    const game = startBattle(gm, ['Reaper', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 1, 'Swordsman').currentHP = 1;
+    attack('p0', 'Swordsman');
+    assert.equal(last(game).rows[0].killed, true, 'precondition: one enemy defeated');
+    assert.deepEqual(last(game).standing, [3, 2]);
+    assert.ok(game.log.every(e => Array.isArray(e.standing) && e.standing.length === 2));
+  });
+
+  test('turnsTaken counts each side\'s turns, the one in progress included', () => {
+    const game = startBattle(gm, ['Reaper', 'Fighter', 'Swordsman'], FOES);
+    assert.deepEqual(game.turnsTaken, [1, 0]);
+    gm.endTurn('p0');
+    assert.deepEqual(game.turnsTaken, [1, 1]);
+    gm.endTurn('p1');
+    assert.deepEqual(game.turnsTaken, [2, 1]);
+  });
+});

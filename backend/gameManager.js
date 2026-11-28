@@ -925,6 +925,7 @@ class GameManager {
     game.currentTurn = firstPlayerIndex; // For compatibility
 
     game.firstPlayerIndex = firstPlayerIndex;
+    game.turnsTaken = firstPlayerIndex === 0 ? [1, 0] : [0, 1]; // turns started by each side, the one in progress included
     console.log('🎲 startRandomMode - Initialized turn system: Player', firstPlayerIndex, 'goes first');
 
     // Apply passive effects from specials; battle-start buffs are counted fresh for this battle
@@ -1257,6 +1258,7 @@ class GameManager {
     game.currentTurn = firstPlayerIndex; // For compatibility
 
     game.firstPlayerIndex = firstPlayerIndex;
+    game.turnsTaken = firstPlayerIndex === 0 ? [1, 0] : [0, 1]; // turns started by each side, the one in progress included
     console.log('🎲 chooseTurnOrder - Initialized turn system: Player', firstPlayerIndex, 'goes first');
 
     // Apply passive effects from specials; battle-start buffs are counted fresh for this battle
@@ -9490,6 +9492,7 @@ Object.keys(LOGGED).forEach(method => {
         if (meta.kind === 'turn') game.logTurn = (game.logTurn || 0) + 1;
         const next = game.phase === 'battle' ? this.getCurrentTurnInfo(game) : null;
         meta.turnAfter = next ? { n: game.logTurn || 0, side: next.playerIndex, hero: next.hero.name } : meta.turn;
+        if (meta.kind === 'turn' && next && Array.isArray(game.turnsTaken)) game.turnsTaken[next.playerIndex] += 1;
         if (outer && game.logCut) { meta.after = game.logCut; }
         battleLog.record(game, meta.kind, before, result, meta);
         if (result.gameState) result.gameState.log = battleLog.tail(game);
