@@ -13,7 +13,7 @@ import DraftReveal from './components/draft/DraftReveal';
 import { shouldPlayReveal } from './draft/draftRules';
 import { revealOnPhase, revealPhase, setupSeen } from './draft/revealRules';
 import { markLobbyArrival, matchFoundPlayers } from './lobby/lobbyRules';
-import { questsOf } from './lobby/revealOrder';
+import { displayTotals, questsOf, type Totals } from './lobby/revealOrder';
 import InstallHint from './install/InstallHint';
 import { CardReaderProvider } from './cards/CardReader';
 import RegisterPage from './components/RegisterPage';
@@ -149,6 +149,11 @@ function App() {
   }>({ daily: [], weekly: null, dailyResetAt: null, weeklyResetAt: null });
   // Paid already, not played yet (in the server's order; the lobby plays them in orderReveals' order)
   const [reveals, setReveals] = useState<Reveal[]>([]);
+  const revealsRef = useRef(reveals);
+  revealsRef.current = reveals;
+  // From a battle's end until the server's list of reveals arrives: the top bar's totals from before the battle
+  // (its rewards already include the quest pay a reveal has yet to play). The lobby lets go after REVEALS_WAIT_MS.
+  const [revealsHold, setRevealsHold] = useState<Totals | null>(null);
   // The lobby has played these and told the server; drop them so a later lobby visit never replays them
   const handleRevealsSeen = useCallback((ids: number[]) => {
     setReveals(prev => prev.filter(reveal => !ids.includes(reveal.id)));
@@ -1011,9 +1016,19 @@ function App() {
       }));
     });
 
+    // A battle's rewards are in: hold the top bar at the totals from before them (less any reveal still unplayed)
+    // and ask for the reveals now, so the list is normally here before the lobby opens
+    const holdForReveals = (prev: AppState) => {
+      const before = displayTotals(
+        { coins: prev.victoryPoints, level: prev.user?.level || 1, xp: prev.user?.xp || 0 }, revealsRef.current);
+      setRevealsHold(hold => hold ?? before);
+    };
+
     socket.on('victory-points-update', (data) => {
       console.log('🏆 Received victory points update:', data);
+      socketService.getReveals();
       setState(prev => {
+        holdForReveals(prev);
         const oldVP = prev.victoryPoints;
         const newVP = data.totalVictoryPoints;
         const vpGained = data.pointsAwarded || (newVP - oldVP);
@@ -1048,7 +1063,9 @@ function App() {
 
     socket.on('xp-update', (data) => {
       console.log('⭐ Received XP update:', data);
+      socketService.getReveals();
       setState(prev => {
+        holdForReveals(prev);
         const oldXP = prev.user?.xp || 0;
         const oldLevel = prev.user?.level || 1;
         
@@ -1137,6 +1154,7 @@ function App() {
     // which leave out an achievement step that purchase paid). An old server never sends this: nothing to play.
     socket.on('reveals', (data) => {
       setReveals(data.reveals || []);
+      setRevealsHold(null);
       const { coins, level, xp, shards } = data.totals;
       setState(prev => ({
         ...prev,
@@ -1882,6 +1900,8 @@ function App() {
           quests={oldQuests}
           reveals={reveals}
           onRevealsSeen={handleRevealsSeen}
+          revealsHold={revealsHold}
+          onRevealsWaitOver={() => setRevealsHold(null)}
           onShopStateChange={setLobbyShopOpen}
           friends={tutorial.stage === null ? {
             onToggle: handleToggleFriendsOverlay,

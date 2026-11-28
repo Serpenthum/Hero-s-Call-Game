@@ -13,6 +13,8 @@ import HowToPlayModal from './HowToPlayModal';
 import { Hero, GameState, Quest, Reveal } from '../types';
 import { socketService } from '../socketService';
 import { levelsUp, useLobbyReveals } from '../lobby/useLobbyReveals';
+import { REVEALS_WAIT_MS } from '../lobby/revealTimings';
+import type { Totals } from '../lobby/revealOrder';
 import AchievementReveal from './lobby/AchievementReveal';
 import SettingsModal from './SettingsModal';
 import config from '../config';
@@ -59,6 +61,10 @@ interface GameLobbyProps {
   reveals?: Reveal[];
   // Called with the reveals that have played, so App drops them from its list
   onRevealsSeen?: (ids: number[]) => void;
+  // Just after a battle, until the server's reveals arrive: the top bar shows these totals and nothing plays.
+  // Called after REVEALS_WAIT_MS in the lobby with no answer (an old server), so App lets go of the hold.
+  revealsHold?: Totals | null;
+  onRevealsWaitOver?: () => void;
   // Friends and Messages live in the top bar while the lobby shows (App hides its floating icons);
   // left out during the tutorial, when Friends is unavailable
   friends?: LobbyFriendsProps;
@@ -85,7 +91,7 @@ const NO_REVEALS: Reveal[] = [];
 // The quest box keeps its old props until Task 17 gives it the reveal's progress
 const NO_PENDING_QUESTS = new Set<string>();
 
-const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onStartGauntlet, victoryPoints, onVictoryPointsChange, user, onLogout, isSearching = false, searchMode = null, onCancelSearch, onCollectionStateChange, onFavoritesChange, quests = [], reveals = NO_REVEALS, onRevealsSeen, friends, onShopStateChange }) => {
+const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onStartGauntlet, victoryPoints, onVictoryPointsChange, user, onLogout, isSearching = false, searchMode = null, onCancelSearch, onCollectionStateChange, onFavoritesChange, quests = [], reveals = NO_REVEALS, onRevealsSeen, revealsHold = null, onRevealsWaitOver, friends, onShopStateChange }) => {
   // Refresh on entering the lobby so a new UTC day resets the list; and ask for the reveals not seen yet.
   useEffect(() => {
     socketService.getQuests();
@@ -124,7 +130,7 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
   // shows the totals from before them until their amounts land. The shards on show come from the reveal totals
   // (App), never from a pack or craft reply, which leaves out an achievement step that purchase paid.
   const lobbyReveals = useLobbyReveals({
-    reveals: showShop || showCollection ? NO_REVEALS : reveals,
+    reveals: showShop || showCollection || revealsHold ? NO_REVEALS : reveals,
     live: { coins: victoryPoints, level: user.level || 1, xp: user.xp || 0 },
     onSeen: ids => {
       socketService.markRevealsSeen(ids);
@@ -132,6 +138,38 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
     },
   });
   const revealing = lobbyReveals.current;
+  const shownTotals = revealsHold ?? lobbyReveals.display;
+  const waitOverRef = useRef(onRevealsWaitOver);
+  waitOverRef.current = onRevealsWaitOver;
+  const holding = revealsHold !== null;
+  useEffect(() => {
+    if (!holding) return;
+    const timer = window.setTimeout(() => waitOverRef.current?.(), REVEALS_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [holding]);
+
+  // While a reveal runs, a tap or Enter/Space anywhere in the lobby only skips it: the control under it does
+  // nothing (no search starts, no Shop opens). Caught on the way down, before any control sees it.
+  const swallowedKey = useRef<string | null>(null);
+  const skipOnTap = (event: React.MouseEvent) => {
+    event.stopPropagation();
+    event.preventDefault();
+    lobbyReveals.skip();
+  };
+  const skipOnKey = (event: React.KeyboardEvent) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    swallowedKey.current = event.key;
+    event.stopPropagation();
+    event.preventDefault();
+    lobbyReveals.skip();
+  };
+  // A button acts on Space when the key comes up: that half of a swallowed key press is swallowed too
+  const swallowKeyUp = (event: React.KeyboardEvent) => {
+    if (swallowedKey.current !== event.key) return;
+    swallowedKey.current = null;
+    event.stopPropagation();
+    event.preventDefault();
+  };
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [allHeroes, setAllHeroes] = useState<Hero[]>([]);
   const [profileIcon, setProfileIcon] = useState<string | null>(null);
@@ -411,14 +449,16 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
   return (
     <div
       className={`game-lobby-modern lobby${getAnimSpeed() === 'off' ? ' lobby--still' : ''}${arriving ? ' lobby--arrive' : ''}`}
-      // A tap anywhere skips the running reveal to its end; nothing needs one
-      onClick={revealing ? lobbyReveals.skip : undefined}
+      // A tap anywhere skips the running reveal to its end, and does nothing else; nothing needs one
+      onClickCapture={revealing ? skipOnTap : undefined}
+      onKeyDownCapture={revealing ? skipOnKey : undefined}
+      onKeyUpCapture={swallowKeyUp}
     >
       <LobbyTopBar
-        coins={lobbyReveals.display.coins}
+        coins={shownTotals.coins}
         coinsBumping={revealing?.phase === 'fly'}
-        level={lobbyReveals.display.level || 1}
-        xp={lobbyReveals.display.xp || 0}
+        level={shownTotals.level || 1}
+        xp={shownTotals.xp || 0}
         levelFlash={revealing?.phase === 'fly' && revealing.reveal.kind === 'quest' && levelsUp(revealing.reveal)}
         onLogout={onLogout}
         friends={friends && <LobbyFriendsButton {...friends} />}

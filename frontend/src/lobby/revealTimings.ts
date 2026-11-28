@@ -22,3 +22,8 @@ export const PLAQUE_SPLIT_MS = {
 
 // Animations off: a plaque simply shows for this long, then goes
 export const STILL_PLAQUE_MS = 2000;
+
+// After a battle the top bar holds the totals from before it until the server's list of reveals arrives (asked
+// for as the battle ends, so it is normally there before the lobby opens). An old server never answers: the
+// lobby then shows the live totals after this long.
+export const REVEALS_WAIT_MS = 2000;

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react';
+import { act, createElement, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sound = vi.hoisted(() => ({ playSound: vi.fn() }));
@@ -15,7 +15,7 @@ vi.mock('../socketService', () => ({ socketService: socket }));
 vi.mock('../config', () => ({ default: { IMAGE_BASE_URL: 'http://img.test', API_BASE_URL: '', SOCKET_URL: '' } }));
 
 import { useLobbyReveals, type LobbyReveals } from './useLobbyReveals';
-import { ACHIEVEMENT_MS, QUEST_MS, STILL_PLAQUE_MS } from './revealTimings';
+import { ACHIEVEMENT_MS, QUEST_MS, REVEALS_WAIT_MS, STILL_PLAQUE_MS } from './revealTimings';
 import GameLobby from '../components/GameLobby';
 import type { AchievementStrength, Reveal } from '../types';
 import { cleanup, click, render, settle, stubBrowserApis } from '../testing/dom';
@@ -221,13 +221,27 @@ describe('the lobby plays reveals', () => {
     id: 7, username: 'Ada', victory_points: LIVE.coins, survival_wins: 0, survival_losses: 0, survival_used_heroes: [],
     available_heroes: ['Fighter'], favorite_heroes: [], holo_heroes: [], xp: LIVE.xp, level: LIVE.level, best_gauntlet_trial: 0, shards: 60,
   };
-  const lobby = (onRevealsSeen = vi.fn()) => {
+  const lobby = (onRevealsSeen = vi.fn(), reveals: Reveal[] = [questDone(1), plaque(2, 'hard')], onStartGame = vi.fn()) => {
     const root = render(createElement(GameLobby, {
-      onStartGame: () => undefined, onStartSurvival: () => undefined, onStartGauntlet: () => undefined, onLogout: () => undefined,
-      victoryPoints: LIVE.coins, user, reveals: [questDone(1), plaque(2, 'hard')], onRevealsSeen,
+      onStartGame, onStartSurvival: () => undefined, onStartGauntlet: () => undefined, onLogout: () => undefined,
+      victoryPoints: LIVE.coins, user, reveals, onRevealsSeen,
     }));
-    return { root, onRevealsSeen };
+    return { root, onRevealsSeen, onStartGame };
   };
+  // The lobby just after a battle, as App holds it: the reveals not here yet, the top bar held at the totals from
+  // before the battle. `answer` delivers the server's list (App clears the hold in the same update).
+  let answer: (reveals: Reveal[]) => void;
+  const AfterBattle = () => {
+    const [app, setApp] = useState<{ reveals: Reveal[]; hold: Totals | null }>({ reveals: [], hold: BEFORE });
+    answer = reveals => setApp({ reveals, hold: null });
+    return createElement(GameLobby, {
+      onStartGame: () => undefined, onStartSurvival: () => undefined, onStartGauntlet: () => undefined, onLogout: () => undefined,
+      victoryPoints: LIVE.coins, user, reveals: app.reveals, revealsHold: app.hold,
+      onRevealsWaitOver: () => setApp(prev => ({ ...prev, hold: null })),
+    });
+  };
+  const coinsShown = (root: HTMLElement) => root.querySelector('.lobby-coins-amount')?.textContent;
+  const levelShown = (root: HTMLElement) => root.querySelector('.lobby-level-text')?.textContent;
 
   beforeEach(() => {
     stubBrowserApis();
@@ -274,5 +288,55 @@ describe('the lobby plays reveals', () => {
     click(root.querySelector('.ach-plaque'));
     expect(socket.markRevealsSeen).toHaveBeenLastCalledWith([2]);
     expect(root.querySelector('.ach-plaque')).toBeNull();
+  });
+
+  it('a lobby opened after a battle before the reveals arrive never shows their pay, then plays it', async () => {
+    const root = render(createElement(AfterBattle));
+    await settle();
+    // The server's battle rewards already hold the quest pay (LIVE); the top bar holds the totals from before
+    expect(coinsShown(root)).toBe('70');
+    expect(levelShown(root)).toContain('Level 1 ');
+    advance(500);
+    expect(coinsShown(root)).toBe('70');
+
+    act(() => answer([questDone(1)]));
+    expect(coinsShown(root)).toBe('70'); // no jump forward then back
+    for (const ms of [QUEST_MS.glow, QUEST_MS.fill, QUEST_MS.stamp]) {
+      advance(ms);
+      expect(coinsShown(root)).toBe('70');
+      expect(levelShown(root)).toContain('Level 1 ');
+    }
+    advance(QUEST_MS.hold); // the amounts fly
+    expect(coinsShown(root)).toBe('100');
+    expect(levelShown(root)).toContain('Level 2 ');
+  });
+
+  it('an old server never answers: the live totals show after the wait', async () => {
+    const root = render(createElement(AfterBattle));
+    await settle();
+    expect(coinsShown(root)).toBe('70');
+    advance(REVEALS_WAIT_MS - 1);
+    expect(coinsShown(root)).toBe('70');
+    advance(1);
+    expect(coinsShown(root)).toBe('100');
+    expect(levelShown(root)).toContain('Level 2 ');
+  });
+
+  it('a tap on a mode card during a reveal only skips it; after the reveals the same tap starts a search', async () => {
+    const { root, onStartGame } = lobby(vi.fn(), [questMoved(1), questDone(2)]);
+    await settle();
+    const playRandom = root.querySelector('.mode-card-go') as HTMLElement; // Play random
+
+    // Enter on the focused button skips the running reveal and is kept from the button
+    act(() => { playRandom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
+    expect(socket.markRevealsSeen.mock.calls).toEqual([[[1]]]);
+
+    click(playRandom);
+    expect(socket.markRevealsSeen.mock.calls).toEqual([[[1]], [[2]]]);
+    expect(onStartGame).not.toHaveBeenCalled();
+
+    click(playRandom);
+    expect(onStartGame).toHaveBeenCalledTimes(1);
+    expect(onStartGame).toHaveBeenCalledWith('random');
   });
 });

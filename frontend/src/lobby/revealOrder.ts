@@ -44,7 +44,7 @@ export function orderReveals(reveals: Reveal[]): Reveal[] {
 // One quest row's key, the same for its reveal and its row in the quest box
 export const questKey = (scope: 'daily' | 'weekly', id: string) => `${scope}:${id}`;
 
-type Totals = { coins: number; level: number; xp: number };
+export type Totals = { coins: number; level: number; xp: number };
 
 // The top bar's totals while reveals have not played yet: the live totals minus what the unplayed finished
 // quests paid (their coins, their XP, and 20 coins for each level that XP crossed). Never below 0.
