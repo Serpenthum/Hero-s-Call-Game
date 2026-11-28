@@ -642,7 +642,7 @@
   body:has(.install-hint) .mode-card-head { display: none; }
 
   /* The unlock notification sits over the featured card's column, clear of the mode cards, the tiles,
-     the top bar and the install hint (which starts right of that column) */
+     the top bar and the install hint (which lies along the bottom, under the featured card) */
   .mode-unlock-toast {
     left: calc(var(--lobby-gap) + var(--safe-left));
     top: calc(var(--lobby-bar-h) + var(--lobby-gap) + var(--safe-top));
@@ -672,9 +672,9 @@
   .mode-card-go { gap: 5px; padding: 5px 4px; font-size: 14px; }
 }
 
-/* Short sideways phones (under 390px tall, any width): the tighter panel, so four quest rows and the tile row
-   still fit its height */
-@media (max-height: 389px) {
+/* Short sideways phones (under 390px tall, any width) and small ones (up to 700px wide, where a long quest
+   text wraps): the tighter panel, so four quest rows and the tile row still fit its height */
+@media (max-height: 389.98px), (max-height: 500px) and (max-width: 700px) {
   .lobby-panel { gap: 4px; padding: 7px; }
   .lobby-portrait { width: 28px; height: 28px; }
   .lobby-who-name { font-size: 16px; }
