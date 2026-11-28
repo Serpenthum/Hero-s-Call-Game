@@ -498,6 +498,56 @@ test('a Survival match win sends its bonus lines', async () => {
   assert.equal(quitter.frames.some(f => f.t === 'victory-points-update'), false, 'the quitter got no bonus');
 });
 
+test('a Survival match that ends both runs and finishes a quest on each side keeps every XP gain', async () => {
+  const { dayKey } = require('../progress');
+  const run = (sql, params) => new Promise((resolve, reject) => testDb.database.db.run(sql, params, e => (e ? reject(e) : resolve())));
+  const allHeroes = JSON.stringify(require('../heros.json').filter(h => !h.disabled).map(h => h.name));
+  const loser = await loggedInClient('survRaceL1');
+  const winner = await loggedInClient('survRaceW1');
+  const { userId: loserId } = await loser.waitFor('authentication-success');
+  const { userId: winnerId } = await winner.waitFor('authentication-success');
+  for (const id of [loserId, winnerId]) await run('UPDATE users SET available_heroes = ? WHERE id = ?', [allHeroes, id]);
+  // The winner is on 6 wins (this win is the 7th, which ends the run) and has "Win 1 battle" today
+  await testDb.database.updateSurvivalState(winnerId, 6, 0, []);
+  await presetQuests(testDb.database, winnerId, ['d_win1', 'd_draft2', 'd_crit2'], { weekly: 'w_play20', date: CLOCK });
+  // The loser is on 2 wins and 2 losses (this loss is the 3rd) and is one battle short of "Play 3 battles"
+  await testDb.database.updateSurvivalState(loserId, 2, 2, []);
+  await presetQuests(testDb.database, loserId, ['d_play3', 'd_win2', 'd_crit2'], { weekly: 'w_play20', date: CLOCK });
+  await testDb.database.saveQuestProgress(loserId, 'd_play3', dayKey(CLOCK), 2, false);
+  for (const id of [loserId, winnerId]) {
+    const stats = await testDb.database.getPlayerStats(id);
+    assert.deepEqual([stats.level, stats.xp], [1, 0]);
+  }
+
+  const team = names => names.map(name => ({ name }));
+  loser.send('join-survival-game', { name: 'Lou', team: team(['Barbarian', 'Ranger', 'Assassin']) });
+  await loser.waitFor('join-result', r => r.waiting);
+  winner.send('join-survival-game', { name: 'Wren', team: team(['Druid', 'Paladin', 'Monk']) });
+  const start = await winner.waitFor('game-start');
+  const game = server.gameManager.games.get(start.gameState.id);
+  game.phase = 'battle';
+  // A hero down first, so the surrender is a real loss (a quit before any hero falls moves no quest)
+  game.players.find(p => p.name === 'Lou').team[0].currentHP = 0;
+  loser.send('surrender-game');
+
+  const winnerEnd = await winner.waitFor('survival-state-update');
+  const loserEnd = await loser.waitFor('survival-state-update');
+  assert.equal(winnerEnd.runEnded, true);
+  assert.equal(loserEnd.runEnded, true);
+  const winnerQuests = await winner.waitFor('quests-update');
+  const loserQuests = await loser.waitFor('quests-update');
+  assert.equal(winnerQuests.daily.find(q => q.id === 'd_win1').completed, true);
+  assert.equal(loserQuests.daily.find(q => q.id === 'd_play3').completed, true);
+
+  // Winner: 80 XP for the 7-win run + 15 for the quest = 95 from level 1 (25 to level 2, 50 to level 3): level 3, 20 XP.
+  // Either gain lost would leave level 3 with 5 XP, or level 1 with 15.
+  const w = await testDb.database.getPlayerStats(winnerId);
+  assert.deepEqual([w.level, w.xp], [3, 20]);
+  // Loser: 10 XP for the 2-win run + 15 for the quest = 25: level 2, 0 XP (level 1 with 10 or 15 if one was lost)
+  const l = await testDb.database.getPlayerStats(loserId);
+  assert.deepEqual([l.level, l.xp], [2, 0]);
+});
+
 test('a finished game whose result is handled twice pays XP once', async () => {
   const quitter = await loggedInClient('twiceA1');
   const winner = await loggedInClient('twiceB1');
@@ -627,7 +677,13 @@ test('get-quests answers three dailies, the weekly, reset times, and the old fie
   assert.equal(q.weeklyResetAt, '2026-11-30T00:00:00.000Z');
   // For pages from before the daily/weekly split
   assert.equal(q.quests.length, 4);
-  assert.deepEqual(q.quests, [...q.daily, q.weekly]);
+  assert.deepEqual(q.quests.map(x => x.id), ['d_draft2', 'd_win2', 'd_crit2', 'w_play20']);
+  // Old pages read the coins as reward.vp: the old list carries both names, the new lists only the new one
+  assert.deepEqual(q.quests[1], { ...q.daily[1], reward: { coins: 10, xp: 15, vp: 10 } });
+  assert.deepEqual(q.quests[3].reward, { coins: 50, xp: 50, vp: 50 });
+  for (const x of q.quests) assert.equal(x.reward.vp, x.reward.coins);
+  assert.equal('vp' in q.daily[1].reward, false);
+  assert.equal('vp' in q.weekly.reward, false);
   assert.deepEqual(q.completed, []);
 });
 

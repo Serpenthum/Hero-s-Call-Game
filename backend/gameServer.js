@@ -1222,9 +1222,13 @@ async function handleRegularGameCompletion(result) {
 }
 
 // The quest list as the site reads it. `quests` (dailies then weekly) and an empty `completed` are only for pages
-// from before the daily/weekly split; finished quests now come as pending reveals.
+// from before the daily/weekly split; finished quests now come as pending reveals. Those pages read a quest's
+// coins as `reward.vp`, so the old list also carries it (for pages opened before the deploy); `daily` and
+// `weekly` stay exactly as the new site reads them.
 function questsMessage(view) {
-  return { ...view, quests: [...view.daily, view.weekly].filter(Boolean), completed: [] };
+  const quests = [...view.daily, view.weekly].filter(Boolean)
+    .map(q => ({ ...q, reward: { ...q.reward, vp: q.reward.coins } }));
+  return { ...view, quests, completed: [] };
 }
 
 // After a counted battle is settled, each of its players with an account gets a fresh quest list (a battle that
@@ -1310,6 +1314,13 @@ async function checkSurvivalGameCompletion(result) {
   }
   // The match's tally (with its first-win and streak coins), read now while the game is surely still there
   const progressSettled = finishedGame ? gameManager.getProgressSettled(result.gameId) : null;
+  // The match's quest XP lands before the run's XP (the order Random and Draft use): updatePlayerXP reads and
+  // then writes, so two at once on one account could lose one gain. settleProgress never rejects.
+  try {
+    await progressSettled;
+  } catch (error) {
+    console.error('❌ Error waiting for Survival match progress:', error);
+  }
 
   console.log('🔍 Checking survival game completion. Result success:', result.success);
   console.log('🔍 Result gameState exists:', !!result.gameState);
