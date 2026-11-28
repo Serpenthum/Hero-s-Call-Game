@@ -163,6 +163,66 @@ class Database {
         console.error('Error creating player_quests table:', err.message);
       }
     });
+
+    // Quests and achievements (2026-11-28). Daily and weekly quest rows are told apart by kind; rows made
+    // before it (kind NULL) carry old quest ids and are never read again.
+    const addColumn = (table, column, definition) => {
+      this.db.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`, (err) => {
+        if (err && !String(err.message).includes('duplicate column')) {
+          console.error(`Error adding ${table}.${column} column:`, err.message);
+        }
+      });
+    };
+    addColumn('player_quests', 'kind', 'TEXT');
+    addColumn('player_stats', 'win_streak', 'INTEGER DEFAULT 0');
+    addColumn('player_stats', 'first_win_date', 'TEXT');
+    addColumn('users', 'progress_backfilled', 'INTEGER DEFAULT 0');
+
+    const progressTables = {
+      player_counters: `
+        CREATE TABLE IF NOT EXISTS player_counters (
+          user_id INTEGER NOT NULL,
+          counter TEXT NOT NULL,
+          value INTEGER DEFAULT 0,
+          PRIMARY KEY (user_id, counter),
+          FOREIGN KEY (user_id) REFERENCES users (id)
+        )
+      `,
+      player_won_heroes: `
+        CREATE TABLE IF NOT EXISTS player_won_heroes (
+          user_id INTEGER NOT NULL,
+          hero TEXT NOT NULL,
+          PRIMARY KEY (user_id, hero),
+          FOREIGN KEY (user_id) REFERENCES users (id)
+        )
+      `,
+      player_achievements: `
+        CREATE TABLE IF NOT EXISTS player_achievements (
+          user_id INTEGER NOT NULL,
+          achievement_id TEXT NOT NULL,
+          steps_paid INTEGER DEFAULT 0,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (user_id, achievement_id),
+          FOREIGN KEY (user_id) REFERENCES users (id)
+        )
+      `,
+      pending_reveals: `
+        CREATE TABLE IF NOT EXISTS pending_reveals (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL,
+          kind TEXT NOT NULL,
+          merge_key TEXT,
+          payload TEXT NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (user_id) REFERENCES users (id)
+        )
+      `,
+    };
+    for (const [name, sql] of Object.entries(progressTables)) {
+      this.db.run(sql, (err) => {
+        if (err) console.error(`Error creating ${name} table:`, err.message);
+      });
+    }
   }
 
   // DISABLED: No longer automatically giving all heroes to users
@@ -423,11 +483,12 @@ class Database {
     });
   }
 
-  async getQuestRows(userId, questDate) {
+  // kind is 'daily' or 'weekly'; rows from before kinds existed (kind NULL) are never read.
+  async getQuestRows(userId, questDate, kind) {
     return new Promise((resolve, reject) => {
       this.db.all(
-        'SELECT quest_id, progress, completed FROM player_quests WHERE user_id = ? AND quest_date = ?',
-        [userId, questDate],
+        'SELECT quest_id, progress, completed FROM player_quests WHERE user_id = ? AND quest_date = ? AND kind = ?',
+        [userId, questDate, kind],
         (err, rows) => (err ? reject(err) : resolve(rows || []))
       );
     });
@@ -452,6 +513,167 @@ class Database {
         resolve(this.changes > 0);
       });
     });
+  }
+
+  // ---- Quests and achievements storage (2026-11-28) ----
+  // Small promise wrappers for the statements below.
+  _run(sql, params) {
+    return new Promise((resolve, reject) => {
+      this.db.run(sql, params, function(err) {
+        if (err) return reject(err);
+        resolve({ changes: this.changes, lastID: this.lastID });
+      });
+    });
+  }
+
+  _get(sql, params) {
+    return new Promise((resolve, reject) => {
+      this.db.get(sql, params, (err, row) => (err ? reject(err) : resolve(row)));
+    });
+  }
+
+  _all(sql, params) {
+    return new Promise((resolve, reject) => {
+      this.db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows || [])));
+    });
+  }
+
+  // The day's (or week's) quests are written as rows with progress 0 when chosen; writing the same set
+  // again changes nothing.
+  async insertQuestRows(userId, questDate, kind, questIds) {
+    for (const questId of questIds) {
+      await this._run(
+        'INSERT OR IGNORE INTO player_quests (user_id, quest_id, quest_date, progress, completed, kind) VALUES (?, ?, ?, 0, 0, ?)',
+        [userId, questId, questDate, kind]);
+    }
+  }
+
+  async getCounters(userId) {
+    const rows = await this._all('SELECT counter, value FROM player_counters WHERE user_id = ?', [userId]);
+    const counters = {};
+    for (const row of rows) counters[row.counter] = row.value || 0;
+    return counters;
+  }
+
+  async addCounters(userId, deltas) {
+    for (const [counter, delta] of Object.entries(deltas || {})) {
+      if (!delta) continue;
+      await this._run(
+        `INSERT INTO player_counters (user_id, counter, value) VALUES (?, ?, ?)
+         ON CONFLICT(user_id, counter) DO UPDATE SET value = player_counters.value + excluded.value`,
+        [userId, counter, delta]);
+    }
+  }
+
+  // Keeps the larger of the stored value and this one (for "best" counts).
+  async raiseCounter(userId, counter, value) {
+    await this._run(
+      `INSERT INTO player_counters (user_id, counter, value) VALUES (?, ?, ?)
+       ON CONFLICT(user_id, counter) DO UPDATE SET value = MAX(player_counters.value, excluded.value)`,
+      [userId, counter, value]);
+  }
+
+  async setCounter(userId, counter, value) {
+    await this._run(
+      `INSERT INTO player_counters (user_id, counter, value) VALUES (?, ?, ?)
+       ON CONFLICT(user_id, counter) DO UPDATE SET value = excluded.value`,
+      [userId, counter, value]);
+  }
+
+  // Resolves the number of different heroes the player has now won with.
+  async addWonHeroes(userId, heroes) {
+    for (const hero of heroes || []) {
+      await this._run('INSERT OR IGNORE INTO player_won_heroes (user_id, hero) VALUES (?, ?)', [userId, hero]);
+    }
+    const row = await this._get('SELECT COUNT(*) AS n FROM player_won_heroes WHERE user_id = ?', [userId]);
+    return (row && row.n) || 0;
+  }
+
+  async getAchievementSteps(userId) {
+    const rows = await this._all(
+      'SELECT achievement_id, steps_paid FROM player_achievements WHERE user_id = ?', [userId]);
+    const steps = {};
+    for (const row of rows) steps[row.achievement_id] = row.steps_paid || 0;
+    return steps;
+  }
+
+  // Compare-and-set: moves steps_paid from fromSteps to toSteps only if it still is fromSteps (a missing row
+  // counts as 0). Resolves true for the one caller that made the change, so a step never pays twice.
+  async markAchievementSteps(userId, achievementId, fromSteps, toSteps) {
+    if (fromSteps === 0) {
+      const inserted = await this._run(
+        'INSERT OR IGNORE INTO player_achievements (user_id, achievement_id, steps_paid) VALUES (?, ?, ?)',
+        [userId, achievementId, toSteps]);
+      if (inserted.changes === 1) return true;
+    }
+    const updated = await this._run(
+      `UPDATE player_achievements SET steps_paid = ?, updated_at = CURRENT_TIMESTAMP
+       WHERE user_id = ? AND achievement_id = ? AND steps_paid = ?`,
+      [toSteps, userId, achievementId, fromSteps]);
+    return updated.changes === 1;
+  }
+
+  // Resolves the new shard balance.
+  async addShards(userId, amount) {
+    await this._run('UPDATE users SET shards = shards + ? WHERE id = ?', [amount, userId]);
+    const row = await this._get('SELECT shards FROM users WHERE id = ?', [userId]);
+    return (row && row.shards) || 0;
+  }
+
+  // Resolves the new reveal's id.
+  async addReveal(userId, kind, mergeKey, payload) {
+    const result = await this._run(
+      'INSERT INTO pending_reveals (user_id, kind, merge_key, payload) VALUES (?, ?, ?, ?)',
+      [userId, kind, mergeKey == null ? null : mergeKey, JSON.stringify(payload)]);
+    return result.lastID;
+  }
+
+  // Oldest first.
+  async getReveals(userId) {
+    const rows = await this._all(
+      'SELECT id, kind, merge_key, payload, created_at FROM pending_reveals WHERE user_id = ? ORDER BY id',
+      [userId]);
+    return rows.map((row) => {
+      let payload = {};
+      try { payload = JSON.parse(row.payload || '{}'); } catch (e) { payload = {}; }
+      return { id: row.id, kind: row.kind, merge_key: row.merge_key, payload, created_at: row.created_at };
+    });
+  }
+
+  async updateRevealPayload(id, payload) {
+    await this._run('UPDATE pending_reveals SET payload = ? WHERE id = ?', [JSON.stringify(payload), id]);
+  }
+
+  // Deletes only the caller's own rows; resolves how many went.
+  async deleteReveals(userId, ids) {
+    const list = (ids || []).filter((id) => Number.isInteger(id));
+    if (list.length === 0) return 0;
+    const marks = list.map(() => '?').join(', ');
+    const result = await this._run(
+      `DELETE FROM pending_reveals WHERE user_id = ? AND id IN (${marks})`, [userId, ...list]);
+    return result.changes || 0;
+  }
+
+  async setWinStreak(userId, streak) {
+    await this.getPlayerStats(userId); // makes the stats row if it is missing
+    await this._run(
+      'UPDATE player_stats SET win_streak = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?', [streak, userId]);
+  }
+
+  // Claims the first-win bonus for a UTC day; resolves true for the one caller that claimed it.
+  async claimFirstWin(userId, day) {
+    await this.getPlayerStats(userId); // makes the stats row if it is missing
+    const result = await this._run(
+      'UPDATE player_stats SET first_win_date = ? WHERE user_id = ? AND (first_win_date IS NULL OR first_win_date <> ?)',
+      [day, userId, day]);
+    return result.changes === 1;
+  }
+
+  // Claims the day-one credit; resolves true once per account.
+  async claimBackfill(userId) {
+    const result = await this._run(
+      'UPDATE users SET progress_backfilled = 1 WHERE id = ? AND progress_backfilled = 0', [userId]);
+    return result.changes === 1;
   }
 
   async updateSurvivalState(userId, wins, losses, usedHeroes) {
@@ -810,7 +1032,9 @@ class Database {
           favorite_hero: null,
           hero_usage_count: {},
           highest_survival_run: 0,
-          profile_icon: 'Sorcerer'
+          profile_icon: 'Sorcerer',
+          win_streak: 0,
+          first_win_date: null
         });
       });
     });
