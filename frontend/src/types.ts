@@ -239,8 +239,7 @@ export interface DiceRoll {
   isCritical?: boolean;
 }
 
-// Old quest shape: still used by GameLobby, PlayerPanel, QuestRewardModal and useQuestReveal until Tasks 16
-// and 17 replace them; delete it with them.
+// Old quest shape: still used by GameLobby and PlayerPanel until Task 17 replaces them; delete it with them.
 export interface Quest {
   id: string;
   text: string;
@@ -284,18 +283,6 @@ export interface QuestsUpdate {
   oldLevel?: number;
   oldVictoryPoints?: number;
   newVictoryPoints?: number;
-}
-
-// Held back until the lobby is visible, then revealed with an animation. Old servers only; delete it with
-// QuestRewardModal and useQuestReveal (Task 16).
-export interface PendingQuestReward {
-  completed: Array<{ id: string; text: string }>;
-  xpGained: number;
-  vpGained: number;
-  oldXP: number;
-  oldLevel: number;
-  oldVictoryPoints: number;
-  leveledUp: boolean;
 }
 
 // A pending reveal: paid already, shown the next time the player is in the lobby. Kinds as progress.js stores them.

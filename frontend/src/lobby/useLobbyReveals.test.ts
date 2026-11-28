@@ -1,0 +1,278 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const sound = vi.hoisted(() => ({ playSound: vi.fn() }));
+vi.mock('../sound', async importOriginal => ({ ...(await importOriginal<typeof import('../sound')>()), playSound: sound.playSound }));
+const motion = vi.hoisted(() => ({ speed: 'normal' as 'off' | 'fast' | 'normal' }));
+vi.mock('../battleAnimations', async importOriginal => ({
+  ...(await importOriginal<typeof import('../battleAnimations')>()),
+  getAnimSpeed: () => motion.speed,
+}));
+// For the lobby test: no server, no network
+const socket = vi.hoisted(() => ({ getQuests: vi.fn(), getReveals: vi.fn(), markRevealsSeen: vi.fn() }));
+vi.mock('../socketService', () => ({ socketService: socket }));
+vi.mock('../config', () => ({ default: { IMAGE_BASE_URL: 'http://img.test', API_BASE_URL: '', SOCKET_URL: '' } }));
+
+import { useLobbyReveals, type LobbyReveals } from './useLobbyReveals';
+import { ACHIEVEMENT_MS, QUEST_MS, STILL_PLAQUE_MS } from './revealTimings';
+import GameLobby from '../components/GameLobby';
+import type { AchievementStrength, Reveal } from '../types';
+import { cleanup, click, render, settle, stubBrowserApis } from '../testing/dom';
+
+type Totals = { coins: number; level: number; xp: number };
+
+// Live totals after the quest below paid: it took the player from level 1 (20 XP) to level 2 (10 XP), with
+// 10 coins for the quest and 20 for the level
+const LIVE: Totals = { coins: 100, level: 2, xp: 10 };
+const BEFORE: Totals = { coins: 70, level: 1, xp: 20 };
+
+const questDone = (id: number): Reveal => ({
+  id, kind: 'quest', questId: 'd_win2', scope: 'daily', text: 'Win 2 battles', target: 2, before: 1, after: 2, done: true,
+  reward: { coins: 10, xp: 15 }, totalsBefore: { ...BEFORE },
+});
+const questMoved = (id: number): Reveal => ({
+  id, kind: 'quest', questId: 'd_play3', scope: 'daily', text: 'Play 3 battles', target: 3, before: 1, after: 2, done: false,
+  reward: { coins: 10, xp: 15 }, totalsBefore: { ...BEFORE },
+});
+const plaque = (id: number, strength: AchievementStrength): Reveal => ({
+  id, kind: 'achievement', achievementId: `a_${id}`, tab: strength === 'normal' ? 'general' : 'rare', text: 'Win battles',
+  strength, step: strength === 'normal' ? 1 : null, stepTarget: strength === 'normal' ? 10 : null, shards: 10,
+  totalsBefore: { shards: 0 },
+});
+
+// The hook in a bare component; `hook` is what it returned on the last render
+let hook: LobbyReveals;
+const Harness = (props: { reveals: Reveal[]; live: Totals; onSeen(ids: number[]): void }) => {
+  hook = useLobbyReveals(props);
+  return null;
+};
+const mount = (reveals: Reveal[], onSeen = vi.fn(), live: Totals = LIVE) => {
+  render(createElement(Harness, { reveals, live, onSeen }));
+  return onSeen;
+};
+// Moves the clock on by exactly one phase's time (the next phase's timer starts when this act ends)
+const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+// Moves the clock on in small steps, so phase after phase can play within it
+const play = (ms: number) => {
+  for (let t = 0; t < ms; t += 10) advance(Math.min(10, ms - t));
+};
+const playing = () => hook.current && { id: hook.current.reveal.id, phase: hook.current.phase };
+const DONE_MS = QUEST_MS.glow + QUEST_MS.fill + QUEST_MS.stamp + QUEST_MS.hold + QUEST_MS.fly;
+
+describe('useLobbyReveals', () => {
+  beforeEach(() => {
+    stubBrowserApis();
+    vi.useFakeTimers();
+    motion.speed = 'normal';
+    sound.playSound.mockClear();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('reveals play in order and each is marked seen once', () => {
+    const onSeen = mount([plaque(3, 'normal'), questDone(2), questMoved(1)]);
+    expect(playing()).toEqual({ id: 1, phase: 'glow' });
+
+    advance(QUEST_MS.glow);
+    expect(playing()).toEqual({ id: 1, phase: 'fill' });
+    advance(QUEST_MS.fill);
+    expect(onSeen.mock.calls).toEqual([[[1]]]);
+    expect(playing()).toEqual({ id: 2, phase: 'glow' });
+
+    for (const ms of [QUEST_MS.glow, QUEST_MS.fill, QUEST_MS.stamp, QUEST_MS.hold, QUEST_MS.fly]) advance(ms);
+    expect(onSeen.mock.calls).toEqual([[[1]], [[2]]]);
+    expect(playing()).toEqual({ id: 3, phase: 'drop' });
+
+    play(ACHIEVEMENT_MS.normal + 100);
+    expect(playing()).toBeNull();
+    play(10000);
+    expect(onSeen.mock.calls).toEqual([[[1]], [[2]], [[3]]]);
+  });
+
+  it('a tap skips the running reveal to its end and marks it seen', () => {
+    const onSeen = mount([questDone(1), plaque(2, 'normal')]);
+    expect(playing()).toEqual({ id: 1, phase: 'glow' });
+    expect(hook.display).toEqual(BEFORE);
+
+    act(() => hook.skip());
+    expect(onSeen.mock.calls).toEqual([[[1]]]);
+    expect(hook.display).toEqual(LIVE);
+    expect(hook.shownProgress).toEqual({});
+    expect(playing()).toEqual({ id: 2, phase: 'drop' });
+
+    act(() => hook.skip());
+    expect(onSeen.mock.calls).toEqual([[[1]], [[2]]]);
+    expect(playing()).toBeNull();
+    // Nothing is left to skip
+    act(() => hook.skip());
+    expect(onSeen).toHaveBeenCalledTimes(2);
+  });
+
+  it('a reveal not finished is not marked seen', () => {
+    const onSeen = mount([questDone(1)]);
+    advance(QUEST_MS.glow);
+    advance(QUEST_MS.fill);
+    expect(playing()).toEqual({ id: 1, phase: 'stamp' });
+    cleanup(); // the player leaves the lobby mid-way
+    play(DONE_MS + 1000);
+    expect(onSeen).not.toHaveBeenCalled();
+  });
+
+  it('while reveals are pending the top bar shows the totals before them, then the live totals', () => {
+    mount([questDone(1)]);
+    expect(hook.display).toEqual(BEFORE);
+    expect(hook.shownProgress).toEqual({ 'daily:d_win2': 1 });
+
+    for (const ms of [QUEST_MS.glow, QUEST_MS.fill, QUEST_MS.stamp]) advance(ms);
+    expect(playing()).toEqual({ id: 1, phase: 'amounts' });
+    expect(hook.display).toEqual(BEFORE);
+    expect(hook.shownProgress).toEqual({ 'daily:d_win2': 2 });
+
+    advance(QUEST_MS.hold);
+    expect(playing()).toEqual({ id: 1, phase: 'fly' });
+    expect(hook.display).toEqual(LIVE);
+    advance(QUEST_MS.fly);
+    expect(playing()).toBeNull();
+    expect(hook.display).toEqual(LIVE);
+    expect(hook.shownProgress).toEqual({});
+  });
+
+  it('amounts wait 1.46 s before they fly', () => {
+    expect(QUEST_MS.hold).toBe(1460);
+    mount([questDone(1)]);
+    for (const ms of [QUEST_MS.glow, QUEST_MS.fill, QUEST_MS.stamp]) advance(ms);
+    expect(playing()).toEqual({ id: 1, phase: 'amounts' });
+    advance(1459);
+    expect(playing()).toEqual({ id: 1, phase: 'amounts' });
+    advance(1);
+    expect(playing()).toEqual({ id: 1, phase: 'fly' });
+  });
+
+  it('a normal plaque lasts about 3 s, a hard one 4 s, a very hard one about 6 s', () => {
+    expect(ACHIEVEMENT_MS.normal).toBe(3000);
+    expect(ACHIEVEMENT_MS.hard).toBe(4000);
+    expect(ACHIEVEMENT_MS.very_hard).toBeGreaterThanOrEqual(5500);
+    expect(ACHIEVEMENT_MS.very_hard).toBeLessThanOrEqual(6000);
+
+    for (const strength of ['normal', 'hard', 'very_hard'] as const) {
+      const onSeen = mount([plaque(1, strength)]);
+      const phases: string[] = [];
+      const note = () => { const p = playing(); if (p && phases[phases.length - 1] !== p.phase) phases.push(p.phase); };
+      note();
+      for (let t = 0; t < ACHIEVEMENT_MS[strength] - 100; t += 10) { advance(10); note(); }
+      expect(onSeen).not.toHaveBeenCalled();
+      for (let t = 0; t < 200; t += 10) { advance(10); note(); }
+      expect(onSeen.mock.calls).toEqual([[[1]]]);
+      expect(phases).toEqual(['drop', 'stamp', 'shards']);
+      cleanup();
+    }
+  });
+
+  it('animations off: values land at once and a plaque shows for 2 s', () => {
+    motion.speed = 'off';
+    const onSeen = mount([plaque(3, 'hard'), questDone(1), questMoved(2)]);
+    expect(hook.still).toBe(true);
+    // Both quests landed together, with one of each sound
+    expect(onSeen.mock.calls).toEqual([[[2]], [[1]]]);
+    expect(hook.display).toEqual(LIVE);
+    expect(hook.shownProgress).toEqual({});
+    expect(sound.playSound.mock.calls).toEqual([['quest'], ['coin'], ['levelup'], ['quest']]);
+    expect(playing()).toEqual({ id: 3, phase: 'shards' });
+
+    expect(STILL_PLAQUE_MS).toBe(2000);
+    advance(1999);
+    expect(playing()).toEqual({ id: 3, phase: 'shards' });
+    advance(1);
+    expect(onSeen.mock.calls).toEqual([[[2]], [[1]], [[3]]]);
+    expect(playing()).toBeNull();
+  });
+
+  it('quest done plays the quest sound, coins the coin sound, a level up the levelup sound', () => {
+    mount([questMoved(2), questDone(1)]);
+    advance(QUEST_MS.glow);
+    advance(QUEST_MS.fill); // the quest that only moved ends: no sound
+    expect(sound.playSound).not.toHaveBeenCalled();
+
+    advance(QUEST_MS.glow);
+    advance(QUEST_MS.fill); // stamped done
+    expect(sound.playSound.mock.calls).toEqual([['quest']]);
+    advance(QUEST_MS.stamp);
+    advance(QUEST_MS.hold); // the coins and XP land
+    expect(sound.playSound.mock.calls).toEqual([['quest'], ['coin'], ['levelup']]);
+    advance(QUEST_MS.fly);
+    expect(sound.playSound).toHaveBeenCalledTimes(3);
+  });
+
+  it('a plaque plays the quest sound as it lands and the coin sound as its shards reach the Binder', () => {
+    mount([plaque(1, 'normal')]);
+    expect(sound.playSound).not.toHaveBeenCalled();
+    play(ACHIEVEMENT_MS.normal - 100);
+    expect(sound.playSound.mock.calls).toEqual([['quest']]);
+    play(200);
+    expect(sound.playSound.mock.calls).toEqual([['quest'], ['coin']]);
+  });
+});
+
+describe('the lobby plays reveals', () => {
+  const user = {
+    id: 7, username: 'Ada', victory_points: LIVE.coins, survival_wins: 0, survival_losses: 0, survival_used_heroes: [],
+    available_heroes: ['Fighter'], favorite_heroes: [], holo_heroes: [], xp: LIVE.xp, level: LIVE.level, best_gauntlet_trial: 0, shards: 60,
+  };
+  const lobby = (onRevealsSeen = vi.fn()) => {
+    const root = render(createElement(GameLobby, {
+      onStartGame: () => undefined, onStartSurvival: () => undefined, onStartGauntlet: () => undefined, onLogout: () => undefined,
+      victoryPoints: LIVE.coins, user, reveals: [questDone(1), plaque(2, 'hard')], onRevealsSeen,
+    }));
+    return { root, onRevealsSeen };
+  };
+
+  beforeEach(() => {
+    stubBrowserApis();
+    vi.useFakeTimers();
+    motion.speed = 'normal';
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response)));
+    socket.getReveals.mockClear();
+    socket.markRevealsSeen.mockClear();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('no modal and no OK button', async () => {
+    const { root } = lobby();
+    await settle();
+    const okButton = () => Array.from(root.querySelectorAll('button'))
+      .find(b => /ok/i.test(b.getAttribute('aria-label') || b.textContent || '')) ?? null;
+    expect(socket.getReveals).toHaveBeenCalled();
+    expect(okButton()).toBeNull();
+    expect(root.querySelector('.quest-reward-modal')).toBeNull();
+
+    // Through the quest to the plaque: still nothing to press
+    for (const ms of [QUEST_MS.glow, QUEST_MS.fill, QUEST_MS.stamp, QUEST_MS.hold, QUEST_MS.fly]) advance(ms);
+    expect(root.querySelector('.ach-plaque--hard')).not.toBeNull();
+    expect(okButton()).toBeNull();
+  });
+
+  it('a tap anywhere in the lobby skips the running reveal and tells the server', async () => {
+    const { root, onRevealsSeen } = lobby();
+    await settle();
+    expect(root.querySelector('.lobby-coins-amount')?.textContent).toBe(String(BEFORE.coins));
+
+    click(root.querySelector('.lobby-main'));
+    expect(socket.markRevealsSeen).toHaveBeenCalledWith([1]);
+    expect(onRevealsSeen).toHaveBeenCalledWith([1]);
+    expect(root.querySelector('.lobby-coins-amount')?.textContent).toBe(String(LIVE.coins));
+    expect(root.querySelector('.ach-plaque--hard')).not.toBeNull();
+
+    click(root.querySelector('.ach-plaque'));
+    expect(socket.markRevealsSeen).toHaveBeenLastCalledWith([2]);
+    expect(root.querySelector('.ach-plaque')).toBeNull();
+  });
+});

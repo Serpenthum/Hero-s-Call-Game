@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../config', () => ({ default: { IMAGE_BASE_URL: 'http://img.test', API_BASE_URL: '', SOCKET_URL: '' } }));
-vi.mock('../socketService', () => ({ socketService: { getQuests: () => undefined } }));
+vi.mock('../socketService', () => ({ socketService: { getQuests: () => undefined, getReveals: () => undefined, markRevealsSeen: () => undefined } }));
 // The shop stands in as a button that finishes a purchase, and shows the shards it is given
 vi.mock('./Shop', () => ({
   default: ({ shards, onPurchaseComplete }: { shards?: number; onPurchaseComplete: () => void }) => (

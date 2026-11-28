@@ -1,6 +1,5 @@
 import GameLobby from '../GameLobby';
 import React, { useEffect, useState } from 'react';
-import QuestRewardModal from '../QuestRewardModal';
 import RequirementModal from '../RequirementModal';
 import SettingsModal from '../SettingsModal';
 import HowToPlayModal from '../HowToPlayModal';
@@ -14,6 +13,7 @@ import config from '../../config';
 import BadgeSprite from '../badges/BadgeSprite';
 import BadgeToken from '../badges/BadgeToken';
 import type { Badge } from '../../battle/badges';
+import type { AchievementStrength, Reveal } from '../../types';
 import '../../styles/HeroCard.css';
 
 // The shop with canned replies, so it can be looked at without signing in: /#screens/shop?coins=12&owned=all
@@ -228,7 +228,44 @@ const DevBadges: React.FC<{ query: string }> = ({ query }) => {
   );
 };
 
-// Dev only: shows one rarely reached screen with sample data, e.g. /#screens/quest-reward
+// The lobby coming back from a battle, with sample reveals that play once (reload to see them again).
+// The player is at level 5 with 5 XP and 120 coins after the reveals; the top bar starts from before them.
+const DEV_LIVE = { level: 5, xp: 5, coins: 120 };
+const devQuest = (id: number, questId: string, text: string, target: number, before: number, after: number,
+  reward = { coins: 10, xp: 15 }, scope: 'daily' | 'weekly' = 'daily', totalsBefore = { coins: 110, level: 5, xp: 45 }): Reveal => ({
+  id, kind: 'quest', questId, scope, text, target, before, after, done: after >= target, reward, totalsBefore,
+});
+const DEV_ACHIEVEMENTS: Record<AchievementStrength, Reveal> = {
+  normal: { id: 11, kind: 'achievement', achievementId: 'h_swordsman', tab: 'heroes', text: 'Land critical hits', strength: 'normal',
+    step: 1, stepTarget: 5, shards: 10, totalsBefore: { shards: 60 }, hero: 'Swordsman' },
+  hard: { id: 12, kind: 'achievement', achievementId: 'h_monk', tab: 'heroes', text: 'Deflect 2 attacks in one battle', strength: 'hard',
+    step: null, stepTarget: null, shards: 60, totalsBefore: { shards: 70 }, hero: 'Monk' },
+  very_hard: { id: 13, kind: 'achievement', achievementId: 'r_three_one_action', tab: 'rare', text: 'Defeat all 3 enemies with one action',
+    strength: 'very_hard', step: null, stepTarget: null, shards: 120, totalsBefore: { shards: 130 } },
+};
+const devQuestReveal = (kind: string | null): Reveal[] => {
+  switch (kind) {
+    case 'done': return [devQuest(1, 'd_win2', 'Win 2 battles', 2, 1, 2)];
+    case 'level': return [devQuest(1, 'd_damage40', 'Deal 40 damage', 40, 22, 40, { coins: 10, xp: 15 }, 'daily', { coins: 90, level: 4, xp: 90 })];
+    case 'weekly': return [devQuest(1, 'w_play20', 'Play 20 battles', 20, 19, 20, { coins: 50, xp: 50 }, 'weekly', { coins: 70, level: 5, xp: 10 })];
+    default: return [devQuest(1, 'd_play3', 'Play 3 battles', 3, 1, 2)];
+  }
+};
+const DevRevealLobby: React.FC<{ reveals: Reveal[]; live?: { level: number; xp: number; coins: number } }> = ({ reveals: initial, live = DEV_LIVE }) => {
+  const [reveals, setReveals] = useState(initial);
+  const noop = () => undefined;
+  return (
+    <GameLobby
+      onStartGame={noop} onStartSurvival={noop} onStartGauntlet={noop} onLogout={noop}
+      victoryPoints={live.coins}
+      user={{ id: 1, username: 'Dev', level: live.level, xp: live.xp, victory_points: live.coins, owned_heroes: [], favorite_heroes: [], shards: 190 } as any}
+      reveals={reveals}
+      onRevealsSeen={ids => setReveals(prev => prev.filter(r => !ids.includes(r.id)))}
+    />
+  );
+};
+
+// Dev only: shows one rarely reached screen with sample data, e.g. /#screens/requirement
 const DevScreens: React.FC = () => {
   const [name, query = ''] = window.location.hash.replace('#screens/', '').split('?');
   const [heroes, setHeroes] = useState<any[]>([]);
@@ -269,13 +306,35 @@ const DevScreens: React.FC = () => {
       : null;
 
   switch (name) {
-    case 'quest-reward':
+    // One quest reveal in the lobby: /#screens/quest-reveal?kind=progress (default), done, level or weekly
+    case 'quest-reveal': {
+      const kind = new URLSearchParams(query).get('kind');
+      // A level up: the quest's 15 XP took the player from level 4 (90 of 100 XP) to level 5 with 5 XP
+      return <DevRevealLobby reveals={devQuestReveal(kind)} live={kind === 'level' ? DEV_LIVE : { ...DEV_LIVE, xp: 60 }} />;
+    }
+    // One achievement plaque: /#screens/achievement-reveal?strength=normal (default), hard or very_hard
+    case 'achievement-reveal': {
+      const strength = new URLSearchParams(query).get('strength') as AchievementStrength | null;
+      return <DevRevealLobby reveals={[DEV_ACHIEVEMENTS[strength && strength in DEV_ACHIEVEMENTS ? strength : 'normal']]} live={{ ...DEV_LIVE, xp: 60 }} />;
+    }
+    // A whole return to the lobby (the mockup's "all"): three quests move, one is finished, then a normal step and
+    // a hard feat
+    case 'reveals':
       return (
-        <QuestRewardModal
-          reward={{ completed: [{ id: 1, text: 'Win 1 battle with Ninja' }, { id: 2, text: 'Win 1 battle going 2nd' }], xpGained: 40, vpGained: 8, leveledUp: true } as any}
-          onOk={noop}
+        <DevRevealLobby
+          live={{ ...DEV_LIVE, xp: 60 }}
+          reveals={[
+            DEV_ACHIEVEMENTS.hard,
+            devQuest(1, 'd_play3', 'Play 3 battles', 3, 1, 2),
+            devQuest(2, 'd_win2', 'Win 2 battles', 2, 1, 2),
+            devQuest(3, 'w_play20', 'Play 20 battles', 20, 4, 5, { coins: 50, xp: 50 }, 'weekly'),
+            DEV_ACHIEVEMENTS.normal,
+          ]}
         />
       );
+    // The day-one summary plaque: what past play had already earned
+    case 'day-one':
+      return <DevRevealLobby reveals={[{ id: 21, kind: 'summary', steps: 6, shards: 150, totalsBefore: { shards: 40 } }]} live={{ ...DEV_LIVE, xp: 60 }} />;
     case 'requirement':
       return <RequirementModal isOpen onClose={noop} message="You need at least 21 heroes to play Survival Mode." currentCount={12} requiredCount={21} type="heroes" />;
     case 'settings':
@@ -311,7 +370,7 @@ const DevScreens: React.FC = () => {
     case 'tutorial':
       return <TutorialOverlay step={{ key: 'dev', text: 'This is your Binder. Every hero you own lives here.', showNext: true, nextLabel: 'Got it', anchor: 'center' }} onNext={noop} />;
     default:
-      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reward, requirement, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, badges, tutorial</div>;
+      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, requirement, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, badges, tutorial</div>;
   }
 };
 

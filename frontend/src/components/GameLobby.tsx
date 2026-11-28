@@ -10,10 +10,10 @@ import ModeCards, { ModeCardSpec } from './lobby/ModeCards';
 import Shop from './Shop';
 import RequirementModal from './RequirementModal';
 import HowToPlayModal from './HowToPlayModal';
-import { Hero, GameState, Quest, PendingQuestReward } from '../types';
+import { Hero, GameState, Quest, Reveal } from '../types';
 import { socketService } from '../socketService';
-import { useQuestReveal } from '../useQuestReveal';
-import QuestRewardModal from './QuestRewardModal';
+import { levelsUp, useLobbyReveals } from '../lobby/useLobbyReveals';
+import AchievementReveal from './lobby/AchievementReveal';
 import SettingsModal from './SettingsModal';
 import config from '../config';
 import { timeUntilUtcMidnight, utcDayKey, searchElapsed, formatRecord, nextFeaturedHero, collectionSummary, markLobbyArrival, consumeLobbyArrival } from '../lobby/lobbyRules';
@@ -55,8 +55,10 @@ interface GameLobbyProps {
   onCollectionStateChange?: (isOpen: boolean) => void;
   onFavoritesChange?: (favoriteHeroes: string[]) => void;
   quests?: Quest[];
-  pendingQuestReward?: PendingQuestReward | null;
-  onClaimQuestReward?: () => void;
+  // Paid already, not played yet (missing or empty from an old server: nothing to play)
+  reveals?: Reveal[];
+  // Called with the reveals that have played, so App drops them from its list
+  onRevealsSeen?: (ids: number[]) => void;
   // Friends and Messages live in the top bar while the lobby shows (App hides its floating icons);
   // left out during the tutorial, when Friends is unavailable
   friends?: LobbyFriendsProps;
@@ -78,10 +80,16 @@ const ARRIVAL_MS = 1600;
 // The featured hero changes this often (ms), unless the player is looking at it.
 const FEATURE_SWAP_MS = 6000;
 
-const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onStartGauntlet, victoryPoints, onVictoryPointsChange, user, onLogout, isSearching = false, searchMode = null, onCancelSearch, onCollectionStateChange, onFavoritesChange, quests = [], pendingQuestReward = null, onClaimQuestReward, friends, onShopStateChange }) => {
-  // Refresh on entering the lobby so a new UTC day resets the list.
+// Nothing plays while the Shop or the Binder covers the lobby
+const NO_REVEALS: Reveal[] = [];
+// The quest box keeps its old props until Task 17 gives it the reveal's progress
+const NO_PENDING_QUESTS = new Set<string>();
+
+const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onStartGauntlet, victoryPoints, onVictoryPointsChange, user, onLogout, isSearching = false, searchMode = null, onCancelSearch, onCollectionStateChange, onFavoritesChange, quests = [], reveals = NO_REVEALS, onRevealsSeen, friends, onShopStateChange }) => {
+  // Refresh on entering the lobby so a new UTC day resets the list; and ask for the reveals not seen yet.
   useEffect(() => {
     socketService.getQuests();
+    socketService.getReveals();
   }, []);
 
   // Arrival: plays once after signing in or reloading, not on coming back from a match. The flag is read
@@ -100,13 +108,6 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
     return () => window.clearTimeout(timer);
   }, [arrived]);
 
-  const questReveal = useQuestReveal(
-    pendingQuestReward,
-    { xp: user.xp || 0, level: user.level || 1, vp: victoryPoints },
-    onClaimQuestReward || (() => {})
-  );
-  const pendingQuestIds = new Set((pendingQuestReward?.completed || []).map(q => q.id));
-
   const [showCollection, setShowCollection] = useState(false);
   // The hero the Binder opens on (the featured card was tapped)
   const [binderHero, setBinderHero] = useState<string | undefined>(undefined);
@@ -118,6 +119,19 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
   }, [showShop]);
   // Leaving the lobby with the Shop open (a match found) must not leave the floating icons hidden
   useEffect(() => () => shopStateRef.current?.(false), []);
+
+  // The reveals play by themselves, in the lobby only, and wait while the Shop or the Binder is open. The top bar
+  // shows the totals from before them until their amounts land. The shards on show come from the reveal totals
+  // (App), never from a pack or craft reply, which leaves out an achievement step that purchase paid.
+  const lobbyReveals = useLobbyReveals({
+    reveals: showShop || showCollection ? NO_REVEALS : reveals,
+    live: { coins: victoryPoints, level: user.level || 1, xp: user.xp || 0 },
+    onSeen: ids => {
+      socketService.markRevealsSeen(ids);
+      onRevealsSeen?.(ids);
+    },
+  });
+  const revealing = lobbyReveals.current;
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [allHeroes, setAllHeroes] = useState<Hero[]>([]);
   const [profileIcon, setProfileIcon] = useState<string | null>(null);
@@ -275,6 +289,7 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
     setShowCollection(false);
     setBinderHero(undefined);
     onCollectionStateChange?.(false);
+    socketService.getReveals(); // a craft may have reached an achievement
   };
 
   const handleShowShop = () => {
@@ -286,6 +301,7 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
 
   const handleCloseShop = () => {
     setShowShop(false);
+    socketService.getReveals(); // a pack may have reached an achievement
   };
 
   const handlePurchaseComplete = async () => {
@@ -393,13 +409,17 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
   if (SHOW_GAUNTLET) modes.push({ mode: 'gauntlet', title: 'Gauntlet', text: 'Face 13 trials with a roster of six.', tag: 'Ranked', playLabel: 'Enter gauntlet', onActivate: handleGauntletClick });
 
   return (
-    <div className={`game-lobby-modern lobby${getAnimSpeed() === 'off' ? ' lobby--still' : ''}${arriving ? ' lobby--arrive' : ''}`}>
+    <div
+      className={`game-lobby-modern lobby${getAnimSpeed() === 'off' ? ' lobby--still' : ''}${arriving ? ' lobby--arrive' : ''}`}
+      // A tap anywhere skips the running reveal to its end; nothing needs one
+      onClick={revealing ? lobbyReveals.skip : undefined}
+    >
       <LobbyTopBar
-        coins={questReveal.display.vp}
-        coinsBumping={questReveal.counting}
-        level={questReveal.display.level || 1}
-        xp={questReveal.display.xp || 0}
-        levelFlash={questReveal.levelFlash}
+        coins={lobbyReveals.display.coins}
+        coinsBumping={revealing?.phase === 'fly'}
+        level={lobbyReveals.display.level || 1}
+        xp={lobbyReveals.display.xp || 0}
+        levelFlash={revealing?.phase === 'fly' && revealing.reveal.kind === 'quest' && levelsUp(revealing.reveal)}
         onLogout={onLogout}
         friends={friends && <LobbyFriendsButton {...friends} />}
       />
@@ -410,8 +430,8 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
           profileIcon={profileIcon}
           record={record}
           quests={quests}
-          pendingQuestIds={pendingQuestIds}
-          revealStage={questReveal.stage}
+          pendingQuestIds={NO_PENDING_QUESTS}
+          revealStage="idle"
           resetText={resetText}
           collection={collection}
           onOpenProfile={() => setShowProfileModal(true)}
@@ -484,8 +504,8 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
         </div>
       )}
 
-      {questReveal.stage === 'prompt' && pendingQuestReward && (
-        <QuestRewardModal reward={pendingQuestReward} onOk={questReveal.claim} />
+      {revealing && revealing.reveal.kind !== 'quest' && (
+        <AchievementReveal reveal={revealing.reveal} phase={revealing.phase} still={lobbyReveals.still} onSkip={lobbyReveals.skip} />
       )}
 
       <RequirementModal

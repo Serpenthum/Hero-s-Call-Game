@@ -493,6 +493,34 @@
 .mode-unlock-toast-text strong { font-size: var(--text-md); color: var(--bone); }
 @keyframes lobby-fade { from { opacity: 0; } }
 
+/* An achievement plaque after a battle: plain placement only (its look and motion come in AchievementReveal.css) */
+.ach-reveal {
+  position: fixed;
+  left: 50%;
+  top: calc(var(--lobby-bar-h) + var(--space-3) + var(--safe-top));
+  z-index: 900;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 2rem);
+  cursor: pointer;
+}
+.ach-plaque {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-5);
+  background: var(--walnut);
+  border: 1px solid var(--brass);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel), var(--inset-frame);
+  color: var(--bone);
+  text-align: center;
+}
+.ach-plaque-kicker { font-size: max(12px, var(--text-sm)); color: var(--brass-hi); }
+.ach-plaque-name { font-size: var(--text-md); }
+.ach-plaque-sub { font-size: max(12px, var(--text-sm)); color: var(--bone-dim); }
+.ach-plaque-shards { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-md); }
+
 /* Searching dots: used by the Gauntlet team strip */
 .placard-dots { display: inline-flex; gap: var(--space-1); margin-left: var(--space-2); }
 .placard-dots .dot {

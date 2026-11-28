@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, Suspense } from 'react';
 import { socketService } from './socketService';
-import { GameState, Player, Hero, Quest, PendingQuestReward, QuestView, Reveal, CoinLine } from './types';
+import { GameState, Player, Hero, Quest, QuestView, Reveal, CoinLine } from './types';
 import GameLobby from './components/GameLobby';
 import SurvivalBattleTransition from './components/SurvivalBattleTransition';
 import LoginPage from './components/LoginPage';
@@ -147,11 +147,12 @@ function App() {
     dailyResetAt: string | null;
     weeklyResetAt: string | null;
   }>({ daily: [], weekly: null, dailyResetAt: null, weeklyResetAt: null });
-  // Paid already, not played yet (in the server's order; the lobby plays them in orderReveals' order).
-  // Nothing reads the list until Task 16 hands it to the lobby: `const [reveals, setReveals]` then.
-  const [, setReveals] = useState<Reveal[]>([]);
-  // Old servers only: their finished quests come with the quest list (delete with QuestRewardModal, Task 16)
-  const [pendingQuestReward, setPendingQuestReward] = useState<PendingQuestReward | null>(null);
+  // Paid already, not played yet (in the server's order; the lobby plays them in orderReveals' order)
+  const [reveals, setReveals] = useState<Reveal[]>([]);
+  // The lobby has played these and told the server; drop them so a later lobby visit never replays them
+  const handleRevealsSeen = useCallback((ids: number[]) => {
+    setReveals(prev => prev.filter(reveal => !ids.includes(reveal.id)));
+  }, []);
   // The lobby's quest box still takes the old shape until Task 17: the dailies, then the weekly
   const oldQuests = useMemo<Quest[]>(() => [...quests.daily, ...(quests.weekly ? [quests.weekly] : [])]
     .map(q => ({ id: q.id, text: q.text, progress: q.progress, target: q.target, completed: q.completed,
@@ -1117,7 +1118,8 @@ function App() {
       const { daily, weekly } = questsOf(data);
       setQuests({ daily, weekly, dailyResetAt: data.dailyResetAt ?? null, weeklyResetAt: data.weeklyResetAt ?? null });
 
-      // Only an old server sends finished quests here; a new one sends them as pending reveals
+      // Only an old server sends finished quests here (a new one sends them as pending reveals): the totals move
+      // on, with no reveal to play
       if (data.completed && data.completed.length > 0) {
         setState(prev => ({
           ...prev,
@@ -1127,17 +1129,6 @@ function App() {
             xp: data.newXP ?? prev.user.xp,
             level: data.newLevel ?? prev.user.level
           } : prev.user
-        }));
-
-        setPendingQuestReward(prev => ({
-          completed: [...(prev?.completed || []), ...data.completed],
-          xpGained: (prev?.xpGained || 0) + (data.xpGained || 0),
-          vpGained: (prev?.vpGained || 0) + (data.vpGained || 0),
-          // Keep the earliest snapshot so several wins before the lobby collapse into one reveal.
-          oldXP: prev?.oldXP ?? data.oldXP ?? 0,
-          oldLevel: prev?.oldLevel ?? data.oldLevel ?? 1,
-          oldVictoryPoints: prev?.oldVictoryPoints ?? data.oldVictoryPoints ?? 0,
-          leveledUp: (prev?.leveledUp || false) || !!data.leveledUp
         }));
       }
     });
@@ -1889,8 +1880,8 @@ function App() {
           onCollectionStateChange={handleCollectionStateChange}
           onFavoritesChange={handleFavoritesChange}
           quests={oldQuests}
-          pendingQuestReward={pendingQuestReward}
-          onClaimQuestReward={() => setPendingQuestReward(null)}
+          reveals={reveals}
+          onRevealsSeen={handleRevealsSeen}
           onShopStateChange={setLobbyShopOpen}
           friends={tutorial.stage === null ? {
             onToggle: handleToggleFriendsOverlay,
