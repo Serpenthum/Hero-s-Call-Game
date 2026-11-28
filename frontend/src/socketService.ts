@@ -234,6 +234,17 @@ class SocketService {
     this.socket?.emit('get-quests');
   }
 
+  // Asks for the reveals not seen yet; the server answers 'reveals' (an old server never answers)
+  getReveals() {
+    this.socket?.emit('get-reveals');
+  }
+
+  // Reveals that have played: the server deletes them for every device
+  markRevealsSeen(ids: number[]) {
+    if (ids.length === 0) return;
+    this.socket?.emit('reveals-seen', { ids });
+  }
+
   // Round-trip time to the server in ms, or null if it didn't answer within 5s.
   ping(): Promise<number | null> {
     return new Promise(resolve => {

@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, Suspense } from 'react';
 import { socketService } from './socketService';
-import { GameState, Player, Hero, Quest, PendingQuestReward } from './types';
+import { GameState, Player, Hero, Quest, PendingQuestReward, QuestView, Reveal, CoinLine } from './types';
 import GameLobby from './components/GameLobby';
 import SurvivalBattleTransition from './components/SurvivalBattleTransition';
 import LoginPage from './components/LoginPage';
@@ -13,6 +13,7 @@ import DraftReveal from './components/draft/DraftReveal';
 import { shouldPlayReveal } from './draft/draftRules';
 import { revealOnPhase, revealPhase, setupSeen } from './draft/revealRules';
 import { markLobbyArrival, matchFoundPlayers } from './lobby/lobbyRules';
+import { questsOf } from './lobby/revealOrder';
 import InstallHint from './install/InstallHint';
 import { CardReaderProvider } from './cards/CardReader';
 import RegisterPage from './components/RegisterPage';
@@ -140,8 +141,21 @@ function App() {
     return stored ? parseInt(stored, 10) : 0;
   };
 
-  const [quests, setQuests] = useState<Quest[]>([]);
+  const [quests, setQuests] = useState<{
+    daily: QuestView[];
+    weekly: QuestView | null;
+    dailyResetAt: string | null;
+    weeklyResetAt: string | null;
+  }>({ daily: [], weekly: null, dailyResetAt: null, weeklyResetAt: null });
+  // Paid already, not played yet (in the server's order; the lobby plays them in orderReveals' order).
+  // Nothing reads the list until Task 16 hands it to the lobby: `const [reveals, setReveals]` then.
+  const [, setReveals] = useState<Reveal[]>([]);
+  // Old servers only: their finished quests come with the quest list (delete with QuestRewardModal, Task 16)
   const [pendingQuestReward, setPendingQuestReward] = useState<PendingQuestReward | null>(null);
+  // The lobby's quest box still takes the old shape until Task 17: the dailies, then the weekly
+  const oldQuests = useMemo<Quest[]>(() => [...quests.daily, ...(quests.weekly ? [quests.weekly] : [])]
+    .map(q => ({ id: q.id, text: q.text, progress: q.progress, target: q.target, completed: q.completed,
+      reward: { xp: q.reward.xp, vp: q.reward.coins } })), [quests]);
 
   // A refresh in this tab logs straight back in (the socket then rejoins any battle in progress)
   const [restoredSession] = useState(() => {
@@ -291,6 +305,7 @@ function App() {
     newVictoryPoints: number;
     victoryPointsGained: number;
     leveledUp: boolean;
+    coinLines?: CoinLine[]; // each thing that paid coins; missing from old servers
   } | null>(null);
 
   // Save Victory Points to localStorage whenever it changes
@@ -1012,7 +1027,8 @@ function App() {
           oldVictoryPoints: oldVP,
           newVictoryPoints: newVP,
           victoryPointsGained: vpGained,
-          leveledUp: prevRewards?.leveledUp || false
+          leveledUp: prevRewards?.leveledUp || false,
+          coinLines: data.lines
         }));
         
         return {
@@ -1075,7 +1091,8 @@ function App() {
           oldVictoryPoints: data.oldVictoryPoints,
           newVictoryPoints: data.newVictoryPoints,
           victoryPointsGained: data.victoryPointsGained,
-          leveledUp: prevRewards?.leveledUp || false
+          leveledUp: prevRewards?.leveledUp || false,
+          coinLines: data.lines
         }));
         
         return {
@@ -1097,9 +1114,11 @@ function App() {
     });
 
     socket.on('quests-update', (data) => {
-      setQuests(data.quests);
+      const { daily, weekly } = questsOf(data);
+      setQuests({ daily, weekly, dailyResetAt: data.dailyResetAt ?? null, weeklyResetAt: data.weeklyResetAt ?? null });
 
-      if (data.completed.length > 0) {
+      // Only an old server sends finished quests here; a new one sends them as pending reveals
+      if (data.completed && data.completed.length > 0) {
         setState(prev => ({
           ...prev,
           victoryPoints: data.newVictoryPoints ?? prev.victoryPoints,
@@ -1121,6 +1140,18 @@ function App() {
           leveledUp: (prev?.leveledUp || false) || !!data.leveledUp
         }));
       }
+    });
+
+    // The reveals not seen yet, with the account's totals now (these override a pack or craft reply's shards,
+    // which leave out an achievement step that purchase paid). An old server never sends this: nothing to play.
+    socket.on('reveals', (data) => {
+      setReveals(data.reveals || []);
+      const { coins, level, xp, shards } = data.totals;
+      setState(prev => ({
+        ...prev,
+        victoryPoints: coins,
+        user: prev.user ? { ...prev.user, victory_points: coins, level, xp, shards } : prev.user
+      }));
     });
 
     socket.on('authentication-success', (data) => {
@@ -1857,7 +1888,7 @@ function App() {
           gameState={state.gameState}
           onCollectionStateChange={handleCollectionStateChange}
           onFavoritesChange={handleFavoritesChange}
-          quests={quests}
+          quests={oldQuests}
           pendingQuestReward={pendingQuestReward}
           onClaimQuestReward={() => setPendingQuestReward(null)}
           onShopStateChange={setLobbyShopOpen}
