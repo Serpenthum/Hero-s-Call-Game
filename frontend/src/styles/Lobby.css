@@ -250,6 +250,7 @@
 
 .lobby-quests { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .lobby-quest {
+  position: relative;
   padding: 8px 10px;
   font-size: 15px;
   line-height: 1.3;
@@ -268,6 +269,7 @@
   font-variant-numeric: tabular-nums;
   color: var(--brass-hi);
 }
+.lobby-quest-foot { display: flex; align-items: center; gap: 10px; margin-top: 5px; }
 .lobby-quest-bar {
   height: 5px;
   margin: 6px 0 5px;
@@ -276,12 +278,27 @@
   border-radius: 9px;
 }
 .lobby-quest-bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--brass-dim), var(--brass-hi)); }
-.lobby-quest-reward { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--bone-dim); }
+.lobby-quest-foot .lobby-quest-bar { flex: 1; margin: 0; }
+.lobby-quest-reward { flex: none; display: flex; align-items: center; gap: 4px; font-size: 14px; line-height: 1; color: var(--bone-dim); font-variant-numeric: tabular-nums; }
 .lobby-quest-reward .coin-icon { width: 14px; height: 14px; }
 .lobby-dot { margin: 0 2px; }
 .lobby-quest.completed { border-color: var(--verdigris); }
 .lobby-quest.completed .lobby-quest-progress { color: var(--verdigris); }
 .lobby-quest.completed .lobby-quest-bar > i { background: var(--verdigris); }
+.lobby-quest-reward.is-paid { opacity: 0.55; }
+/* The weekly quest is last, with its own small label on its top edge */
+.lobby-quest--weekly { margin-top: 9px; padding-top: 11px; border-color: var(--brass); }
+.lobby-quest-when {
+  position: absolute;
+  top: -10px;
+  left: 8px;
+  padding: 0 6px;
+  font: italic 400 14px / 1.3 var(--font-label);
+  color: var(--brass-hi);
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--leather) 40%, var(--walnut));
+  border-radius: 3px;
+}
 .lobby-quest.just-completed { animation: lobby-quest-pop 600ms var(--ease); }
 @keyframes lobby-quest-pop {
   50% { transform: scale(1.03); }
@@ -596,13 +613,16 @@
   .lobby-portrait { width: 34px; height: 34px; }
   .lobby-who-name { font-size: 18px; }
   .lobby-record,
-  .lobby-quest-reward,
   .lobby-collection { display: none; }
   .lobby-sec-title { font-size: 17px; }
   .lobby-sec-note { font-size: 12px; }
   .lobby-quests { gap: 6px; }
   .lobby-quest { padding: 5px 7px; font-size: 13px; }
-  .lobby-quest-bar { margin: 4px 0 0; }
+  .lobby-quest-foot { gap: 8px; margin-top: 2px; }
+  .lobby-quest-reward { gap: 3px; font-size: 13px; }
+  .lobby-quest-reward .coin-icon { width: 13px; height: 13px; }
+  .lobby-quest--weekly { margin-top: 7px; padding-top: 7px; }
+  .lobby-quest-when { top: -8px; left: 6px; padding: 0 4px; font-size: 12px; line-height: 1.2; }
   .lobby-tiles { gap: 8px; }
   .lobby-tile { padding: 5px 2px; font-size: 15px; }
   .lobby-tile-icon { width: 24px; height: 24px; }
@@ -646,7 +666,8 @@
   .lobby-sec-title { font-size: 15px; }
   .lobby-quests { gap: 4px; }
   .lobby-quest { padding: 4px 6px; font-size: 12px; line-height: 1.2; }
-  .lobby-quest-bar { height: 4px; margin-top: 3px; }
+  .lobby-quest-bar { height: 4px; }
+  .lobby-quest-reward { font-size: 12px; }
   .lobby-tiles { gap: 6px; }
   .lobby-tile { flex-direction: row; justify-content: center; gap: 5px; padding: 6px 2px; font-size: 14px; }
   .lobby-tile-icon { width: 20px; height: 20px; }

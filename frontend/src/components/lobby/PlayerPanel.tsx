@@ -3,16 +3,23 @@ import Coin from '../Coin';
 import Icon from '../ui/Icon';
 import { ShopIcon, BinderIcon } from '../LobbyIcons';
 import config from '../../config';
-import { Quest } from '../../types';
+import { QuestView } from '../../types';
+import { questKey } from '../../lobby/revealOrder';
+import type { RevealPhase } from '../../lobby/useLobbyReveals';
 import { collectionSummary, heroImageUrl } from '../../lobby/lobbyRules';
 
 interface PlayerPanelProps {
   username: string;
   profileIcon: string | null;
   record: string | null;
-  quests: Quest[];
-  pendingQuestIds: Set<string>;
-  revealStage: string;
+  daily: QuestView[];
+  weekly: QuestView | null;
+  weeklyResetAt: string | null;
+  // What the reveals have shown so far, by questKey: a quest with a reveal still to play shows this, not the live
+  // progress, so it never looks done before its reveal
+  shownProgress: Record<string, number>;
+  // The quest reveal now playing (its questKey), or null
+  revealing: { key: string; phase: RevealPhase } | null;
   resetText: string;
   collection: ReturnType<typeof collectionSummary> | null;
   onOpenProfile(): void;
@@ -20,12 +27,22 @@ interface PlayerPanelProps {
   onOpenBinder(): void;
 }
 
-// Quest rewards the server gives when a quest carries none.
-const DEFAULT_REWARD = { vp: 3, xp: 15 };
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// A finished quest is stamped done from this phase of its reveal on
+const STAMPED: RevealPhase[] = ['stamp', 'amounts', 'fly'];
+
+// "This week · 3 days left": whole days to the weekly reset, rounded up
+function weeklyLabel(resetAt: string | null, now: number): string {
+  const ms = resetAt ? Date.parse(resetAt) - now : NaN;
+  if (!Number.isFinite(ms)) return 'This week';
+  const days = Math.max(1, Math.ceil(ms / DAY_MS));
+  return `This week · ${days} ${days === 1 ? 'day' : 'days'} left`;
+}
 
 // The player's ledger beside the table: who you are, today's quests, your collection, Shop and Binder.
 const PlayerPanel: React.FC<PlayerPanelProps> = ({
-  username, profileIcon, record, quests, pendingQuestIds, revealStage, resetText, collection,
+  username, profileIcon, record, daily, weekly, weeklyResetAt, shownProgress, revealing, resetText, collection,
   onOpenProfile, onOpenShop, onOpenBinder,
 }) => (
   <aside className="lobby-panel">
@@ -48,31 +65,41 @@ const PlayerPanel: React.FC<PlayerPanelProps> = ({
       <h3 className="lobby-sec-title">Quests</h3>
       <small className="lobby-sec-note">{resetText}</small>
     </div>
-    {quests.length === 0 ? (
+    {daily.length === 0 && !weekly ? (
       <p className="lobby-empty">No quests today. New ones arrive at midnight UTC.</p>
     ) : (
       <ul className="lobby-quests">
-        {quests.map(quest => {
-          // Pending quests stay unchecked until the reveal starts.
-          const revealed = !pendingQuestIds.has(quest.id) || revealStage !== 'idle';
-          const isDone = quest.completed && revealed;
-          const justRevealed = pendingQuestIds.has(quest.id) && revealed;
-          const shownProgress = quest.completed && !revealed ? quest.target - 1 : quest.progress;
-          const percent = isDone ? 100 : Math.max(0, Math.min(100, (shownProgress / Math.max(1, quest.target)) * 100));
-          const reward = quest.reward ?? DEFAULT_REWARD;
+        {(weekly ? [...daily, weekly] : daily).map(quest => {
+          const key = questKey(quest.scope, quest.id);
+          const pending = key in shownProgress;
+          const phase = revealing?.key === key ? revealing.phase : null;
+          const stamped = phase !== null && STAMPED.includes(phase);
+          // A quest with a reveal still to play is done only once its reveal stamps it
+          const isDone = quest.completed && (!pending || stamped);
+          const progress = pending ? shownProgress[key] : quest.progress;
+          const percent = isDone ? 100 : Math.max(0, Math.min(100, (progress / Math.max(1, quest.target)) * 100));
+          const isWeekly = quest.scope === 'weekly';
+          const classes = ['lobby-quest'];
+          if (isWeekly) classes.push('lobby-quest--weekly');
+          if (isDone) classes.push('completed');
+          if (phase) classes.push('is-revealing');
+          if (isDone && pending) classes.push('just-completed');
           return (
-            <li key={quest.id} className={`lobby-quest${isDone ? ' completed' : ''}${justRevealed ? ' just-completed' : ''}`}>
+            <li key={key} className={classes.join(' ')} data-quest={key} data-phase={phase ?? undefined}>
+              {isWeekly && <span className="lobby-quest-when">{weeklyLabel(weeklyResetAt, Date.now())}</span>}
               <div className="lobby-quest-top">
                 <span className="lobby-quest-text">{quest.text}</span>
                 <span className="lobby-quest-progress">
-                  {isDone ? <Icon name="check" title="Done" /> : `${shownProgress}/${quest.target}`}
+                  {isDone ? <Icon name="check" title="Done" /> : `${progress}/${quest.target}`}
                 </span>
               </div>
-              <div className="lobby-quest-bar"><i style={{ width: `${percent}%` }} /></div>
-              <div className="lobby-quest-reward">
-                <Coin /><span>{reward.vp}</span>
-                <span className="lobby-dot" aria-hidden="true">·</span>
-                <span>{reward.xp} XP</span>
+              <div className="lobby-quest-foot">
+                <div className="lobby-quest-bar"><i style={{ width: `${percent}%` }} /></div>
+                <span className={`lobby-quest-reward${isDone ? ' is-paid' : ''}`}>
+                  <Coin /><span>{quest.reward.coins}</span>
+                  <span className="lobby-dot" aria-hidden="true">·</span>
+                  <span>{quest.reward.xp} XP</span>
+                </span>
               </div>
             </li>
           );

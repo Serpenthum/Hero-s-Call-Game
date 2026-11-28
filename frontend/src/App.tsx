@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, Suspense } from 'react';
 import { socketService } from './socketService';
-import { GameState, Player, Hero, Quest, QuestView, Reveal, CoinLine } from './types';
+import { GameState, Player, Hero, QuestView, Reveal, CoinLine } from './types';
 import GameLobby from './components/GameLobby';
 import SurvivalBattleTransition from './components/SurvivalBattleTransition';
 import LoginPage from './components/LoginPage';
@@ -158,10 +158,6 @@ function App() {
   const handleRevealsSeen = useCallback((ids: number[]) => {
     setReveals(prev => prev.filter(reveal => !ids.includes(reveal.id)));
   }, []);
-  // The lobby's quest box still takes the old shape until Task 17: the dailies, then the weekly
-  const oldQuests = useMemo<Quest[]>(() => [...quests.daily, ...(quests.weekly ? [quests.weekly] : [])]
-    .map(q => ({ id: q.id, text: q.text, progress: q.progress, target: q.target, completed: q.completed,
-      reward: { xp: q.reward.xp, vp: q.reward.coins } })), [quests]);
 
   // A refresh in this tab logs straight back in (the socket then rejoins any battle in progress)
   const [restoredSession] = useState(() => {
@@ -1897,7 +1893,9 @@ function App() {
           gameState={state.gameState}
           onCollectionStateChange={handleCollectionStateChange}
           onFavoritesChange={handleFavoritesChange}
-          quests={oldQuests}
+          daily={quests.daily}
+          weekly={quests.weekly}
+          weeklyResetAt={quests.weeklyResetAt}
           reveals={reveals}
           onRevealsSeen={handleRevealsSeen}
           revealsHold={revealsHold}

@@ -239,16 +239,6 @@ export interface DiceRoll {
   isCritical?: boolean;
 }
 
-// Old quest shape: still used by GameLobby and PlayerPanel until Task 17 replaces them; delete it with them.
-export interface Quest {
-  id: string;
-  text: string;
-  progress: number;
-  target: number;
-  completed: boolean;
-  reward?: { xp: number; vp: number };
-}
-
 export interface QuestReward {
   coins: number;
   xp: number;

@@ -10,11 +10,11 @@ import ModeCards, { ModeCardSpec } from './lobby/ModeCards';
 import Shop from './Shop';
 import RequirementModal from './RequirementModal';
 import HowToPlayModal from './HowToPlayModal';
-import { Hero, GameState, Quest, Reveal } from '../types';
+import { Hero, GameState, QuestView, Reveal } from '../types';
 import { socketService } from '../socketService';
 import { levelsUp, useLobbyReveals } from '../lobby/useLobbyReveals';
 import { REVEALS_WAIT_MS } from '../lobby/revealTimings';
-import type { Totals } from '../lobby/revealOrder';
+import { questKey, type Totals } from '../lobby/revealOrder';
 import AchievementReveal from './lobby/AchievementReveal';
 import SettingsModal from './SettingsModal';
 import config from '../config';
@@ -56,7 +56,10 @@ interface GameLobbyProps {
   gameState?: GameState | null;
   onCollectionStateChange?: (isOpen: boolean) => void;
   onFavoritesChange?: (favoriteHeroes: string[]) => void;
-  quests?: Quest[];
+  // Today's dailies and the week's quest (an old server sends no weekly); the weekly resets at weeklyResetAt
+  daily?: QuestView[];
+  weekly?: QuestView | null;
+  weeklyResetAt?: string | null;
   // Paid already, not played yet (missing or empty from an old server: nothing to play)
   reveals?: Reveal[];
   // Called with the reveals that have played, so App drops them from its list
@@ -88,10 +91,9 @@ const FEATURE_SWAP_MS = 6000;
 
 // Nothing plays while the Shop or the Binder covers the lobby
 const NO_REVEALS: Reveal[] = [];
-// The quest box keeps its old props until Task 17 gives it the reveal's progress
-const NO_PENDING_QUESTS = new Set<string>();
+const NO_QUESTS: QuestView[] = [];
 
-const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onStartGauntlet, victoryPoints, onVictoryPointsChange, user, onLogout, isSearching = false, searchMode = null, onCancelSearch, onCollectionStateChange, onFavoritesChange, quests = [], reveals = NO_REVEALS, onRevealsSeen, revealsHold = null, onRevealsWaitOver, friends, onShopStateChange }) => {
+const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onStartGauntlet, victoryPoints, onVictoryPointsChange, user, onLogout, isSearching = false, searchMode = null, onCancelSearch, onCollectionStateChange, onFavoritesChange, daily = NO_QUESTS, weekly = null, weeklyResetAt = null, reveals = NO_REVEALS, onRevealsSeen, revealsHold = null, onRevealsWaitOver, friends, onShopStateChange }) => {
   // Refresh on entering the lobby so a new UTC day resets the list; and ask for the reveals not seen yet.
   useEffect(() => {
     socketService.getQuests();
@@ -138,6 +140,10 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
     },
   });
   const revealing = lobbyReveals.current;
+  // The quest box follows the quest reveal now playing
+  const questRevealing = revealing?.reveal.kind === 'quest'
+    ? { key: questKey(revealing.reveal.scope, revealing.reveal.questId), phase: revealing.phase }
+    : null;
   const shownTotals = revealsHold ?? lobbyReveals.display;
   const waitOverRef = useRef(onRevealsWaitOver);
   waitOverRef.current = onRevealsWaitOver;
@@ -195,8 +201,9 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
     return () => { cancelled = true; };
   }, [user.id]);
 
-  // Quests reset at midnight UTC; the countdown beside the heading follows it, and the list is asked
-  // for again once the UTC day turns over, so yesterday's quests never sit beside a fresh countdown.
+  // Quests reset at midnight UTC (the weekly at Monday 00:00 UTC, which is also a day turning over); the countdown
+  // beside the heading follows it, and the list is asked for again once the UTC day turns over, so yesterday's
+  // quests (or last week's) never sit beside a fresh countdown.
   const [resetText, setResetText] = useState(() => timeUntilUtcMidnight(new Date()));
   useEffect(() => {
     let utcDay = utcDayKey(new Date());
@@ -469,9 +476,11 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
           username={user.username}
           profileIcon={profileIcon}
           record={record}
-          quests={quests}
-          pendingQuestIds={NO_PENDING_QUESTS}
-          revealStage="idle"
+          daily={daily}
+          weekly={weekly}
+          weeklyResetAt={weeklyResetAt}
+          shownProgress={lobbyReveals.shownProgress}
+          revealing={questRevealing}
           resetText={resetText}
           collection={collection}
           onOpenProfile={() => setShowProfileModal(true)}
