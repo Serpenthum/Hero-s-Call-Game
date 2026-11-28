@@ -572,14 +572,16 @@
   /* The featured card runs from just under the top bar (its 1px bottom border included) to the bottom of the
      lobby, which already stops above any home bar (--app-height); it may cover the felt's bottom padding.
      --lobby-featured-top is the clear space under the bar: it covers the 9px float. Its column width follows
-     the card ratio.
+     the card ratio. While the install hint shows, the card stops short of it (--lobby-hint-room), so the hint
+     covers none of the card's text.
      The mode column and the player panel share what the featured card leaves (--lobby-rest) 1 to 2, and the
      mode column is never under 136px (the width "Enter survival" needs on the smallest phone). */
   :root {
     --lobby-bar-h: 50px;
     --lobby-gap: 10px;
     --lobby-featured-top: 10px;
-    --lobby-featured-col: calc((var(--app-height) - var(--lobby-bar-h) - 1px - var(--lobby-featured-top)) * 260 / 391);
+    --lobby-hint-room: 0px;
+    --lobby-featured-col: calc((var(--app-height) - var(--lobby-bar-h) - 1px - var(--lobby-featured-top) - var(--lobby-hint-room)) * 260 / 391);
     --lobby-rest: calc(100vw - var(--safe-left) - var(--safe-right) - 4 * var(--lobby-gap) - var(--lobby-featured-col));
     --lobby-panel-col: max(0px, min(var(--lobby-rest) * 2 / 3, var(--lobby-rest) - 136px));
   }
@@ -632,8 +634,10 @@
   .lobby-tile { flex-direction: row; justify-content: center; gap: 5px; min-height: 0; padding: 6px 2px; font-size: 15px; }
   .lobby-tile-icon { width: 22px; height: 22px; }
 
-  /* The install hint lies along the bottom of the featured card and the mode column: the mode cards move up
-     and drop their tag row, so even with one card searching the column ends above it */
+  /* The install hint lies along the bottom of the felt, under the featured card and the mode column. The
+     featured card ends above it (the hint is at most 43px tall with two lines of text, and sits 6px up), and the
+     mode cards move up and drop their tag row, so even with one card searching the column ends above it. */
+  :root:has(.install-hint) { --lobby-hint-room: 50px; }
   body:has(.install-hint) .mode-cards { align-content: start; }
   body:has(.install-hint) .mode-card-head { display: none; }
 
@@ -666,7 +670,11 @@
   .mode-card-head { display: none; }
   .mode-card-icon { width: 20px; height: 20px; }
   .mode-card-go { gap: 5px; padding: 5px 4px; font-size: 14px; }
+}
 
+/* Short sideways phones (under 390px tall, any width): the tighter panel, so four quest rows and the tile row
+   still fit its height */
+@media (max-height: 389px) {
   .lobby-panel { gap: 4px; padding: 7px; }
   .lobby-portrait { width: 28px; height: 28px; }
   .lobby-who-name { font-size: 16px; }
