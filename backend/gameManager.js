@@ -32,6 +32,10 @@ const { noteSound } = require('./battleEvents');
 const { endingFor, battleCoins, SURVIVAL_PRIZE, SURVIVAL_UNLOCK_HEROES } = require('./economy');
 // Battles that pay coins (and XP) by how each player's battle ended; other modes keep their own payouts
 const BATTLE_COIN_MODES = new Set(['random', 'draft']);
+const { tallyBattle } = require('./tally');
+// Battles that count for quests, bonuses and achievements (never a friend room). Named here on purpose:
+// PVP_MODES includes Gauntlet, which does not count; neither does the tutorial.
+const PROGRESS_MODES = new Set(['random', 'draft', 'survival']);
 
 // Battle Focus refusals (exact copy shown to players)
 const FOCUS_FIRST = 'Focus an enemy first';
@@ -78,6 +82,8 @@ class GameManager {
     this.onSeatReleased = null;
     // Set by the server: called with the outcome when a disconnected player's grace period runs out
     this.onDisconnectTimeout = null;
+    // Set by the server: the ProgressService that counts finished battles for quests and achievements
+    this.progress = null;
 
     console.log(`Loaded ${this.allHeroes.length} total heroes, ${this.heroes.length} enabled for gameplay`);
   }
@@ -5727,12 +5733,10 @@ class GameManager {
     if (player1AliveHeroes.length === 0 && player2AliveHeroes.length === 0) {
       console.log('🤝 TIE GAME! Both players have no heroes left!');
       
-      // Award victory points for tie (async, but don't wait) - only for non-survival modes
-      if (game.mode !== 'survival') {
-        this.handleGameCompletion(game.id, null, 'tie').catch(error => {
-          console.error('Error awarding victory points for tie:', error);
-        });
-      }
+      // Settle the tie (async, but don't wait). Survival pays no coins per match, but its ties are tallied
+      this.handleGameCompletion(game.id, null, 'tie').catch(error => {
+        console.error('Error awarding victory points for tie:', error);
+      });
       
       return 'TIE';
     }
@@ -8104,6 +8108,14 @@ class GameManager {
     } catch (error) {
       console.error(`❌ Error settling survival run for user ${userId}:`, error);
     }
+    // "Best Survival run" and the weekly Survival quest, after the payout
+    if (this.progress) {
+      try {
+        await this.progress.recordSurvivalRun(userId, wins);
+      } catch (error) {
+        console.error(`❌ Error recording survival run progress for user ${userId}:`, error);
+      }
+    }
     return settlement;
   }
 
@@ -8157,6 +8169,8 @@ class GameManager {
       return { success: true, message: 'Rewards already settled for this game' };
     }
     game.rewardsSettled = true;
+    // Quests, bonuses and achievements, behind the same guard and before Survival's return (they count per match)
+    game.progressSettled = this.settleProgress(game, winnerId, reason);
 
     console.log(`🎮 Processing game completion for game ${gameId}, winner: ${winnerId}, mode: ${game.mode}, reason: ${reason}`);
 
@@ -8237,6 +8251,66 @@ class GameManager {
     return result;
   }
 
+  // Random, Draft and Survival matches count for quests and achievements; friend rooms, the tutorial and
+  // Gauntlet never do.
+  countsForProgress(game) {
+    return !!game && PROGRESS_MODES.has(game.mode) && !game.isFriendly;
+  }
+
+  // Counts a finished battle for both players: the tally of its log, then each account's quests, bonuses and
+  // achievements (ProgressService.recordBattle, once per account; handleGameCompletion's guard makes it once
+  // per battle). Resolves { playerId: { bonusCoins, lines } } for the seats it counted ({} for a battle that
+  // does not count). Never throws.
+  async settleProgress(game, winnerId, reason) {
+    // The seats' accounts now: a disconnected loser's seat is released straight after this call
+    const accounts = (game && game.players ? game.players : []).map(p => this.userIdForPlayer(p));
+    // The logging wrapper writes the action that ended the battle synchronously after the action returns,
+    // so one microtask later the log is complete
+    await Promise.resolve();
+    const settled = {};
+    try {
+      if (!this.progress || !this.countsForProgress(game)) return settled;
+      const players = game.players;
+      const winnerSide = winnerId ? players.findIndex(p => p && p.id === winnerId) : -1;
+      const tally = tallyBattle({
+        log: game.log || [],
+        teams: [0, 1].map(i => ((players[i] && players[i].team) || []).map(h => ({ name: h.name, hp: h.currentHP, maxHp: h.maxHP ?? h.HP }))),
+        winnerSide: winnerSide >= 0 ? winnerSide : null,
+        fullWin: reason === 'victory' && winnerSide >= 0,
+        turnsTaken: game.turnsTaken || null,
+      });
+      // A forfeit during the draft has no battle: the win counts and nothing else does
+      const battled = Array.isArray(game.turnsTaken);
+      for (let side = 0; side < 2; side++) {
+        const player = players[side];
+        const userId = accounts[side];
+        if (!player || !userId) continue;
+        try {
+          const ownHeroesDown = (player.team || []).filter(h => h.currentHP <= 0).length;
+          settled[player.id] = await this.progress.recordBattle({
+            userId,
+            mode: game.mode,
+            ending: endingFor({ reason, isWinner: player.id === winnerId, ownHeroesDown }),
+            wentSecond: (game.firstPlayerIndex === 0 || game.firstPlayerIndex === 1) && game.firstPlayerIndex !== side,
+            team: battled ? (player.team || []).map(h => h.name) : [],
+            tally: battled ? tally[side] : { counters: {}, feats: [] },
+          });
+        } catch (error) {
+          console.error(`❌ Error recording battle progress for user ${userId}:`, error);
+        }
+      }
+    } catch (error) {
+      console.error('❌ Error settling battle progress:', error);
+    }
+    return settled;
+  }
+
+  // The promise settleProgress returned for this game, or null if it was not settled (or is gone)
+  getProgressSettled(gameId) {
+    const game = this.games.get(gameId);
+    return (game && game.progressSettled) || null;
+  }
+
   // How each player's random or draft battle ended, and the coins it paid:
   // { endings: { playerId: ending }, coins: Promise<{ playerId: { coins, total } }> }, or null.
   getPayout(gameId) {
@@ -8257,6 +8331,9 @@ class GameManager {
     const friendQuitEarly = !!game.isFriendly && Object.values(endings).includes('quit_early');
     const coinMode = game.isFriendly ? 'random' : game.mode;
     const coins = (async () => {
+      // The battle's progress (with the day-one credit) is recorded first: the server waits for these coins
+      // before it adds the win to player_stats, so the credit never already holds this battle's win
+      if (game.progressSettled) await game.progressSettled;
       const paid = {};
       for (const player of players) {
         const heroesAlive = player.team.filter(h => h.currentHP > 0).length;

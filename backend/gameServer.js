@@ -1,7 +1,7 @@
 const { v4: uuidv4 } = require('uuid');
 const GameManager = require('./gameManager');
 const { snapshotBattle, buildBattleEvent, classifyCast, heroKey } = require('./battleEvents');
-const { QuestService } = require('./quests');
+const { ProgressService } = require('./progress');
 const { createAuth } = require('./auth');
 const { createShopRouter } = require('./shop');
 const { rollDice, shuffleArray, rig } = require('./utils');
@@ -643,32 +643,14 @@ const gameManager = new GameManager(heroes, database);
 if (timing.reconnectGraceMs) gameManager.reconnectGraceMs = timing.reconnectGraceMs;
 if (timing.reconnectBudgetMs) gameManager.reconnectBudgetMs = timing.reconnectBudgetMs;
 if (timing.reconnectMinMs !== undefined) gameManager.reconnectMinMs = timing.reconnectMinMs;
-const questService = new QuestService(database);
+// Quests, bonuses and achievements: the game manager counts every finished battle through it
+const progress = new ProgressService({ database, getHeroes });
+gameManager.progress = progress;
 
 // The account behind a seat. A player who dropped out has no live socket session any more, but the
 // game manager still knows which account the old socket belonged to.
 function userIdOf(playerId) {
   return userSessions.get(playerId) ?? gameManager.userSessions.get(playerId);
-}
-
-// Friendly-room and gauntlet wins never count toward quests (easy to farm / not in scope).
-async function awardQuestProgress(result, winnerPlayer) {
-  try {
-    const gs = result.gameState;
-    if (!gs || gs.isFriendly || !['draft', 'random', 'survival'].includes(gs.mode)) return;
-    const userId = userIdOf(winnerPlayer.id);
-    if (!userId) return;
-
-    const firstPlayer = gs.firstPlayerIndex !== undefined ? gs.players[gs.firstPlayerIndex] : null;
-    const update = await questService.recordWin(userId, {
-      mode: gs.mode,
-      teamNames: (winnerPlayer.team || []).map(h => h.name),
-      wentSecond: firstPlayer ? firstPlayer.id !== winnerPlayer.id : false
-    });
-    if (update) io.to(winnerPlayer.id).emit('quests-update', update);
-  } catch (err) {
-    console.error('Quest progress update failed:', err.message);
-  }
 }
 
 // Runs a battle action and attaches a `battleEvent` (HP/status diff) for client animations.
@@ -1152,6 +1134,10 @@ async function handleRegularGameCompletion(result) {
     console.error('❌ Error paying battle coins:', error);
   }
 
+  // Each player's progress (and the day-one credit) is recorded before the win is added to player_stats below,
+  // so the credit never already holds this battle's win (payBattle's coins wait for it too). Never rejects.
+  await gameManager.getProgressSettled(result.gameId);
+
   // A friend room's opponent is chosen, so a win over a friend who quit at once pays no XP either
   const friendQuitEarly = !!gs.isFriendly && !!payout && Object.values(payout.endings).includes('quit_early');
 
@@ -1204,7 +1190,6 @@ async function handleRegularGameCompletion(result) {
         });
       }
 
-      if (isWinner) await awardQuestProgress(result, player);
       console.log(`📡 ${player.name}: ${ending}, +${coins ? coins.coins : 0} coins, +${xpGain} XP`);
     } catch (error) {
       console.error('❌ Error updating player stats for regular game:', error);
@@ -1345,8 +1330,6 @@ async function checkSurvivalGameCompletion(result) {
         
         // Track hero usage for both players
         if (winnerUserId && !winnerIsSpectator) {
-          await awardQuestProgress(result, winnerPlayer);
-
           // Track hero usage
           for (const hero of winnerPlayer.team) {
             await database.updateHeroUsage(winnerUserId, hero.name);
@@ -2503,7 +2486,8 @@ io.on('connection', (socket) => {
     const userId = userSessions.get(socket.id);
     if (!userId) return;
     try {
-      socket.emit('quests-update', { quests: await questService.getQuests(userId), completed: [] });
+      const view = await progress.getQuests(userId);
+      socket.emit('quests-update', { ...view, quests: [...view.daily, view.weekly].filter(Boolean), completed: [] });
     } catch (err) {
       console.error('Failed to load quests:', err.message);
     }
