@@ -21,7 +21,8 @@
 // Poison chip { gained, by: { side, slot } | null } (Poison Aura's stacks left out), Collect Weapons reaction { sets },
 // Poison Aura reaction (or entry) { poisonGiven: [{ side, slot, gained }] },
 // entry { actionId: number | null (shared by the entries of one attack, ability or special; null on turn changes),
-// standing: [side 0, side 1] heroes above 0 HP after the action }
+// standing: [side 0, side 1] heroes above 0 HP after the action },
+// reaction row with a rolled amount (Turret, Shield Bash, Healing Word...) { taken: HP it really moved, signed }
 
 const SUMMONS = {
   totem_count: { label: 'Totems', max: 3 },
@@ -408,8 +409,11 @@ function build(game, kind, before, result, meta) {
 
     const amount = p.damage ? -p.damage : (p.healing || p.healAmount || 0);
     const targetName = typeof p.target === 'string' ? p.target : (p.attacker && p.type === 'counter_attack' ? p.attacker : null);
+    // Poison Aura changes no HP: what the acting hero's own action did to it (Vitality Drain's heal) stays for its
+    // own row on the action, below
+    const actorsOwn = k => action === 'Poison Aura' && k === actorKey && (ledger.left[k] || 0) !== 0;
     if (AREA.has(action)) {
-      ledger.open().forEach(k => {
+      ledger.open().filter(k => !actorsOwn(k)).forEach(k => {
         const taken = ledger.takeAll(k);
         const row = makeRow(k, { outcome: taken > 0 ? 'heal' : 'hit', amount: taken });
         attachChips(row, k);
@@ -417,7 +421,7 @@ function build(game, kind, before, result, meta) {
       });
       if (action === 'Poison Aura') {
         Object.keys(A).forEach(k => {
-          if (used.has(k)) return;
+          if (used.has(k) || actorsOwn(k)) return;
           const chips = statusChips(B[k], A[k]).filter(c => c.tone === 'poison');
           if (chips.length) { used.add(k); reaction.rows.push(makeRow(k, { chips })); }
         });
@@ -425,10 +429,13 @@ function build(game, kind, before, result, meta) {
         reaction.rows = reaction.rows.filter(r => r.amount);
       }
     } else if (targetName && amount) {
-      const k = ledger.find(targetName, { sign: Math.sign(amount), fresh: true });
+      // Damage lands on the reacting hero's enemies, a heal on its own side (both teams can field the target)
+      const targetSide = reaction.actor ? (amount < 0 ? 1 - reaction.actor.side : reaction.actor.side) : null;
+      const k = ledger.find(targetName, { side: targetSide, sign: Math.sign(amount), fresh: true });
       if (k) {
         const taken = ledger.take(k, amount) || 0;
-        const row = makeRow(k, { outcome: amount > 0 ? 'heal' : 'hit', amount: taken || amount });
+        // `amount` shows what was rolled; `taken` is the HP it really moved (0 for a shot Protective Gear stopped)
+        const row = makeRow(k, { outcome: amount > 0 ? 'heal' : 'hit', amount: taken || amount, taken });
         attachChips(row, k);
         reaction.rows.push(row);
       }

@@ -36,7 +36,9 @@ const actionOf = (ctx, entry) => (hasId(entry) ? ctx.log.filter(e => e && e.acti
 
 const rowsOf = holder => (holder.rows || []).filter(row => row && row.target);
 const allRows = entry => [...rowsOf(entry), ...(entry.reactions || []).flatMap(r => (r ? rowsOf(r) : []))];
-const damageOn = (rows, p) => sum(rows.filter(row => onEnemy(row, p) && typeof row.amount === 'number' && row.amount < 0), row => -row.amount);
+// A reaction row's `taken` is the HP it really moved; its `amount` shows the roll (a Turret shot that was blocked)
+const moved = row => (typeof row.taken === 'number' ? row.taken : row.amount);
+const damageOn = (rows, p) => sum(rows.filter(row => onEnemy(row, p) && typeof moved(row) === 'number' && moved(row) < 0), row => -moved(row));
 const healsOn = (rows, keep) => sum(rows.filter(row => keep(row) && row.outcome === 'heal' && typeof row.amount === 'number' && row.amount > 0), row => row.amount);
 // Enemy heroes some rows defeated, each once (battleLog marks every damaging row on a hero who fell)
 const defeatedBy = (rows, p) => new Set(rows.filter(row => onEnemy(row, p) && row.killed).map(row => posKey(row.target))).size;
