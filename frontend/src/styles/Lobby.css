@@ -632,8 +632,10 @@
   .lobby-tile { flex-direction: row; justify-content: center; gap: 5px; min-height: 0; padding: 6px 2px; font-size: 15px; }
   .lobby-tile-icon { width: 22px; height: 22px; }
 
-  /* The install hint takes the bottom of the felt: the mode cards move up out of its way */
+  /* The install hint lies along the bottom of the featured card and the mode column: the mode cards move up
+     and drop their tag row, so even with one card searching the column ends above it */
   body:has(.install-hint) .mode-cards { align-content: start; }
+  body:has(.install-hint) .mode-card-head { display: none; }
 
   /* The unlock notification sits over the featured card's column, clear of the mode cards, the tiles,
      the top bar and the install hint (which starts right of that column) */

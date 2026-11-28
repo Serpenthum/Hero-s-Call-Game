@@ -21,13 +21,15 @@
 }
 
 /* ===== Sideways phones ===== */
-/* Bottom of the felt between the featured card and the player panel (columns from Lobby.css);
-   the mode cards move up out of its way. */
+/* Along the bottom of the felt, from the featured card's left edge to the mode column's right edge (columns from
+   Lobby.css). The mode column alone is too narrow for the text (136px on the smallest phone), so the hint also lies
+   over the foot of the featured card, which is a showcase and not a control. The mode cards move up and drop their
+   tag row to stay clear of it, searching or not (Lobby.css). It never reaches the player panel. */
 @media (max-height: 500px) {
   .install-hint {
     top: auto;
     bottom: calc(8px + var(--safe-bottom));
-    left: calc(2 * var(--lobby-gap) + var(--lobby-featured-col) + var(--safe-left));
+    left: calc(var(--lobby-gap) + var(--safe-left));
     right: calc(2 * var(--lobby-gap) + var(--lobby-panel-col) + var(--safe-right));
     transform: none;
     max-width: none;
