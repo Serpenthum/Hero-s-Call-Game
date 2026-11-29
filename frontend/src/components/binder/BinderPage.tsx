@@ -1,7 +1,8 @@
 // One binder page: six pockets, each holding a hero card or nothing.
 import React from 'react';
 import HeroCard, { type HeroCardData } from '../HeroCard';
-import type { BinderHero, Collection } from './binderRules';
+import { collectionAccount, type BinderHero, type Collection } from './binderRules';
+import { lookProps } from '../../cards/looks';
 
 interface BinderPageProps {
   heroes: (BinderHero | null)[];
@@ -43,7 +44,9 @@ export const BinderPage = React.memo<BinderPageProps>(({ heroes, collection, spo
             readable="none"
             showFullInfo={false}
             disableHPAnimations
-            holo={collection.holo.includes(hero.name)}
+            {...(collection.owned.includes(hero.name)
+              ? lookProps(collectionAccount(collection), hero.name)
+              : { holo: collection.holo.includes(hero.name) })}
             favorite={collection.favourites.includes(hero.name)}
             className={`binder-card${state && ` binder-card--${state}`}`}
           />

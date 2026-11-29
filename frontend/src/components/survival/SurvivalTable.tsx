@@ -8,7 +8,6 @@ import { useSurvivalLayout } from '../../survival/useSurvivalLayout';
 import { useSurvivalHeroes } from '../../survival/useSurvivalHeroes';
 import { READABLE_CARD_MIN_WIDTH, READ_TEXT_MIN_PX } from '../../draft/draftRules';
 import { NOT_ENOUGH_COINS, NOT_ENOUGH_MS } from '../shop/shopRules';
-import { isHolo } from '../../holoSetting';
 import { cardMotionOff } from '../../cards/cardMotion';
 import HeroCard from '../HeroCard';
 import SurvivalTopBar from './SurvivalTopBar';
@@ -19,8 +18,9 @@ import SurvivalFoot from './SurvivalFoot';
 import SurvivalResult, { stepReached, type ResultStep } from './SurvivalResult';
 import { AbandonPopup, RunEndPopup, SurvivalPrizePacks } from './SurvivalPopups';
 import '../../styles/SurvivalTable.css';
+import { type LooksAccount, withLooks } from '../../cards/looks';
 
-export interface SurvivalTableUser {
+export interface SurvivalTableUser extends LooksAccount {
   id: number;
   victory_points: number;
   favorite_heroes?: string[];
@@ -73,7 +73,7 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({
   const [heroesVersion, setHeroesVersion] = useState(0);
   const { heroes: fetched, failed: heroesFailed } = useSurvivalHeroes(user.id, heroesVersion);
   // Holographic owned heroes show holographic; the team sent to the server is the server's own hero objects
-  const heroes = useMemo(() => fetched.map(h => (isHolo(user, h.name) ? { ...h, holo: true } : h)), [fetched, user]);
+  const heroes = useMemo(() => fetched.map(h => withLooks(user, h)), [fetched, user]);
   const favourites = useMemo(() => new Set(user.favorite_heroes ?? []), [user.favorite_heroes]);
 
   const [view, setView] = useState<HandView>(DEFAULT_VIEW);

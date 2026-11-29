@@ -65,6 +65,10 @@ export interface Hero {
   Special: Ability[];
   disabled?: boolean; // Whether hero is disabled/not available in game
   holo?: boolean;
+  // Hero looks the server stamps on match heroes (cards/looks.ts)
+  enchanted?: boolean;
+  gilded?: boolean;
+  legacy?: { key: 'veteran' | 'venomous' | 'executioner' | 'tank' | 'laststand'; value: number };
   
   // Runtime properties
   currentHP?: number;

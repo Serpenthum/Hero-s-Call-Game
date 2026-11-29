@@ -72,8 +72,20 @@ const buildFaceFixtures = (find: (name: string) => Hero) => {
     { label: 'Holo busy', hero: busy, props: { holo: true, favorite: true, showFullInfo: true } },
     { label: 'Holo banned', hero: full('Barbarian'), props: { holo: true, isBanned: true } }
   ];
+  // Hero looks (Gilded, Enchanted, legacy plaques) at battle sizes and under the battle states
+  const battleLooks: FaceFixture[] = [
+    { label: 'Gilded', hero: full('Paladin'), props: { gilded: true } },
+    { label: 'Enchanted', hero: full('Wizard'), props: { enchanted: true } },
+    { label: 'Gilded Enchanted, Veteran', hero: full('Monk'), props: { gilded: true, enchanted: true, legacy: { key: 'veteran', value: 47 } } },
+    { label: 'Gilded enemy', hero: full('Blood Hunter'), props: { gilded: true, isEnemy: true } },
+    { label: 'Enchanted, its turn', hero: full('Ninja'), props: { enchanted: true, isCurrentTurn: true, legacy: { key: 'executioner', value: 64 } } },
+    { label: 'Gilded selected', hero: full('Brawler'), props: { gilded: true, isSelected: true } },
+    { label: 'Venomous', hero: full('Plague Spreader'), props: { holo: true, legacy: { key: 'venomous', value: 1284 } } },
+    { label: 'Tank', hero: full('Warden'), props: { legacy: { key: 'tank', value: 2310 } } },
+    { label: 'Last Stand, dead', hero: { ...full('Cavalier'), currentHP: 0 }, props: { enchanted: true, gilded: true, legacy: { key: 'laststand', value: 6 } } },
+  ];
   const longText: FaceFixture[] = LONG_TEXT_HEROES.map(name => ({ label: name, hero: full(name) }));
-  return { looks, states, battleHolo, longText };
+  return { looks, states, battleHolo, battleLooks, longText };
 };
 
 const FaceRow: React.FC<{ title: string; width: number; fixtures: FaceFixture[] }> = ({ title, width, fixtures }) => (
@@ -230,6 +242,7 @@ const CardLayoutTest: React.FC<CardLayoutTestProps> = ({ onExit }) => {
               {FACE_WIDTHS.map(width => <FaceRow key={`looks-${width}`} title="Looks" width={width} fixtures={faces.looks} />)}
               {STATE_WIDTHS.map(width => <FaceRow key={`states-${width}`} title="Battle and draft states" width={width} fixtures={faces.states} />)}
               {BATTLE_WIDTHS.map(width => <FaceRow key={`battle-holo-${width}`} title="Holographic on the battle board" width={width} fixtures={faces.battleHolo} />)}
+              {BATTLE_WIDTHS.map(width => <FaceRow key={`battle-looks-${width}`} title="Hero looks on the battle board" width={width} fixtures={faces.battleLooks} />)}
               {LONG_TEXT_WIDTHS.map(width => <FaceRow key={`long-${width}`} title="Longest texts" width={width} fixtures={faces.longText} />)}
             </section>
           )}

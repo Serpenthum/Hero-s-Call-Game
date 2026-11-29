@@ -225,6 +225,17 @@ const DevBinder: React.FC<{ query: string; side?: 'achievements' }> = ({ query, 
       const craftMode = params.get('craft') ?? 'ok';
       const holoCount = Number(params.get('holo') ?? BINDER_HOLO.length);
       let holo = [...BINDER_HOLO.filter(n => owned.includes(n)), ...owned.filter(n => !BINDER_HOLO.includes(n))].slice(0, holoCount);
+      // Hero looks (looks=0: none): some Enchanted and Gilded heroes and legacy stats, so the window has things to show
+      const withLooks = params.get('looks') !== '0';
+      let gilded = withLooks ? ['Paladin'].filter(n => owned.includes(n)) : [];
+      const enchanted = withLooks ? ['Ninja', 'Monk', 'Plague Spreader'].filter(n => owned.includes(n)) : [];
+      let heroLooks: Record<string, Record<string, string>> = withLooks
+        ? { Ninja: { border: 'none', rarity: 'enchanted', legacy: 'executioner' }, Paladin: { border: 'gilded', rarity: 'holo', legacy: 'tank' } }
+        : {};
+      const heroLegacy = withLooks ? {
+        Ninja: { wins: 47, defeats: 64 }, Monk: { wins: 23, lone_wins: 6 }, Paladin: { wins: 112, taken: 2310 },
+        'Plague Spreader': { wins: 12, poison: 1284 }, Barbarian: { wins: 7 },
+      } : {};
       window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input instanceof Request ? input.url : input);
         if (url.includes('/api/heroes')) {
@@ -236,7 +247,26 @@ const DevBinder: React.FC<{ query: string; side?: 'achievements' }> = ({ query, 
         if (url.includes('/api/achievements')) {
           return params.get('achievements') === 'old' ? reply({ error: 'Not found' }, 404) : reply({ success: true, ...devAchievementBook() });
         }
-        if (url.includes('/api/user/')) return reply({ success: true, user: { available_heroes: owned, holo_heroes: holo, shards } });
+        if (url.includes('/api/user/')) {
+          return reply({ success: true, user: {
+            available_heroes: owned, holo_heroes: holo, shards,
+            enchanted_heroes: enchanted, gilded_heroes: gilded, hero_looks: heroLooks, hero_legacy: heroLegacy,
+          } });
+        }
+        if (url.includes('/api/shop/craft-gilded')) {
+          if (craftMode === 'old') return reply({ error: 'Not found' }, 404);
+          if (craftMode === 'refuse') return reply({ success: false, message: 'Not enough shards.' }, 400);
+          const { heroName } = JSON.parse(String(init?.body)) as { heroName: string };
+          gilded = [...gilded, heroName];
+          heroLooks = { ...heroLooks, [heroName]: { ...heroLooks[heroName], border: 'gilded' } };
+          shards -= 300;
+          return reply({ success: true, heroName, shards, gilded_heroes: gilded, hero_looks: heroLooks });
+        }
+        if (url.includes('/api/shop/look')) {
+          const { heroName, ...look } = JSON.parse(String(init?.body)) as Record<string, string>;
+          heroLooks = { ...heroLooks, [heroName]: look };
+          return reply({ success: true, heroName, hero_looks: heroLooks });
+        }
         if (url.includes('/api/shop/craft-holo')) {
           if (craftMode === 'old') return reply({ error: 'Not found' }, 404);
           if (craftMode === 'refuse') return reply({ success: false, message: 'Not enough shards.' }, 400);

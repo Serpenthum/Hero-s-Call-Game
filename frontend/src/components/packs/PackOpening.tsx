@@ -7,7 +7,7 @@ import { cardMotionOff } from '../../cards/cardMotion';
 import { getHoloEffects } from '../../holoSetting';
 import { loadSoundGroup, playSound } from '../../sound';
 import useCardGrid from '../../hooks/useCardGrid';
-import { isHoloCard, isHoloKind, PackCard, PackResult } from './packTypes';
+import { isEnchantedCard, isHoloCard, isHoloKind, PackCard, PackResult } from './packTypes';
 import CardBack from './CardBack';
 import PackSparks, { makeBurst, SparkBurst, SparkTone } from './PackSparks';
 import '../../styles/PackOpening.css';
@@ -67,6 +67,10 @@ const CardLabel: React.FC<{ card: PackCard }> = ({ card }) => {
       return <>Holographic!</>;
     case 'holo_upgrade':
       return <>Upgraded to holographic!</>;
+    case 'enchanted':
+      return <>Enchanted!</>;
+    case 'enchanted_upgrade':
+      return <>Upgraded to Enchanted!</>;
   }
 };
 
@@ -88,6 +92,12 @@ const OneCardResult: React.FC<{ card: PackCard; shardsGained: number; shards?: n
       break;
     case 'holo_upgrade':
       [kind, tone, line] = ['Upgraded to holographic!', 'holo', `You already had ${card.name}. Now it is holographic.`];
+      break;
+    case 'enchanted':
+      [kind, tone, line] = ['Enchanted!', 'holo', `A new hero. ${card.name} joins your binder Enchanted${holo ? ' and holographic' : ''}.`];
+      break;
+    case 'enchanted_upgrade':
+      [kind, tone, line] = ['Upgraded to Enchanted!', 'holo', `You already had ${card.name}. Now it is Enchanted${holo ? ' and holographic' : ''}.`];
       break;
   }
   // A prize's shards came from another pack of the same prize, not from this card
@@ -191,7 +201,10 @@ const PackOpening: React.FC<PackOpeningProps> = ({ result, price, canBuyAnother,
   const jolt = () => setJolts(count => count + 1);
   const showBanner = (index: number) => {
     const id = ++fxId.current;
-    setBanner({ id, text: cards[index].kind === 'holo_upgrade' ? 'Upgraded to holographic!' : 'Holographic!' });
+    const BANNERS: Partial<Record<PackCard['kind'], string>> = {
+      holo_upgrade: 'Upgraded to holographic!', enchanted: 'Enchanted!', enchanted_upgrade: 'Upgraded to Enchanted!',
+    };
+    setBanner({ id, text: BANNERS[cards[index].kind] ?? 'Holographic!' });
     later(() => setBanner(prev => (prev?.id === id ? null : prev)), BANNER_MS);
   };
 
@@ -308,7 +321,7 @@ const PackOpening: React.FC<PackOpeningProps> = ({ result, price, canBuyAnother,
       return;
     }
     if (spot) return;
-    reader.open(cards[index].hero, { holo: isHoloCard(cards[index]) });
+    reader.open(cards[index].hero, { holo: isHoloCard(cards[index]), enchanted: isEnchantedCard(cards[index]) });
   };
 
   const turnAll = () => {
@@ -429,7 +442,7 @@ const PackOpening: React.FC<PackOpeningProps> = ({ result, price, canBuyAnother,
                     <CardBack />
                     {turned[index] && (
                       <div className="pack-opening__face">
-                        <HeroCard hero={card.hero} holo={isHoloCard(card)} readable="none" disableHPAnimations />
+                        <HeroCard hero={card.hero} holo={isHoloCard(card)} enchanted={isEnchantedCard(card)} readable="none" disableHPAnimations />
                       </div>
                     )}
                   </div>

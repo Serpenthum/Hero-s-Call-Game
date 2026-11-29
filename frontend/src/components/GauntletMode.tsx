@@ -9,8 +9,9 @@ import GauntletResults from './gauntlet/GauntletResults';
 import { socketService } from '../socketService';
 import type { GauntletRunState, GauntletHeroOffer, GauntletRewards } from '../types';
 import '../styles/Gauntlet.css';
+import type { LooksAccount } from '../cards/looks';
 
-interface User {
+interface User extends LooksAccount {
   id: number;
   username: string;
   victory_points: number;

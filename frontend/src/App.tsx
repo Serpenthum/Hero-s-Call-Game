@@ -49,6 +49,7 @@ import { useSurvivalReturn } from './app/survivalReturn';
 import { REVEALS_WAIT_MS } from './lobby/revealTimings';
 import { useSurvivalRun } from './survival/useSurvivalRun';
 import { withCoinBalance } from './app/coinBalance';
+import { type LooksAccount, looksFrom } from './cards/looks';
 
 // Code-split screens reload the page once if their chunk is gone after a deploy (see lazyWithReload)
 const DraftPhase = lazyWithReload(() => import('./components/DraftPhase'));
@@ -60,7 +61,7 @@ const MessageChat = lazyWithReload(() => import('./components/MessageChat'));
 
 
 
-interface User {
+interface User extends LooksAccount {
   id: number;
   username: string;
   victory_points: number;
@@ -1663,6 +1664,7 @@ function App() {
           ...prev.user,
           available_heroes: fresh.available_heroes ?? prev.user.available_heroes,
           holo_heroes: fresh.holo_heroes || [],
+          ...looksFrom(fresh),
           shards: fresh.shards ?? 0,
         },
       } : prev));

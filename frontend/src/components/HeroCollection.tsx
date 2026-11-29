@@ -51,7 +51,7 @@ const HeroCollection: React.FC<HeroCollectionProps> = ({
   onClose, userId, onFavoritesChange, onPurchaseComplete, initialHero, initialView, initialSide, initialTab,
 }) => {
   const {
-    heroes, collection: loaded, loading, error, retry, toggleFavourite, shards, craft, craftHolo, refreshAccount,
+    heroes, collection: loaded, loading, error, retry, toggleFavourite, shards, craft, craftHolo, craftGilded, saveLook, refreshAccount,
   } = useBinderData(userId, onFavoritesChange, onPurchaseComplete);
   const signedIn = !!userId;
 
@@ -83,8 +83,9 @@ const HeroCollection: React.FC<HeroCollectionProps> = ({
       owned: unlanded ? loaded.owned.filter(n => n !== unlanded) : loaded.owned,
       favourites: loaded.favourites,
       holo: unlandedHolo ? loaded.holo.filter(n => n !== unlandedHolo) : loaded.holo,
+      looks: loaded.looks,
     }),
-    [loaded.owned, loaded.favourites, loaded.holo, unlanded, unlandedHolo],
+    [loaded.owned, loaded.favourites, loaded.holo, loaded.looks, unlanded, unlandedHolo],
   );
   const listCollection: Collection = useMemo(
     () => (unlisted === unlanded ? collection : { ...collection, owned: collection.owned.filter(n => n !== unlisted) }),
@@ -315,6 +316,8 @@ const HeroCollection: React.FC<HeroCollectionProps> = ({
           shards={shards}
           onCraft={craftHero}
           onCraftHolo={craftHeroHolo}
+          onCraftGilded={craftGilded}
+          onSaveLook={saveLook}
           crafting={!!crafting}
           forge={forge && forge.phase !== 'landed' && forge.name === largeHero.name ? forge.phase : undefined}
         />

@@ -7,6 +7,9 @@ import { cleanup, render, settle } from '../../testing/dom';
 import { setAuthToken } from '../../authSession';
 import config from '../../config';
 
+// An account with no looks yet (an older server sends none)
+const NO_LOOKS = { enchanted_heroes: [], gilded_heroes: [], hero_looks: {}, hero_legacy: {} };
+
 const API = config.API_BASE_URL;
 
 const hero = (name: string): BinderHero => ({
@@ -76,7 +79,7 @@ describe('useBinderData', () => {
     expect(latest.loading).toBe(false);
     expect(latest.error).toBe(false);
     expect(latest.heroes.map(h => h.name)).toEqual(['Monk', 'Ninja', 'Paladin']);
-    expect(latest.collection).toEqual({ owned: ['Monk', 'Ninja'], favourites: ['Ninja'], holo: ['Monk'] });
+    expect(latest.collection).toEqual({ owned: ['Monk', 'Ninja'], favourites: ['Ninja'], holo: ['Monk'], looks: NO_LOOKS });
   });
 
   it('signed out: fetches only heroes; collection is empty', async () => {
@@ -86,7 +89,7 @@ describe('useBinderData', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe(`${API}/api/heroes`);
     expect(latest.heroes).toHaveLength(3);
-    expect(latest.collection).toEqual({ owned: [], favourites: [], holo: [] });
+    expect(latest.collection).toEqual({ owned: [], favourites: [], holo: [], looks: NO_LOOKS });
   });
 
   it('a failed heroes request sets error, and retry refetches and clears it', async () => {

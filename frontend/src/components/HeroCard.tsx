@@ -7,6 +7,8 @@ import config from '../config';
 import { getAttackDisplay } from '../attackDisplay';
 import { cardMotionOff } from '../cards/cardMotion';
 import { getHoloEffects } from '../holoSetting';
+import { type CardLegacy, plaqueText } from '../cards/looks';
+import CardMotes from '../cards/CardMotes';
 import { ReadMode, resolveReadMode, pickTextSize, ruleSections, textSizeRange, textFitStages } from '../cards/cardRules';
 import { useCardReader } from '../cards/CardReader';
 import { useLongPress } from '../cards/useLongPress';
@@ -33,6 +35,10 @@ interface HeroCardProps {
   className?: string;
   children?: React.ReactNode;
   holo?: boolean; // Holographic foil: rainbow sheen and sparkle on the face; the frame is a normal card's
+  // Hero looks (cards/looks.ts). Each defaults to the hero object's own mark (match heroes carry them).
+  enchanted?: boolean; // Enchanted: a glow round the card and rising motes, silver-white or the legacy's colour
+  gilded?: boolean; // Gilded border: a gold ring inside the frame, filigree corners, gold name and gems
+  legacy?: CardLegacy | null; // Legacy plaque at the bottom with its stat (null: none, even if the hero has one)
   favorite?: boolean; // Gold star in the top-right corner
   glint?: boolean; // A light sweep across the card every few seconds
   tilt?: boolean; // The card leans toward the pointer (and the foil follows it)
@@ -97,7 +103,10 @@ const HeroCard: React.FC<HeroCardProps> = ({
   tutorialReveal,
   className = '',
   children,
-  holo: holoProp = false,
+  holo: holoProp,
+  enchanted: enchantedProp,
+  gilded: gildedProp,
+  legacy: legacyProp,
   favorite = false,
   glint = false,
   tilt = false,
@@ -110,7 +119,12 @@ const HeroCard: React.FC<HeroCardProps> = ({
   badgeResetKey
 }) => {
   // "Show holographic effects: off" draws a holographic card plain, everywhere.
-  const holo = holoProp && getHoloEffects();
+  const marks = hero as { holo?: boolean; enchanted?: boolean; gilded?: boolean; legacy?: CardLegacy };
+  const holo = (holoProp ?? !!marks.holo) && getHoloEffects();
+  // "Show holographic effects: off" draws Enchanted cards plain too
+  const enchanted = (enchantedProp ?? !!marks.enchanted) && getHoloEffects();
+  const gilded = gildedProp ?? !!marks.gilded;
+  const legacy = legacyProp === undefined ? marks.legacy : legacyProp || undefined;
   const [animatedHP, setAnimatedHP] = useState<number | null>(null);
   const [hpColor, setHpColor] = useState<string>('');
   const [isAnimating, setIsAnimating] = useState(false);
@@ -123,7 +137,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
   const cardRef = useRef<HTMLDivElement>(null);
   const lowerRef = useRef<HTMLDivElement>(null);
   const reader = useCardReader();
-  const openReader = () => reader.open(hero, { holo, favorite });
+  const openReader = () => reader.open(hero, { holo, favorite, enchanted, gilded, legacy: legacy ?? null });
   const pressHandlers = useLongPress(openReader);
   const shownBadges = badges ?? getBadges(hero as Hero);
   const badgeTip = useBadgeTip(badgeResetKey);
@@ -632,10 +646,13 @@ const HeroCard: React.FC<HeroCardProps> = ({
     </div>
   );
 
-  const still = (holo || glint || tilt) && cardMotionOff();
+  const still = (holo || enchanted || glint || tilt) && cardMotionOff();
   const followPointer = tilt && !still;
   const faceClasses = [
     holo ? 'card-holo' : '',
+    enchanted ? 'card-enchanted' : '',
+    gilded ? 'card-gilded' : '',
+    legacy ? `card-legacy card-legacy-${legacy.key}` : '',
     followPointer ? 'card-tilt' : '',
     still ? 'card-still' : ''
   ].filter(Boolean).join(' ');
@@ -743,6 +760,27 @@ const HeroCard: React.FC<HeroCardProps> = ({
         {renderCardDetails()}
       </div>
 
+      {gilded && (
+        <>
+          <div className="card-gild" aria-hidden="true" />
+          <div className="card-gild-sweep" aria-hidden="true" />
+          {(['tl', 'tr', 'bl', 'br'] as const).map(corner => (
+            <svg key={corner} className={`card-filigree card-filigree-${corner}`} viewBox="0 0 40 40" aria-hidden="true">
+              <path d="M3 37V12C3 7 7 3 12 3h25" fill="none" stroke="currentColor" strokeWidth="2.2" />
+              <path d="M8 30c0-9 4-15 9-17 4-1.5 7 1 6 4-1 3-5 3-6 0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+              <path d="M30 8c-9 0-15 4-17 9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+              <circle cx="12" cy="12" r="2.6" fill="currentColor" />
+            </svg>
+          ))}
+        </>
+      )}
+      {enchanted && (
+        <>
+          <div className="card-aura" aria-hidden="true" />
+          {!still && !tiny && <CardMotes colourKey={legacy?.key ?? 'silver'} />}
+        </>
+      )}
+      {legacy && !tiny && <div className="card-plaque">{plaqueText(legacy)}</div>}
       {glint && !still && <div className="card-glint" aria-hidden="true" />}
       {holo && (
         <>

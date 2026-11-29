@@ -1,4 +1,5 @@
 // Pure rules for the hero binder: filter, sort, search, paging, labels and the page-turn layout.
+import type { LooksAccount } from '../../cards/looks';
 
 export interface BinderHero {
   name: string; HP: number; Defense: number; Accuracy: string; BasicAttack: string;
@@ -7,7 +8,14 @@ export interface BinderHero {
 export type BinderFilter = 'all' | 'owned' | 'favourites' | 'holo' | 'not-owned' | 'disabled';
 export type BinderSort = 'name' | 'hp' | 'defense' | 'accuracy' | 'attack';
 export interface BinderView { filter: BinderFilter; sort: BinderSort; query: string }
-export interface Collection { owned: string[]; favourites: string[]; holo: string[] }
+// looks: the account's Enchanted and Gilded heroes, chosen looks and legacy stats (cards/looks.ts; none before
+// the account has loaded)
+export interface Collection { owned: string[]; favourites: string[]; holo: string[]; looks?: LooksAccount }
+
+/** The account the looks rules read (cards/looks.ts), from the binder's collection. */
+export function collectionAccount(c: Collection): LooksAccount {
+  return { ...(c.looks || {}), available_heroes: c.owned, holo_heroes: c.holo };
+}
 
 export const PER_PAGE = 6;
 export const PER_SPREAD = 12;

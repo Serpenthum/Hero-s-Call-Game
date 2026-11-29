@@ -5,6 +5,7 @@ import config from '../../config';
 import { authHeaders } from '../../authSession';
 import { craftErrorText } from '../shop/shopRules';
 import type { BinderHero, Collection } from './binderRules';
+import { type Look, type LooksAccount, looksFrom } from '../../cards/looks';
 
 export interface BinderData {
   heroes: BinderHero[];
@@ -16,6 +17,8 @@ export interface BinderData {
   shards: number;
   craft: (name: string) => Promise<CraftResult>;
   craftHolo: (name: string) => Promise<CraftResult>;
+  craftGilded: (name: string) => Promise<CraftResult>; // the Gilded border of a hero already owned
+  saveLook: (name: string, look: Look) => Promise<CraftResult>; // equips a look; shown at once, undone if refused
   // Reads the account again (owned, holo, shards); a failed read keeps what is on screen
   refreshAccount: () => Promise<void>;
 }
@@ -35,9 +38,18 @@ const HOLO_NOT_OWNED = "You don't have this hero yet.";
 
 // What a craft reply may carry. A reply may be any JSON at all, null included: only an object that says success
 // is a craft.
-type CraftReply = {
+type CraftReply = ({
   success?: boolean; message?: unknown; shards?: number; available_heroes?: string[]; holo_heroes?: string[];
-} | null;
+} & LooksAccount) | null;
+
+type AccountLooks = ReturnType<typeof looksFrom>;
+const NO_LOOKS: AccountLooks = looksFrom(null);
+// The same looks as before keep the old object, so an account read that changed nothing re-renders nothing
+const keepIfSame = (next: AccountLooks) => (prev: AccountLooks) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next);
+// The server's refusal when the hero already has its Gilded border: the binder is out of date
+const ALREADY_GILDED = 'You already have this border.';
+// Saving a look failed for a reason the player cannot act on
+export const LOOK_UNAVAILABLE = "That couldn't be saved right now.";
 
 async function getJson(url: string): Promise<unknown> {
   const response = await fetch(url);
@@ -55,6 +67,7 @@ export default function useBinderData(
   const [holo, setHolo] = useState<string[]>([]);
   const [favourites, setFavourites] = useState<string[]>([]);
   const [shards, setShards] = useState(0);
+  const [looks, setLooks] = useState<AccountLooks>(NO_LOOKS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -79,7 +92,7 @@ export default function useBinderData(
       .finally(() => { if (current) setLoading(false); });
 
     if (!userId) {
-      setOwned([]); setHolo([]); setFavourites([]); setShards(0);
+      setOwned([]); setHolo([]); setFavourites([]); setShards(0); setLooks(NO_LOOKS);
       return () => { current = false; };
     }
 
@@ -96,15 +109,16 @@ export default function useBinderData(
       .then(data => {
         if (!current) return;
         const { success, user } = data as {
-          success?: boolean; user?: { available_heroes?: string[]; holo_heroes?: string[]; shards?: number };
+          success?: boolean; user?: { available_heroes?: string[]; holo_heroes?: string[]; shards?: number } & LooksAccount;
         };
         setOwned(success && user ? user.available_heroes || [] : []);
         setHolo(success && user ? user.holo_heroes || [] : []);
+        setLooks(keepIfSame(looksFrom(success ? user : null)));
         setShards(success && typeof user?.shards === 'number' ? user.shards : 0); // an old server sends none
       })
       .catch(err => {
         console.error('Error fetching owned heroes:', err);
-        if (current) { setOwned([]); setHolo([]); setShards(0); }
+        if (current) { setOwned([]); setHolo([]); setShards(0); setLooks(NO_LOOKS); }
       });
 
     return () => { current = false; };
@@ -120,11 +134,12 @@ export default function useBinderData(
     if (!userId) return;
     try {
       const { success, user } = await getJson(`${API}/api/user/${userId}`) as {
-        success?: boolean; user?: { available_heroes?: string[]; holo_heroes?: string[]; shards?: number };
+        success?: boolean; user?: { available_heroes?: string[]; holo_heroes?: string[]; shards?: number } & LooksAccount;
       };
       if (!success || !user || userIdRef.current !== userId) return;
       setOwned(user.available_heroes || []);
       setHolo(user.holo_heroes || []);
+      setLooks(keepIfSame(looksFrom(user)));
       if (typeof user.shards === 'number') setShards(user.shards);
     } catch (err) {
       console.error('Error crafting hero: the account could not be refreshed:', err);
@@ -203,8 +218,48 @@ export default function useBinderData(
   // this craft just paid; the binder reads the account again once the craft has landed (refreshAccount).
   const craftHolo = useCallback((heroName: string) => sendCraft('/api/shop/craft-holo', heroName, [ALREADY_HOLO, HOLO_NOT_OWNED], data => {
     if (Array.isArray(data.holo_heroes)) setHolo(data.holo_heroes);
+    if (data.hero_looks && typeof data.hero_looks === 'object') setLooks(prev => ({ ...prev, hero_looks: data.hero_looks! }));
     if (typeof data.shards === 'number') setShards(data.shards);
   }), [sendCraft]);
 
-  return { heroes, collection: { owned, favourites, holo }, loading, error, retry, toggleFavourite, shards, craft, craftHolo, refreshAccount };
+  // The Gilded border of a hero already owned (300 shards); the server equips it
+  const craftGilded = useCallback((heroName: string) => sendCraft('/api/shop/craft-gilded', heroName, [ALREADY_GILDED, HOLO_NOT_OWNED], data => {
+    setLooks(prev => ({
+      ...prev,
+      gilded_heroes: Array.isArray(data.gilded_heroes) ? data.gilded_heroes : [...new Set([...prev.gilded_heroes, heroName])],
+      hero_looks: data.hero_looks && typeof data.hero_looks === 'object' ? data.hero_looks : prev.hero_looks,
+    }));
+    if (typeof data.shards === 'number') setShards(data.shards);
+  }), [sendCraft]);
+
+  // Equips a look: shown at once; a refusal (or no answer) puts the old look back and reads the account again
+  const saveLook = useCallback(async (heroName: string, look: Look): Promise<CraftResult> => {
+    if (!userId) return { ok: false, message: LOOK_UNAVAILABLE };
+    let before: AccountLooks['hero_looks'] = {};
+    setLooks(prev => {
+      before = prev.hero_looks;
+      return { ...prev, hero_looks: { ...prev.hero_looks, [heroName]: look } };
+    });
+    try {
+      const response = await fetch(`${API}/api/shop/look`, {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ heroName, ...look }),
+      });
+      const data = await response.json().catch(() => null) as ({ success?: boolean } & LooksAccount) | null;
+      if (!response.ok || !data?.success) throw new Error(`look refused (${response.status})`);
+      if (data.hero_looks) setLooks(prev => ({ ...prev, hero_looks: data.hero_looks! }));
+      return { ok: true };
+    } catch (err) {
+      console.error('Error saving look:', err);
+      setLooks(prev => ({ ...prev, hero_looks: before }));
+      void refreshAccount();
+      return { ok: false, message: LOOK_UNAVAILABLE };
+    }
+  }, [userId, refreshAccount]);
+
+  return {
+    heroes, collection: { owned, favourites, holo, looks }, loading, error, retry, toggleFavourite, shards, craft, craftHolo,
+    craftGilded, saveLook, refreshAccount,
+  };
 }

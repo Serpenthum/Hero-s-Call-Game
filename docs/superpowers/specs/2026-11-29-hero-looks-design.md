@@ -73,7 +73,7 @@ Nothing else on the card. A legacy unlocks for a hero when its stat reaches the 
   hero left". A defeat by Poison credits no hero. **(my calls, following the tally)**
 - Counting starts when this ships; there is no per-hero history to credit from. **(my call)**
 - The thresholds are placeholders for the owner to tune.
-- The plaque shows on every card face except the binder's tiny pocket cards.
+- The plaque shows on every card face wider than 129px (the tiny face: binder pockets, the smallest battle cards). **(my call)**
 
 ### Defaults and newly gained looks **(my calls)**
 

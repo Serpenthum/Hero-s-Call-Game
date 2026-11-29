@@ -40,6 +40,7 @@ const MIGRATED = [
   'styles/RequirementModal.css',
   'styles/Tutorial.css',
   'styles/Social.css',
+  'styles/BinderCustomize.css', 'components/binder/BinderCustomize.tsx',
   'styles/Panels.css', 'App.css', 'styles/HeroCard.css', 'styles/Gauntlet.css', 'styles/SurvivalTable.css',
   'components/DraftClock.tsx',
   'components/SidebarBattleInfo.tsx',

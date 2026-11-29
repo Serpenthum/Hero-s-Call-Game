@@ -1,11 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import HeroCard, { HeroCardData } from '../components/HeroCard';
+import type { CardLegacy } from './looks';
 import '../styles/CardReader.css';
 
 export interface CardReaderOptions {
   holo?: boolean;
   favorite?: boolean;
+  enchanted?: boolean;
+  gilded?: boolean;
+  legacy?: CardLegacy | null;
   actions?: React.ReactNode; // Rendered under the large card
 }
 
@@ -112,6 +116,9 @@ const CardReaderOverlay: React.FC<{ entry: ReaderEntry; onClose: () => void }> =
           hero={entry.hero}
           holo={entry.holo}
           favorite={entry.favorite}
+          enchanted={entry.enchanted}
+          gilded={entry.gilded}
+          legacy={entry.legacy}
           glint
           tilt
           readable="none"

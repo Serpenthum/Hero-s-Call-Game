@@ -594,6 +594,206 @@
   --foil-sheen: 31%;
 }
 
+/* ---- Hero looks (docs/superpowers/specs/2026-11-29-hero-looks-design.md) ----
+   Battle states signal through the frame (--card-frame) and the glow round the card (--card-glow), so the looks
+   never take those over: Gilded is a gold ring just inside the frame, Enchanted a glow on its own layer. */
+
+/* Gilded: gold-leaf ring, filigree corners, gold name and gems, a slow glint */
+.hero-card .card-gild,
+.hero-card .card-gild-sweep {
+  position: absolute;
+  inset: 0.1em;
+  z-index: 4;
+  border-radius: 0.65em;
+  pointer-events: none;
+}
+
+.hero-card .card-gild {
+  padding: 0.2em;
+  background: linear-gradient(135deg, var(--gild-1), var(--gild-2) 18%, var(--gild-3) 40%, var(--gild-1) 55%, var(--gild-2) 70%, var(--gild-4));
+  mask: linear-gradient(var(--card-black) 0 0) content-box exclude, linear-gradient(var(--card-black) 0 0);
+  -webkit-mask: linear-gradient(var(--card-black) 0 0) content-box, linear-gradient(var(--card-black) 0 0);
+  -webkit-mask-composite: xor;
+}
+
+.hero-card .card-gild-sweep {
+  z-index: 5;
+  background: linear-gradient(105deg, transparent 40%, color-mix(in srgb, var(--gild-1) 38%, transparent) 48%, transparent 56%);
+  background-size: 300% 100%;
+  mix-blend-mode: overlay;
+  animation: card-gild-sweep 5s ease-in-out infinite;
+}
+
+@keyframes card-gild-sweep {
+  0%, 15% { background-position: 120% 0; }
+  60%, 100% { background-position: -40% 0; }
+}
+
+.hero-card.card-gilded .card-edge {
+  inset: 0.42em;
+  border-color: color-mix(in srgb, var(--gild-2) 70%, transparent);
+}
+
+.hero-card.card-gilded .card-edge::before,
+.hero-card.card-gilded .card-edge::after {
+  display: none;
+}
+
+.hero-card .card-filigree {
+  position: absolute;
+  z-index: 6;
+  width: 2.6em;
+  height: 2.6em;
+  color: var(--gild-2);
+  filter: drop-shadow(0 0.05em 0.08em var(--card-black));
+  pointer-events: none;
+}
+
+.hero-card .card-filigree-tl { top: 0.1em; left: 0.1em; }
+.hero-card .card-filigree-tr { top: 0.1em; right: 0.1em; transform: scaleX(-1); }
+.hero-card .card-filigree-bl { bottom: 0.1em; left: 0.1em; transform: scaleY(-1); }
+.hero-card .card-filigree-br { bottom: 0.1em; right: 0.1em; transform: scale(-1); }
+
+.hero-card.card-gilded .card-gem::before {
+  background: linear-gradient(160deg, var(--gild-1), var(--gild-3) 45%, var(--gild-4));
+}
+
+.hero-card.card-gilded .card-hero-name {
+  color: transparent;
+  background: linear-gradient(180deg, var(--gild-1), var(--gild-2) 45%, var(--gild-3) 80%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  filter: drop-shadow(0 0.06em 0.1em var(--card-black)) drop-shadow(0 0 0.25em color-mix(in srgb, var(--card-black) 80%, transparent));
+  text-shadow: none;
+}
+
+.hero-card.card-gilded .card-rule {
+  background: linear-gradient(90deg, var(--gild-2), transparent);
+}
+
+.hero-card.card-gilded .card-type-label {
+  color: var(--gild-2);
+}
+
+/* Enchanted: an aura that breathes, motes rising, the art breathing too. Silver-white, or the legacy's colour. */
+.hero-card {
+  --card-aura: var(--enchanted-silver);
+}
+
+.hero-card.card-legacy-veteran { --card-aura: var(--legacy-veteran); --plaque: var(--legacy-veteran); }
+.hero-card.card-legacy-venomous { --card-aura: var(--legacy-venomous); --plaque: var(--legacy-venomous); }
+.hero-card.card-legacy-executioner { --card-aura: var(--legacy-executioner); --plaque: var(--legacy-executioner); }
+.hero-card.card-legacy-tank { --card-aura: var(--legacy-tank); --plaque: var(--legacy-tank); }
+.hero-card.card-legacy-laststand { --card-aura: var(--legacy-laststand); --plaque: var(--legacy-laststand); }
+
+.hero-card .card-aura {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  box-shadow:
+    0 0 0 0.08em color-mix(in srgb, var(--card-aura) 70%, transparent),
+    0 0 1.4em color-mix(in srgb, var(--card-aura) 55%, transparent);
+  pointer-events: none;
+  animation: card-aura 3.2s ease-in-out infinite;
+}
+
+@keyframes card-aura {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.hero-card.card-enchanted .card-art {
+  animation: card-breathe 6s ease-in-out infinite;
+}
+
+@keyframes card-breathe {
+  50% { transform: scale(1.035); filter: brightness(1.08); }
+}
+
+.hero-card.card-enchanted .card-edge {
+  border-color: color-mix(in srgb, var(--card-aura) 55%, transparent);
+}
+
+.hero-card.card-enchanted .card-edge::before,
+.hero-card.card-enchanted .card-edge::after {
+  border-color: var(--card-aura);
+}
+
+.hero-card.card-enchanted .card-rule {
+  background: linear-gradient(90deg, var(--card-aura), transparent);
+}
+
+.hero-card.card-enchanted .card-type-label {
+  color: var(--card-aura);
+}
+
+.hero-card .card-motes {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.hero-card.card-enchanted:is(.dead, .banned) :is(.card-aura, .card-motes) {
+  opacity: 0.3;
+  animation: none;
+}
+
+/* Legacy: one plaque at the bottom with the stat, the same shape for every legacy, coloured per legacy */
+.hero-card .card-plaque {
+  position: absolute;
+  bottom: -0.7em;
+  left: 50%;
+  z-index: 9;
+  max-width: 92%;
+  overflow: hidden;
+  padding: 0.3em 0.8em 0.24em;
+  border: 0.08em solid color-mix(in srgb, var(--plaque) 40%, var(--card-black));
+  border-radius: 0.25em;
+  color: var(--plaque-ink);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--plaque) 55%, var(--card-white)), var(--plaque) 55%, color-mix(in srgb, var(--plaque) 60%, var(--card-black)));
+  box-shadow: 0 0.15em 0.3em var(--card-black);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* The tiny face (129px and below: name, art and stats only) has no room for a readable plaque */
+@container (max-width: 129px) {
+  .hero-card .card-plaque {
+    display: none;
+  }
+}
+
+/* Still: no sweep, no breathing, a steady aura */
+.hero-card.card-still :is(.card-gild-sweep, .card-aura),
+.hero-card.card-still.card-enchanted .card-art {
+  animation: none;
+}
+
+.hero-card.card-still .card-aura {
+  opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-card :is(.card-gild-sweep, .card-aura),
+  .hero-card.card-enchanted .card-art {
+    animation: none;
+  }
+}
+
 /* Glint: a light sweep every few seconds. Only where a screen asks for it. */
 .hero-card .card-glint {
   background: linear-gradient(105deg, transparent 42%, color-mix(in srgb, var(--card-white) 20%, transparent) 50%, transparent 58%);
