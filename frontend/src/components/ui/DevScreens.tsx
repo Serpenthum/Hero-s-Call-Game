@@ -16,6 +16,9 @@ import BadgeToken from '../badges/BadgeToken';
 import type { Badge } from '../../battle/badges';
 import type { AchievementStrength, AchievementView, AchievementsView, QuestView, Reveal, SummaryLine } from '../../types';
 import type { AchievementsTab } from '../binder/AchievementsBook';
+import SurvivalTable from '../survival/SurvivalTable';
+import type { SurvivalResult, SurvivalRun } from '../../survival/useSurvivalRun';
+import type { Hero, SurvivalBattleXP, SurvivalPackCard, SurvivalRunState, SurvivalSettlement } from '../../types';
 import '../../styles/HeroCard.css';
 
 // The shop with canned replies, so it can be looked at without signing in: /#screens/shop?coins=12&owned=all
@@ -502,6 +505,124 @@ const DevBattleEnd: React.FC<{ query: string }> = ({ query }) => {
   );
 };
 
+// The Survival table with a canned run, so it can be looked at without a server run or a socket:
+// /#screens/survival?state=pick&vp=ph
+// state: start (no run yet: the prize ladder), pick (one hero picked, the default), ready (three picked), search
+// (looking for a battle), won / lost / tie (a battle result playing over the table), abandon (the Abandon pop-up),
+// runwin (Run complete after the 7th win), run6 (Run over at 6 wins) or runlost (Run over at 3 wins). The run is at
+// 3 wins and 1 loss, as in the mockup. vp: pc (a 1280x720 frame) or ph (640x360); without it the table fills the
+// window. coins: the balance (120; under 20 shows "Need 20 coins"). The heroes come from backend/heros.json (no server needed).
+const DEV_SURVIVAL_TEAM = ['Barbarian', 'Ace', 'Berserker'];
+const DEV_SURVIVAL_VP: Record<string, { w: number; h: number }> = { pc: { w: 1280, h: 720 }, ph: { w: 640, h: 360 } };
+
+const DevSurvival: React.FC<{ query: string }> = ({ query }) => {
+  const params = new URLSearchParams(query);
+  const kind = params.get('state') ?? 'pick';
+  const frame = DEV_SURVIVAL_VP[params.get('vp') ?? ''];
+  const coins = Number(params.get('coins') ?? 120);
+  const [list, setList] = useState<Hero[] | null>(null);
+  const [runState, setRunState] = useState<SurvivalRunState | null>(null);
+  const [pending, setPending] = useState<SurvivalResult | null>(null);
+  const [packReveal, setPackReveal] = useState<SurvivalPackCard[]>([]);
+  const [searching, setSearching] = useState(kind === 'search');
+
+  useEffect(() => {
+    const realFetch = window.fetch;
+    const reply = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }));
+    // The canned list: the server's own hero file (loaded only here, so it stays out of the site's bundle)
+    import('../../../../backend/heros.json').then(file => {
+      const heroes = (file.default as unknown as Hero[]).filter(h => !h.disabled);
+      window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url.includes('/api/heroes')) return reply(heroes);
+        return realFetch(input, init);
+      };
+      // Used heroes: three a win, never the sample team
+      const others = heroes.map(h => h.name).filter(n => !DEV_SURVIVAL_TEAM.includes(n));
+      const run = (wins: number, losses: number, used = wins * 3, paid = true): SurvivalRunState =>
+        ({ wins, losses, usedHeroes: others.slice(0, used), isActive: paid, paid, run: 4 });
+      const holo = (name: string): SurvivalPackCard =>
+        ({ name, kind: 'holo_upgrade', holo: true, hero: heroes.find(h => h.name === name) ?? null });
+      const settled = (wins: number, won: number, packs: SurvivalPackCard[], perfectRuns: number, newBest: boolean): SurvivalSettlement =>
+        ({ wins, coins: won, packs, shards: 0, newBalance: coins + won, bestRun: Math.max(wins, 5), perfectRuns, newBest });
+      const xp = (xpGained: number, leveledUp = false): SurvivalBattleXP =>
+        leveledUp ? { xpGained, newXP: 5, newLevel: 6, leveledUp } : { xpGained, newXP: 40 + xpGained, newLevel: 5, leveledUp };
+      const now = run(3, 1);
+      let result: SurvivalResult | null = null;
+      let packs: SurvivalPackCard[] = [];
+      if (kind === 'won') {
+        result = { type: 'win', before: now, after: { ...now, wins: 4, usedHeroes: [...now.usedHeroes, ...DEV_SURVIVAL_TEAM] }, xp: xp(10), runEnded: false };
+      } else if (kind === 'lost') {
+        result = { type: 'loss', before: now, after: { ...now, losses: 2 }, xp: xp(5), runEnded: false };
+      } else if (kind === 'tie') {
+        result = { type: 'tie', before: now, after: now, xp: xp(10, true), runEnded: false };
+      } else if (kind === 'runwin') {
+        packs = [holo('Druid'), holo('Monk')];
+        const before = run(6, 1);
+        const after = { ...before, wins: 7, paid: false, isActive: false, usedHeroes: [...before.usedHeroes, ...DEV_SURVIVAL_TEAM] };
+        result = { type: 'win', before, after, xp: xp(10), runEnded: true, settlement: settled(7, 80, packs, 1, true) };
+      } else if (kind === 'run6') {
+        packs = [holo('Druid')];
+        result = { type: 'loss', before: run(6, 2), after: run(6, 3, 18, false), xp: xp(5), runEnded: true, settlement: settled(6, 60, packs, 0, true) };
+      } else if (kind === 'runlost') {
+        result = { type: 'loss', before: run(3, 2), after: run(3, 3, 9, false), xp: xp(5), runEnded: true, settlement: settled(3, 20, [], 0, false) };
+      }
+      setRunState(kind === 'start' ? run(0, 0, 0, false) : result ? result.after : now);
+      setPending(result);
+      setPackReveal(packs);
+      setList(heroes);
+    }).catch(() => undefined);
+    return () => { window.fetch = realFetch; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // abandon: the Abandon pop-up opens as if the button had been pressed, once the table is up
+  useEffect(() => {
+    if (kind !== 'abandon' || !list) return;
+    let frameId = 0;
+    const press = () => {
+      const button = document.querySelector<HTMLButtonElement>('.sv-abandon');
+      if (button) button.click();
+      else frameId = requestAnimationFrame(press);
+    };
+    frameId = requestAnimationFrame(press);
+    return () => cancelAnimationFrame(frameId);
+  }, [kind, list]);
+
+  if (!list) return null;
+  const run: SurvivalRun = {
+    state: runState,
+    pending,
+    packReveal,
+    startError: null,
+    start: () => setRunState(s => ({ wins: 0, losses: 0, usedHeroes: [], isActive: true, paid: true, run: (s?.run ?? 0) + 1 })),
+    abandon: () => setRunState(s => (s ? { ...s, paid: false, isActive: false } : s)),
+    ackResult: () => {
+      if (pending) setRunState(pending.after);
+      setPending(null);
+    },
+    ackPacks: () => setPackReveal([]),
+  };
+  const team = kind === 'pick' || kind === 'abandon' ? DEV_SURVIVAL_TEAM.slice(0, 1) : DEV_SURVIVAL_TEAM;
+  const table = (
+    <SurvivalTable
+      user={{ id: 1, victory_points: coins, favorite_heroes: ['Barbarian', 'Monk'], holo_heroes: ['Ace', 'Druid'] }}
+      run={run}
+      searching={searching}
+      onFindBattle={() => setSearching(true)}
+      onCancelSearch={() => setSearching(false)}
+      onReturnToLobby={() => undefined}
+      initialTeam={kind === 'start' ? [] : team}
+    />
+  );
+  if (!frame) return table;
+  return (
+    <div style={{ width: frame.w, height: frame.h, overflow: 'hidden', position: 'relative', '--app-height': `${frame.h}px` } as React.CSSProperties}>
+      {table}
+    </div>
+  );
+};
+
 // Dev only: shows one rarely reached screen with sample data, e.g. /#screens/requirement
 const DevScreens: React.FC = () => {
   const [name, query = ''] = window.location.hash.replace('#screens/', '').split('?');
@@ -625,10 +746,13 @@ const DevScreens: React.FC = () => {
       return <DevBinder query={query} side="achievements" />;
     case 'badges':
       return <DevBadges query={query} />;
+    // The Survival table: /#screens/survival?state=start|pick|ready|search|won|lost|tie|abandon|runwin|run6|runlost&vp=pc|ph
+    case 'survival':
+      return <DevSurvival query={query} />;
     case 'tutorial':
       return <TutorialOverlay step={{ key: 'dev', text: 'This is your Binder. Every hero you own lives here.', showNext: true, nextLabel: 'Got it', anchor: 'center' }} onNext={noop} />;
     default:
-      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, tutorial</div>;
+      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, survival, tutorial</div>;
   }
 };
 

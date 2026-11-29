@@ -40,7 +40,7 @@ const MIGRATED = [
   'styles/RequirementModal.css',
   'styles/Tutorial.css',
   'styles/Social.css',
-  'styles/Panels.css', 'App.css', 'styles/HeroCard.css', 'styles/Survival.css', 'styles/Gauntlet.css', 'styles/SurvivalMode.css', 'styles/SurvivalProgress.css', 'styles/SurvivalTeamBuilder.css', 'styles/SurvivalUsedHeroes.css', 'styles/SurvivalBattleTransition.css',
+  'styles/Panels.css', 'App.css', 'styles/HeroCard.css', 'styles/Gauntlet.css', 'styles/SurvivalTable.css',
   'components/DraftClock.tsx',
   'components/SidebarBattleInfo.tsx',
   'components/sidebarBattleInfo.test.tsx',

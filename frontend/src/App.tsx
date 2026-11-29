@@ -2,7 +2,6 @@ import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, Sus
 import { socketService } from './socketService';
 import { GameState, Player, Hero, QuestView, Reveal, CoinLine } from './types';
 import GameLobby from './components/GameLobby';
-import SurvivalBattleTransition from './components/SurvivalBattleTransition';
 import LoginPage from './components/LoginPage';
 import CardLayoutTest from './components/CardLayoutTest';
 import UiKit from './components/ui/UiKit';
@@ -92,7 +91,6 @@ interface AppState {
   showGauntlet: boolean;
   isSurvivalMode: boolean;
   survivalTeam: Hero[];
-  isTransitioningToBattle: boolean;
   
   // Survival state
   survivalWins: number;
@@ -183,7 +181,6 @@ function App() {
     showGauntlet: false,
     isSurvivalMode: false,
     survivalTeam: [],
-    isTransitioningToBattle: false,
     
     // Survival state
     survivalWins: 0,
@@ -589,16 +586,13 @@ function App() {
           console.log('  - isSurvivalMode:', prev.isSurvivalMode);
           console.log('  - survivalTeam:', prev.survivalTeam.map(h => h.name));
           console.log('  - showSurvival:', prev.showSurvival);
-          console.log('  - isTransitioningToBattle:', prev.isTransitioningToBattle);
           
-          // If this is survival mode, start the transition effect
-          if (prev.isSurvivalMode && prev.survivalTeam.length > 0) {
-            console.log('🎬 Starting survival battle transition!');
-            console.log('🎬 Team going into transition:', prev.survivalTeam.map(h => h.name));
+          // Survival goes straight from the table to the battle
+          if (prev.isSurvivalMode) {
             return {
               ...prev,
-              isTransitioningToBattle: true,
-              gameState: data.gameState || prev.gameState // Store the new game state
+              showSurvival: false,
+              gameState: data.gameState || prev.gameState
             };
           } else {
             console.log('🎯 Direct battle start (not survival mode)');
@@ -2069,7 +2063,7 @@ function App() {
   };
 
   const renderSidebar = () => {
-    if (!state.gameState || state.isTransitioningToBattle || state.gameState.phase === 'waiting') return null;
+    if (!state.gameState || state.gameState.phase === 'waiting') return null;
     // Draft and setup: the draft table takes the whole game area and carries what the sidebar showed
     if (draftShowing) return null;
     
@@ -2135,7 +2129,7 @@ function App() {
 
   return (
     <div className="App">
-      <div className="app-layout" style={{ display: state.isTransitioningToBattle ? 'none' : 'flex' }}>
+      <div className="app-layout">
         {renderSidebar()}
         <main className="game-content">
           <Suspense fallback={<div>Loading...</div>}>
@@ -2162,27 +2156,6 @@ function App() {
 
       {/* Install hint: lobby only */}
       {state.user && (!state.gameState || state.gameState.phase === 'waiting') && !state.showSurvival && !state.showGauntlet && tutorial.stage === null && <InstallHint />}
-
-      {/* Survival Battle Transition */}
-      {state.isTransitioningToBattle && (
-        <SurvivalBattleTransition
-          selectedTeam={state.survivalTeam}
-          onTransitionComplete={() => {
-            console.log('🎬 Transition complete - switching to battle');
-            setState(prev => {
-              console.log('🔍 Transition complete state check:');
-              console.log('  - gameState.phase:', prev.gameState?.phase);
-              console.log('  - gameState:', prev.gameState);
-              
-              return {
-                ...prev,
-                isTransitioningToBattle: false,
-                showSurvival: false
-              };
-            });
-          }}
-        />
-      )}
 
       {/* Friends System - show everywhere except in collection and during the tutorial */}
       {state.user && !state.showCollection && tutorial.stage === null && (

@@ -79,3 +79,32 @@ describe('best Survival run', () => {
     assert.equal((await database.getCounters(uid)).perfect_runs, 2);
   });
 });
+
+describe('/api/player-stats includes perfect runs', () => {
+  const { createHub } = require('../realtime/hub');
+  const { createRouter, handleFetch } = require('../http/router');
+  const { createGameServer } = require('../gameServer');
+  let server, router;
+  before(async () => {
+    router = createRouter();
+    server = await createGameServer({ io: createHub(), router, database, env: { ADMIN_PASSWORD: 'pw123456' } });
+  });
+  after(() => { server.stop(); });
+
+  const stats = async (uid) =>
+    (await handleFetch(router, new Request(`http://t/api/player-stats/${uid}`))).json();
+
+  test('perfect_runs is 0 for a player with none', async () => {
+    const uid = await newUser();
+    const body = await stats(uid);
+    assert.equal(body.success, true);
+    assert.equal(body.stats.perfect_runs, 0);
+  });
+
+  test('perfect_runs carries the counter value', async () => {
+    const uid = await newUser();
+    await database.addCounters(uid, { perfect_runs: 3 });
+    const body = await stats(uid);
+    assert.equal(body.stats.perfect_runs, 3);
+  });
+});
