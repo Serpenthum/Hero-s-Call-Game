@@ -21,10 +21,10 @@ import SettingsModal from './SettingsModal';
 import config from '../config';
 import { timeUntilUtcMidnight, utcDayKey, searchElapsed, formatRecord, nextFeaturedHero, collectionSummary, markLobbyArrival, consumeLobbyArrival } from '../lobby/lobbyRules';
 import { getAnimSpeed } from '../battleAnimations';
-import { isHolo } from '../holoSetting';
 import '../styles/Lobby.css';
+import { type LooksAccount, looksFrom, lookProps } from '../cards/looks';
 
-interface User {
+interface User extends LooksAccount {
   id: number;
   username: string;
   victory_points: number;
@@ -402,6 +402,7 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
           victory_points: userData.victory_points,
           available_heroes: userData.available_heroes,
           holo_heroes: userData.holo_heroes || [],
+          ...looksFrom(userData),
           shards: userData.shards ?? 0
         });
         setUserRefreshTrigger(prev => prev + 1);
@@ -532,7 +533,7 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
           <FeaturedHero
             hero={featuredHero}
             favorite={!!featuredHero && (user.favorite_heroes || []).includes(featuredHero.name)}
-            holo={!!featuredHero && isHolo(user, featuredHero.name)}
+            looks={featuredHero ? lookProps(user, featuredHero.name) : null}
             swapKey={swapKey}
             arriving={arrived}
             onOpen={name => { featureHovered.current = false; handleShowCollection(name); }}

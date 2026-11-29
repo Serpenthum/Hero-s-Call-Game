@@ -1,11 +1,13 @@
 // Shop endpoints: card packs (20 coins, rule in packs.js: one card, a 1 in 10 holographic, a repeat
 // gives 10 shards), crafting (100 shards for any enabled hero not yet owned, never a holographic) and
 // holographic crafting (200 shards for the holographic of an enabled hero the player owns and has no
-// holographic of yet). A server without /craft-holo answers it with a plain 404.
+// holographic of yet), Gilded borders (300 shards, /craft-gilded) and saving a hero's look (/look). A server
+// without one of these routes answers it with a plain 404.
 // Every route needs a login token, acts only on the token's own account, and spends coins or shards
 // through a guarded statement so simultaneous requests can never overspend.
 const { createRouter } = require('./http/router');
 const { rollPack, PACK_PRICE, CRAFT_PRICE, HOLO_CRAFT_PRICE } = require('./packs');
+const { GILDED_CRAFT_PRICE, lookError } = require('./looks');
 
 function createShopRouter({ database, getHeroes, auth, random = Math.random, progress = null }) {
   const router = createRouter();
@@ -42,12 +44,16 @@ function createShopRouter({ database, getHeroes, auth, random = Math.random, pro
       if (user.victory_points < PACK_PRICE) return fail(res, 400, 'Not enough to buy this.');
 
       const heroes = getHeroes();
-      const { card, shards } = rollPack({ heroes, owned: user.available_heroes, holo: user.holo_heroes, random });
-      // new: the hero; holo: the hero and its holographic; holo_upgrade: the holographic; repeat: shards only
-      const addHeroes = card.kind === 'new' || card.kind === 'holo' ? [card.name] : [];
-      const addHolo = card.kind === 'holo' || card.kind === 'holo_upgrade' ? [card.name] : [];
+      const { card, shards } = rollPack({
+        heroes, owned: user.available_heroes, holo: user.holo_heroes, enchanted: user.enchanted_heroes || [], random,
+      });
+      // The hero if it is new, and each finish it rolled that the player lacks; a repeat gives shards only
+      const repeat = card.kind === 'repeat';
+      const addHeroes = !repeat && !user.available_heroes.includes(card.name) ? [card.name] : [];
+      const addHolo = !repeat && card.holo && !user.holo_heroes.includes(card.name) ? [card.name] : [];
+      const addEnchanted = !repeat && card.enchanted && !(user.enchanted_heroes || []).includes(card.name) ? [card.name] : [];
 
-      const purchase = await database.savePack(req.userId, { cost: PACK_PRICE, shards, addHeroes, addHolo });
+      const purchase = await database.savePack(req.userId, { cost: PACK_PRICE, shards, addHeroes, addHolo, addEnchanted });
       if (!purchase.success) return fail(res, 400, purchase.error);
       await countProgress('afterPack', req.userId);
       const shown = { ...card, hero: heroes.find(h => h.name === card.name) };
@@ -62,6 +68,8 @@ function createShopRouter({ database, getHeroes, auth, random = Math.random, pro
         shards: purchase.shards,
         newVP: purchase.newVP,
         holo_heroes: purchase.holo_heroes,
+        enchanted_heroes: purchase.enchanted_heroes,
+        hero_looks: purchase.hero_looks,
         available_heroes: purchase.available_heroes,
         heroCount: purchase.available_heroes.length,
         heroesReceived: addHeroes
@@ -123,9 +131,54 @@ function createShopRouter({ database, getHeroes, auth, random = Math.random, pro
         hero,
         shards: crafted.shards,
         holo_heroes: crafted.holo_heroes,
+        hero_looks: crafted.hero_looks,
         available_heroes: user.available_heroes
       });
     }).catch(error => fail(res, 500, error.message || 'Failed to craft holographic'));
+  });
+
+  // The Gilded border of a hero the player owns: 300 shards, equipped at once. It is a border, not a card, so it
+  // does not move "Craft cards"; the live check moves "Gild heroes".
+  router.post('/craft-gilded', (req, res) => {
+    const heroName = req.body && req.body.heroName;
+    runExclusive(req.userId, async () => {
+      if (typeof heroName !== 'string' || !heroName) return fail(res, 400, 'Hero name is required');
+
+      const user = await database.getUserById(req.userId);
+      if (!user) return fail(res, 404, 'User not found');
+
+      const hero = getHeroes().find(h => h.name === heroName);
+      if (!hero || hero.disabled) return fail(res, 400, 'Hero not available');
+      if (!user.available_heroes.includes(heroName)) return fail(res, 400, "You don't have this hero yet.");
+      if ((user.gilded_heroes || []).includes(heroName)) return fail(res, 400, 'You already have this border.');
+      if (user.shards < GILDED_CRAFT_PRICE) return fail(res, 400, 'Not enough shards.');
+
+      const crafted = await database.craftGilded(req.userId, heroName, GILDED_CRAFT_PRICE);
+      if (!crafted.success) return fail(res, 400, crafted.error);
+      await countProgress('checkLive', req.userId);
+      res.json({
+        success: true,
+        heroName,
+        shards: crafted.shards,
+        gilded_heroes: crafted.gilded_heroes,
+        hero_looks: crafted.hero_looks,
+      });
+    }).catch(error => fail(res, 500, error.message || 'Failed to craft border'));
+  });
+
+  // Equips one hero's look { border, rarity, legacy }: each must be one this player has for this hero.
+  router.post('/look', (req, res) => {
+    const { heroName, border, rarity, legacy } = req.body || {};
+    runExclusive(req.userId, async () => {
+      if (typeof heroName !== 'string' || !heroName) return fail(res, 400, 'Hero name is required');
+      const user = await database.getUserById(req.userId);
+      if (!user) return fail(res, 404, 'User not found');
+      const look = { border, rarity, legacy };
+      const error = lookError(user, heroName, look);
+      if (error) return fail(res, 400, error);
+      const looks = await database.setHeroLook(req.userId, heroName, look);
+      res.json({ success: true, heroName, hero_looks: looks });
+    }).catch(error => fail(res, 500, error.message || 'Failed to save look'));
   });
 
   return router;

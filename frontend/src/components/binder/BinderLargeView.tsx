@@ -16,6 +16,8 @@ import { CRAFT_PRICE, HOLO_CRAFT_PRICE, craftState, holoCraftState } from './cra
 import { SHELL_H, SHELL_W, forgeShell, type ForgePhase } from './craftForge';
 import { CRAFT_UNAVAILABLE, type CraftResult } from './useBinderData';
 import { FILTER_ICONS, LockIcon, StarIcon } from './BinderIcons';
+import BinderCustomize from './BinderCustomize';
+import type { Look } from '../../cards/looks';
 
 interface BinderLargeViewProps {
   hero: BinderHero;
@@ -26,6 +28,9 @@ interface BinderLargeViewProps {
   shards: number;
   onCraft: (name: string) => Promise<CraftResult>;
   onCraftHolo: (name: string) => Promise<CraftResult>; // the holographic of a hero already owned
+  // An owned hero opens the customize window (BinderCustomize) when these are given
+  onCraftGilded?: (name: string) => Promise<CraftResult>;
+  onSaveLook?: (name: string, look: Look) => Promise<CraftResult>;
   crafting: boolean; // a craft request is on its way
   forge?: Exclude<ForgePhase, 'landed'>; // the crafting animation is playing on this card, and how far it is
 }
@@ -49,7 +54,23 @@ const ForgeLayers: React.FC<{ loose: boolean; foil?: boolean }> = ({ loose, foil
   </div>
 );
 
-export const BinderLargeView: React.FC<BinderLargeViewProps> = ({
+export const BinderLargeView: React.FC<BinderLargeViewProps> = props => {
+  const { hero, collection, signedIn, onCraftGilded, onSaveLook } = props;
+  // A signed-in player's own hero: its looks, in the customize window
+  if (signedIn && onCraftGilded && onSaveLook && collection.owned.includes(hero.name)) {
+    return (
+      <BinderCustomize
+        hero={hero} collection={collection} shards={props.shards} onToggleFavourite={props.onToggleFavourite}
+        onClose={props.onClose} onCraftHolo={props.onCraftHolo} onCraftGilded={onCraftGilded} onSaveLook={onSaveLook}
+        crafting={props.crafting} forge={props.forge}
+      />
+    );
+  }
+  return <BinderCardView {...props} />;
+};
+
+// A hero shown large without its looks: a locked hero (craftable), or any hero when signed out
+const BinderCardView: React.FC<BinderLargeViewProps> = ({
   hero, collection, signedIn, onToggleFavourite, onClose, shards, onCraft, onCraftHolo, crafting, forge,
 }) => {
   const favourite = collection.favourites.includes(hero.name);

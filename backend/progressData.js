@@ -62,6 +62,10 @@ const GENERAL = [
   general('g_dailies', 'Complete daily quests', [10, 50, 200], 'dailies'),
   general('g_weeklies', 'Complete weekly quests', [5, 20, 50], 'weeklies'),
   general('g_level', 'Reach level', [5, 10, 20, 30, 50], 'level'),
+  // Hero looks (2026-11-29)
+  general('g_legacies', 'Unlock legacies', [1, 5, 20, 50], 'legacies_unlocked'),
+  general('g_enchanted', 'Own Enchanted cards', [1, 3, 10], 'enchanted_owned'),
+  general('g_gilded', 'Gild heroes', [1, 5, 20], 'gilded_owned'),
 ];
 
 const heroId = hero => `h_${hero.toLowerCase().replace(/ /g, '_')}`;
@@ -128,7 +132,7 @@ const RARE = [
 const ACHIEVEMENTS = [...GENERAL, ...HEROES, ...RARE];
 
 // Measures read from the account when checked, not counted up by the tally.
-const LIVE_MEASURES = ['won_heroes', 'heroes_owned', 'holo_owned', 'level'];
+const LIVE_MEASURES = ['won_heroes', 'heroes_owned', 'holo_owned', 'level', 'legacies_unlocked', 'enchanted_owned', 'gilded_owned'];
 
 // Shards for one career step (stepIndex 0 to 4) or for a feat.
 function achievementShards(a, stepIndex) {

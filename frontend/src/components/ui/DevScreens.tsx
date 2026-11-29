@@ -14,7 +14,7 @@ import config from '../../config';
 import BadgeSprite from '../badges/BadgeSprite';
 import BadgeToken from '../badges/BadgeToken';
 import type { Badge } from '../../battle/badges';
-import type { AchievementStrength, AchievementView, AchievementsView, QuestView, Reveal, SummaryLine } from '../../types';
+import type { AchievementStrength, AchievementView, AchievementsView, LegacyAchievementView, QuestView, Reveal, SummaryLine } from '../../types';
 import type { AchievementsTab } from '../binder/AchievementsBook';
 import SurvivalTable from '../survival/SurvivalTable';
 import type { SurvivalResult, SurvivalRun } from '../../survival/useSurvivalRun';
@@ -198,7 +198,20 @@ function devAchievementBook(): AchievementsView {
       if (a.done) { stepsDone += 1; shardsEarned += a.shards; }
     }
   }
-  return { tabs: { general, heroes, rare }, stepsDone, stepsTotal, shardsEarned };
+  // Legacies, each with its heroes' progress (unlocked first)
+  const legacy = (key: LegacyAchievementView['legacy'], name: string, text: string, target: number, rows: [string, number][],
+    heroes: string[] | null = null): LegacyAchievementView => {
+    const progress = rows.map(([hero, value]) => ({ hero, value, done: value >= target }));
+    return { id: `l_${key}`, kind: 'legacy', legacy: key, name, text, target, heroes, progress, unlocked: progress.filter(p => p.done).length, done: progress.some(p => p.done) };
+  };
+  const legacies = [
+    legacy('veteran', 'Veteran', 'Win 20 battles with one hero', 20, [['Paladin', 112], ['Ninja', 47], ['Monk', 23], ['Barbarian', 7], ['Wizard', 4], ['Druid', 2], ['Ace', 1]]),
+    legacy('venomous', 'Venomous', 'Give 50 Poison with one hero', 50, [['Plague Spreader', 1284], ['Shroomguard', 12]], ['Assassin', 'Plague Spreader', 'Shroomguard']),
+    legacy('executioner', 'Executioner', 'Defeat 20 enemy heroes with one hero', 20, [['Ninja', 64], ['Ranger', 18], ['Fighter', 9]]),
+    legacy('tank', 'Tank', 'Take 100 damage from enemies your hero taunted', 100, [['Paladin', 140], ['Warden', 64]], ['Paladin', 'Warden', 'Mech']),
+    legacy('laststand', 'Last Stand', 'Win 10 battles with one hero as your last hero standing', 10, [['Monk', 11], ['Champion', 2]]),
+  ];
+  return { tabs: { general, heroes, rare, legacies }, stepsDone, stepsTotal, shardsEarned };
 }
 
 const DEV_HOLO_SHARDS: Record<string, number> = { yes: 260, short: 150 };
@@ -225,6 +238,17 @@ const DevBinder: React.FC<{ query: string; side?: 'achievements' }> = ({ query, 
       const craftMode = params.get('craft') ?? 'ok';
       const holoCount = Number(params.get('holo') ?? BINDER_HOLO.length);
       let holo = [...BINDER_HOLO.filter(n => owned.includes(n)), ...owned.filter(n => !BINDER_HOLO.includes(n))].slice(0, holoCount);
+      // Hero looks (looks=0: none): some Enchanted and Gilded heroes and legacy stats, so the window has things to show
+      const withLooks = params.get('looks') !== '0';
+      let gilded = withLooks ? ['Paladin'].filter(n => owned.includes(n)) : [];
+      const enchanted = withLooks ? ['Ninja', 'Monk', 'Plague Spreader'].filter(n => owned.includes(n)) : [];
+      let heroLooks: Record<string, Record<string, string>> = withLooks
+        ? { Ninja: { border: 'none', rarity: 'enchanted', legacy: 'executioner' }, Paladin: { border: 'gilded', rarity: 'holo', legacy: 'tank' } }
+        : {};
+      const heroLegacy = withLooks ? {
+        Ninja: { wins: 47, defeats: 64 }, Monk: { wins: 23, lone_wins: 11 }, Paladin: { wins: 112, taunt_taken: 140 },
+        'Plague Spreader': { wins: 12, poison: 1284 }, Barbarian: { wins: 7 },
+      } : {};
       window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input instanceof Request ? input.url : input);
         if (url.includes('/api/heroes')) {
@@ -236,7 +260,26 @@ const DevBinder: React.FC<{ query: string; side?: 'achievements' }> = ({ query, 
         if (url.includes('/api/achievements')) {
           return params.get('achievements') === 'old' ? reply({ error: 'Not found' }, 404) : reply({ success: true, ...devAchievementBook() });
         }
-        if (url.includes('/api/user/')) return reply({ success: true, user: { available_heroes: owned, holo_heroes: holo, shards } });
+        if (url.includes('/api/user/')) {
+          return reply({ success: true, user: {
+            available_heroes: owned, holo_heroes: holo, shards,
+            enchanted_heroes: enchanted, gilded_heroes: gilded, hero_looks: heroLooks, hero_legacy: heroLegacy,
+          } });
+        }
+        if (url.includes('/api/shop/craft-gilded')) {
+          if (craftMode === 'old') return reply({ error: 'Not found' }, 404);
+          if (craftMode === 'refuse') return reply({ success: false, message: 'Not enough shards.' }, 400);
+          const { heroName } = JSON.parse(String(init?.body)) as { heroName: string };
+          gilded = [...gilded, heroName];
+          heroLooks = { ...heroLooks, [heroName]: { ...heroLooks[heroName], border: 'gilded' } };
+          shards -= 300;
+          return reply({ success: true, heroName, shards, gilded_heroes: gilded, hero_looks: heroLooks });
+        }
+        if (url.includes('/api/shop/look')) {
+          const { heroName, ...look } = JSON.parse(String(init?.body)) as Record<string, string>;
+          heroLooks = { ...heroLooks, [heroName]: look };
+          return reply({ success: true, heroName, hero_looks: heroLooks });
+        }
         if (url.includes('/api/shop/craft-holo')) {
           if (craftMode === 'old') return reply({ error: 'Not found' }, 404);
           if (craftMode === 'refuse') return reply({ success: false, message: 'Not enough shards.' }, 400);

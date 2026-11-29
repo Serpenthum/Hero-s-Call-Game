@@ -857,7 +857,7 @@ test('an account with all 40 heroes, 500 coins and level 20 loads unchanged, buy
   assert.equal(user.shards, 0);
   assert.equal(login.json.levelUpData, undefined, 'nothing pending at login');
 
-  // A pack is random: with every hero owned it can only be a repeat (10 shards) or a holographic
+  // A pack is random: with every hero owned it can only be a repeat (10 shards), a holographic or an Enchanted
   const res = await handleFetch(router, new Request('http://t/api/shop/purchase-pack', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${login.json.token}` },
@@ -872,6 +872,11 @@ test('an account with all 40 heroes, 500 coins and level 20 loads unchanged, buy
     assert.equal(pack.shardsGained, 10);
     assert.equal(pack.shards, 10);
     assert.equal(pack.holo_heroes.length, 3);
+  } else if (pack.card.kind === 'enchanted_upgrade') {
+    // Its own 1 in 15 roll: the card is Enchanted (and may be holographic too)
+    assert.equal(pack.shardsGained, 0);
+    assert.deepEqual(pack.enchanted_heroes, [pack.card.name]);
+    assert.equal(pack.holo_heroes.length, pack.card.holo && !holo.includes(pack.card.name) ? 4 : 3);
   } else {
     assert.equal(pack.card.kind, 'holo_upgrade');
     assert.equal(pack.shardsGained, 0);
@@ -1070,7 +1075,7 @@ test('the first login after go-live credits old progress once', async () => {
   assert.equal((await testDb.database.getCounters(acct.id)).wins, 12);
 });
 
-test('/api/achievements needs a login and answers 19, 40 and 7 entries', async () => {
+test('/api/achievements needs a login and answers 22, 40 and 7 entries', async () => {
   const acct = await account('achView1');
   const other = await account('achView2');
   const get = async (path, token) => {
@@ -1086,8 +1091,8 @@ test('/api/achievements needs a login and answers 19, 40 and 7 entries', async (
   const res = await get('/api/achievements', acct.token);
   assert.equal(res.status, 200);
   assert.equal(res.json.success, true);
-  assert.equal(res.json.tabs.general.length, 19);
+  assert.equal(res.json.tabs.general.length, 22);
   assert.equal(res.json.tabs.heroes.length, 40);
   assert.equal(res.json.tabs.rare.length, 7);
-  assert.equal(res.json.stepsTotal, 166);
+  assert.equal(res.json.stepsTotal, 176);
 });

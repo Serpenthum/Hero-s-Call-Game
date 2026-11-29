@@ -1,7 +1,7 @@
 import React from 'react';
 import HeroCard from '../HeroCard';
 import useCardGrid from '../../hooks/useCardGrid';
-import { isHolo } from '../../holoSetting';
+import { type LooksAccount, lookProps } from '../../cards/looks';
 import type { GauntletRunState, Hero } from '../../types';
 import '../../styles/ResponsiveCardGrid.css';
 
@@ -9,7 +9,7 @@ export type CampPick = 'heal' | 'temp_res' | null;
 
 interface RosterSheetProps {
   roster: GauntletRunState['roster'];
-  user?: { holo_heroes?: string[] }; // whose holographics to show
+  user?: LooksAccount; // whose looks to show
   teamIndices: number[];
   pick: CampPick;
   locked: boolean; // while searching or fighting the team cannot change
@@ -52,7 +52,7 @@ const RosterSheet: React.FC<RosterSheetProps> = ({ roster, user, teamIndices, pi
                   else onToggleTeam(index);
                 }}
               >
-                <HeroCard hero={hero} holo={isHolo(user, hero.name)} showFullInfo={false} disableHPAnimations readable={clickable ? 'press' : 'tap'} />
+                <HeroCard hero={hero} {...lookProps(user, hero.name)} showFullInfo={false} disableHPAnimations readable={clickable ? 'press' : 'tap'} />
               </button>
               {place >= 0 && <span className="gt-place" aria-hidden="true">{place + 1}</span>}
               <div className="ui-hpbar gt-hp" aria-hidden="true"><div className="ui-hpbar__fill" style={{ width: `${percent}%` }} /></div>

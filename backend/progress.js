@@ -7,6 +7,7 @@ const {
   DAILY_QUESTS, WEEKLY_QUESTS, questReward, ACHIEVEMENTS, achievementShards,
 } = require('./progressData');
 const { SURVIVAL_UNLOCK_HEROES, FIRST_WIN_COINS, applyXP, streakBonus } = require('./economy');
+const { legaciesUnlockedCount, legacyAchievements, legaciesUnlockedBy } = require('./looks');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAILY_GROUPS = ['play', 'win', 'battle'];
@@ -98,8 +99,12 @@ class ProgressService {
 
   // How many of these hero names are enabled heroes (a disabled hero counts for nothing).
   enabledCount(names) {
-    const enabled = new Set(this.getHeroes().filter(h => !h.disabled).map(h => h.name));
+    const enabled = new Set(this.enabledNames());
     return (names || []).filter(name => enabled.has(name)).length;
+  }
+
+  enabledNames() {
+    return this.getHeroes().filter(h => !h.disabled).map(h => h.name);
   }
 
   // Chooses and stores the day's dailies and the week's weekly when none are stored yet. The choice is seeded
@@ -210,7 +215,7 @@ class ProgressService {
     return this.runExclusive(credit.userId, () => this._recordBattle(credit));
   }
 
-  async _recordBattle({ userId, mode, ending, wentSecond, team, tally }) {
+  async _recordBattle({ userId, mode, ending, wentSecond, team, tally, legacy }) {
     const date = this.now();
     await this._backfill(userId);
 
@@ -225,6 +230,15 @@ class ProgressService {
 
     const counts = (tally && tally.counters) || {};
     const pending = [];
+    // Each hero's legacy stats (looks.js), before the achievements read "Unlock legacies". A legacy a hero reaches
+    // in this battle is its legacy achievement done: its reward is the legacy, shown as a reveal (no shards).
+    if (legacy) {
+      const before = await this.database.getUserById(userId);
+      await this.database.addHeroLegacy(userId, legacy);
+      for (const { hero, legacy: l, value } of legaciesUnlockedBy(before, legacy)) {
+        pending.push({ kind: 'achievement', payload: legacyReveal(l, hero, value, before.shards || 0) });
+      }
+    }
 
     // Counters
     if (won) {
@@ -357,6 +371,9 @@ class ProgressService {
       heroes_owned: this.enabledCount(user.available_heroes),
       holo_owned: this.enabledCount(user.holo_heroes),
       level: user.level || 1,
+      enchanted_owned: this.enabledCount(user.enchanted_heroes || []),
+      gilded_owned: this.enabledCount(user.gilded_heroes || []),
+      legacies_unlocked: legaciesUnlockedCount(user, this.enabledNames()),
     };
   }
 
@@ -432,6 +449,9 @@ class ProgressService {
       }
       tabs[a.tab].push(view);
     }
+    // Legacies: one line per legacy, its reward the legacy itself (not counted in the steps or the shards)
+    const user = await this.database.getUserById(userId);
+    tabs.legacies = legacyAchievements(user, this.enabledNames());
     return { tabs, stepsDone, stepsTotal, shardsEarned };
   }
 
@@ -511,6 +531,23 @@ function questReveal({ quest, before, after, done }, totalsBefore) {
 function stepLabel(a, stepIndex) {
   const target = String(a.steps[stepIndex]).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   return `${a.text}: ${target}${a.unit ? ` ${a.unit}` : ''}`;
+}
+
+// A legacy unlocked for a hero: an achievement reveal as strong as a hard feat, paying the legacy, not shards.
+function legacyReveal(l, hero, value, shardsBefore) {
+  return {
+    kind: 'achievement',
+    achievementId: `l_${l.key}`,
+    tab: 'legacies',
+    text: l.text,
+    strength: 'hard',
+    step: null,
+    stepTarget: null,
+    shards: 0,
+    totalsBefore: { shards: shardsBefore },
+    hero,
+    legacy: { key: l.key, value },
+  };
 }
 
 function achievementReveal(a, stepIndex, shards, shardsBefore) {

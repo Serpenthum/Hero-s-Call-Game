@@ -34,6 +34,7 @@ const { rollSpecialPack } = require('./packs');
 // Battles that pay coins (and XP) by how each player's battle ended; other modes keep their own payouts
 const BATTLE_COIN_MODES = new Set(['random', 'draft']);
 const { tallyBattle } = require('./tally');
+const { stampLooks, tallyLegacy } = require('./looks');
 // Battles that count for quests, bonuses and achievements (never a friend room). Named here on purpose:
 // PVP_MODES includes Gauntlet, which does not count; neither does the tutorial.
 const PROGRESS_MODES = new Set(['random', 'draft', 'survival']);
@@ -51,16 +52,12 @@ const debugLog = DEBUG ? console.log.bind(console) : () => {};
 // Draft Mode unlocks at this player level, and each ban-phase hand has this many heroes
 const DRAFT_HAND_SIZE = 5;
 
-// Copies of the heroes, each marked holo: true if its name is one of the owner's holographics, else
-// with no holo key at all (whatever the input said). Never touches the objects passed in.
-function stampHolo(heroes, holoNames) {
-  const holo = new Set(holoNames || []);
-  return heroes.map(hero => {
-    const copy = { ...hero };
-    if (holo.has(hero.name)) copy.holo = true;
-    else delete copy.holo;
-    return copy;
-  });
+// Copies of the heroes marked with the owner's equipped looks (looks.js stampLooks: holo, enchanted, gilded,
+// legacy), whatever the input said. `owner` is the owner's account, or a plain list of holographic names (older
+// callers and tests: holographics only). Never touches the objects passed in.
+function stampHolo(heroes, owner) {
+  const user = Array.isArray(owner) ? { available_heroes: owner, holo_heroes: owner } : owner || null;
+  return stampLooks(heroes, user);
 }
 
 class GameManager {
@@ -768,7 +765,7 @@ class GameManager {
     const owned = (user.available_heroes || [])
       .map(name => this.heroes.find(h => h.name === name))
       .filter(hero => hero && !hero.disabled);
-    return stampHolo(owned, user.holo_heroes);
+    return stampHolo(owned, user);
   }
 
   /**
@@ -8351,13 +8348,16 @@ class GameManager {
       if (!this.progress || !this.countsForProgress(game)) return settled;
       const players = game.players;
       const winnerSide = winnerId ? players.findIndex(p => p && p.id === winnerId) : -1;
-      const tally = tallyBattle({
+      const tallyInput = {
         log: game.log || [],
         teams: [0, 1].map(i => ((players[i] && players[i].team) || []).map(h => ({ name: h.name, hp: h.currentHP, maxHp: h.maxHP ?? h.HP }))),
         winnerSide: winnerSide >= 0 ? winnerSide : null,
         fullWin: reason === 'victory' && winnerSide >= 0,
         turnsTaken: game.turnsTaken || null,
-      });
+      };
+      const tally = tallyBattle(tallyInput);
+      // Each hero's legacy stats (looks.js); a win by surrender counts as a win
+      const legacy = tallyLegacy(tallyInput);
       // A forfeit during the draft has no battle: the win counts and nothing else does
       const battled = Array.isArray(game.turnsTaken);
       for (let side = 0; side < 2; side++) {
@@ -8373,6 +8373,7 @@ class GameManager {
             wentSecond: (game.firstPlayerIndex === 0 || game.firstPlayerIndex === 1) && game.firstPlayerIndex !== side,
             team: battled ? (player.team || []).map(h => h.name) : [],
             tally: battled ? tally[side] : { counters: {}, feats: [] },
+            legacy: battled ? legacy[side] : null,
           });
         } catch (error) {
           console.error(`❌ Error recording battle progress for user ${userId}:`, error);
@@ -8818,7 +8819,7 @@ class GameManager {
     
     const team = templates.map(template => this.resetHeroToOriginalState(template));
     // runId: the run this team plays in, stamped on the match's player so its result lands on that run only
-    return { success: true, team: stampHolo(team, user.holo_heroes), runId: state.run };
+    return { success: true, team: stampHolo(team, user), runId: state.run };
   }
 
   /**

@@ -326,3 +326,26 @@ describe('the day-one credit', () => {
     assert.equal((await counters(b)).wins, 4);
   });
 });
+
+describe('hero legacy stats', () => {
+  test('a real battle saves each hero\'s wins and defeats, by side', async () => {
+    const game = strikeBattle();
+    hit('p0', 'Fighter');
+    gm.endTurn('p0');
+    gm.endTurn('p1');
+    hit('p0', 'Swordsman');
+    gm.endTurn('p0');
+    gm.endTurn('p1');
+    hit('p0', 'Brawler');
+    assert.equal(game.phase, 'ended', 'precondition: the last blow won the battle');
+    await game.progressSettled;
+    const mine = (await database.getUserById(a)).hero_legacy;
+    const theirs = (await database.getUserById(b)).hero_legacy;
+    assert.deepEqual([mine.Reaper.wins, mine.Ranger.wins, mine.Cleric.wins], [1, 1, 1]);
+    // Turns rotate through the team: Reaper, Ranger and Cleric each struck one blow
+    assert.deepEqual([mine.Reaper.defeats, mine.Ranger.defeats, mine.Cleric.defeats], [1, 1, 1]);
+    assert.equal(mine.Reaper.lone_wins, undefined, 'all three stood: not a lone win');
+    assert.deepEqual([theirs.Fighter?.taunt_taken, theirs.Swordsman?.taunt_taken], [undefined, undefined], 'no taunts: no Tank damage');
+    assert.equal(theirs.Fighter?.wins, undefined, 'the losing side has no wins');
+  });
+});

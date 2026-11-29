@@ -6,6 +6,7 @@ import type { RevealPhase } from '../../lobby/useLobbyReveals';
 import { ACHIEVEMENT_FX_MS, SHARD_FX_MS, SUMMARY_FX_MS, summaryTimes } from '../../lobby/revealTimings';
 import { plaquePieces, showShardAmount, type PlaqueKind, type PlaquePieces } from '../../lobby/shardFlight';
 import '../../styles/AchievementReveal.css';
+import { plaqueText } from '../../cards/looks';
 
 interface AchievementRevealProps {
   reveal: Reveal;
@@ -103,7 +104,8 @@ const AchievementReveal: React.FC<AchievementRevealProps> = ({ reveal, phase, st
     const root = rootRef.current;
     if (!root || !strength) return;
     const lobby = root.closest('.lobby') ?? document;
-    if (still) return showShardAmount(root, lobby, strength, shards);
+    // A legacy pays no shards: nothing to show over the Binder tile
+    if (still) return shards > 0 ? showShardAmount(root, lobby, strength, shards) : undefined;
     const made = plaquePieces({ root, lobby, strength, shards, shardCount });
     pieces.current = made;
     return () => {
@@ -183,7 +185,8 @@ const AchievementReveal: React.FC<AchievementRevealProps> = ({ reveal, phase, st
     );
   }
 
-  const kicker = reveal.strength === 'normal' ? `Step ${reveal.step ?? 1}` : KICKER[reveal.strength];
+  const legacy = reveal.legacy;
+  const kicker = legacy ? 'Legacy unlocked' : reveal.strength === 'normal' ? `Step ${reveal.step ?? 1}` : KICKER[reveal.strength];
   const parts = [
     reveal.hero,
     reveal.tab === 'rare' ? 'Rare feat' : null,
@@ -223,7 +226,9 @@ const AchievementReveal: React.FC<AchievementRevealProps> = ({ reveal, phase, st
                 <span className="ach-line ach-plaque-name" style={line(1)}>{reveal.text}</span>
                 {sub && <span className="ach-line ach-plaque-sub" style={line(2)}>{sub}</span>}
               </span>
-              <span className="ach-plaque-shards"><Shard /><span>+{reveal.shards}<span className="ach-word"> shards</span></span></span>
+              {legacy
+                ? <span className={`ach-plaque-legacy ach-legacy-${legacy.key}`}>{plaqueText(legacy)}</span>
+                : <span className="ach-plaque-shards"><Shard /><span>+{reveal.shards}<span className="ach-word"> shards</span></span></span>}
             </div>
           </div>
         </div>

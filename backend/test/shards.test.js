@@ -184,7 +184,7 @@ describe('craftHolo', () => {
     const id = await createUser(database, 'holo1', { heroes: ['Fighter', 'Bard'], victoryPoints: 30 });
     await setShards(database, id, HOLO_CRAFT_PRICE + 7);
     const result = await database.craftHolo(id, 'Bard', HOLO_CRAFT_PRICE);
-    assert.deepEqual(result, { success: true, shards: 7, holo_heroes: ['Bard'] });
+    assert.deepEqual(result, { success: true, shards: 7, holo_heroes: ['Bard'], hero_looks: { Bard: { rarity: 'holo' } } });
     const user = await database.getUserById(id);
     assert.equal(user.shards, 7);
     assert.deepEqual(user.holo_heroes, ['Bard']);

@@ -65,6 +65,10 @@ export interface Hero {
   Special: Ability[];
   disabled?: boolean; // Whether hero is disabled/not available in game
   holo?: boolean;
+  // Hero looks the server stamps on match heroes (cards/looks.ts)
+  enchanted?: boolean;
+  gilded?: boolean;
+  legacy?: { key: 'veteran' | 'venomous' | 'executioner' | 'tank' | 'laststand'; value: number };
   
   // Runtime properties
   currentHP?: number;
@@ -296,7 +300,7 @@ export interface AchievementRevealData {
   id: number;
   kind: 'achievement';
   achievementId: string;
-  tab: 'general' | 'heroes' | 'rare';
+  tab: 'general' | 'heroes' | 'rare' | 'legacies';
   text: string;
   strength: AchievementStrength;
   step: number | null; // careers only: the step reached, from 1
@@ -304,6 +308,7 @@ export interface AchievementRevealData {
   shards: number;
   totalsBefore: { shards: number };
   hero?: string;
+  legacy?: { key: 'veteran' | 'venomous' | 'executioner' | 'tank' | 'laststand'; value: number }; // a legacy unlocked (no shards)
 }
 
 // The day-one credit for play before achievements existed: one plaque, no strength
@@ -351,8 +356,23 @@ export interface AchievementView {
   shards: number; // a career's next step (0 when all are done), or the feat's pay
 }
 
+// A legacy's line in the Achievements book (Legacies tab): its reward is the legacy, for each hero that reaches it
+export interface LegacyAchievementView {
+  id: string; // 'l_<legacy>'
+  kind: 'legacy';
+  legacy: 'veteran' | 'venomous' | 'executioner' | 'tank' | 'laststand';
+  name: string;
+  text: string;
+  target: number;
+  heroes: string[] | null; // the heroes that can earn it (null: every hero)
+  progress: { hero: string; value: number; done: boolean }[]; // owned heroes that can earn it, unlocked first
+  unlocked: number;
+  done: boolean;
+}
+
 export interface AchievementsView {
-  tabs: { general: AchievementView[]; heroes: AchievementView[]; rare: AchievementView[] };
+  // legacies: missing from servers before hero looks
+  tabs: { general: AchievementView[]; heroes: AchievementView[]; rare: AchievementView[]; legacies?: LegacyAchievementView[] };
   stepsDone: number;
   stepsTotal: number;
   shardsEarned: number;

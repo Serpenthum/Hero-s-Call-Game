@@ -1,0 +1,608 @@
+/* The binder's customize window for an owned hero: card on the left, Border / Rarity / Legacy on the right.
+   From the approved mockup (docs/superpowers/specs/2026-11-29-hero-looks-mockup.html). The binder is a size
+   container: 100cqw / 100cqh are its own width and height. Sideways phones (844x390, 640x360) keep the two
+   columns with compact tiles; upright screens stack them. */
+
+.binder-large.binder-custom {
+  padding: calc(var(--safe-top) + 8px) calc(var(--safe-right) + 8px) calc(var(--safe-bottom) + 8px) calc(var(--safe-left) + 8px);
+  box-sizing: border-box;
+}
+
+.custom-win {
+  --custom-card: min(280px, calc((100cqh - var(--safe-top) - var(--safe-bottom) - 96px) * 260 / 391));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(880px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--brass) 45%, transparent);
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--leather-hi) 60%, transparent), transparent 60%),
+    linear-gradient(180deg, var(--walnut), var(--draft-bar-bottom));
+  box-shadow: 0 1.4em 3em var(--shade), inset 0 1px 0 color-mix(in srgb, var(--brass-hi) 25%, transparent);
+  color: var(--bone);
+  font-family: var(--font-ui);
+  cursor: default;
+}
+
+.custom-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 9px 18px;
+  border-bottom: 1px solid color-mix(in srgb, var(--brass) 25%, transparent);
+}
+
+.custom-head h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font: 600 1.7rem/1 var(--font-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.custom-head h3 small {
+  display: block;
+  margin-top: 3px;
+  color: var(--bone-dim);
+  font: italic 400 0.9rem/1 var(--font-label);
+}
+
+.custom-fav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--fav-gold) 50%, transparent);
+  border-radius: 999px;
+  color: var(--bone);
+  background: transparent;
+  font: 700 0.9rem/1 var(--font-ui);
+  cursor: pointer;
+}
+
+.custom-fav .binder-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--fav-gold-edge);
+}
+
+.custom-fav[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--fav-gold) 16%, transparent);
+}
+
+.custom-fav[aria-pressed='true'] .binder-icon {
+  color: var(--fav-gold);
+}
+
+.custom-wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px 4px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card-black) 35%, transparent);
+  font: 700 0.95rem/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.custom-wallet .shard-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* The close X sits in the header here, not in the binder's corner */
+.binder-custom .binder-large-close.custom-close {
+  position: static;
+  flex: none;
+}
+
+.custom-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 22px;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 18px 22px;
+}
+
+.binder-custom .custom-cardwrap {
+  align-self: start;
+}
+
+.binder-custom .binder-large-card.hero-card.hero-layout-card {
+  --card-w: var(--custom-card);
+}
+
+.custom-preview-tag {
+  position: absolute;
+  top: 42%;
+  right: -6px;
+  left: -6px;
+  z-index: 12;
+  padding: 6px 0;
+  color: var(--card-ink);
+  background: color-mix(in srgb, var(--brass-hi) 92%, transparent);
+  box-shadow: 0 3px 8px var(--shade);
+  font: 800 0.85rem/1 var(--font-ui);
+  letter-spacing: 0.2em;
+  text-align: center;
+  text-transform: uppercase;
+  transform: rotate(-8deg);
+  pointer-events: none;
+}
+
+.custom-groups {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.custom-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+
+.custom-group h4 {
+  margin: 0;
+  color: var(--brass-hi);
+  font: 600 1.45rem/1 var(--font-display);
+}
+
+.custom-craft {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px dashed color-mix(in srgb, var(--gild-2) 60%, transparent);
+  border-radius: 999px;
+  color: var(--gild-2);
+  background: transparent;
+  font: 700 0.82rem/1.2 var(--font-ui);
+  cursor: pointer;
+}
+
+.custom-craft .shard-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.custom-opts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 10px;
+}
+
+.custom-opt {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 8px 8px 9px;
+  border: 1px solid color-mix(in srgb, var(--bone) 16%, transparent);
+  border-radius: 10px;
+  color: var(--bone);
+  background: color-mix(in srgb, var(--card-black) 28%, transparent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.custom-opt:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--brass-hi) 60%, transparent);
+}
+
+.custom-opt:disabled {
+  cursor: default;
+}
+
+.custom-opt[aria-checked='true'] {
+  border-color: var(--brass-hi);
+  background: color-mix(in srgb, var(--brass) 18%, color-mix(in srgb, var(--card-black) 30%, transparent));
+  box-shadow: inset 0 0 0 1px var(--brass-hi);
+}
+
+.custom-opt b {
+  font: 700 0.95rem/1.2 var(--font-ui);
+}
+
+.custom-opt small {
+  color: var(--bone-dim);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.custom-ok {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  color: var(--card-ink);
+  background: var(--brass-hi);
+}
+
+.custom-sw {
+  position: relative;
+  height: 46px;
+  margin-bottom: 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--card-ink);
+}
+
+.custom-sw.sw-none,
+.custom-sw.sw-legacy-none {
+  background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--card-white) 4%, transparent) 0 6px, transparent 6px 12px), var(--card-ink);
+}
+
+.custom-sw.sw-none::after,
+.custom-sw.sw-legacy-none::after {
+  content: '';
+  position: absolute;
+  inset: 10px 32%;
+  border: 2px solid var(--brass);
+  border-radius: 4px;
+}
+
+.custom-sw.sw-gilded::after {
+  content: '';
+  position: absolute;
+  inset: 7px 30%;
+  padding: 4px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, var(--gild-1), var(--gild-2) 25%, var(--gild-3) 50%, var(--gild-1) 65%, var(--gild-4));
+  mask: linear-gradient(var(--card-black) 0 0) content-box exclude, linear-gradient(var(--card-black) 0 0);
+  -webkit-mask: linear-gradient(var(--card-black) 0 0) content-box, linear-gradient(var(--card-black) 0 0);
+  -webkit-mask-composite: xor;
+}
+
+.custom-sw.sw-plain {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--bone) 22%, var(--card-ink)), var(--card-ink));
+}
+
+.custom-sw.sw-holo {
+  background: linear-gradient(115deg, var(--leather), var(--holo-pink) 30%, var(--holo-yellow) 42%, var(--holo-mint) 54%, var(--holo-blue) 66%, var(--holo-violet) 78%, var(--walnut));
+  background-size: 200% 100%;
+  animation: custom-drift 5s ease-in-out infinite alternate;
+}
+
+@keyframes custom-drift {
+  to { background-position: 100% 0; }
+}
+
+.custom-sw.sw-enchanted {
+  --sw-aura: var(--enchanted-silver);
+  background:
+    radial-gradient(circle at 30% 70%, var(--card-white) 0 1px, transparent 2px),
+    radial-gradient(circle at 70% 40%, var(--card-white) 0 1.2px, transparent 2.5px),
+    radial-gradient(circle at 55% 80%, var(--card-white) 0 1px, transparent 2px),
+    radial-gradient(ellipse at 50% 100%, var(--sw-aura), var(--card-ink) 75%);
+}
+
+.custom-sw.aura-veteran { --sw-aura: var(--legacy-veteran); }
+.custom-sw.aura-venomous { --sw-aura: var(--legacy-venomous); }
+.custom-sw.aura-executioner { --sw-aura: var(--legacy-executioner); }
+.custom-sw.aura-tank { --sw-aura: var(--legacy-tank); }
+.custom-sw.aura-laststand { --sw-aura: var(--legacy-laststand); }
+
+.custom-sw.sw-legacy {
+  display: grid;
+  place-items: center;
+}
+
+.custom-sw.sw-legacy-veteran { --plaque: var(--legacy-veteran); }
+.custom-sw.sw-legacy-venomous { --plaque: var(--legacy-venomous); }
+.custom-sw.sw-legacy-executioner { --plaque: var(--legacy-executioner); }
+.custom-sw.sw-legacy-tank { --plaque: var(--legacy-tank); }
+.custom-sw.sw-legacy-laststand { --plaque: var(--legacy-laststand); }
+
+.custom-sw.sw-legacy:not(.sw-legacy-none) {
+  background: radial-gradient(circle at 50% 70%, color-mix(in srgb, var(--plaque) 22%, transparent), var(--card-ink) 75%);
+}
+
+.custom-sw.sw-legacy:not(.sw-legacy-none) i {
+  width: 62%;
+  height: 13px;
+  border: 1px solid color-mix(in srgb, var(--plaque) 40%, var(--card-black));
+  border-radius: 3px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--plaque) 55%, var(--card-white)), var(--plaque) 55%, color-mix(in srgb, var(--plaque) 60%, var(--card-black)));
+  box-shadow: 0 2px 4px var(--card-black);
+}
+
+.custom-message {
+  margin: 0;
+  color: var(--ember-hi);
+  font-size: 0.92rem;
+}
+
+/* The holographic forge's note under the options */
+.custom-forge-note {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--brass) 35%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card-black) 30%, transparent);
+}
+
+.custom-forge-note p,
+.custom-forge-note h3 {
+  margin: 0;
+}
+
+/* ---- The craft pop-ups ---- */
+.custom-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--card-black) 55%, transparent);
+  cursor: default;
+}
+
+.custom-pop {
+  display: grid;
+  gap: 12px;
+  width: min(340px, 100%);
+  padding: 18px 18px 16px;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--gild-2) 60%, transparent);
+  border-radius: 14px;
+  color: var(--bone);
+  background: linear-gradient(180deg, var(--leather-hi), var(--walnut));
+  box-shadow: 0 1em 2.4em color-mix(in srgb, var(--card-black) 65%, transparent);
+}
+
+.custom-pop h4 {
+  margin: 0;
+  color: var(--gild-2);
+  font: 600 1.6rem/1 var(--font-display);
+}
+
+.custom-pop p {
+  margin: 0;
+  color: var(--bone-dim);
+  font-size: 0.93rem;
+}
+
+.custom-pop p b {
+  color: var(--bone);
+}
+
+.custom-nw {
+  white-space: nowrap;
+}
+
+.custom-nw .shard-icon {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
+
+.custom-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.custom-fine {
+  font-size: 0.82rem !important;
+}
+
+/* ---- Crafting Gilded: shards fly in, gold traces the frame, a flash and sparks, the corners pop in ---- */
+@property --custom-trace {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.custom-fly-shard {
+  position: fixed;
+  z-index: 70;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 3px 9px 3px 9px;
+  background: linear-gradient(135deg, var(--shard-hot), var(--shard) 50%, var(--shard-deep));
+  box-shadow: 0 0 6px var(--shard);
+  pointer-events: none;
+}
+
+.binder-custom.gild-shards .binder-large-card,
+.binder-custom.gild-trace .binder-large-card {
+  animation: custom-heat 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes custom-heat {
+  to { filter: drop-shadow(0 0 1.2em color-mix(in srgb, var(--gild-2) 55%, transparent)); }
+}
+
+.custom-gild-trace,
+.custom-gild-burst {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  border-radius: calc(var(--custom-card) * 0.0375);
+  pointer-events: none;
+}
+
+.custom-gild-ring,
+.custom-gild-head {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  animation: custom-trace 1.25s cubic-bezier(0.45, 0.05, 0.4, 1) forwards;
+}
+
+.custom-gild-ring {
+  mask: conic-gradient(var(--card-black) var(--custom-trace), transparent var(--custom-trace));
+  -webkit-mask: conic-gradient(var(--card-black) var(--custom-trace), transparent var(--custom-trace));
+}
+
+.custom-gild-head {
+  filter: blur(1px) drop-shadow(0 0 8px var(--gild-1)) drop-shadow(0 0 16px var(--gild-2));
+}
+
+.custom-gild-ring i,
+.custom-gild-head i {
+  position: absolute;
+  inset: 0;
+  padding: calc(var(--custom-card) * 0.015);
+  border-radius: inherit;
+  mask: linear-gradient(var(--card-black) 0 0) content-box exclude, linear-gradient(var(--card-black) 0 0);
+  -webkit-mask: linear-gradient(var(--card-black) 0 0) content-box, linear-gradient(var(--card-black) 0 0);
+  -webkit-mask-composite: xor;
+}
+
+.custom-gild-ring i {
+  background: linear-gradient(135deg, var(--gild-1), var(--gild-2) 18%, var(--gild-3) 40%, var(--gild-1) 55%, var(--gild-2) 70%, var(--gild-4));
+}
+
+.custom-gild-head i {
+  inset: -2px;
+  padding: calc(var(--custom-card) * 0.03);
+  background: conic-gradient(from calc(var(--custom-trace) - 28deg), transparent 0deg, color-mix(in srgb, var(--gild-1) 40%, transparent) 18deg, var(--card-white) 27deg, transparent 29deg);
+  animation: custom-trace 1.25s cubic-bezier(0.45, 0.05, 0.4, 1) forwards;
+}
+
+@keyframes custom-trace {
+  to { --custom-trace: 360deg; }
+}
+
+.custom-gild-flash {
+  position: absolute;
+  inset: -10%;
+  border-radius: 1em;
+  background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--card-white) 95%, transparent), color-mix(in srgb, var(--gild-2) 55%, transparent) 40%, transparent 70%);
+  mix-blend-mode: screen;
+  animation: custom-flash 0.7s ease-out forwards;
+}
+
+@keyframes custom-flash {
+  0% { opacity: 0; transform: scale(0.8); }
+  18% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.15); }
+}
+
+.custom-gild-burst {
+  font-size: calc(var(--custom-card) / 20);
+}
+
+.custom-gild-burst i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0.6em;
+  height: 0.6em;
+  margin: -0.3em 0 0 -0.3em;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--card-white), var(--gild-2) 45%, transparent 70%);
+  animation: custom-spark 0.9s cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
+}
+
+@keyframes custom-spark {
+  from { transform: translate(0, 0) scale(1.2); opacity: 1; }
+  to { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; }
+}
+
+.binder-custom .is-just-gilded .card-filigree {
+  animation: custom-pop-in 0.55s cubic-bezier(0.2, 1.8, 0.45, 1) backwards;
+}
+
+.binder-custom .is-just-gilded .card-filigree-tr { animation-delay: 0.08s; }
+.binder-custom .is-just-gilded .card-filigree-br { animation-delay: 0.16s; }
+.binder-custom .is-just-gilded .card-filigree-bl { animation-delay: 0.24s; }
+
+@keyframes custom-pop-in {
+  from { opacity: 0; scale: 0.2; }
+}
+
+.binder-custom .is-just-gilded .card-hero-name {
+  animation: custom-gold-name 0.9s ease-out;
+}
+
+@keyframes custom-gold-name {
+  from { filter: drop-shadow(0 0 0.6em var(--gild-1)) brightness(1.8); }
+}
+
+/* ---- Small screens ---- */
+/* Short screens (sideways phones): smaller type, compact tiles three or four across */
+@container (max-height: 520px) {
+  .custom-win {
+    --custom-card: min(240px, calc((100cqh - var(--safe-top) - var(--safe-bottom) - 80px) * 260 / 391));
+  }
+
+  .custom-head { padding: 6px 10px 6px 14px; }
+  .custom-head h3 { font-size: 1.35rem; }
+  .custom-head h3 small { font-size: 0.78rem; }
+  .custom-fav { width: 32px; height: 32px; padding: 0; justify-content: center; }
+  .custom-fav span { display: none; }
+  .custom-body { gap: 14px; padding: 10px 12px 18px; }
+  .custom-groups { gap: 8px; }
+  .custom-group-head { margin-bottom: 4px; }
+  .custom-group h4 { font-size: 1.15rem; }
+  .custom-craft { padding: 2px 8px; font-size: 0.74rem; }
+  .custom-opts { grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 6px; }
+  .custom-opt { padding: 4px 5px 5px; border-radius: 8px; gap: 0; text-align: center; }
+  .custom-sw { height: 24px; margin-bottom: 3px; border-radius: 5px; }
+  .custom-opt b { font-size: 0.76rem; line-height: 1.15; }
+  .custom-opt small { font-size: 0.64rem; line-height: 1.15; }
+  .custom-ok { top: 6px; right: 6px; width: 15px; height: 15px; padding: 2px; }
+  .custom-sw.sw-none::after, .custom-sw.sw-legacy-none::after { inset: 4px 36%; }
+  .custom-sw.sw-gilded::after { inset: 3px 34%; padding: 3px; }
+  .custom-sw.sw-legacy:not(.sw-legacy-none) i { height: 8px; }
+}
+
+/* Upright screens: the card over the options */
+@container (max-width: 600px) {
+  .custom-win {
+    --custom-card: min(200px, calc(100cqw - 80px));
+  }
+
+  .custom-body {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+
+  .custom-groups {
+    justify-self: stretch;
+  }
+
+  .custom-fav { width: 34px; padding: 0; justify-content: center; }
+  .custom-fav span { display: none; }
+  .custom-opts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .custom-opt { padding: 5px 5px 6px; text-align: center; }
+  .custom-sw { height: 28px; }
+  .custom-opt b { font-size: 0.78rem; }
+  .custom-opt small { font-size: 0.66rem; }
+  .custom-ok { top: 7px; right: 7px; width: 15px; height: 15px; padding: 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .custom-sw.sw-holo,
+  .binder-custom .binder-large-card {
+    animation: none;
+  }
+}
+
+/* The window has its own wallet: the binder's shard chip steps back while it is open (the forge still reads its place) */
+.binder:has(.binder-custom) .binder-shards {
+  opacity: 0;
+}
+
+.custom-head h3 {
+  text-align: left;
+}

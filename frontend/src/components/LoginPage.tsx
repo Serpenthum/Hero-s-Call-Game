@@ -3,8 +3,9 @@ import '../styles/auth.css';
 import Icon from './ui/Icon';
 import config from '../config';
 import { setAuthToken } from '../authSession';
+import type { LooksAccount } from '../cards/looks';
 
-interface User {
+interface User extends LooksAccount {
   id: number;
   username: string;
   victory_points: number;

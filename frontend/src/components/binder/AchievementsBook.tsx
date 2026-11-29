@@ -1,4 +1,4 @@
-// The Binder's Achievements side: three tabs (General, Heroes, Rare feats) above a book that shows every
+// The Binder's Achievements side: tabs (General, Heroes, Rare feats, Legacies) above a book that shows every
 // achievement the server sent, with its steps, how far along it is and the shards it pays, and the status line.
 // The tabs go in the binder's top row, beside the Cards / Achievements buttons.
 // Look: docs/superpowers/specs/2026-11-28-quests-achievements-mockup.html, states book-general, book-heroes, book-rare.
@@ -14,9 +14,10 @@ import { NextIcon, PrevIcon } from './BinderIcons';
 import { BinderStatus } from './BinderStatus';
 import useBinderTurn, { TURN_MS } from './useBinderTurn';
 import { turnLayout } from './binderRules';
-import type { AchievementView, AchievementsView } from '../../types';
+import type { AchievementView, AchievementsView, LegacyAchievementView } from '../../types';
 
-export type AchievementsTab = 'general' | 'heroes' | 'rare';
+export type AchievementsTab = 'general' | 'heroes' | 'rare' | 'legacies';
+type BookEntry = AchievementView | LegacyAchievementView;
 
 interface AchievementsBookProps {
   view: AchievementsView;
@@ -24,8 +25,50 @@ interface AchievementsBookProps {
   onTab: (tab: AchievementsTab) => void;
 }
 
-const TAB_LABELS: Record<AchievementsTab, string> = { general: 'General', heroes: 'Heroes', rare: 'Rare feats' };
+const TAB_LABELS: Record<AchievementsTab, string> = { general: 'General', heroes: 'Heroes', rare: 'Rare feats', legacies: 'Legacies' };
 const TABS = Object.keys(TAB_LABELS) as AchievementsTab[];
+// The heroes a legacy's line lists by name (on a phone, on a computer); the rest are counted
+const LEGACY_HEROES_SHOWN = { phone: 4, computer: 10 };
+
+const listOf = (view: AchievementsView, tab: AchievementsTab): BookEntry[] =>
+  (tab === 'legacies' ? view.tabs.legacies ?? [] : view.tabs[tab]);
+
+// A legacy's line: the legacy's own plaque, what it asks, its reward, and how far each of your heroes has got
+const LegacyEntry: React.FC<{ a: LegacyAchievementView; computer: boolean }> = ({ a, computer }) => {
+  const shown = a.progress.slice(0, computer ? LEGACY_HEROES_SHOWN.computer : LEGACY_HEROES_SHOWN.phone);
+  const more = a.progress.length - shown.length;
+  return (
+    <div className={`ae ae--legacy ae-legacy-${a.legacy}${a.done ? ' is-done' : ''}`} data-id={a.id} data-kind="legacy">
+      <div className="ae-top">
+        <span className="ae-legacy-plaque">{a.name}</span>
+        <span className="ae-name">{a.text}</span>
+      </div>
+      <span className="ae-legacy-reward">
+        Reward: the {a.name} legacy on that hero{a.unlocked > 0 ? ` · unlocked on ${a.unlocked} ${a.unlocked === 1 ? 'hero' : 'heroes'}` : ''}
+      </span>
+      {shown.length > 0 ? (
+        <ul className="ae-legacy-heroes">
+          {shown.map(h => (
+            <li key={h.hero} className={h.done ? 'is-done' : undefined}>
+              <b>{h.hero}</b>
+              <span className="ae-legacy-bar" aria-hidden="true">
+                <i style={{ '--p': Math.min(1, h.value / a.target) } as React.CSSProperties} />
+              </span>
+              <span className="ae-legacy-num">{h.done ? <><TickIcon />{fmt(h.value)}</> : `${fmt(h.value)} / ${fmt(a.target)}`}</span>
+            </li>
+          ))}
+          {more > 0 && <li className="ae-legacy-more">and {more} more {more === 1 ? 'hero' : 'heroes'}</li>}
+        </ul>
+      ) : (
+        <span className="ae-state">{a.heroes ? `Only ${listNames(a.heroes)} can earn this.` : 'Own a hero to start.'}</span>
+      )}
+    </div>
+  );
+};
+
+function listNames(names: string[]): string {
+  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
 
 // Entries a page: 4 on a phone, 6 on a computer (the binder's computer size), 2 rare feats at any size
 const PHONE_PER_PAGE = 4;
@@ -141,9 +184,9 @@ const Entry = React.memo<{ a: AchievementView; rare: boolean }>(({ a, rare }) =>
 Entry.displayName = 'AchievementEntry';
 
 // One page: its entries in rows, the empty rows left blank
-const Page = React.memo<{ entries: AchievementView[]; rows: number; rare: boolean }>(({ entries, rows, rare }) => (
+const Page = React.memo<{ entries: BookEntry[]; rows: number; rare: boolean; computer: boolean }>(({ entries, rows, rare, computer }) => (
   <div className={`abook-page${rare ? ' abook-page--rare' : ''}`} style={{ '--abook-rows': rows } as React.CSSProperties}>
-    {entries.map(a => <Entry key={a.id} a={a} rare={rare} />)}
+    {entries.map(a => (a.kind === 'legacy' ? <LegacyEntry key={a.id} a={a} computer={computer} /> : <Entry key={a.id} a={a} rare={rare} />))}
   </div>
 ));
 Page.displayName = 'AchievementsPage';
@@ -154,8 +197,9 @@ interface Sheet { spread: number; role: 'flat' | 'front' | 'back' }
 export const AchievementsBook: React.FC<AchievementsBookProps> = ({ view, tab, onTab }) => {
   const computer = useMatches(COMPUTER);
   const rare = tab === 'rare';
-  const per = rare ? RARE_PER_PAGE : computer ? COMPUTER_PER_PAGE : PHONE_PER_PAGE;
-  const list = view.tabs[tab];
+  // Legacies take two to a page as rare feats do: each lists its heroes
+  const per = rare || tab === 'legacies' ? RARE_PER_PAGE : computer ? COMPUTER_PER_PAGE : PHONE_PER_PAGE;
+  const list = listOf(view, tab);
   const spreads = Math.max(1, Math.ceil(list.length / (2 * per)));
 
   // The spread showing, for the tab it was turned on: a new tab opens on its first spread
@@ -166,7 +210,7 @@ export const AchievementsBook: React.FC<AchievementsBookProps> = ({ view, tab, o
 
   // A spread's two pages, worked out once per list so a page's props stay the same from one render to the next
   const pagesOf = useMemo(() => {
-    const cache = new Map<number, [AchievementView[], AchievementView[]]>();
+    const cache = new Map<number, [BookEntry[], BookEntry[]]>();
     return (s: number) => {
       let pages = cache.get(s);
       if (!pages) {
@@ -224,9 +268,9 @@ export const AchievementsBook: React.FC<AchievementsBookProps> = ({ view, tab, o
 
   const tabs = (
     <div className="abook-tabs" role="group" aria-label="Achievement lists">
-      {TABS.map(t => (
+      {TABS.filter(t => t !== 'legacies' || view.tabs.legacies).map(t => (
         <button key={t} type="button" className={`abook-tab abook-tab--${t}`} aria-pressed={t === tab} onClick={() => onTab(t)}>
-          {TAB_LABELS[t]} <small className="abook-tab-count">{view.tabs[t].length}</small>
+          {TAB_LABELS[t]} <small className="abook-tab-count">{listOf(view, t).length}</small>
         </button>
       ))}
     </div>
@@ -249,7 +293,7 @@ export const AchievementsBook: React.FC<AchievementsBookProps> = ({ view, tab, o
                       key={sheet.spread}
                       className={`binder-side binder-side--${SIDE_NAME[side]}${sheet.role === 'flat' ? '' : ` binder-leaf binder-leaf--${sheet.role}`}`}
                     >
-                      <Page entries={pagesOf(sheet.spread)[side]} rows={per} rare={rare} />
+                      <Page entries={pagesOf(sheet.spread)[side]} rows={per} rare={rare} computer={computer} />
                       {sheet.role !== 'flat' && <div className="binder-shade" />}
                     </div>
                   ))}

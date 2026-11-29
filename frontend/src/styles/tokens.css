@@ -51,6 +51,19 @@
   --card-white: #fff;
   --card-text: #ece6d8;
 
+  /* Hero looks: the Gilded border's gold leaf, Enchanted's silver-white aura, and each legacy plaque's colour */
+  --gild-1: #fff3c4;
+  --gild-2: #f2c75c;
+  --gild-3: #a8741c;
+  --gild-4: #5e3d08;
+  --enchanted-silver: #e6edf5;
+  --legacy-veteran: #c9a45a;
+  --legacy-venomous: #6fc54a;
+  --legacy-executioner: #e0574a;
+  --legacy-tank: #8fb2d6;
+  --legacy-laststand: #f0a03c;
+  --plaque-ink: #16110a;
+
   /* Lobby mode cards: each mode's accent (top edge, icon, button) */
   --mode-random: #cfa95f;
   --mode-draft: #c9705a;
