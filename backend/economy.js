@@ -16,8 +16,12 @@ const CAREER_SHARDS = [10, 20, 40, 80, 150];
 const FEAT_SHARDS = { hard: 60, very_hard: 120 };
 // Survival is offered once a player owns this many heroes (a full run uses 7 wins x 3 heroes)
 const SURVIVAL_UNLOCK_HEROES = 21;
-// Survival run prize, by wins in the run (1 to 7).
-const SURVIVAL_PRIZE = { 1: 2, 2: 4, 3: 7, 4: 10, 5: 15, 6: 20, 7: 27 };
+// Coins paid to start a Survival run.
+const SURVIVAL_ENTRY = 20;
+// Survival run prize in coins, by wins in the run (0 to 7).
+const SURVIVAL_PRIZE = { 0: 0, 1: 5, 2: 10, 3: 20, 4: 30, 5: 45, 6: 60, 7: 80 };
+// Special packs won at the end of a Survival run, by wins (only 6 and 7 wins give any).
+const SURVIVAL_PACKS = { 6: 1, 7: 2 };
 
 // level x 25 up to level 20, then 500 for every level after; levels have no cap.
 function xpForNextLevel(level) {
@@ -89,5 +93,5 @@ function battleXP(ending) {
 module.exports = {
   LEVEL_UP_COINS, TUTORIAL_REWARD_COINS, QUEST_COINS, QUEST_XP, WEEKLY_QUEST_COINS, WEEKLY_QUEST_XP,
   FIRST_WIN_COINS, STREAK_COINS, STREAK_FROM, CAREER_SHARDS, FEAT_SHARDS, SURVIVAL_UNLOCK_HEROES,
-  SURVIVAL_PRIZE, xpForNextLevel, applyXP, endingFor, battleCoins, battleLine, battleXP, streakBonus,
+  SURVIVAL_ENTRY, SURVIVAL_PRIZE, SURVIVAL_PACKS, xpForNextLevel, applyXP, endingFor, battleCoins, battleLine, battleXP, streakBonus,
 };

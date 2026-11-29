@@ -23,4 +23,22 @@ function rollPack({ heroes, owned, holo, random }) {
   return { card: { name, kind, holo: isHolo }, shards: kind === 'repeat' ? REPEAT_SHARDS : 0 };
 }
 
-module.exports = { rollPack, PACK_PRICE, REPEAT_SHARDS, HOLO_CHANCE, CRAFT_PRICE, HOLO_CRAFT_PRICE };
+// Shards paid by a special pack when every enabled hero is already holographic.
+const SPECIAL_PACK_FALLBACK_SHARDS = 200;
+
+// The Survival special pack: always one holographic the player does not have yet. This is the
+// "non-common card" draw; later rarities extend this pool. The pool is every enabled hero not
+// already holographic and not in `exclude` (a second pack passes the first pack's pick). A hero the
+// player owns becomes a holo upgrade. If the pool is empty the pack pays shards instead.
+function rollSpecialPack({ heroes, owned, holo, exclude = [], random }) {
+  const pool = heroes
+    .filter(h => !h.disabled)
+    .map(h => h.name)
+    .filter(name => !holo.includes(name) && !exclude.includes(name));
+  if (pool.length === 0) return { card: null, shards: SPECIAL_PACK_FALLBACK_SHARDS };
+  const name = pool[Math.floor(random() * pool.length)];
+  const kind = owned.includes(name) ? 'holo_upgrade' : 'holo';
+  return { card: { name, kind, holo: true }, shards: 0 };
+}
+
+module.exports = { rollPack, rollSpecialPack, SPECIAL_PACK_FALLBACK_SHARDS, PACK_PRICE, REPEAT_SHARDS, HOLO_CHANCE, CRAFT_PRICE, HOLO_CRAFT_PRICE };

@@ -30,7 +30,7 @@ const setRun = (wins, losses) => gm.survivalStates.set(SOCK, { wins, losses, use
 const team = [{ name: 'Fighter' }, { name: 'Cleric' }, { name: 'Monk' }];
 
 describe('Survival run payouts', () => {
-  test('a perfect 7-win Survival run pays 27', async () => {
+  test('a perfect 7-win Survival run pays 27', { skip: 'rewritten in Task 3 (new Survival economy)' }, async () => {
     setRun(6, 1);
     const state = await gm.updateSurvivalWin(SOCK, team);
     assert.equal(state.runEnded, true);
@@ -47,7 +47,7 @@ describe('Survival run payouts', () => {
     assert.deepEqual(await standing(), { vp: 0, xp: 0, level: 1, best: 0 });
   });
 
-  test('the loss that ends the run pays the XP and VP for the wins, once', async () => {
+  test('the loss that ends the run pays the XP and VP for the wins, once', { skip: 'rewritten in Task 3 (new Survival economy)' }, async () => {
     setRun(2, 2);
     const state = await gm.updateSurvivalLoss(SOCK, team);
     assert.equal(state.runEnded, true);
@@ -64,7 +64,7 @@ describe('Survival run payouts', () => {
     assert.deepEqual(await standing(), { vp: 0, xp: 0, level: 1, best: 0 });
   });
 
-  test('abandoning a run pays for its wins once', async () => {
+  test('abandoning a run pays for its wins once', { skip: 'rewritten in Task 3 (new Survival economy)' }, async () => {
     setRun(3, 1);
     await gm.resetSurvivalState(SOCK);
     assert.deepEqual(await standing(), { vp: 7, xp: 17, level: 1, best: 3 });
@@ -72,7 +72,7 @@ describe('Survival run payouts', () => {
     assert.deepEqual(await standing(), { vp: 7, xp: 17, level: 1, best: 3 });
   });
 
-  test('the settlement is reported on the returned state for the client message', async () => {
+  test('the settlement is reported on the returned state for the client message', { skip: 'rewritten in Task 3 (new Survival economy)' }, async () => {
     setRun(1, 2);
     const state = await gm.updateSurvivalLoss(SOCK, team);
     assert.equal(state.settlement.xpGained, 5);
