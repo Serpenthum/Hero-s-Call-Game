@@ -132,7 +132,10 @@ the mockup. Where the mockup and the earlier audit differ, the mockup wins.
   includes the hero itself unless the card says otherwise (that is how the game treats Bless, Totemic Bond and Deflect).
 - **Attack:** "attack" means a basic attack; "attacks and abilities" means both. This is how the game works.
 - **Focus:** cards say "Focus", never "target" or "untargetable". Taunt reads "it must Focus Warden on its next turn".
-- **Key words get a capital:** Focus, Taunt, Poison, Silence, Defense, Accuracy, HP, Turret, Totem, Beast, Med Bot.
+- **Key words get a capital:** Focus, Taunt, Poison, Silence, Disarm, Stun, Defense, Accuracy, HP, Turret, Totem, Beast,
+  Med Bot.
+- **Status keywords (owner, 29 November):** Silence / Silenced: can't use abilities. Disarm / Disarmed: can't
+  make basic attacks. Stun / Stunned: both, can't attack or use abilities (no hero gives it yet).
 - **Stats:** "+1 Defense", "-1 Defense", "+1 Accuracy". Never "+1 to hit". Always "HP", never "health".
 - **How long:** "on its next turn", "until Ranger's next turn", "once per round", "once per game", or "permanently"
   when it outlasts the hero.
@@ -210,7 +213,7 @@ Strike, Swordsman Critical Strikes, Pyromancer Endless Burn.
 | Reaper | Soul Harvest | Deal 1D8 damage. If this defeats the target, heal Reaper to full HP. |
 | Reaper | Aura of Dread | While Reaper is alive, all enemies have -1 Defense. |
 | Plague Spreader | Poison Touch | Deal 1D4 damage and give the target that many Poison stacks. |
-| Dual Defender | Stun | Deal 1D4 damage. The target can't attack on its next turn. |
+| Dual Defender | Shield Bash | Deal 1D4 damage and Disarm the target through its next turn. (Was "Stun"; renamed 29 November.) |
 | Dual Defender | Defend | While Dual Defender is alive, the ally to its right uses Dual Defender's Defense. |
 | Ace | Stacked Deck | Deal 2D4 damage. On a crit, deal an extra 1D4 damage. |
 | Ace | Ace Up The Sleeve | When Ace rolls a 1 on an attack or ability, it automatically hits and crits. |
@@ -312,7 +315,8 @@ brackets are filled in by the game (the taunting hero, a count).
 | Taunted | `i-taunt` | debuff | Taunted: \<Warden\> | Must Focus \<Warden\> with attacks and abilities on its next turn. | When the taunt lands. Goes after its next turn, or when the taunter dies. |
 | Taunt coming (Paladin), new | `i-taunt`, dashed | debuff | Taunt coming | Will be taunted by \<Paladin\> at the end of this turn. | When Shield of Faith queues a taunt. Goes when it lands (becomes Taunted) or Paladin dies (fix a). |
 | Silenced | `i-silence` | debuff, turns | Silenced 1 | Can't use abilities for 1 more turn. | Silencer's Silence or the first-pick rule. Goes when it runs out. |
-| Stunned | `i-stun` | debuff, turns | Stunned 1 | Can't make basic attacks for 1 more turn. | Dual Defender's Stun. Goes when it runs out. |
+| Disarmed | `i-stun` | debuff, turns | Disarmed 1 | Can't make basic attacks for 1 more turn. | Dual Defender's Shield Bash. Goes when it runs out. |
+| Stunned | `i-stun` for now (own icon later) | debuff, turns | Stunned 1 | Can't attack or use abilities for 1 more turn. | No hero gives it yet. Goes when it runs out. |
 | Bribed | `i-bribe` | debuff | Bribed | Can't use its ability on Hoarder until Hoarder's next turn. | Offer Bribe. Goes at Hoarder's next turn or when Hoarder dies (fix k). No turn count. |
 | Guiding Bolt | `i-exposed` | debuff | Guiding Bolt | The next attack or ability roll against this hero has advantage. | Guiding Bolt hit. Goes when used up. |
 | Ride Down | `i-shoe` | debuff | Ride Down | Attacks against this hero have advantage. | Cavalier hits it. Goes when healed to full or Cavalier dies (fixes g, j). |

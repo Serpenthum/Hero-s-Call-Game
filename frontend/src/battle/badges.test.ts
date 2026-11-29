@@ -109,10 +109,17 @@ describe('getBadges', () => {
     });
   });
 
-  it('Stunned 1 says "1 more turn"', () => {
-    const b = only(getBadges(hero('Fighter', { disableAttack: { active: true, duration: 1 } })), 'stunned');
+  it('Disarmed 1 says "1 more turn"', () => {
+    const b = only(getBadges(hero('Fighter', { disableAttack: { active: true, duration: 1 } })), 'disarmed');
     expect(b).toMatchObject({
-      symbol: 'i-stun', rim: 'debuff', count: '1', short: 'Stunned 1', full: 'Can\'t make basic attacks for 1 more turn.',
+      symbol: 'i-stun', rim: 'debuff', count: '1', short: 'Disarmed 1', full: 'Can\'t make basic attacks for 1 more turn.',
+    });
+  });
+
+  it('Stunned 2 blocks attacks and abilities', () => {
+    const b = only(getBadges(hero('Fighter', { stun: { active: true, duration: 2 } })), 'stunned');
+    expect(b).toMatchObject({
+      symbol: 'i-stun', rim: 'debuff', count: '2', short: 'Stunned 2', full: 'Can\'t attack or use abilities for 2 more turns.',
     });
   });
 

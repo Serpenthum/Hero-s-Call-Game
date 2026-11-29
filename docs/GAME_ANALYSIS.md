@@ -87,7 +87,8 @@ Team order (left→right = index 0→2) is chosen in the setup phase and matters
 | **Poison** (stacks) | Assassin, Plague Spreader, Shroomguard | Deals `stacks` damage at the **end of the poisoned hero's own turn**. **Stacks never decay** — only Shroomguard's Cleansing Spores (one random ally) or Angel's resurrection clear them. Poison kills skip the Bomber explosion (no killer). Mech is immune (`Immunities`). |
 | **Taunt** | Warden, Mech (ability), Paladin (Shield of Faith, queued until end of the attacker's turn) | Forces target selection. Duration ticks down at the end of the taunted hero's turn. Removed if the taunter dies. |
 | **Silence** | Silencer, First Pick Disadvantage | Blocks abilities. Ticks down at the end of the silenced hero's turn. |
-| **Stun / disableAttack** | Dual Defender | Blocks basic attacks for the next turn. |
+| **Disarm / disableAttack** | Dual Defender (Shield Bash) | Blocks basic attacks for the next turn. |
+| **Stun / stun** | none yet | Blocks basic attacks and abilities (Silenced + Disarmed). |
 | **grantAdvantage** (Guiding Bolt) | Cleric | The next attack or ability roll against the target has advantage; consumed on use. |
 | **rideDownDebuff** | Cavalier (any damaging hit) | **Basic attacks** (not abilities) against the target have advantage **until it is healed to full HP or the Cavalier dies.** Effectively permanent. |
 | **Stat modifier** (Defense −1) | Ranger Piercing Shot | Expires at the start of the Ranger's next turn. Deleting it removes the whole `statModifiers.Defense` entry, so stacked sources would all vanish together. |
@@ -156,7 +157,7 @@ Stats are HP / AC / Accuracy / Basic attack. "Impl" notes how the code actually 
 | Brawler | 18 | 8 | +2 | 2D4 | — | Two basic attacks, no ability | |
 | Reaper | 17 | 6 | +1 | 1D8 | Soul Harvest 1D8; heal to full on kill | Enemies −1 AC | |
 | Plague Spreader | 15 | 6 | +1 | 1D6 | 1D4 + that many poison | Start of turn: **all other heroes, including allies**, take 1D4 | Self-damaging aura; best with high-HP allies. |
-| Dual Defender | 20 | 10 | +1 | 1D4 | 1D4 + target can't attack next turn | Ally to the right uses Dual Defender's AC | Copies AC *including* buffs at battle start. Restored on death. |
+| Dual Defender | 20 | 10 | +1 | 1D4 | Shield Bash: 1D4 + target is Disarmed (can't attack) next turn | Ally to the right uses Dual Defender's AC | Copies AC *including* buffs at battle start. Restored on death. |
 | Swordsman | 17 | 8 | +1 | 1D8 | Colossal Strike 1D8 | Crits on 17–20 | 20% crit rate; crits max the dice. |
 | Ace | 18 | 7 | +2 | 1D6 | Stacked Deck 2D4 (+1D4 on crit) | Natural 1 → auto-hit crit | Effectively a 10% crit rate. |
 | Elementalist | 17 | 6 | +2 | 1D6 | Thunderclap 1D4 target + 1D4 right neighbour | +1 AC per landed hit until next turn | |

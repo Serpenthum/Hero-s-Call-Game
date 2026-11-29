@@ -202,11 +202,17 @@ describe('hero achievements', () => {
     assert.equal(count(theirs), 0);
   });
 
-  test('Dual Defender: Stun enemies', () => {
+  test('Dual Defender: Disarm enemies', () => {
     const { M, F1, run, count } = cast('Dual Defender');
-    const [mine, theirs] = run([ability(M, 'Stun', [row(F1, 'hit', -2, { chips: [{ text: 'Stunned', tone: 'bad' }] })], { actionId: 1 })]);
+    const [mine, theirs] = run([ability(M, 'Shield Bash', [row(F1, 'hit', -2, { chips: [{ text: 'Disarmed', tone: 'bad' }] })], { actionId: 1 })]);
     assert.equal(count(mine), 1);
     assert.equal(count(theirs), 0);
+  });
+
+  test('Dual Defender: a game started before the rename still names the ability Stun', () => {
+    const { M, F1, run, count } = cast('Dual Defender');
+    const [mine] = run([ability(M, 'Stun', [row(F1, 'hit', -2, { chips: [{ text: 'Disarmed', tone: 'bad' }] })], { actionId: 1 })]);
+    assert.equal(count(mine), 1);
   });
 
   test('Elementalist: Hit 2 enemies with one Thunderclap', () => {

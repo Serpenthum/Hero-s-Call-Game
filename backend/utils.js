@@ -416,6 +416,16 @@ function processEndOfTurn(hero, dealPoisonDamage = null) {
     }
   }
 
+  // Handle stun duration (Stunned: can't attack or use abilities)
+  if (effects.stun && effects.stun.active && effects.stun.duration) {
+    effects.stun.duration--;
+    if (effects.stun.duration <= 0) {
+      debugLog(` ${hero.name} is no longer stunned!`);
+      effects.stun = null;
+      results.push({ type: 'stun_expired' });
+    }
+  }
+
   // Cavalier's Ride Down debuff persists until healed to full HP (handled elsewhere)
   // No automatic expiration needed here
 

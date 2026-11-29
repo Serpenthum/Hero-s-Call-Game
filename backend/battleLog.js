@@ -140,7 +140,7 @@ function statusChips(b, a) {
   if (poisonGain > 0) chips.push({ text: `Poison ${now.poison}`, tone: 'poison', gained: poisonGain, by: null });
   if (!was.silenced && now.silenced) chips.push({ text: 'Silenced', tone: 'bad' });
   if (now.taunt && (!was.taunt || was.taunt.target !== now.taunt.target)) chips.push({ text: `Taunted by ${now.taunt.target}`, tone: 'bad' });
-  if ((!was.disableAttack || !was.disableAttack.active) && now.disableAttack && now.disableAttack.active) chips.push({ text: 'Stunned', tone: 'bad' });
+  if ((!was.disableAttack || !was.disableAttack.active) && now.disableAttack && now.disableAttack.active) chips.push({ text: 'Disarmed', tone: 'bad' });
   if ((!was.stun || !was.stun.active) && now.stun && now.stun.active) chips.push({ text: 'Stunned', tone: 'bad' });
   const defWas = (was.statModifiers && was.statModifiers.Defense) || 0;
   const defNow = (now.statModifiers && now.statModifiers.Defense) || 0;
@@ -359,7 +359,7 @@ function build(game, kind, before, result, meta) {
   }
 
   // ---- what answered it: specials the engine named ----
-  const HIDDEN = new Set(['attack_roll', 'death', 'silence_expired', 'attack_disable_expired', 'taunt_expired', 'stat_modifier_expired', 'damage', 'heal', 'status_applied']);
+  const HIDDEN = new Set(['attack_roll', 'death', 'silence_expired', 'attack_disable_expired', 'stun_expired', 'taunt_expired', 'stat_modifier_expired', 'damage', 'heal', 'status_applied']);
   const AREA = new Set(['Aura of Death', 'Endless Burn', 'Poison Aura', 'Peace Treaty']);
   const auras = []; // each Poison Aura that fired: the log object that shows it (its actor is the Shroomguard)
   const auraSeen = new Set();

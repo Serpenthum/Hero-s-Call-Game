@@ -265,6 +265,17 @@ describe('BattlePhase focus', () => {
     expect(isDisabled(attack)).toBe(true);
   });
 
+  it('disables a disarmed Monk with attacks left', () => {
+    const html = renderWith(
+      { active: 'Barbarian', me: focused({ monkAttacksRemaining: 1 } as any) },
+      { disableAttack: { active: true, duration: 1 } },
+      'Monk'
+    );
+    const attack = button(html, 'Attack (1D6) (1 left)');
+    expect(attack).toContain('(Disarmed)');
+    expect(isDisabled(attack)).toBe(true);
+  });
+
   it('renders the Focus button from its state', () => {
     const warlock = HEROES.Warlock();
     const base = {

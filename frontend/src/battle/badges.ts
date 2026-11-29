@@ -5,7 +5,7 @@ import { isHeroAlive } from '../heroHealth';
 
 export type BadgeRim = 'buff' | 'debuff' | 'poison';
 export type BadgeKey = 'turrets' | 'totems' | 'medBots' | 'beast' | 'bloodbath' | 'frenzy' | 'desperateBlows'
-  | 'hidden' | 'arcaneShield' | 'windWall' | 'poison' | 'taunted' | 'tauntComing' | 'silenced' | 'stunned'
+  | 'hidden' | 'arcaneShield' | 'windWall' | 'poison' | 'taunted' | 'tauntComing' | 'silenced' | 'disarmed' | 'stunned'
   | 'bribed' | 'guidingBolt' | 'rideDown' | 'healthLink' | 'defenseDown' | 'arcaneMark';
 export interface Badge {
   key: BadgeKey;
@@ -25,8 +25,8 @@ export interface BadgeContext {
 const clamp = (n: number, max: number) => Math.max(1, Math.min(max, Math.floor(n)));
 const turns = (n: number) => `${n} more turn${n === 1 ? '' : 's'}`;
 
-// silenced / disableAttack come as `true` or `{ active, duration }`; returns the turns left (undefined = no count)
-function timed(v: boolean | { active: boolean; duration: number } | undefined): { on: boolean; left?: number } {
+// silenced / disableAttack / stun come as `true` or `{ active, duration }`; returns the turns left (undefined = no count)
+function timed(v: boolean | { active: boolean; duration?: number } | undefined): { on: boolean; left?: number } {
   if (v === true) return { on: true };
   if (v && typeof v === 'object' && v.active) {
     return { on: true, left: typeof v.duration === 'number' && v.duration > 0 ? v.duration : undefined };
@@ -143,13 +143,23 @@ export function getBadges(hero: Hero, ctx: BadgeContext = {}): Badge[] {
       full: n ? `Can't use abilities for ${turns(n)}.` : "Can't use abilities.",
     });
   }
-  const stun = timed(se.disableAttack);
+  const disarm = timed(se.disableAttack);
+  if (disarm.on) {
+    const n = disarm.left;
+    badges.push({
+      key: 'disarmed', symbol: 'i-stun', rim: 'debuff', ...(n ? { count: `${n}` } : {}),
+      short: n ? `Disarmed ${n}` : 'Disarmed',
+      full: n ? `Can't make basic attacks for ${turns(n)}.` : "Can't make basic attacks.",
+    });
+  }
+  // Stunned = Silenced and Disarmed. No hero gives it yet; it borrows the Disarmed icon for now.
+  const stun = timed(se.stun ?? undefined);
   if (stun.on) {
     const n = stun.left;
     badges.push({
       key: 'stunned', symbol: 'i-stun', rim: 'debuff', ...(n ? { count: `${n}` } : {}),
       short: n ? `Stunned ${n}` : 'Stunned',
-      full: n ? `Can't make basic attacks for ${turns(n)}.` : "Can't make basic attacks.",
+      full: n ? `Can't attack or use abilities for ${turns(n)}.` : "Can't attack or use abilities.",
     });
   }
   if (se.cannotTargetWithAbility) {

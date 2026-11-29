@@ -91,7 +91,7 @@ const HEROES = [
   career('Diplomat', 'Allies deal damage with Declare War', [30, 150, 600]),
   career('Dragon Rider', 'Defeat heroes with Fire Breath', [3, 15, 60]),
   career('Druid', 'Heal HP', [30, 150, 600]),
-  career('Dual Defender', 'Stun enemies', [10, 40, 150]),
+  career('Dual Defender', 'Disarm enemies', [10, 40, 150]),
   career('Elementalist', 'Hit 2 enemies with one Thunderclap', [10, 40, 150]),
   feat('Engineer', 'Turrets deal 10 damage in one battle', 'hard'),
   feat('Fighter', 'Defeat 2 heroes with one Cleave', 'hard'),

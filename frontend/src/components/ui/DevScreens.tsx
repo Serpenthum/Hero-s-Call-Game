@@ -150,7 +150,7 @@ function devAchievementBook(): AchievementsView {
     ['Diplomat', 'Allies deal damage with Declare War', [30, 150, 600]],
     ['Dragon Rider', 'Defeat heroes with Fire Breath', [3, 15, 60]],
     ['Druid', 'Heal HP', [30, 150, 600]],
-    ['Dual Defender', 'Stun enemies', [10, 40, 150]],
+    ['Dual Defender', 'Disarm enemies', [10, 40, 150]],
     ['Elementalist', 'Hit 2 enemies with one Thunderclap', [10, 40, 150]],
     ['Engineer', 'Turrets deal 10 damage in one battle', 'hard'],
     ['Fighter', 'Defeat 2 heroes with one Cleave', 'hard'],
@@ -351,7 +351,8 @@ const BADGE_CARDS: Badge[][] = [
     b('arcaneShield', 'i-ashield', 'buff', 'Arcane Shield', 'The first hit of more than 5 damage is reduced to 0.'),
     b('windWall', 'i-wind', 'buff', 'Wind Wall +1', "+1 Defense until Elementalist's next turn.", '+1'),
     b('silenced', 'i-silence', 'debuff', 'Silenced 1', "Can't use abilities for 1 more turn.", '1'),
-    b('stunned', 'i-stun', 'debuff', 'Stunned 1', "Can't make basic attacks for 1 more turn.", '1'),
+    b('disarmed', 'i-stun', 'debuff', 'Disarmed 1', "Can't make basic attacks for 1 more turn.", '1'),
+    b('stunned', 'i-stun', 'debuff', 'Stunned 1', "Can't attack or use abilities for 1 more turn.", '1'),
     b('bribed', 'i-bribe', 'debuff', 'Bribed', "Can't use its ability on Hoarder until Hoarder's next turn."),
   ],
   [

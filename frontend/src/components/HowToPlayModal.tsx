@@ -71,6 +71,14 @@ const HowToPlayModal: React.FC<HowToPlayModalProps> = ({ onClose }) => (
             <span className="rule-label">Silence:</span>
             <span className="rule-value">Cannot use abilities</span>
           </div>
+          <div className="rule-item">
+            <span className="rule-label">Disarm:</span>
+            <span className="rule-value">Cannot make basic attacks</span>
+          </div>
+          <div className="rule-item">
+            <span className="rule-label">Stun:</span>
+            <span className="rule-value">Cannot attack or use abilities</span>
+          </div>
         </div>
 
         <div className="rules-category">

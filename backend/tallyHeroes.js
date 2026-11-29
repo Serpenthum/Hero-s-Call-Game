@@ -136,7 +136,9 @@ const HERO_RULES = {
   'Dragon Rider': career((ctx, p) => sum(entriesBy(ctx, p, 'Fire Breath'), e => defeatedBy(rowsOf(e), p))),
   Druid: career((ctx, p) => sum([...by(ctx, p, 'Wildshape'), ...by(ctx, p, 'Healing Word')],
     ({ holder }) => healsOn(rowsOf(holder), row => onOwn(row, p)))),
-  'Dual Defender': career((ctx, p) => sum(entriesBy(ctx, p, 'Stun'), e => chipsOn(rowsOf(e), p, 'Stunned'))),
+  // Shield Bash was called Stun before 2026-11-29: a game started before then still names it Stun
+  'Dual Defender': career((ctx, p) => sum([...entriesBy(ctx, p, 'Shield Bash'), ...entriesBy(ctx, p, 'Stun')],
+    e => chipsOn(rowsOf(e), p, 'Disarmed'))),
   Elementalist: career((ctx, p) => entriesBy(ctx, p, 'Thunderclap').filter(e => enemiesHit(rowsOf(e), p) >= 2).length),
   Engineer: feat((ctx, p) => sum(by(ctx, p, 'Turret'), ({ holder }) => damageOn(rowsOf(holder), p)) >= 10),
   Fighter: feat((ctx, p) => entriesBy(ctx, p, 'Cleave').some(e => defeatedBy(rowsOf(e), p) >= 2)),

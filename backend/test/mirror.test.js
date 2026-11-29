@@ -170,19 +170,20 @@ describe('Diplomat Declare War', () => {
     assert.ok(hero(game, 1, 'Wizard').currentHP < 15);
   });
 
-  test('a stunned ally (Dual Defender Stun) is not commanded to attack', () => {
+  test('a disarmed ally (Dual Defender Shield Bash) is not commanded to attack', () => {
     const game = declareWar();
     hero(game, 0, 'Fighter').statusEffects.disableAttack = { active: true, duration: 1 };
     const result = run();
     assert.equal(hero(game, 1, 'Wizard').currentHP, 15);
-    assert.ok(result.results.some(r => r.type === 'attack_prevented'));
+    assert.ok(result.results.some(r => r.type === 'attack_prevented' && r.message === 'Fighter is disarmed and cannot attack'));
   });
 
   test('an ally with the stun status is not commanded to attack', () => {
     const game = declareWar();
     hero(game, 0, 'Fighter').statusEffects.stun = { active: true, duration: 1 };
-    run();
+    const result = run();
     assert.equal(hero(game, 1, 'Wizard').currentHP, 15);
+    assert.ok(result.results.some(r => r.type === 'attack_prevented' && r.message === 'Fighter is stunned and cannot attack'));
   });
 });
 

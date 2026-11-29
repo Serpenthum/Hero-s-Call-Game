@@ -79,10 +79,10 @@ describe('hero achievements from a real battle', () => {
     assert.ok(!did(side1, 'Engineer'));
   });
 
-  test('real: Dual Defender Stuns with Stun', () => {
+  test('real: Dual Defender Disarms with Shield Bash', () => {
     const game = startBattle(gm, ['Dual Defender', 'Fighter', 'Swordsman'], ['Fighter', 'Dual Defender', 'Brawler']);
     ability('p0', 'Fighter'); // 15 + 1 against Defense 8
-    assert.ok(hero(game, 1, 'Fighter').statusEffects.disableAttack.active, 'precondition: the Fighter is stunned');
+    assert.ok(hero(game, 1, 'Fighter').statusEffects.disableAttack.active, 'precondition: the Fighter is disarmed');
     const [mine, theirs] = tally(game);
     assert.equal(count(mine, 'Dual Defender'), 1);
     assert.equal(count(theirs, 'Dual Defender'), 0);

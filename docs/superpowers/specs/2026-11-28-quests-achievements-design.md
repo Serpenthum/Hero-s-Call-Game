@@ -266,7 +266,7 @@ Notes:
 | Diplomat | Allies deal damage with Declare War | Career | 30 / 150 / 600 |
 | Dragon Rider | Defeat heroes with Fire Breath | Career | 3 / 15 / 60 |
 | Druid | Heal HP | Career | 30 / 150 / 600 |
-| Dual Defender | Stun enemies | Career | 10 / 40 / 150 |
+| Dual Defender | Disarm enemies (was "Stun enemies"; id h_dual_defender unchanged) | Career | 10 / 40 / 150 |
 | Elementalist | Hit 2 enemies with one Thunderclap | Career | 10 / 40 / 150 |
 | Engineer | Turrets deal 10 damage in one battle | Hard feat | 60 |
 | Fighter | Defeat 2 heroes with one Cleave | Hard feat | 60 |
@@ -379,7 +379,7 @@ None of these changes what players see in the log. Hero by hero:
 | Diplomat | ordered `Attack` entries, damage | Needs L5 |
 | Dragon Rider | Fire Breath entry, `killed` enemy rows | Ready |
 | Druid | Wildshape heal row, `Healing Word` reaction rows | Needs L6 |
-| Dual Defender | Stun entry, "Stunned" chips | Ready |
+| Dual Defender | Shield Bash (or old Stun) entry, "Disarmed" chips | Ready |
 | Elementalist | Thunderclap entry with 2 enemy hit rows | Ready |
 | Engineer | `Turret` entries' damage, summed for the battle | Needs L6 |
 | Fighter | Cleave entry with 2 `killed` enemy rows | Ready |

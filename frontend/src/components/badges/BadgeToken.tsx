@@ -18,6 +18,7 @@ const BADGE_NAMES: Record<BadgeKey, string> = {
   taunted: 'Taunted',
   tauntComing: 'Taunt coming',
   silenced: 'Silenced',
+  disarmed: 'Disarmed',
   stunned: 'Stunned',
   bribed: 'Bribed',
   guidingBolt: 'Guiding Bolt',

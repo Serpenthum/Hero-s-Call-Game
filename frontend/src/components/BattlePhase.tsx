@@ -707,13 +707,14 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                     const usedAttacks = myPlayerData.usedAttacks || 0;
                     const gate = attackGate(focus);
                     let attackButtonText = attackLabel(`Attack (${formatDamageWithStacks(activeHero.hero)})`, gate);
-                    // Check if hero is stunned (Dual Defender's disableAttack, or a stun): the server refuses both
-                    const isStunned = activeHero.hero.statusEffects?.disableAttack === true ||
+                    // Disarmed (Dual Defender's Shield Bash) or Stunned: the server refuses both
+                    const isStunned = !!activeHero.hero.statusEffects?.stun?.active;
+                    const isDisarmed = activeHero.hero.statusEffects?.disableAttack === true ||
                                      (typeof activeHero.hero.statusEffects?.disableAttack === 'object' &&
-                                      activeHero.hero.statusEffects.disableAttack?.active) ||
-                                     !!(activeHero.hero.statusEffects as any)?.stun?.active;
+                                      !!activeHero.hero.statusEffects.disableAttack?.active);
+                    const cantAttack = isStunned || isDisarmed;
 
-                    let isAttackDisabled = !gate.ok || isStunned;
+                    let isAttackDisabled = !gate.ok || cantAttack;
 
                     // For heroes that can attack multiple times, check attack count instead of hasUsedAttack
                     if (canMultipleAttacks) {
@@ -727,7 +728,7 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                       const monkAttacksRemaining = (myPlayerData as any).monkAttacksRemaining || 0;
                       if (monkAttacksRemaining > 0) {
                         attackButtonText += ` (${monkAttacksRemaining} left)`;
-                        isAttackDisabled = !gate.ok || isStunned;
+                        isAttackDisabled = !gate.ok || cantAttack;
                       } else {
                         attackButtonText += ' (Used)';
                         isAttackDisabled = true;
@@ -747,14 +748,16 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                       }
                     }
                     
-                    // Add stunned indicator
+                    // Add the stunned / disarmed indicator
                     if (isStunned) {
                       attackButtonText += ' (Stunned)';
+                    } else if (isDisarmed) {
+                      attackButtonText += ' (Disarmed)';
                     }
-                    
+
                     return (
-                      <button 
-                        className={`action-button ${isStunned ? 'disable-attack' : ''}`}
+                      <button
+                        className={`action-button ${cantAttack ? 'disable-attack' : ''}`}
                         disabled={isAttackDisabled}
                         data-tutorial="attack"
                         onClick={() => {
@@ -773,10 +776,11 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                   const canUseMultiple = canUseMultipleAbilities(activeHero.hero);
                   const hasMultipleAbilities = activeHero.hero.Ability && activeHero.hero.Ability.length > 1;
                   
-                  // Check if hero is silenced
-                  const isSilenced = activeHero.hero.statusEffects?.silenced === true || 
-                                   (typeof activeHero.hero.statusEffects?.silenced === 'object' && 
-                                    activeHero.hero.statusEffects.silenced?.active);
+                  // Check if hero is silenced, or stunned (Stunned = Silenced and Disarmed)
+                  const isStunned = !!activeHero.hero.statusEffects?.stun?.active;
+                  const isSilenced = activeHero.hero.statusEffects?.silenced === true ||
+                                   (typeof activeHero.hero.statusEffects?.silenced === 'object' &&
+                                    activeHero.hero.statusEffects.silenced?.active) || isStunned;
                   
                   // Check if abilities are permanently disabled (Dragon Rider's Dismount)
                   const isPermanentlyDisabled = (activeHero.hero as any).permanentDisables?.abilities;
@@ -814,10 +818,10 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                     if (isDisabled) buttonText += ' (Used)';
                   }
                   
-                  // Disable if silenced (but not if already permanently disabled)
+                  // Disable if silenced or stunned (but not if already permanently disabled)
                   if (isSilenced && !isPermanentlyDisabled) {
                     isDisabled = true;
-                    buttonText += ' (Silenced)';
+                    buttonText += isStunned ? ' (Stunned)' : ' (Silenced)';
                   }
                   
                   // Disable if bribed and the living focus is the briber (self abilities never touch it)

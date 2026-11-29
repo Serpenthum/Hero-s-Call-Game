@@ -52,7 +52,7 @@ const IN_PLAY = [
   ["Reaper", "Soul Harvest", "Deal 1D8 damage. If this defeats the target, heal Reaper to full HP."],
   ["Reaper", "Aura of Dread", "While Reaper is alive, all enemies have -1 Defense."],
   ["Plague Spreader", "Poison Touch", "Deal 1D4 damage and give the target that many Poison stacks."],
-  ["Dual Defender", "Stun", "Deal 1D4 damage. The target can't attack on its next turn."],
+  ["Dual Defender", "Shield Bash", "Deal 1D4 damage and Disarm the target through its next turn."],
   ["Dual Defender", "Defend", "While Dual Defender is alive, the ally to its right uses Dual Defender's Defense."],
   ["Ace", "Stacked Deck", "Deal 2D4 damage. On a crit, deal an extra 1D4 damage."],
   ["Ace", "Ace Up The Sleeve", "When Ace rolls a 1 on an attack or ability, it automatically hits and crits."],

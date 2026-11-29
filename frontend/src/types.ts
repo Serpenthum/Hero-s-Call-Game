@@ -101,7 +101,8 @@ export interface StatusEffects {
     duration: number;
   } | null;
   silenced: boolean | { active: boolean; duration: number; source?: string; description?: string; tooltip?: string };
-  disableAttack: boolean | { active: boolean; duration: number };
+  disableAttack: boolean | { active: boolean; duration: number }; // Disarmed: can't make basic attacks
+  stun?: { active: boolean; duration?: number } | null; // Stunned: can't attack or use abilities
   cannotTargetWithAbility?: {
     owner: string;
     duration: number;

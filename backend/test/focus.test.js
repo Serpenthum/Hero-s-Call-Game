@@ -153,6 +153,13 @@ test('a silenced hero with a fallen focus is told it is silenced', () => {
     { success: false, error: 'Hero is silenced and cannot use abilities' });
 });
 
+test('a stunned hero is refused its ability', () => {
+  const game = battle('Barbarian');
+  hero(game, 0, 'Barbarian').statusEffects.stun = { active: true, duration: 1 };
+  assert.deepEqual(pick(gm.useAbility('p0', 0, 'Warlock')),
+    { success: false, error: 'This hero is stunned and cannot use abilities' });
+});
+
 test('self, area and special actions survive a fallen focus', () => {
   let game = battle('Druid');
   hero(game, 0, 'Druid').currentHP = 5;

@@ -1232,8 +1232,8 @@
     "Ability": [
       {
         "category": "single_target_damage",
-        "name": "Stun",
-        "description": "Deal 1D4 damage. The target can't attack on its next turn.",
+        "name": "Shield Bash",
+        "description": "Deal 1D4 damage and Disarm the target through its next turn.",
         "target_type": "single_target",
         "primary_effects": [
           {

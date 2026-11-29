@@ -2540,14 +2540,14 @@ class GameManager {
       return { success: false, error: 'This hero cannot use basic attacks' };
     }
 
-    // Check if hero is stunned (cannot attack on next turn)
+    // Stunned: can't attack or use abilities
     if (currentHero.statusEffects?.stun?.active) {
       return { success: false, error: 'This hero is stunned and cannot attack' };
     }
 
-    // Check if attacks are disabled (Dual Defender's Stun effect)
+    // Disarmed (Dual Defender's Shield Bash): can't make basic attacks
     if (currentHero.statusEffects?.disableAttack?.active) {
-      return { success: false, error: 'This hero cannot attack this turn' };
+      return { success: false, error: 'This hero is disarmed and cannot attack' };
     }
 
     // Validate target against taunt restrictions
@@ -2779,6 +2779,11 @@ class GameManager {
           : 'Hero is silenced and cannot use abilities';
         return { success: false, error: errorMsg };
       }
+    }
+
+    // Stunned: can't attack or use abilities
+    if (currentHero.statusEffects?.stun?.active) {
+      return { success: false, error: 'This hero is stunned and cannot use abilities' };
     }
 
     // Check if abilities are permanently disabled (Dragon Rider's Dismount)
@@ -5365,6 +5370,7 @@ class GameManager {
     if (!Array.isArray(hero.Ability) || hero.Ability.length === 0) return false;
     const silenced = hero.statusEffects?.silenced;
     if (silenced === true || (silenced && typeof silenced === 'object' && silenced.active)) return false;
+    if (hero.statusEffects?.stun?.active) return false;
     if (hero.permanentDisables?.abilities) return false;
 
     const canUseTwice = hasSpecialEffect(hero, 'use_ability_twice') ||
@@ -7588,12 +7594,13 @@ class GameManager {
     for (const { ally, position } of adjacentAllies) {
       console.log(`🤝 Commanding ${ally.name} (${position} of Diplomat) to attack ${primaryTarget.name}`);
       
-      // Check if ally can attack (not stunned or attack-disabled, has basic attack)
+      // Check if ally can attack (not disarmed or stunned, has basic attack)
       if (ally.statusEffects?.disableAttack?.active || ally.statusEffects?.stun?.active) {
-        console.log(`❌ ${ally.name} cannot attack (stunned)`);
+        const why = ally.statusEffects?.stun?.active ? 'stunned' : 'disarmed';
+        console.log(`❌ ${ally.name} cannot attack (${why})`);
         results.push({
           type: 'attack_prevented',
-          message: `${ally.name} is stunned and cannot attack`,
+          message: `${ally.name} is ${why} and cannot attack`,
           attacker: ally.name
         });
         continue;
