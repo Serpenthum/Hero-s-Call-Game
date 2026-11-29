@@ -8223,6 +8223,8 @@ class GameManager {
 
     // For survival mode, victory points are handled differently
     if (game.mode === 'survival') {
+      // Each player's ending, for the battle XP the server pays (Survival pays coins only when a run ends)
+      game.survivalEndings = this.battleEndings(game, winnerId, reason);
       console.log(`🏆 Survival mode detected - victory points will be handled when run ends, not per battle`);
       return { success: true, message: 'Survival mode - victory points handled on run end' };
     }
@@ -8365,6 +8367,16 @@ class GameManager {
     return (game && game.payout) || null;
   }
 
+  // { playerId: ending } for every player of a finished battle (economy.endingFor)
+  battleEndings(game, winnerId, reason) {
+    const endings = {};
+    for (const player of game.players.filter(Boolean)) {
+      const ownHeroesDown = (player.team || []).filter(h => h.currentHP <= 0).length;
+      endings[player.id] = endingFor({ reason, isWinner: player.id === winnerId, ownHeroesDown });
+    }
+    return endings;
+  }
+
   // Works out every player's ending at once (so the server can read it straight away), then pays the
   // coins. A friend room pays Random's amounts whatever its mode, and nothing to anyone when a friend
   // quit early. Per player: coins = battle + bonus coins (first win, streak; already paid by the progress
@@ -8372,11 +8384,7 @@ class GameManager {
   // be read), lines = the end screen's coin lines (the battle's first, then the bonuses).
   payBattle(game, winnerId, reason) {
     const players = game.players.filter(Boolean);
-    const endings = {};
-    for (const player of players) {
-      const ownHeroesDown = player.team.filter(h => h.currentHP <= 0).length;
-      endings[player.id] = endingFor({ reason, isWinner: player.id === winnerId, ownHeroesDown });
-    }
+    const endings = this.battleEndings(game, winnerId, reason);
     const friendQuitEarly = !!game.isFriendly && Object.values(endings).includes('quit_early');
     const coinMode = game.isFriendly ? 'random' : game.mode;
     const coins = (async () => {

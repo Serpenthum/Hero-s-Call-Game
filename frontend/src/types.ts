@@ -380,6 +380,55 @@ export interface Message {
   created_at: string;
 }
 
+// A Survival run as the server sends it. paid: a run is in progress (its entry was paid); run: the run's id.
+export interface SurvivalRunState {
+  wins: number;
+  losses: number;
+  usedHeroes: string[];
+  isActive: boolean;
+  paid: boolean;
+  run: number;
+}
+
+// One special-pack card: a holographic (kind 'holo' for a new hero, 'holo_upgrade' for an owned one) or, when
+// every holographic is owned, 200 shards (kind 'shards', name and hero null)
+export interface SurvivalPackCard {
+  name: string | null;
+  kind: 'holo' | 'holo_upgrade' | 'shards';
+  holo: boolean;
+  hero: Hero | null;
+}
+
+// What a finished run paid: coins (the prize by wins), the special packs, shards from them, the balance after,
+// the best run and the perfect-run count
+export interface SurvivalSettlement {
+  wins: number;
+  coins: number;
+  packs: SurvivalPackCard[];
+  shards: number;
+  newBalance: number | null;
+  bestRun: number;
+  perfectRuns: number;
+  newBest: boolean;
+}
+
+export interface SurvivalBattleXP {
+  xpGained: number;
+  newXP: number;
+  newLevel: number;
+  leveledUp: boolean;
+}
+
+// A Survival battle result ('win' | 'loss' | 'tie', with that battle's XP), a run start or an abandon ('reset').
+// settlement only when the run ended.
+export interface SurvivalStateUpdate {
+  type: 'win' | 'loss' | 'tie' | 'start' | 'reset';
+  state: SurvivalRunState;
+  runEnded: boolean;
+  settlement?: SurvivalSettlement;
+  xp?: SurvivalBattleXP;
+}
+
 export interface SocketEvents {
   // Client to Server
   'authenticate': (data: { userId: number; token: string | null; heartbeatMs?: number }) => void;
@@ -407,7 +456,12 @@ export interface SocketEvents {
   'auto-draft': () => void;
   'reconnect-game': (data: { gameId?: string; playerName?: string }) => void;
   'get-survival-state': () => void;
-  'reset-survival-state': () => void;  
+  // Abandons the run (settled for its wins)
+  'reset-survival-state': () => void;
+  // Starts a paid run (20 coins); answered by 'survival-state-update' type 'start' or 'survival-start-failed'
+  'start-survival-run': () => void;
+  // The special-pack openings have been played: the server clears them. No reply.
+  'survival-packs-seen': () => void;
   'surrender-game': () => void;
   'return-to-lobby': () => void;
   
@@ -476,8 +530,11 @@ export interface SocketEvents {
   'reconnect-success': (data: GameState) => void;
   'reconnect-failed': (data: { message: string }) => void;
   'error': (data: { message: string }) => void;
-  'survival-state-response': (data: { state: { wins: number; losses: number; usedHeroes: string[]; isActive: boolean } }) => void;
-  'survival-state-update': (data: { type: 'win' | 'loss' | 'reset'; state: { wins: number; losses: number; usedHeroes: string[]; isActive: boolean }; message: string; victoryPoints?: number }) => void;
+  // packReveal: special-pack cards not yet seen opened (kept until 'survival-packs-seen')
+  'survival-state-response': (data: { state: SurvivalRunState; packReveal: SurvivalPackCard[] }) => void;
+  // The balance comes by 'victory-points-update' (type 'survival_entry' on a start, 'survival_prize' when a run end pays)
+  'survival-state-update': (data: SurvivalStateUpdate) => void;
+  'survival-start-failed': (data: { message: string }) => void;
   'victory-points-update': (data: { type?: string; gameId?: string; pointsAwarded?: number; totalVictoryPoints?: number; gameMode?: string; message?: string; oldVictoryPoints?: number; newVictoryPoints?: number; victoryPointsGained?: number; lines?: CoinLine[] }) => void;
   'xp-update': (data: { xpGained: number; newXP: number; newLevel: number; leveledUp: boolean; message: string; vpGained?: number; oldLevel?: number; levelsGained?: number }) => void;
   'tutorial-skipped': (data: { newXP: number; newLevel: number; newVictoryPoints: number }) => void;
