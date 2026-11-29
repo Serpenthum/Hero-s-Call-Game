@@ -159,6 +159,33 @@ describe('SurvivalResult (the banner and its timeline)', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
+  it('with animations off Enter or Space ends the banner and is used up: the control under it does not get it', () => {
+    anim.speed = 'off';
+    for (const key of ['Enter', ' ']) {
+      const onDone = vi.fn();
+      const root = render(<><button type="button" className="under">Start run</button><SurvivalResult result={tie()} onDone={onDone} /></>);
+      const button = root.querySelector<HTMLButtonElement>('.under')!;
+      const seen = vi.fn();
+      button.addEventListener('keydown', seen);
+      button.addEventListener('keyup', seen);
+      button.focus();
+      const down = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      act(() => { button.dispatchEvent(down); });
+      expect(onDone).toHaveBeenCalledTimes(1);
+      expect(down.defaultPrevented).toBe(true);
+      // The key's release is used up too (a button answers Space when it is let go), even with the banner gone
+      const up = new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true });
+      act(() => { button.dispatchEvent(up); });
+      expect(up.defaultPrevented).toBe(true);
+      expect(seen).not.toHaveBeenCalled();
+      // ...and only that once
+      const later = new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true });
+      button.dispatchEvent(later);
+      expect(later.defaultPrevented).toBe(false);
+      cleanup();
+    }
+  });
+
   it('only a win blocks taps, and only over the band and the hand', () => {
     const root = render(<SurvivalResult result={win()} onDone={() => {}} />);
     expect(root.querySelector('.sv-result-veil')).not.toBeNull();
@@ -282,6 +309,25 @@ describe('SurvivalTable after a battle', () => {
     expect(filled(root)).toEqual(TEAM);
     expect(root.querySelector('.sv-tslot-stamp')).toBeNull();
     expect(text(mainButton(root))).toBe('Find battle');
+  });
+
+  it('while a win plays the main button already reads Pick 3 more and sends no team', async () => {
+    const root = await show({ state: runState({ wins: 3, losses: 1 }) });
+    TEAM.forEach(name => tapHand(root, name));
+    expect(text(mainButton(root))).toBe('Find battle');
+    const result = win();
+    live.set({ state: result.after, pending: result });
+    for (const at of [0, RESULT_MS.mark, RESULT_MS.stamp - RESULT_MS.mark, RESULT_MS.fly - RESULT_MS.stamp]) {
+      tick(at);
+      expect(text(mainButton(root))).toBe('Pick 3 more');
+      expect(mainButton(root).disabled).toBe(true);
+      click(mainButton(root));
+    }
+    expect(spies.find).not.toHaveBeenCalled();
+    expect(spies.ackResult).not.toHaveBeenCalled();
+    // The team still shows in its spots, being stamped; Abandon and the way out stay live
+    expect(filled(root)).toEqual(TEAM);
+    expect(buttonByText(root.querySelector('.sv-foot')!, 'Abandon run')!.disabled).toBe(false);
   });
 
   it('the way out works while a result plays', async () => {

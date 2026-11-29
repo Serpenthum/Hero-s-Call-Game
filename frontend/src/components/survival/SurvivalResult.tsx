@@ -78,13 +78,30 @@ const SurvivalResult: React.FC<SurvivalResultProps> = ({ result, onDone, onStep 
         over = true;
         doneRef.current();
       };
+      // Enter or Space that ends the banner is used up, press and release (a button answers Space on release),
+      // so the control that has the keyboard under the banner does not also get it
+      const onKey = (event: KeyboardEvent) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          event.stopPropagation();
+          const key = event.key;
+          const release = (up: KeyboardEvent) => {
+            if (up.key !== key) return;
+            up.preventDefault();
+            up.stopPropagation();
+            window.removeEventListener('keyup', release, true);
+          };
+          window.addEventListener('keyup', release, true);
+        }
+        end();
+      };
       const timer = window.setTimeout(end, STILL_MS);
       window.addEventListener('pointerdown', end);
-      window.addEventListener('keydown', end);
+      window.addEventListener('keydown', onKey, true);
       return () => {
         window.clearTimeout(timer);
         window.removeEventListener('pointerdown', end);
-        window.removeEventListener('keydown', end);
+        window.removeEventListener('keydown', onKey, true);
       };
     }
     setOut(false);

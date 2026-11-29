@@ -158,6 +158,8 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
   };
 
   const find = () => {
+    // While a win plays no team is sent: its heroes are used up, and the button already reads "Pick 3 more"
+    if (pending?.type === 'win') return;
     // Straight after a loss or a tie, before its banner has gone: the result counts as played
     if (pending) {
       finishResult();
@@ -269,7 +271,8 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
         layout={layout}
         mode={!shown ? 'loading' : paid ? 'run' : 'start'}
         coins={user.victory_points ?? 0}
-        picked={teamHeroes.length}
+        // A win's team is spent: the button reads at once what it will read after the win
+        picked={pending?.type === 'win' ? 0 : teamHeroes.length}
         searching={searching}
         note={short ? NOT_ENOUGH_COINS : run.startError}
         onStart={run.start}
