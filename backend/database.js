@@ -1239,11 +1239,12 @@ class Database {
   }
 
   // Claims a paid Survival run for its settlement, once: clears the paid flag and the run (wins, losses, used
-  // heroes) in one guarded write. Resolves true only for the call that cleared it, so a run is never paid twice.
-  async claimSurvivalRun(userId) {
+  // heroes) and adds its coin prize in one guarded write, so a crash can never claim the run without paying it.
+  // Resolves true only for the call that cleared it, so a run is never paid twice.
+  async claimSurvivalRun(userId, prize = 0) {
     const result = await this._run(
-      "UPDATE users SET survival_paid = 0, survival_wins = 0, survival_losses = 0, survival_used_heroes = '[]' WHERE id = ? AND survival_paid = 1",
-      [userId]);
+      "UPDATE users SET survival_paid = 0, survival_wins = 0, survival_losses = 0, survival_used_heroes = '[]', victory_points = victory_points + ? WHERE id = ? AND survival_paid = 1",
+      [prize, userId]);
     return result.changes === 1;
   }
 

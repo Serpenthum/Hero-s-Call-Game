@@ -150,6 +150,22 @@ describe('SurvivalTable', () => {
     expect(onCancelSearch).toHaveBeenCalledTimes(1);
   });
 
+  it('Return to lobby while searching cancels the search first, so the player leaves the queue', async () => {
+    const calls: string[] = [];
+    const root = await show({ searching: true, onCancelSearch: () => calls.push('cancel'), onReturnToLobby: () => calls.push('lobby') });
+    click(root.querySelector('.sv-leave'));
+    expect(calls).toEqual(['cancel', 'lobby']);
+  });
+
+  it('Return to lobby when not searching cancels nothing', async () => {
+    const onCancelSearch = vi.fn();
+    const onReturnToLobby = vi.fn();
+    const root = await show({ onCancelSearch, onReturnToLobby });
+    click(root.querySelector('.sv-leave'));
+    expect(onCancelSearch).not.toHaveBeenCalled();
+    expect(onReturnToLobby).toHaveBeenCalledTimes(1);
+  });
+
   it('the way out reads Return to lobby on a computer and Lobby at 640 wide', async () => {
     const onReturnToLobby = vi.fn();
     const root = await show({ onReturnToLobby });

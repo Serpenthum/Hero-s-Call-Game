@@ -558,6 +558,7 @@ test('a Survival tie changes neither run and gives each player 10 XP', async () 
     assert.equal(tie.type, 'tie');
     assert.equal(tie.runEnded, false);
     assert.equal(tie.settlement, undefined);
+    assert.equal('stale' in tie, false, 'a result that counts is not stale');
     assert.equal(tie.xp.xpGained, 10);
   }
   assert.equal(tieA.state.wins, 2);
@@ -590,6 +591,7 @@ test('a Survival result for an older run does not count, but still pays its batt
   assert.equal(won.type, 'win');
   assert.equal(won.runEnded, false);
   assert.equal(won.settlement, undefined);
+  assert.equal(won.stale, true, 'the site plays no banner for it');
   assert.equal(won.state.wins, 6, 'the saved run, unchanged');
   assert.equal('stale' in won.state, false);
   assert.equal(won.xp.xpGained, 10);
@@ -726,8 +728,10 @@ test('a Survival match that ends both runs pays each run once, the winner two pa
   const prizeL = await loser.waitFor('victory-points-update', v => v.type === 'survival_prize');
   assert.equal(prizeW.pointsAwarded, 80);
   assert.equal(prizeW.totalVictoryPoints, winnerEnd.settlement.newBalance);
+  assert.equal(prizeW.newVictoryPoints, winnerEnd.settlement.newBalance);
   assert.equal(prizeL.pointsAwarded, 10);
   assert.equal(prizeL.totalVictoryPoints, loserEnd.settlement.newBalance);
+  assert.equal(prizeL.newVictoryPoints, loserEnd.settlement.newBalance);
 
   // The quests' own coins (and any level-up coins from their XP) come on top of the run prizes.
   const questCoins = async (id, quest) => {
@@ -760,6 +764,7 @@ test('starting a Survival run charges 20 coins, sends the run and the balance, a
   assert.equal(started.runEnded, false);
   const entry = await c.waitFor('victory-points-update', v => v.type === 'survival_entry');
   assert.equal(entry.totalVictoryPoints, 30);
+  assert.equal(entry.newVictoryPoints, 30, 'the site reads the balance from newVictoryPoints too');
   c.send('start-survival-run');
   const refused = await c.waitFor('survival-start-failed');
   assert.equal(refused.message, 'Already in a run.');

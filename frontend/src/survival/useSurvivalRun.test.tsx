@@ -92,6 +92,21 @@ describe('useSurvivalRun', () => {
     expect(hook.packReveal).toEqual([]);
   });
 
+  it("adds a settlement's packs after openings not played yet, so none is lost", () => {
+    const OLD: SurvivalPackCard = { name: 'Bard', kind: 'holo_upgrade', holo: true, hero: null };
+    emit('survival-state-response', { state: run({ wins: 6 }), packReveal: [OLD] });
+    const settlement = { wins: 7, coins: 80, packs: [CARD], shards: 0, newBalance: 100, bestRun: 7, perfectRuns: 1, newBest: true };
+    emit('survival-state-update', { type: 'win', state: run({ wins: 0, isActive: false, paid: false }), runEnded: true, settlement, xp: XP });
+    expect(hook.packReveal).toEqual([OLD, CARD]);
+  });
+
+  it("a stale result (an older run's seat) plays nothing: it only syncs the run", () => {
+    emit('survival-state-response', { state: run({ wins: 2, losses: 1 }), packReveal: [] });
+    emit('survival-state-update', { type: 'loss', state: run({ wins: 2, losses: 1, run: 5 }), runEnded: false, xp: XP, stale: true });
+    expect(hook.pending).toBeNull();
+    expect(hook.state?.run).toBe(5);
+  });
+
   it('starts a run, shows why a start failed, and abandons', () => {
     act(() => hook.start());
     expect(fake.service.startSurvivalRun).toHaveBeenCalledTimes(1);

@@ -103,6 +103,14 @@ describe('SurvivalResult (the banner and its timeline)', () => {
     expect(text(two.querySelector('.sv-result p'))).toBe('2 lives left');
   });
 
+  it('the 3rd loss reads "No lives left", not "0 lives left", and keeps the level line', () => {
+    const root = render(<SurvivalResult result={loss(3, { runEnded: true })} onDone={() => {}} />);
+    const banner = root.querySelector('.sv-result')!;
+    expect(text(banner.querySelector('h3'))).toBe('Defeat');
+    expect(text(banner.querySelector('p'))).toBe('No lives left');
+    expect(text(banner.querySelector('.sv-res-xp-lvl'))).toBe('Level 7 · 100 / 175');
+  });
+
   it('a tie reads Tie and +10 XP and nothing else, and changes no mark', () => {
     const steps: string[] = [];
     const onDone = vi.fn();
@@ -112,10 +120,20 @@ describe('SurvivalResult (the banner and its timeline)', () => {
     expect(text(banner.querySelector('h3'))).toBe('Tie');
     expect(banner.querySelector('p')).toBeNull();
     expect(text(banner.querySelector('.sv-res-xp-gain'))).toBe('+10 XP');
-    expect(text(banner)).toBe('Tie+10 XPLevel 7 · 105 / 175');
+    // Only "Tie", "+10 XP" and the bar: no level line (ruling R12)
+    expect(banner.querySelector('.sv-res-xp-lvl')).toBeNull();
+    expect(banner.querySelector('.sv-res-xp-fill')).not.toBeNull();
+    expect(text(banner)).toBe('Tie+10 XP');
     tick(RESULT_MS.done);
     expect(steps.filter(s => s !== 'banner' && s !== 'out')).toEqual([]);
     expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tie that levels up still shows "Level N!"', () => {
+    const root = render(
+      <SurvivalResult result={{ ...tie(), xp: { xpGained: 10, newXP: 4, newLevel: 8, leveledUp: true } }} onDone={() => {}} />,
+    );
+    expect(text(root.querySelector('.sv-result'))).toBe('Tie+10 XPLevel 8!');
   });
 
   it('a level-up shows "Level N!"', () => {

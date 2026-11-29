@@ -72,8 +72,11 @@ export function useSurvivalRun(user: { id: number } | null | undefined): Surviva
     };
     const onUpdate = (data: SurvivalStateUpdate) => {
       const packs = data.settlement?.packs;
-      if (packs && packs.length > 0) setPackReveal(packs);
-      if (data.type === 'win' || data.type === 'loss' || data.type === 'tie') {
+      // After any openings not played yet: none is lost
+      if (packs && packs.length > 0) setPackReveal(prev => [...prev, ...packs]);
+      if (data.stale) {
+        // A result for an older run's seat counted for nothing: no banner, only the run as it is now
+      } else if (data.type === 'win' || data.type === 'loss' || data.type === 'tie') {
         const before = shown.current ?? data.state;
         setPending({ type: data.type, before, after: data.state, xp: data.xp, runEnded: data.runEnded, settlement: data.settlement });
       } else {

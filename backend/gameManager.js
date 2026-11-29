@@ -8127,15 +8127,18 @@ class GameManager {
     const database = this.database;
     // Claim the run in the database first: only the call that clears its paid flag pays it. A stale copy of
     // the run (an old socket's cache, a retry after a crash) finds it already claimed and pays nothing.
+    // The coin prize is added by that same write, so a claimed run always has its coins.
+    const prize = SURVIVAL_PRIZE[wins] || 0;
     let claimed = false;
     try {
-      claimed = await database.claimSurvivalRun(userId);
+      claimed = await database.claimSurvivalRun(userId, prize);
     } catch (error) {
       console.error(`❌ Could not claim the survival run of user ${userId}:`, error);
     }
     const cached = this.survivalStates.get(playerId);
     if (cached) cached.paid = false;
     if (!claimed) return settlement;
+    settlement.coins = prize;
     const step = async (label, task) => {
       try {
         await task();
@@ -8143,14 +8146,6 @@ class GameManager {
         console.error(`❌ Survival settlement (${label}) failed for user ${userId}:`, error);
       }
     };
-
-    const prize = SURVIVAL_PRIZE[wins] || 0;
-    if (prize > 0) {
-      await step('prize', async () => {
-        await database.updateUserVictoryPoints(userId, prize);
-        settlement.coins = prize;
-      });
-    }
 
     const packCount = SURVIVAL_PACKS[wins] || 0;
     const exclude = [];

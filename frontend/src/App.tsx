@@ -48,6 +48,7 @@ import { questPaidLast, rewardsFromXPUpdate, type ShownRewards } from './app/bat
 import { useSurvivalReturn } from './app/survivalReturn';
 import { REVEALS_WAIT_MS } from './lobby/revealTimings';
 import { useSurvivalRun } from './survival/useSurvivalRun';
+import { withCoinBalance } from './app/coinBalance';
 
 // Code-split screens reload the page once if their chunk is gone after a deploy (see lazyWithReload)
 const DraftPhase = lazyWithReload(() => import('./components/DraftPhase'));
@@ -1009,10 +1010,7 @@ function App() {
       console.log('🏆 Received victory points update:', data);
       // A Survival entry is a charge, not a reward: only the balance moves (pointsAwarded is -20)
       if (data.type === 'survival_entry') {
-        if (typeof data.totalVictoryPoints === 'number') {
-          const balance = data.totalVictoryPoints;
-          setState(prev => ({ ...prev, victoryPoints: balance }));
-        }
+        setState(prev => withCoinBalance(prev, data));
         return;
       }
       socketService.getReveals();
@@ -1111,10 +1109,9 @@ function App() {
           gameId: rewardsGameRef.current
         }));
         
-        return {
-          ...prev,
-          victoryPoints: data.newVictoryPoints
-        };
+        // The top bar's coins and the account's (the Survival table's "You have N"); a message that carries
+        // only totalVictoryPoints (a Survival entry or prize from an older server) never blanks them
+        return withCoinBalance(prev, data);
       });
       // The coin plays here only: the other 'victory-points-update' listener above gets the same message
       playRewardSounds({ coinsGained: data.victoryPointsGained ?? data.pointsAwarded });

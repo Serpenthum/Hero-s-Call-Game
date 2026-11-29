@@ -427,6 +427,8 @@ export interface SurvivalStateUpdate {
   runEnded: boolean;
   settlement?: SurvivalSettlement;
   xp?: SurvivalBattleXP;
+  /** The result was for an older run's seat and counted for nothing: state is the run as saved now */
+  stale?: boolean;
 }
 
 export interface SocketEvents {

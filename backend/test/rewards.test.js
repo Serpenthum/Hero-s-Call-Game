@@ -196,6 +196,28 @@ describe('Survival run payouts', () => {
     assert.deepEqual((await account()).survival_pack_reveal, [unseen, ...settlement.packs]);
   });
 
+  test('the coin prize is paid in the same write that claims the run: the balance after settlement', async () => {
+    await database.updateUserVictoryPoints(userId, 15);
+    await setRun(6, 0);
+    // A separate coin write after the claim is never used (a crash between the two would lose the prize)
+    const add = database.updateUserVictoryPoints;
+    database.updateUserVictoryPoints = async () => { throw new Error('no separate prize write'); };
+    let result;
+    try {
+      result = await gm.resetSurvivalState(SOCK);
+    } finally {
+      database.updateUserVictoryPoints = add;
+    }
+    assert.equal(result.settlement.coins, 60);
+    assert.equal(result.settlement.newBalance, 75);
+    const user = await account();
+    assert.equal(user.victory_points, 75);
+    assert.equal(user.survival_paid, false);
+    // Claiming again pays nothing
+    assert.equal(await database.claimSurvivalRun(userId, 60), false);
+    assert.equal((await account()).victory_points, 75);
+  });
+
   test('a stale copy of a run that was already settled pays nothing', async () => {
     // The player dropped out of a match (old socket, cached run on 6 wins and 2 losses), came back on a new
     // socket and abandoned: the run is settled. Then the old socket's forfeit gives its cached run a 3rd loss.

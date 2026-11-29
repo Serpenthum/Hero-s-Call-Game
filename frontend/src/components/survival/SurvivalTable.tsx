@@ -196,6 +196,11 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({
     if (searching) onCancelSearch();
     run.abandon();
   };
+  // Leaving for the lobby while searching leaves the queue too
+  const leave = () => {
+    if (searching) onCancelSearch();
+    onReturnToLobby();
+  };
 
   const countedUsed = playing && counted ? playing.after.usedHeroes : usedHeroes;
   const used = countedUsed.length;
@@ -224,7 +229,7 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({
       losses={(playing && lost && marked ? playing.after : shown)?.losses ?? 0}
       fx={marked ? (won ? 'pop' : lost ? 'crack' : null) : null}
       filter={<SurvivalFilter view={view} onChange={changeView} labelled={layout === 'table'} />}
-      onLeave={onReturnToLobby}
+      onLeave={leave}
     />
   );
   const band = (

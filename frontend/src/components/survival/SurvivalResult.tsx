@@ -43,7 +43,8 @@ interface SurvivalResultProps {
   onStep?(step: ResultStep): void;
 }
 
-const XPRow: React.FC<{ xp: NonNullable<Result['xp']> }> = ({ xp }) => {
+// A tie shows no progress line, only "Level N!" when it levels up (ruling R12)
+const XPRow: React.FC<{ xp: NonNullable<Result['xp']>; progress: boolean }> = ({ xp, progress }) => {
   const need = xpForLevel(xp.newLevel);
   const to = Math.min(1, xp.newXP / need);
   // After a level-up the bar starts again from empty
@@ -56,7 +57,7 @@ const XPRow: React.FC<{ xp: NonNullable<Result['xp']> }> = ({ xp }) => {
       </span>
       {xp.leveledUp
         ? <span className="sv-res-xp-lvl sv-res-xp-lvl--up">Level {xp.newLevel}!</span>
-        : <span className="sv-res-xp-lvl">Level {xp.newLevel} · {xp.newXP} / {need}</span>}
+        : progress && <span className="sv-res-xp-lvl">Level {xp.newLevel} · {xp.newXP} / {need}</span>}
     </div>
   );
 };
@@ -127,8 +128,8 @@ const SurvivalResult: React.FC<SurvivalResultProps> = ({ result, onDone, onStep 
       >
         <h3>{type === 'win' ? 'Victory' : type === 'loss' ? 'Defeat' : 'Tie'}</h3>
         {type === 'win' && <p>Win {after.wins} of {MAX_WINS}</p>}
-        {type === 'loss' && <p>{lives} {lifeWord(lives)} left</p>}
-        {xp && <XPRow xp={xp} />}
+        {type === 'loss' && <p>{lives === 0 ? 'No lives' : `${lives} ${lifeWord(lives)}`} left</p>}
+        {xp && <XPRow xp={xp} progress={type !== 'tie'} />}
       </div>
     </>
   );

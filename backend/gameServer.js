@@ -1296,12 +1296,14 @@ function survivalStateView(state) {
 }
 
 // Sends one player the result of their Survival battle or run change:
-// 'survival-state-update' { type, state, runEnded, settlement?, xp? }, and when the run ended and paid coins,
-// 'victory-points-update' { type: 'survival_prize', totalVictoryPoints, pointsAwarded }.
-// A result that did not count (stale: an older run's seat) sends the saved run with runEnded false.
+// 'survival-state-update' { type, state, runEnded, settlement?, xp?, stale? }, and when the run ended and paid
+// coins, 'victory-points-update' { type: 'survival_prize', totalVictoryPoints, newVictoryPoints, pointsAwarded }.
+// A result that did not count (stale: an older run's seat) sends the saved run with runEnded false and
+// stale: true, so the site plays no banner for it.
 function emitSurvivalResult(socketId, type, result, xp) {
   const runEnded = !result.stale && !!result.runEnded;
   const update = { type, state: survivalStateView(result), runEnded };
+  if (result.stale) update.stale = true;
   if (runEnded && result.settlement) update.settlement = result.settlement;
   if (xp) update.xp = xp;
   io.to(socketId).emit('survival-state-update', update);
@@ -1312,6 +1314,7 @@ function emitSurvivalResult(socketId, type, result, xp) {
       gameMode: 'survival',
       pointsAwarded: settlement.coins,
       totalVictoryPoints: settlement.newBalance,
+      newVictoryPoints: settlement.newBalance,
     });
   }
 }
@@ -2548,6 +2551,7 @@ io.on('connection', (socket) => {
           gameMode: 'survival',
           pointsAwarded: -SURVIVAL_ENTRY,
           totalVictoryPoints: user.victory_points,
+          newVictoryPoints: user.victory_points,
         });
       }
     } catch (error) {
