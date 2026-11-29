@@ -44,14 +44,13 @@ export function orderReveals(reveals: Reveal[]): Reveal[] {
 // One quest row's key, the same for its reveal and its row in the quest box
 export const questKey = (scope: 'daily' | 'weekly', id: string) => `${scope}:${id}`;
 
-// A quest reveal the quest box cannot play: left from an earlier day or week (its quest is not in today's box),
-// or behind the row's live progress (the same quest drawn again later). Its pay is already in the live totals.
-// The same test as the row's own guard (PlayerPanel QuestRow).
+// A quest reveal the quest box cannot play: left from an earlier day or week, its quest is not in today's box.
+// Its pay is already in the live totals. Progress is not compared: just after a battle the box may still hold the
+// list from before it (the server sends the new one after the reveals), so a reveal ahead of its row is today's.
 export function staleQuestReveal(reveal: Reveal, daily: QuestView[], weekly: QuestView | null): boolean {
   if (reveal.kind !== 'quest') return false;
   const key = questKey(reveal.scope, reveal.questId);
-  const row = (weekly ? [...daily, weekly] : daily).find(quest => questKey(quest.scope, quest.id) === key);
-  return !row || reveal.after > row.progress || (reveal.done && !row.completed);
+  return !(weekly ? [...daily, weekly] : daily).some(quest => questKey(quest.scope, quest.id) === key);
 }
 
 export type Totals = { coins: number; level: number; xp: number };

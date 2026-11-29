@@ -131,7 +131,7 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
   // Leaving the lobby with the Shop open (a match found) must not leave the floating icons hidden
   useEffect(() => () => shopStateRef.current?.(false), []);
 
-  // A quest reveal the quest box cannot play (left from an earlier day or week, or behind its row) is marked seen
+  // A quest reveal the quest box cannot play (left from an earlier day or week: not in today's box) is marked seen
   // at once and never played: its pay is already in the live totals, so the top bar does not hold it back either.
   // Judged against the live quest list, once there is one, and not while waiting for a battle's reveals. Until the
   // list is here (just after signing in) quest reveals wait.

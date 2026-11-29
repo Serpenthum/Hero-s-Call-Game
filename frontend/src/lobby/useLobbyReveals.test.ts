@@ -616,15 +616,35 @@ describe('the lobby plays reveals', () => {
     expect(onStartGame).toHaveBeenCalledWith('random');
   });
 
-  it('a quest reveal behind its row (the same quest drawn again later) is marked seen and never plays', async () => {
-    // An old reveal took "Win 2 battles" to 2 of 2; today's "Win 2 battles" stands at 1 of 2
-    const { root } = lobby(vi.fn(), [questDone(1)], vi.fn(), [win2(1)]);
+  it('the reveals arriving before the new quest list: today\'s reveal still plays', async () => {
+    // In the lobby during the server's settling: the reveals answer comes while the box still holds the list from
+    // before the battle (1 of 2); the server sends the new list (2 of 2) after it
+    let setDaily: (daily: QuestView[]) => void = () => undefined;
+    let answer: (reveals: Reveal[]) => void = () => undefined;
+    const Settling = () => {
+      const [daily, set] = useState<QuestView[]>([win2(1), play3(0)]);
+      const [reveals, setRevealsNow] = useState<Reveal[]>([]);
+      setDaily = set;
+      answer = setRevealsNow;
+      return createElement(GameLobby, {
+        onStartGame: () => undefined, onStartSurvival: () => undefined, onStartGauntlet: () => undefined, onLogout: () => undefined,
+        victoryPoints: LIVE.coins, user, daily, reveals,
+      });
+    };
+    const root = render(createElement(Settling));
     await settle();
-    expect(socket.markRevealsSeen.mock.calls).toEqual([[[1]]]);
+    act(() => answer([questDone(1)]));
+    expect(socket.markRevealsSeen).not.toHaveBeenCalled();
+    expect(coinsShown(root)).toBe(String(BEFORE.coins));
+    act(() => setDaily([win2(2), play3(0)]));
+    expect(socket.markRevealsSeen).not.toHaveBeenCalled();
+    arrive();
+    expect(root.querySelector('li.lobby-quest[data-quest="daily:d_win2"]')!.classList.contains('is-glow')).toBe(true);
+    for (const ms of [QUEST_MS.glow, QUEST_MS.fill, QUEST_MS.stamp, QUEST_MS.hold]) advance(ms);
     expect(coinsShown(root)).toBe(String(LIVE.coins));
-    play(10000);
-    expect(sound.playSound).not.toHaveBeenCalled();
-    expect(root.querySelector('li.lobby-quest[data-quest="daily:d_win2"] .lobby-quest-progress')?.textContent).toBe('1/2');
+    advance(FLY_MS);
+    expect(socket.markRevealsSeen.mock.calls).toEqual([[[1]]]);
+    expect(sound.playSound.mock.calls.map(([name]) => name)).toEqual(['quest', 'coin', 'levelup']);
   });
 
   it("today's quest reveal still plays as normal", async () => {
