@@ -538,6 +538,13 @@
   .lobby-panel { overflow: visible; }
 }
 
+/* ===== Short computer windows (1024×600, a 1366×768 laptop's browser) ===== */
+/* The quest box and the tiles fill the panel without a scroll, so the Binder tile the shards fly to stays in
+   sight; the hero count is in the Binder (sideways phones leave it out too). */
+@media (min-width: 900.02px) and (min-height: 501px) and (max-height: 699.98px) {
+  .lobby-collection { display: none; }
+}
+
 /* ===== Sideways phones ===== */
 /* Everything fits the screen: featured card | mode cards in one column | player panel. */
 @media (max-height: 500px) {
