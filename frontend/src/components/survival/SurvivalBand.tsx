@@ -7,6 +7,8 @@ import { ENTRY, MAX_WINS, PACKS, PRIZE } from '../../survival/survivalRules';
 
 interface SurvivalBandProps {
   layout: 'table' | 'focus';
+  /** The run is not known yet: an empty band, so neither the ladder nor the team flashes up */
+  loading?: boolean;
   /** No paid run: the band shows the prize ladder instead of the team */
   paid: boolean;
   team: Hero[];
@@ -44,7 +46,8 @@ const Ladder: React.FC = () => (
 );
 
 /** The band: before a run, the prize ladder; in a run, the three team spots with heroes left and used. */
-const SurvivalBand: React.FC<SurvivalBandProps> = ({ layout, paid, team, favourites, left, used, onRemove }) => {
+const SurvivalBand: React.FC<SurvivalBandProps> = ({ layout, loading = false, paid, team, favourites, left, used, onRemove }) => {
+  if (loading) return <section className="sv-band sv-band--loading" aria-busy="true" />;
   if (!paid) return <section className="sv-band sv-band--ladder"><Ladder /></section>;
   const table = layout === 'table';
   return (

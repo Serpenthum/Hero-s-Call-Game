@@ -610,3 +610,8 @@
 .sv-right { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .sv--focus .sv-band { justify-content: flex-start; padding: 8px 10px 2px; border-bottom: 0; background: none; }
 .sv--focus .sv-band--ladder { justify-content: center; }
+
+/* Before the run is known: the band keeps a quiet height so nothing jumps when it arrives */
+.sv-band--loading { min-height: calc(var(--sv-slot-w) * 391 / 260 + 2 * var(--sv-band-pad)); }
+.sv--focus .sv-band--loading { min-height: calc(var(--sv-slot-w) * 391 / 260 + 10px); }
+.sv-hand-error { margin: 0; color: var(--bone-dim); font: 700 16px / 1.3 var(--font-ui); }

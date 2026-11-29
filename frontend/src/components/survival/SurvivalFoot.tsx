@@ -31,10 +31,14 @@ const SurvivalFoot: React.FC<SurvivalFootProps> = ({
   let onClick: () => void;
   let disabled = false;
   let cancel = false;
-  if (mode !== 'run') {
+  if (mode === 'loading') {
+    // Same button, same size, no words until the run is known
+    label = ' ';
+    onClick = () => {};
+    disabled = true;
+  } else if (mode === 'start') {
     label = short ? `Need ${ENTRY} coins` : <>Start run · <Coin /> {ENTRY}</>;
-    onClick = mode === 'loading' ? () => {} : short ? onShort : onStart;
-    disabled = mode === 'loading';
+    onClick = short ? onShort : onStart;
   } else if (searching) {
     label = 'Cancel search';
     onClick = onCancel;

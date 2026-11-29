@@ -22,11 +22,13 @@ interface SurvivalHandProps {
   favourites: ReadonlySet<string>;
   onTap(hero: Hero): void;
   onPage(step: -1 | 1): void;
+  /** Shown in place of the cards (the heroes could not be loaded) */
+  error?: string | null;
 }
 
 /** One row of cards, paged with the Binder's side arrows and page dots. */
 const SurvivalHand: React.FC<SurvivalHandProps> = ({
-  layout, cards, page, pages, team, peek, tiny, canPick, favourites, onTap, onPage,
+  layout, cards, page, pages, team, peek, tiny, canPick, favourites, onTap, onPage, error = null,
 }) => (
   <section className="sv-hand" aria-label="Your heroes">
     {pages > 1 && (
@@ -37,6 +39,7 @@ const SurvivalHand: React.FC<SurvivalHandProps> = ({
           onClick={() => onPage(1)}><NextIcon /></button>
       </>
     )}
+    {error && <p className="sv-hand-error" role="alert">{error}</p>}
     <div className="sv-hand-row">
       {cards.map(({ hero, used }) => {
         const at = team.indexOf(hero.name);

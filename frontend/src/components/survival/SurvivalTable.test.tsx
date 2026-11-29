@@ -221,4 +221,33 @@ describe('SurvivalTable', () => {
     const unpaid = await show({ run: fakeRun(runState({ paid: false })) });
     expect(buttonByText(unpaid, 'Abandon')).toBeUndefined();
   });
+  it('in the big-card layout the first card of the page shows big until a card is tapped', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      { width: 1256, height: 628, top: 0, left: 0, right: 1256, bottom: 628, x: 0, y: 0, toJSON: () => ({}) } as DOMRect,
+    );
+    const root = await show();
+    expect(root.querySelector('.sv')?.classList.contains('sv--focus')).toBe(true);
+    expect(root.querySelector('.sv-big-card')?.getAttribute('data-name')).toBe('Ace');
+    expect(root.querySelector('.sv-big-empty')).toBeNull();
+    tapHand(root, 'Cleric');
+    expect(root.querySelector('.sv-big-card')?.getAttribute('data-name')).toBe('Cleric');
+  });
+
+  it('while the run is loading shows neither the ladder nor the team, and a blank disabled main button', async () => {
+    const root = await show({ run: fakeRun(null) });
+    expect(root.querySelector('.sv-lad')).toBeNull();
+    expect(root.querySelector('.sv-tslot')).toBeNull();
+    expect(root.querySelector('.sv-band--loading')).not.toBeNull();
+    expect(mainButton(root).disabled).toBe(true);
+    expect(text(mainButton(root))).toBe('');
+    expect(root.querySelector('.sv-wallet')).toBeNull();
+  });
+
+  it('says so when the heroes could not be loaded', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) })));
+    const root = await show();
+    expect(text(root.querySelector('.sv-hand-error'))).toBe('Could not load your heroes.');
+    expect(handNames(root)).toEqual([]);
+  });
 });

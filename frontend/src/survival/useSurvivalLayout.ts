@@ -21,8 +21,8 @@ export const SURVIVAL_CHROME = {
 
 const MAX_CARD = 260;
 const MIN_CARD = 60;
-// Below this a phone hand drops from five cards a page to four
-const FOCUS_FIVE_MIN = 100;
+// Big-card layout: the most cards a page (up to five) whose width still fills this share of the hand's height
+const FOCUS_FILL = 0.9;
 
 export function computeSurvivalLayout(w: number, h: number): SurvivalLayout {
   if (!(w > 0) || !(h > 0)) return computeSurvivalLayout(1280, 720);
@@ -43,7 +43,9 @@ export function computeSurvivalLayout(w: number, h: number): SurvivalLayout {
   const handH = h - c.bar - c.foot - (Math.ceil(slot * FACE) + 2 * c.bandPad) - c.pager - 10;
   const handW = right - 2 * (c.arrowIn + c.arrow / 2);
   const fit = (n: number) => Math.floor(Math.min((handW - (n - 1) * c.gap) / n, handH / FACE));
-  const per = fit(5) >= FOCUS_FIVE_MIN ? 5 : 4;
+  const tallest = Math.floor(handH / FACE);
+  let per = 5;
+  while (per > 1 && fit(per) < FOCUS_FILL * tallest) per--;
   const handCard = Math.max(MIN_CARD, Math.min(MAX_CARD, fit(per)));
   return { layout, per, handCard, slot, bigCard };
 }

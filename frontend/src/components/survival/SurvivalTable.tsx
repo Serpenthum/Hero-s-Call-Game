@@ -44,7 +44,7 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
   const paid = !!shown?.paid;
   const usedHeroes = shown?.usedHeroes ?? [];
 
-  const fetched = useSurvivalHeroes(user.id);
+  const { heroes: fetched, failed: heroesFailed } = useSurvivalHeroes(user.id);
   // Holographic owned heroes show holographic; the team sent to the server is the server's own hero objects
   const heroes = useMemo(() => fetched.map(h => (isHolo(user, h.name) ? { ...h, holo: true } : h)), [fetched, user]);
   const favourites = useMemo(() => new Set(user.favorite_heroes ?? []), [user.favorite_heroes]);
@@ -114,7 +114,8 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
   const left = heroes.filter(h => !h.disabled && !usedHeroes.includes(h.name)).length;
   const tiny = layout === 'focus' && sizes.handCard < READABLE_CARD_MIN_WIDTH;
 
-  const bigName = peek ?? team[team.length - 1] ?? null;
+  // Nothing tapped yet: the first card of the page shows big, so the left side is never an empty box
+  const bigName = peek ?? team[team.length - 1] ?? pageCards[0]?.hero.name ?? null;
   const bigHero = bigName ? heroes.find(h => h.name === bigName) ?? null : null;
 
   const style = {
@@ -136,7 +137,7 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
     />
   );
   const band = (
-    <SurvivalBand layout={layout} paid={paid} team={teamHeroes} favourites={favourites} left={left} used={used} onRemove={remove} />
+    <SurvivalBand layout={layout} loading={!shown} paid={paid} team={teamHeroes} favourites={favourites} left={left} used={used} onRemove={remove} />
   );
   const hand = (
     <SurvivalHand
@@ -148,6 +149,7 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
       peek={peek}
       tiny={tiny}
       canPick={paid}
+      error={heroesFailed ? 'Could not load your heroes.' : null}
       favourites={favourites}
       onTap={tap}
       onPage={step => setPage((shownPage + step + pages) % pages)}
