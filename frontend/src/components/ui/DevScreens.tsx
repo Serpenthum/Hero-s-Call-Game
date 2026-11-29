@@ -484,9 +484,11 @@ const DevScreens: React.FC = () => {
       // A level up: the quest's 15 XP took the player from level 4 (90 of 100 XP) to level 5 with 5 XP
       return <DevRevealLobby reveals={devQuestReveal(kind, slots)} slots={slots} live={kind === 'level' ? DEV_LIVE : { ...DEV_LIVE, xp: 60 }} />;
     }
-    // One achievement plaque: /#screens/achievement-reveal?strength=normal (default), hard or very_hard
+    // One achievement plaque: /#screens/achievement-reveal?strength=normal (default), hard or very_hard;
+    // strength=queue plays the three in a row (the mockup's a-queue)
     case 'achievement-reveal': {
-      const strength = new URLSearchParams(query).get('strength') as AchievementStrength | null;
+      const strength = new URLSearchParams(query).get('strength') as AchievementStrength | 'queue' | null;
+      if (strength === 'queue') return <DevRevealLobby reveals={Object.values(DEV_ACHIEVEMENTS)} live={{ ...DEV_LIVE, xp: 60 }} />;
       return <DevRevealLobby reveals={[DEV_ACHIEVEMENTS[strength && strength in DEV_ACHIEVEMENTS ? strength : 'normal']]} live={{ ...DEV_LIVE, xp: 60 }} />;
     }
     // A whole return to the lobby (the mockup's "all"): three quests move, one is finished, then a normal step and

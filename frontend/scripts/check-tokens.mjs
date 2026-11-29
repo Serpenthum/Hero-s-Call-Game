@@ -128,6 +128,8 @@ const MIGRATED = [
   'components/binder/BinderLargeView.tsx',
   'styles/QuestReveal.css',
   'lobby/questFlight.ts',
+  'styles/AchievementReveal.css',
+  'lobby/shardFlight.ts',
 ];
 
 const RAW_COLOUR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g;

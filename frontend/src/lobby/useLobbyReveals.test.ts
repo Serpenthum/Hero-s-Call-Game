@@ -15,7 +15,9 @@ vi.mock('../socketService', () => ({ socketService: socket }));
 vi.mock('../config', () => ({ default: { IMAGE_BASE_URL: 'http://img.test', API_BASE_URL: '', SOCKET_URL: '' } }));
 
 import { useLobbyReveals, type LobbyReveals } from './useLobbyReveals';
-import { ACHIEVEMENT_MS, QUEST_MS, QUEST_SOUND_MS, REVEALS_WAIT_MS, REVEAL_START_MS, STILL_PLAQUE_MS } from './revealTimings';
+import {
+  ACHIEVEMENT_MS, PLAQUE_SPLIT_MS, QUEST_MS, QUEST_SOUND_MS, REVEALS_WAIT_MS, REVEAL_START_MS, SHARD_SOUND_MS, STILL_PLAQUE_MS,
+} from './revealTimings';
 import GameLobby from '../components/GameLobby';
 import type { AchievementStrength, QuestRevealData, QuestView, Reveal } from '../types';
 import { cleanup, click, render, settle, stubBrowserApis } from '../testing/dom';
@@ -298,13 +300,39 @@ describe('useLobbyReveals', () => {
     expect(sound.playSound).toHaveBeenCalledTimes(3);
   });
 
-  it('a plaque plays the quest sound as it lands and the coin sound as its shards reach the Binder', () => {
-    mount([plaque(1, 'normal')]);
-    expect(sound.playSound).not.toHaveBeenCalled();
-    play(ACHIEVEMENT_MS.normal - 100);
+  it('a plaque plays the quest sound as it lands and the coin sound as its first shard reaches the Binder', () => {
+    // A step's shards pop out (220), hang (120) and fly (540): the first is in the Binder 880 ms into `shards`
+    expect(SHARD_SOUND_MS).toEqual({ normal: 880, hard: 1120, very_hard: 1420 });
+    for (const strength of ['normal', 'hard', 'very_hard'] as const) {
+      sound.playSound.mockClear();
+      mount([plaque(1, strength)]);
+      expect(sound.playSound).not.toHaveBeenCalled();
+      advance(PLAQUE_SPLIT_MS[strength].drop);
+      expect(sound.playSound.mock.calls).toEqual([['quest']]);
+      advance(PLAQUE_SPLIT_MS[strength].stamp);
+      expect(playing()).toEqual({ id: 1, phase: 'shards' });
+      advance(SHARD_SOUND_MS[strength] - 1);
+      expect(sound.playSound.mock.calls).toEqual([['quest']]);
+      advance(1);
+      expect(sound.playSound.mock.calls).toEqual([['quest'], ['coin']]);
+      // The reveal's end adds nothing
+      play(ACHIEVEMENT_MS[strength]);
+      expect(playing()).toBeNull();
+      expect(sound.playSound).toHaveBeenCalledTimes(2);
+      cleanup();
+    }
+  });
+
+  it('a plaque skipped before its shards land plays the coin sound at once, and only once', () => {
+    mount([plaque(1, 'hard')]);
+    advance(PLAQUE_SPLIT_MS.hard.drop);
+    advance(PLAQUE_SPLIT_MS.hard.stamp);
+    advance(SHARD_SOUND_MS.hard - 1);
     expect(sound.playSound.mock.calls).toEqual([['quest']]);
-    play(200);
+    act(() => hook.skip());
     expect(sound.playSound.mock.calls).toEqual([['quest'], ['coin']]);
+    play(ACHIEVEMENT_MS.hard);
+    expect(sound.playSound).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -10,6 +10,7 @@ import { questKey } from '../../lobby/revealOrder';
 import type { RevealPhase } from '../../lobby/useLobbyReveals';
 import { QUEST_FX_MS, QUEST_MS } from '../../lobby/revealTimings';
 import { clearQuestFx, flyQuestReward, pieceScale, stampBurst, tickSparks } from '../../lobby/questFlight';
+import { clearShardFx } from '../../lobby/shardFlight';
 import { collectionSummary, heroImageUrl } from '../../lobby/lobbyRules';
 import '../../styles/QuestReveal.css';
 
@@ -248,6 +249,19 @@ const QuestList: React.FC<QuestListProps> = ({ daily, weekly, weeklyResetAt, sho
   );
 };
 
+// The Binder tile. An achievement's shards land in it (shardFlight.ts): its blue glow is laid over it, so nothing
+// changes its size. Leaving the lobby takes any shards still in the air with it.
+const BinderTile: React.FC<{ onOpen(): void }> = ({ onOpen }) => {
+  useEffect(() => clearShardFx, []);
+  return (
+    <button type="button" className="lobby-tile binder-tile" data-tutorial="collection" onClick={onOpen}>
+      <BinderIcon className="lobby-tile-icon" />
+      <span>Binder</span>
+      <i className="lobby-tile-glow" aria-hidden="true" />
+    </button>
+  );
+};
+
 // The player's ledger beside the table: who you are, today's quests, your collection, Shop and Binder.
 const PlayerPanel: React.FC<PlayerPanelProps> = ({
   username, profileIcon, record, daily, weekly, weeklyResetAt, shownProgress, revealing, resetText, collection,
@@ -308,10 +322,7 @@ const PlayerPanel: React.FC<PlayerPanelProps> = ({
         <ShopIcon className="lobby-tile-icon" />
         <span>Shop</span>
       </button>
-      <button type="button" className="lobby-tile binder-tile" data-tutorial="collection" onClick={onOpenBinder}>
-        <BinderIcon className="lobby-tile-icon" />
-        <span>Binder</span>
-      </button>
+      <BinderTile onOpen={onOpenBinder} />
     </div>
   </aside>
 );

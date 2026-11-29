@@ -86,6 +86,67 @@ export const PLAQUE_SPLIT_MS = {
   summary: { drop: 580, stamp: 1650 },
 };
 
+// The pieces of an achievement plaque, by strength (the mockup's achieve and flyShards). Times with `At` count
+// from the plaque's first sight; the shard times count from the start of `shards`.
+//   normal: the plaque drops in under the top bar, its medal is stamped (a ring and sparks at the end of `drop`),
+//     light crosses it, the shard amount pops; then three shards fan out, hang and fly to the Binder.
+//   hard: the lobby dims, a wheel of light turns, the plaque is stamped down with an ember ring, six shards.
+//   very hard: dark; a point of light opens into a flare; the plate slams down and shakes, two rings, two wheels
+//     of light, a storm of sparks (`stormAt`), embers rise while it is read; twelve shards circle, then stream.
+// `leaveAfter`: the plaque and its light go this long after the shards have hung, so the Binder is in plain view
+// when they land (`leaveDelay` more for the small plaque); the light fades over `lightOut`.
+export const ACHIEVEMENT_FX_MS = {
+  normal: {
+    plaqueAt: 0, plaqueIn: 400, medalAt: 160, medalIn: 360, linesAt: 180, lineGap: 70, glintAt: 430, glint: 760,
+    rewardAt: 650, rewardIn: 320, stampRing: 420, stampSparks: 600,
+    shardOut: 220, shardHang: 120, shardTravel: 540, shardStagger: 85, leaveDelay: 250, lightOut: 0,
+  },
+  hard: {
+    scrimIn: 280, raysAt: 150, raysIn: 500, raysTurn: 16000,
+    plaqueAt: 80, plaqueIn: 540, ringAt: 300, ring: 750, medalAt: 300, medalIn: 460, linesAt: 380, lineGap: 100,
+    glintAt: 820, glint: 900, rewardAt: 960, rewardIn: 420, stampRing: 520, stampSparks: 850, edgeSparksDelay: 120,
+    edgeSparks: 700,
+    shardOut: 260, shardHang: 240, shardTravel: 620, shardStagger: 70, leaveDelay: 0, lightOut: 450,
+  },
+  very_hard: {
+    scrimIn: 380, bloomAt: 120, bloom: 1000, flareAt: 180, flare: 800,
+    plaqueAt: 480, plaqueIn: 620, shakeAt: 760, shake: 340, ringAt: 760, ring: 900, ring2At: 920,
+    raysAt: 760, raysIn: 600, raysTurn: 20000, rays2At: 900, rays2In: 800, rays2Turn: 28000,
+    medalAt: 940, medalIn: 560, medalBeatAt: 1580, medalBeat: 1400, linesAt: 1100, lineGap: 150,
+    glintAt: 1730, glint: 1100, glint2At: 3180, rewardAt: 1520, rewardIn: 480,
+    stormAt: 780, storm: 1200, stampRing: 600, stampSparks: 900, emberSpread: 2400, emberMin: 1500, emberMax: 2600,
+    shardOut: 300, shardHang: 460, shardTravel: 660, shardStagger: 58, leaveDelay: 0, lightOut: 550,
+  },
+};
+
+// Shared by the three strengths: a text line rising in, the plaque going, and the Binder tile's answer. Each
+// shard landing bumps the tile's icon, flashes its glow and throws a few sparks (the bigger ones press the tile
+// too); when the last has landed, rings open from the tile (one for a hard feat, two for a very hard one), the
+// glow holds and the amount rises out of it. The glow and the amount last longer the stronger the feat.
+export const SHARD_FX_MS = {
+  lineIn: 300,
+  leaveAfter: 120,
+  plaqueOut: 300,
+  tileBump: 230,
+  tileFlash: 480,
+  tilePress: 160,
+  landSparks: 380,
+  answerRing: 620,
+  answerRingStagger: 180,
+  answerGlow: 500,
+  answerGlowPerTier: 350,
+  amount: 1100,
+  amountPerTier: 250,
+};
+
+// When a plaque's `coin` sound plays, counted from the start of `shards`: as its first shard reaches the Binder.
+// Worked out from the pieces above, so they cannot drift apart.
+export const SHARD_SOUND_MS = {
+  normal: ACHIEVEMENT_FX_MS.normal.shardOut + ACHIEVEMENT_FX_MS.normal.shardHang + ACHIEVEMENT_FX_MS.normal.shardTravel,
+  hard: ACHIEVEMENT_FX_MS.hard.shardOut + ACHIEVEMENT_FX_MS.hard.shardHang + ACHIEVEMENT_FX_MS.hard.shardTravel,
+  very_hard: ACHIEVEMENT_FX_MS.very_hard.shardOut + ACHIEVEMENT_FX_MS.very_hard.shardHang + ACHIEVEMENT_FX_MS.very_hard.shardTravel,
+};
+
 // Animations off: a plaque simply shows for this long, then goes
 export const STILL_PLAQUE_MS = 2000;
 

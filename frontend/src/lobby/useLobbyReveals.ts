@@ -3,7 +3,7 @@ import type { QuestRevealData, Reveal } from '../types';
 import { getAnimSpeed } from '../battleAnimations';
 import { playSound } from '../sound';
 import { displayTotals, fromAbsoluteXP, orderReveals, questKey, toAbsoluteXP } from './revealOrder';
-import { ACHIEVEMENT_MS, PLAQUE_SPLIT_MS, QUEST_MS, QUEST_SOUND_MS, REVEAL_START_MS, STILL_PLAQUE_MS, SUMMARY_MS } from './revealTimings';
+import { ACHIEVEMENT_MS, PLAQUE_SPLIT_MS, QUEST_MS, QUEST_SOUND_MS, REVEAL_START_MS, SHARD_SOUND_MS, STILL_PLAQUE_MS, SUMMARY_MS } from './revealTimings';
 
 export type QuestPhase = 'glow' | 'fill' | 'stamp' | 'amounts' | 'fly';
 export type PlaquePhase = 'drop' | 'stamp' | 'shards';
@@ -71,7 +71,8 @@ export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions):
   const landed = useRef(new Set<number>());
   // The sound cues already played, so a phase entered twice (React's Strict Mode) never plays its sound twice
   const cued = useRef(new Set<string>());
-  // The flying quest's sounds still to come (the first coin landing, the level-up burst)
+  // The sounds still to come: a flying quest's (the first coin landing, the level-up burst), or a plaque's (its
+  // first shard reaching the Binder)
   const soundTimers = useRef<number[]>([]);
   // A run of reveals has started: only its first reveal waits REVEAL_START_MS. Over when nothing is left to play
   // (or the Shop, the Binder or the wait after a battle holds the list back).
@@ -137,6 +138,11 @@ export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions):
           soundTimers.current.push(window.setTimeout(() => cue(`${reveal.id}:levelup`, 'levelup'), QUEST_SOUND_MS.levelup));
         }
       }
+    }
+    // A plaque's shards: the coin sound waits for the first one to reach the Binder (a skip or the end plays it)
+    if (to === 'shards' && reveal.kind === 'achievement' && !still && reveal.shards > 0) {
+      clearSoundTimers();
+      soundTimers.current.push(window.setTimeout(() => cue(`${reveal.id}:coin`, 'coin'), SHARD_SOUND_MS[reveal.strength]));
     }
     setStage({ id: reveal.id, phase: to });
   }, [cue, land, still, clearSoundTimers]);
