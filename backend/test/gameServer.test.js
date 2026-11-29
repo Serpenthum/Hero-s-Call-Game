@@ -536,6 +536,9 @@ test('a Survival tie changes neither run and gives each player 10 XP', async () 
   // finds both teams down (the tie is decided by the turn order, as in a real battle)
   game.players.forEach(p => p.team.forEach(h => { h.currentHP = 0; }));
   const gm = server.gameManager;
+  // A socket's cached run that fell behind: the tie reports the run saved on the account
+  const louId = game.players.find(p => p.name === 'Lou').id;
+  gm.survivalStates.set(louId, { ...gm.survivalStates.get(louId), wins: 0, losses: 0, usedHeroes: [] });
   const endTurn = gm.endTurn;
   gm.endTurn = function () {
     this.getCurrentTurnInfo(game);
@@ -592,6 +595,75 @@ test('a Survival result for an older run does not count, but still pays its batt
   assert.equal(won.xp.xpGained, 10);
   assert.equal(winner.frames.some(f => f.t === 'victory-points-update'), false);
   assert.equal((await testDb.database.getUserById(winnerId)).survival_wins, 6);
+});
+
+test('leaving a Survival battle for the lobby is a surrender: one result and battle XP each, and the win counts', async () => {
+  const { a: leaver, b: stayer, aId, bId, game } = await survivalMatch('Lobby1', async (aId, bId) => {
+    for (const id of [aId, bId]) await presetUnfinishable(id);
+  });
+  game.players.find(p => p.name === 'Lou').team[0].currentHP = 0;
+  // The site sends both, one after the other
+  leaver.send('surrender-game');
+  leaver.send('return-to-lobby');
+
+  const won = await stayer.waitFor('survival-state-update');
+  const lost = await leaver.waitFor('survival-state-update');
+  await leaver.waitFor('returned-to-lobby');
+  await new Promise(r => setTimeout(r, 150));
+  assert.equal(won.type, 'win');
+  assert.equal(won.xp.xpGained, 10);
+  assert.equal(won.state.wins, 1);
+  assert.equal(lost.type, 'loss');
+  assert.equal(lost.xp.xpGained, 5);
+  assert.equal(lost.state.losses, 1);
+  for (const c of [stayer, leaver]) {
+    assert.equal(c.frames.filter(f => f.t === 'survival-state-update').length, 1);
+    assert.equal(c.frames.filter(f => f.t === 'xp-update').length, 1);
+  }
+  assert.equal((await testDb.database.getUserById(bId)).survival_wins, 1);
+  assert.equal((await testDb.database.getUserById(aId)).survival_losses, 1);
+});
+
+test('return to lobby alone mid-battle forfeits the match', async () => {
+  const { a: leaver, b: stayer, aId, bId, game } = await survivalMatch('Lobby2', async (aId, bId) => {
+    for (const id of [aId, bId]) await presetUnfinishable(id);
+  });
+  game.players.find(p => p.name === 'Lou').team[0].currentHP = 0;
+  leaver.send('return-to-lobby');
+
+  const won = await stayer.waitFor('survival-state-update');
+  const lost = await leaver.waitFor('survival-state-update');
+  assert.equal(won.type, 'win');
+  assert.equal(won.xp.xpGained, 10);
+  assert.equal(lost.type, 'loss');
+  assert.equal(lost.xp.xpGained, 5);
+  assert.equal(game.winner, game.players.find(p => p.name === 'Wren').id);
+  assert.equal((await testDb.database.getUserById(bId)).survival_wins, 1);
+  assert.equal((await testDb.database.getUserById(aId)).survival_losses, 1);
+});
+
+test('leaving a Survival match before the battle on the last life quits early and settles the run', async () => {
+  const { a: leaver, b: stayer, aId, game } = await survivalMatch('Lobby3', async (aId, bId) => {
+    await testDb.database.updateSurvivalState(aId, 3, 2, []);
+    for (const id of [aId, bId]) await presetUnfinishable(id);
+  });
+  game.phase = 'initiative'; // no hero of theirs is down: leaving now is quitting early
+  leaver.send('return-to-lobby');
+
+  const won = await stayer.waitFor('survival-state-update');
+  const lost = await leaver.waitFor('survival-state-update');
+  await leaver.waitFor('returned-to-lobby');
+  await new Promise(r => setTimeout(r, 100));
+  assert.equal(won.type, 'win');
+  assert.equal(won.xp.xpGained, 10);
+  assert.equal(lost.type, 'loss');
+  assert.equal(lost.xp.xpGained, 0);
+  assert.equal(leaver.frames.some(f => f.t === 'xp-update'), false, 'no XP, so no XP message');
+  assert.equal(lost.runEnded, true);
+  assert.equal(lost.settlement.coins, 20);
+  const prize = await leaver.waitFor('victory-points-update', v => v.type === 'survival_prize');
+  assert.equal(prize.totalVictoryPoints, (await testDb.database.getUserById(aId)).victory_points);
+  assert.equal((await testDb.database.getUserById(aId)).survival_paid, false);
 });
 
 test('a Survival match that ends both runs pays each run once, the winner two packs, and still finishes quests', async () => {

@@ -1363,7 +1363,7 @@ async function checkSurvivalGameCompletion(result) {
       if (isTie) {
         // A tie is no win and no loss: no hero used, the team stays picked
         type = 'tie';
-        state = { ...(await gameManager.getSurvivalState(player.id)), runEnded: false };
+        state = await gameManager.survivalTie(player.id);
       } else if (player.id === gs.winner) {
         type = 'win';
         state = await gameManager.updateSurvivalWin(player.id, player.team, runOf(player));
@@ -2564,7 +2564,17 @@ io.on('connection', (socket) => {
   socket.on('return-to-lobby', async () => {
     console.log('🏠 Player returning to lobby:', socket.id);
     gameManager.endTutorialGame(socket.id);
-    
+
+    // Leaving a Survival match that is still on forfeits it, through the same path as a surrender: the opponent
+    // gets the win, and both players get their battle XP and their run result once
+    const forfeit = gameManager.forfeitSurvivalMatch(socket.id);
+    if (forfeit) {
+      clearTurnTimer(forfeit.gameId);
+      clearAutoEndTimer(forfeit.gameId);
+      io.to(forfeit.gameId).emit('game-surrendered', forfeit);
+      await checkSurvivalGameCompletion(forfeit);
+    }
+
     // Remove player from any active game but preserve survival state
     const result = await gameManager.returnToLobby(socket.id);
     

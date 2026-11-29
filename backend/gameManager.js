@@ -5822,6 +5822,32 @@ class GameManager {
     };
   }
 
+  // A Survival player leaves a match that is still on (return to lobby, in any phase before the end): the
+  // opponent wins as on a surrender, so the server settles it once with checkSurvivalGameCompletion.
+  // Returns the surrender-shaped result, or null when there is nothing to forfeit (no match, already over,
+  // or nobody left to win it).
+  forfeitSurvivalMatch(playerId) {
+    const game = this.games.get(this.playerGameMap.get(playerId));
+    if (!game || game.mode !== 'survival' || game.phase === 'ended' || game.winner) return null;
+    const index = game.players.findIndex(p => p && p.id === playerId);
+    const opponent = index === -1 ? null : game.players[1 - index];
+    if (!opponent) return null;
+
+    game.phase = 'ended';
+    game.winner = opponent.id;
+    console.log(`🏳️ Player ${playerId} left the Survival match; ${opponent.id} wins by forfeit.`);
+    this.handleGameCompletion(game.id, opponent.id, 'surrender').catch(error => {
+      console.error('Error settling a Survival match left for the lobby:', error);
+    });
+    return {
+      success: true,
+      gameId: game.id,
+      winner: opponent.id,
+      surrenderedBy: playerId,
+      gameState: this.getFullGameState(game)
+    };
+  }
+
   // The account a seat belongs to. Seats are keyed by socket id, which changes on every reconnect.
   userIdForPlayer(player) {
     if (!player) return null;
@@ -8027,6 +8053,15 @@ class GameManager {
     return { state: saved, stale: !saved.paid || otherRun };
   }
 
+  // A Survival tie: no win, no loss, no hero used. Resolves the run saved on the account (read inside the lock,
+  // like a win or a loss) with runEnded false.
+  survivalTie(playerId) {
+    return this._survivalExclusive(playerId, async () => {
+      const { state } = await this._survivalRunForResult(playerId);
+      return { ...state, runEnded: false };
+    });
+  }
+
   updateSurvivalWin(playerId, teamHeroes, runId) {
     return this._survivalExclusive(playerId, async () => {
       const { state, stale } = await this._survivalRunForResult(playerId, runId);
@@ -8457,19 +8492,9 @@ class GameManager {
       };
     }
 
-    // Check if this is a survival mode game
+    // A Survival match still on was forfeited first by the server (forfeitSurvivalMatch), so its result,
+    // XP and run change came through the same path as a surrender
     const isSurvivalMode = game.mode === 'survival';
-    const player = game.players.find(p => p.id === playerId);
-    
-    if (isSurvivalMode && player) {
-      console.log(`🏆 Survival mode return to lobby - preserving state for ${playerId}`);
-      
-      // If game is ongoing and not ended, treat as forfeit/loss
-      if (game.phase !== 'ended' && game.winner === null) {
-        debugLog(` Player ${playerId} forfeiting ongoing survival battle - recording as loss`);
-        await this.updateSurvivalLoss(playerId, player.team, player.survivalRun);
-      }
-    }
 
     // Remove player from game (a game left with nobody connected is deleted)
     this.removePlayerFromGame(game, playerId);
