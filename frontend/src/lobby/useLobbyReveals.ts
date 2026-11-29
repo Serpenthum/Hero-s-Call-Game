@@ -2,14 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { QuestRevealData, Reveal } from '../types';
 import { getAnimSpeed } from '../battleAnimations';
 import { playSound } from '../sound';
-import { displayTotals, fromAbsoluteXP, orderReveals, questKey, toAbsoluteXP } from './revealOrder';
+import { displayTotals, fromAbsoluteXP, orderReveals, questKey, toAbsoluteXP, type Totals } from './revealOrder';
 import { ACHIEVEMENT_MS, PLAQUE_SPLIT_MS, QUEST_MS, QUEST_SOUND_MS, REVEAL_START_MS, SHARD_SOUND_MS, STILL_PLAQUE_MS, summaryTimes } from './revealTimings';
 
 export type QuestPhase = 'glow' | 'fill' | 'stamp' | 'amounts' | 'fly';
 export type PlaquePhase = 'drop' | 'stamp' | 'shards';
 export type RevealPhase = QuestPhase | PlaquePhase;
-
-type Totals = { coins: number; level: number; xp: number };
 
 interface LobbyRevealsOptions {
   reveals: Reveal[];
@@ -21,6 +19,8 @@ export interface LobbyReveals {
   current: { reveal: Reveal; phase: RevealPhase } | null;
   display: Totals;
   shownProgress: Record<string, number>;
+  // The finished quest now playing takes the top bar up a level as it lands (its bar bursts as it flies)
+  levelUp: boolean;
   skip(): void;
   still: boolean;
 }
@@ -33,14 +33,14 @@ const PLAQUE_STILL: RevealPhase[] = ['shards'];
 const phasesOf = (reveal: Reveal, still: boolean) =>
   reveal.kind === 'quest' ? (reveal.done ? QUEST_DONE : QUEST_MOVED) : still ? PLAQUE_STILL : PLAQUE;
 
-function phaseMs(reveal: Reveal, phase: RevealPhase, still: boolean): number {
+function phaseMs(reveal: Reveal, phase: RevealPhase, still: boolean, levelUp: boolean): number {
   if (reveal.kind === 'quest') {
     return phase === 'glow' ? QUEST_MS.glow
       : phase === 'fill' ? QUEST_MS.fill
         : phase === 'stamp' ? QUEST_MS.stamp
           : phase === 'amounts' ? QUEST_MS.hold
             // A level up takes longer to land: the bar bursts and the level's coins fly too
-            : QUEST_MS.fly + (reveal.done && levelsUp(reveal) ? QUEST_MS.levelUp : 0);
+            : QUEST_MS.fly + (reveal.done && levelUp ? QUEST_MS.levelUp : 0);
   }
   if (reveal.kind === 'summary') {
     // The day-one plaque takes longer to read the more lines it lists
@@ -52,10 +52,12 @@ function phaseMs(reveal: Reveal, phase: RevealPhase, still: boolean): number {
   return phase === 'drop' ? split.drop : phase === 'stamp' ? split.stamp : ACHIEVEMENT_MS[reveal.strength] - split.drop - split.stamp;
 }
 
-// Does this finished quest's XP take the player up a level?
-export function levelsUp(reveal: QuestRevealData): boolean {
-  const { level, xp } = reveal.totalsBefore;
-  return fromAbsoluteXP(toAbsoluteXP(level, xp) + reveal.reward.xp).level > level;
+// Does this finished quest's XP take the top bar up a level? `landed` is what the top bar shows once the quest has
+// landed. Quest pay counts as paid last (as displayTotals and the flight have it), so this follows what the bar
+// shows, never the server's totalsBefore (which has the quest paid before the battle that finished it).
+export function levelsUp(reveal: QuestRevealData, landed: Totals): boolean {
+  const before = fromAbsoluteXP(Math.max(0, toAbsoluteXP(landed.level, landed.xp) - reveal.reward.xp));
+  return landed.level > before.level;
 }
 
 /**
@@ -91,6 +93,15 @@ export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions):
   const phase = next && stage?.id === next.id ? stage.phase : null;
   const current = next && phase ? { reveal: next, phase } : null;
 
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  // The top bar once these reveals have landed (and the others not landed yet still held back)
+  const totalsWith = useCallback((landing: Reveal[]) => displayTotals(liveRef.current,
+    pendingRef.current.filter(r => !landed.current.has(r.id) && !landing.some(l => l.id === r.id))), []);
+  const levelsUpNow = useCallback((reveal: QuestRevealData) => reveal.done && levelsUp(reveal, totalsWith([reveal])), [totalsWith]);
+
   const cue = useCallback((key: string, sound: 'quest' | 'coin' | 'levelup') => {
     if (cued.current.has(key)) return;
     cued.current.add(key);
@@ -117,14 +128,14 @@ export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions):
     clearSoundTimers();
     if (reveal.kind === 'quest' && reveal.done) {
       if (reveal.reward.coins > 0) cue(`${reveal.id}:coin`, 'coin');
-      if (levelsUp(reveal)) cue(`${reveal.id}:levelup`, 'levelup');
+      if (levelsUpNow(reveal)) cue(`${reveal.id}:levelup`, 'levelup');
     }
     land(reveal);
     ended.current.add(reveal.id);
     setStage(null);
     setEndedCount(n => n + 1);
     onSeenRef.current([reveal.id]);
-  }, [land, cue, clearSoundTimers]);
+  }, [land, cue, clearSoundTimers, levelsUpNow]);
 
   const enter = useCallback((reveal: Reveal, to: RevealPhase) => {
     // A quest is stamped done, or a plaque lands (with animations off it is there from the start)
@@ -138,7 +149,7 @@ export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions):
         if (reveal.reward.coins > 0) {
           soundTimers.current.push(window.setTimeout(() => cue(`${reveal.id}:coin`, 'coin'), QUEST_SOUND_MS.coin));
         }
-        if (levelsUp(reveal)) {
+        if (levelsUpNow(reveal)) {
           soundTimers.current.push(window.setTimeout(() => cue(`${reveal.id}:levelup`, 'levelup'), QUEST_SOUND_MS.levelup));
         }
       }
@@ -152,12 +163,10 @@ export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions):
       soundTimers.current.push(window.setTimeout(() => cue(`${reveal.id}:coin`, 'coin'), firstLands));
     }
     setStage({ id: reveal.id, phase: to });
-  }, [cue, land, still, clearSoundTimers]);
+  }, [cue, land, still, clearSoundTimers, levelsUpNow]);
 
   const nextRef = useRef(next);
   nextRef.current = next;
-  const pendingRef = useRef(pending);
-  pendingRef.current = pending;
   const nextId = next?.id ?? null;
 
   useEffect(() => {
@@ -173,7 +182,7 @@ export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions):
         if (quests.length === 0) return;
         if (quests.some(q => q.done)) playSound('quest');
         if (quests.some(q => q.done && q.reward.coins > 0)) playSound('coin');
-        if (quests.some(q => q.done && levelsUp(q))) playSound('levelup');
+        if (totalsWith(quests).level > totalsWith([]).level) playSound('levelup');
         for (const q of quests) {
           landed.current.add(q.id);
           ended.current.add(q.id);
@@ -199,9 +208,9 @@ export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions):
       const at = phases.indexOf(phase);
       if (at + 1 < phases.length) enter(reveal, phases[at + 1]);
       else end(reveal);
-    }, phaseMs(reveal, phase, still));
+    }, phaseMs(reveal, phase, still, reveal.kind === 'quest' && levelsUpNow(reveal)));
     return () => window.clearTimeout(timer);
-  }, [nextId, phase, still, enter, end]);
+  }, [nextId, phase, still, enter, end, levelsUpNow, totalsWith]);
 
   const currentRef = useRef(current);
   currentRef.current = current;
@@ -221,5 +230,7 @@ export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions):
 
   const display = displayTotals(live, pending.filter(reveal => !landed.current.has(reveal.id)));
 
-  return { current, display, shownProgress, skip, still };
+  const levelUp = current?.reveal.kind === 'quest' && levelsUpNow(current.reveal);
+
+  return { current, display, shownProgress, levelUp, skip, still };
 }

@@ -45,7 +45,8 @@ import { SearchCancels } from './lobby/searchCancels';
 import { lazyWithReload } from './app/lazyWithReload';
 import AppErrorBoundary from './app/AppErrorBoundary';
 import { tutorialStageOnRestore, tutorialBattleFinished } from './app/tutorialResume';
-import { rewardsFromXPUpdate, withSurvivalBonus } from './app/battleRewards';
+import { questPaidLast, rewardsFromXPUpdate, withSurvivalBonus, type ShownRewards } from './app/battleRewards';
+import { REVEALS_WAIT_MS } from './lobby/revealTimings';
 
 // Code-split screens reload the page once if their chunk is gone after a deploy (see lazyWithReload)
 const DraftPhase = lazyWithReload(() => import('./components/DraftPhase'));
@@ -321,6 +322,33 @@ function App() {
       setRewardsData(null);
     }
   }, [currentGameId]);
+
+  // What the end screen shows: the rewards with the quest pay still to reveal counted as paid last, so it ends on
+  // the totals the lobby's top bar opens with and nothing goes down on the way there. A battle's box waits for the
+  // server's list of reveals (an old server never sends one: REVEALS_WAIT_MS); a box already showing keeps its
+  // values while a later message (a Survival bonus) waits for the list again.
+  const [rewardsWait, setRewardsWait] = useState(false);
+  const [endRewards, setEndRewards] = useState<ShownRewards | null>(null);
+  // The battle's level-up sound plays once the box knows whether the battle's own XP crossed the level
+  const levelSoundDue = useRef(false);
+  useEffect(() => {
+    if (!rewardsWait) return;
+    const timer = window.setTimeout(() => setRewardsWait(false), REVEALS_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [rewardsWait]);
+  useEffect(() => {
+    if (!rewardsData) {
+      setEndRewards(null);
+      return;
+    }
+    if (rewardsWait) return;
+    const shown = questPaidLast(rewardsData, reveals);
+    setEndRewards(shown);
+    if (levelSoundDue.current) {
+      levelSoundDue.current = false;
+      if (shown.leveledUp) playRewardSounds({ leveledUp: true });
+    }
+  }, [rewardsData, reveals, rewardsWait]);
 
   // Save Victory Points to localStorage whenever it changes
   useEffect(() => {
@@ -1035,6 +1063,7 @@ function App() {
     socket.on('victory-points-update', (data) => {
       console.log('🏆 Received victory points update:', data);
       socketService.getReveals();
+      setRewardsWait(true);
       setState(prev => {
         holdForReveals(prev);
         const oldVP = prev.victoryPoints;
@@ -1072,6 +1101,7 @@ function App() {
     socket.on('xp-update', (data) => {
       console.log('⭐ Received XP update:', data);
       socketService.getReveals();
+      setRewardsWait(true);
       setState(prev => {
         holdForReveals(prev);
         const oldXP = prev.user?.xp || 0;
@@ -1103,7 +1133,10 @@ function App() {
         // Level up from login with existing XP
         console.log(`🎉 LEVEL UP! You are now Level ${data.newLevel}! (+${data.vpGained} VP)`);
       }
-      playRewardSounds({ leveledUp: !!data.leveledUp });
+      // A battle's level up sounds with its box, once the reveals say whether the battle's XP crossed it (a quest's
+      // XP crossing it is the lobby reveal's level up); a level up at sign-in sounds at once
+      if (data.xpGained) levelSoundDue.current = true;
+      else playRewardSounds({ leveledUp: !!data.leveledUp });
     });
 
     socket.on('victory-points-update', (data) => {
@@ -1173,6 +1206,7 @@ function App() {
     socket.on('reveals', (data) => {
       setReveals(data.reveals || []);
       setRevealsHold(null);
+      setRewardsWait(false);
       const { coins, level, xp, shards } = data.totals;
       setState(prev => ({
         ...prev,
@@ -1861,7 +1895,7 @@ function App() {
           onCancelSearch={handleCancelSurvivalSearch}
           isSearchingForMatch={isSearchingForSurvivalMatch}
           user={state.user}
-          rewardsData={rewardsData || undefined}
+          rewardsData={endRewards || undefined}
         />
       );
     }
@@ -1972,7 +2006,7 @@ function App() {
             spectators={state.spectators}
             timekeeperAbilitySelection={state.timekeeperAbilitySelection}
             onClearTimekeeperSelection={() => setState(prev => ({ ...prev, timekeeperAbilitySelection: undefined }))}
-            rewardsData={rewardsData || undefined}
+            rewardsData={endRewards || undefined}
             onInspectChange={setBattleInspect}
           />
         );
@@ -2027,7 +2061,7 @@ function App() {
             tutorialReveal={tutorial.stage === 'battle' ? tutorialReveal : null}
             timekeeperAbilitySelection={state.timekeeperAbilitySelection}
             onClearTimekeeperSelection={() => setState(prev => ({ ...prev, timekeeperAbilitySelection: undefined }))}
-            rewardsData={rewardsData || undefined}
+            rewardsData={endRewards || undefined}
             onInspectChange={setBattleInspect}
           />
         );

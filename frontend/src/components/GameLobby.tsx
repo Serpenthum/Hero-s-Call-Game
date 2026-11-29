@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import HeroCollection from './HeroCollection';
 import ProfileModal from './ProfileModal';
 import Icon from './ui/Icon';
@@ -12,9 +12,9 @@ import RequirementModal from './RequirementModal';
 import HowToPlayModal from './HowToPlayModal';
 import { Hero, GameState, QuestView, Reveal } from '../types';
 import { socketService } from '../socketService';
-import { levelsUp, useLobbyReveals } from '../lobby/useLobbyReveals';
+import { useLobbyReveals } from '../lobby/useLobbyReveals';
 import { REVEALS_WAIT_MS } from '../lobby/revealTimings';
-import { questKey, type Totals } from '../lobby/revealOrder';
+import { questKey, staleQuestReveal, type Totals } from '../lobby/revealOrder';
 import AchievementReveal from './lobby/AchievementReveal';
 import SettingsModal from './SettingsModal';
 import config from '../config';
@@ -131,11 +131,38 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
   // Leaving the lobby with the Shop open (a match found) must not leave the floating icons hidden
   useEffect(() => () => shopStateRef.current?.(false), []);
 
+  // A quest reveal the quest box cannot play (left from an earlier day or week, or behind its row) is marked seen
+  // at once and never played: its pay is already in the live totals, so the top bar does not hold it back either.
+  // Judged against the live quest list, once there is one, and not while waiting for a battle's reveals. Until the
+  // list is here (just after signing in) quest reveals wait.
+  const holding = revealsHold !== null;
+  const questsKnown = daily.length > 0 || weekly !== null;
+  const judging = questsKnown && !holding;
+  const stale = useMemo(
+    () => (judging ? reveals.filter(reveal => staleQuestReveal(reveal, daily, weekly)) : NO_REVEALS),
+    [judging, reveals, daily, weekly],
+  );
+  const playable = useMemo(
+    () => (stale.length > 0 ? reveals.filter(reveal => !stale.includes(reveal)) : reveals),
+    [reveals, stale],
+  );
+  const waitForQuests = !questsKnown && reveals.some(reveal => reveal.kind === 'quest');
+  const staleSeen = useRef(new Set<number>());
+  const revealsSeenRef = useRef(onRevealsSeen);
+  revealsSeenRef.current = onRevealsSeen;
+  useEffect(() => {
+    const ids = stale.map(reveal => reveal.id).filter(id => !staleSeen.current.has(id));
+    if (ids.length === 0) return;
+    ids.forEach(id => staleSeen.current.add(id));
+    socketService.markRevealsSeen(ids);
+    revealsSeenRef.current?.(ids);
+  }, [stale]);
+
   // The reveals play by themselves, in the lobby only, and wait while the Shop or the Binder is open. The top bar
   // shows the totals from before them until their amounts land. The shards on show come from the reveal totals
   // (App), never from a pack or craft reply, which leaves out an achievement step that purchase paid.
   const lobbyReveals = useLobbyReveals({
-    reveals: showShop || showCollection || revealsHold ? NO_REVEALS : reveals,
+    reveals: showShop || showCollection || holding || waitForQuests ? NO_REVEALS : playable,
     live: { coins: victoryPoints, level: user.level || 1, xp: user.xp || 0 },
     onSeen: ids => {
       socketService.markRevealsSeen(ids);
@@ -150,7 +177,6 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
   const shownTotals = revealsHold ?? lobbyReveals.display;
   const waitOverRef = useRef(onRevealsWaitOver);
   waitOverRef.current = onRevealsWaitOver;
-  const holding = revealsHold !== null;
   // Just after a battle, until the reveals arrive, the quest box keeps what it showed before the battle: a quest
   // the battle finished must not look done before its reveal plays (the top bar is held for the same reason)
   const liveQuests = { daily, weekly, weeklyResetAt };
@@ -474,7 +500,7 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
         coinsBumping={revealing?.phase === 'fly'}
         level={shownTotals.level || 1}
         xp={shownTotals.xp || 0}
-        levelFlash={revealing?.phase === 'fly' && revealing.reveal.kind === 'quest' && levelsUp(revealing.reveal)}
+        levelFlash={revealing?.phase === 'fly' && lobbyReveals.levelUp}
         onLogout={onLogout}
         friends={friends && <LobbyFriendsButton {...friends} />}
       />
