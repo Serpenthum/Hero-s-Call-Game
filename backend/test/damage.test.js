@@ -165,7 +165,7 @@ describe('gm.dealDamage contract', () => {
     const { game, attacker } = duel();
     const ninja = hero(game, 1, 'Ninja');
     const out = gm.dealDamage(game, ninja, 4, attacker, { source: 'test' });
-    assert.equal(ninja.currentHP, 11);
+    assert.equal(ninja.currentHP, 12);
     assert.equal(out.dealt, 4);
     assert.equal(out.died, false);
     assert.ok(Array.isArray(out.effects));
@@ -197,7 +197,7 @@ describe('gm.dealDamage contract', () => {
     assert.equal(ninja.currentHP, 0);
     assert.equal(ninja.deathProcessed, true);
     assert.equal(out.died, true);
-    assert.equal(out.dealt, 15, 'dealt is the HP actually lost');
+    assert.equal(out.dealt, 16, 'dealt is the HP actually lost');
   });
 
   test('a lethal hit is resurrected by Angel', () => {

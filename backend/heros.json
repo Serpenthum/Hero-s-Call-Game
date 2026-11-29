@@ -1,7 +1,7 @@
 [
   {
     "name": "Barbarian",
-    "HP": 25,
+    "HP": 28,
     "Defense": 8,
     "Accuracy": "+1",
     "BasicAttack": "1D6",
@@ -229,7 +229,7 @@
   {
     "name": "Sorcerer",
     "HP": 15,
-    "Defense": 6,
+    "Defense": 5,
     "Accuracy": "+2",
     "BasicAttack": "1D6",
     "Ability": [
@@ -264,7 +264,7 @@
   {
     "name": "Druid",
     "HP": 17,
-    "Defense": 7,
+    "Defense": 6,
     "Accuracy": "+1",
     "BasicAttack": "1D6",
     "Ability": [
@@ -425,7 +425,7 @@
   },
   {
     "name": "Piercer",
-    "HP": 19,
+    "HP": 20,
     "Defense": 8,
     "Accuracy": "+2",
     "BasicAttack": "1D6",
@@ -505,7 +505,7 @@
   },
   {
     "name": "Berserker",
-    "HP": 18,
+    "HP": 19,
     "Defense": 7,
     "Accuracy": "+2",
     "BasicAttack": "1D8",
@@ -513,14 +513,14 @@
       {
         "category": "apply_buff",
         "name": "Bloodbath",
-        "description": "Gain 1 Bloodbath stack (max 2). Each stack gives Berserker's attacks +1 damage.",
+        "description": "Gain 1 Bloodbath stack (max 3). Each stack gives Berserker's attacks +1 damage.",
         "target_type": "self_only",
         "primary_effects": [
           {
             "type": "apply_buff",
             "effect": "damage_stack",
             "value": 1,
-            "max_stacks": 2,
+            "max_stacks": 3,
             "target": "self"
           }
         ]
@@ -782,7 +782,7 @@
   },
   {
     "name": "Ranger",
-    "HP": 18,
+    "HP": 17,
     "Defense": 7,
     "Accuracy": "+3",
     "BasicAttack": "1D8",
@@ -926,10 +926,10 @@
   },
   {
     "name": "Timekeeper",
-    "HP": 16,
+    "HP": 20,
     "Defense": 6,
     "Accuracy": "+2",
-    "BasicAttack": "1D6",
+    "BasicAttack": "2D4",
     "Ability": [
       {
         "category": "utility",
@@ -961,9 +961,9 @@
   },
   {
     "name": "Ninja",
-    "HP": 15,
+    "HP": 16,
     "Defense": 7,
-    "Accuracy": "+2",
+    "Accuracy": "+3",
     "BasicAttack": "1D4",
     "Ability": [
       {
@@ -999,7 +999,7 @@
   },
   {
     "name": "Dragon Rider",
-    "HP": 20,
+    "HP": 22,
     "Defense": 10,
     "Accuracy": "+2",
     "BasicAttack": "1D6",
@@ -1060,12 +1060,12 @@
     "Special": {
       "category": "death",
       "name": "Explosion",
-      "description": "When Bomber is defeated, deal 1D6 damage to the hero that defeated it.",
+      "description": "When Bomber is defeated, deal 1D4 damage to the hero that defeated it.",
       "trigger": "on_death",
       "effects": [
         {
           "type": "damage",
-          "value": "1D6",
+          "value": "1D4",
           "target": "killer"
         }
       ]
@@ -1073,7 +1073,7 @@
   },
   {
     "name": "Beast Tamer",
-    "HP": 17,
+    "HP": 18,
     "Defense": 6,
     "Accuracy": "+2",
     "BasicAttack": "1D4",
@@ -1344,9 +1344,9 @@
   },
   {
     "name": "Elementalist",
-    "HP": 17,
-    "Defense": 6,
-    "Accuracy": "+2",
+    "HP": 18,
+    "Defense": 7,
+    "Accuracy": "+3",
     "BasicAttack": "1D6",
     "Ability": [
       {
@@ -1442,15 +1442,20 @@
     "BasicAttack": "1D6",
     "Ability": [
       {
-        "category": "single_target_damage",
+        "category": "multi_target_damage",
         "name": "Charged Fist",
-        "description": "Deal 1D6 damage and Taunt the target: it must Focus Mech on its next turn.",
-        "target_type": "single_target",
+        "description": "Deal 1D4 damage to the target and 1D4 damage to the enemy on its left. Each enemy hit is Taunted: it must Focus Mech on its next turn.",
+        "target_type": "multi_target",
         "primary_effects": [
           {
             "type": "damage",
-            "value": "1D6",
+            "value": "1D4",
             "target": "target"
+          },
+          {
+            "type": "damage",
+            "value": "1D4",
+            "target": "adjacent_enemy_left"
           }
         ],
         "secondary_effects": [
@@ -1884,7 +1889,7 @@
   },
   {
     "name": "Arcane Archer",
-    "HP": 16,
+    "HP": 18,
     "Defense": 6,
     "Accuracy": "+2",
     "BasicAttack": "1D4",
@@ -2008,7 +2013,7 @@
   },
   {
     "name": "Angel",
-    "HP": 16,
+    "HP": 17,
     "Defense": 6,
     "Accuracy": "+2",
     "BasicAttack": "1D4",
@@ -2147,7 +2152,7 @@
   },
   {
     "name": "Pyromancer",
-    "HP": 22,
+    "HP": 19,
     "Defense": 6,
     "Accuracy": "+1",
     "BasicAttack": "1D6",
@@ -2194,7 +2199,7 @@
   },
   {
     "name": "Medic",
-    "HP": 16,
+    "HP": 20,
     "Defense": 6,
     "Accuracy": "+1",
     "BasicAttack": "1D4",

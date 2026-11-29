@@ -50,7 +50,7 @@ describe('basic attacks', () => {
   test('a bonus is explained next to the dice', () => {
     const game = startBattle(gm, ['Berserker', 'Fighter', 'Swordsman'], FOES);
     ability('p0', 'Swordsman');
-    assert.deepEqual(chips(last(game).rows[0]), ['Stack 1/2']);
+    assert.deepEqual(chips(last(game).rows[0]), ['Stack 1/3']);
     attack('p0', 'Swordsman');
     assert.deepEqual(last(game).rows[0].parts, [{ label: 'Bloodbath', value: 1 }]);
   });
@@ -200,7 +200,7 @@ describe('reactions', () => {
     attack('p1', 'Bomber');
     const boom = reaction(last(game), 'Explosion');
     assert.equal(boom.actor.name, 'Bomber');
-    assert.equal(boom.rows[0].amount, -4);
+    assert.equal(boom.rows[0].amount, -3);
   });
 });
 

@@ -343,7 +343,7 @@ const BADGE_CARDS: Badge[][] = [
     b('totems', 'i-totem2', 'buff', 'Totems 2/3', '2 of 3 Totems. Elemental Strike adds a Totem, then deals 1D4 damage per Totem.'),
     b('medBots', 'i-bot', 'buff', 'Med Bots 2/3', "2 of 3 Med Bots. At the end of Medic's turn, the lowest-HP ally heals for 2D4.", '2'),
     b('beast', 'i-paw', 'buff', 'Beast out', "The Beast is out. Beast Tamer's attacks have advantage."),
-    b('bloodbath', 'i-blood', 'buff', 'Bloodbath +2', '+2 damage to attacks (max 2).', '+2'),
+    b('bloodbath', 'i-blood', 'buff', 'Bloodbath +2', '+2 damage to attacks (max 3).', '+2'),
     b('frenzy', 'i-flame', 'buff', 'Frenzy', 'Below 10 HP: Berserker can attack twice per turn.'),
     b('desperateBlows', 'i-blows', 'buff', 'Desperate Blows', "Below 10 HP: Fighter's attacks have advantage."),
   ],

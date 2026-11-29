@@ -185,7 +185,7 @@ Strike, Swordsman Critical Strikes, Pyromancer Endless Burn.
 | Piercer | Armor Breaker | Piercer has advantage against enemies with more than 8 Defense. |
 | Silencer | Silence | Deal 1D6 damage and Silence the target on its next turn. |
 | Silencer | Anti-Magic Field | Enemy abilities against Silencer have disadvantage. |
-| Berserker | Bloodbath | Gain 1 Bloodbath stack (max 2). Each stack gives Berserker's attacks +1 damage. |
+| Berserker | Bloodbath | Gain 1 Bloodbath stack (max 3). Each stack gives Berserker's attacks +1 damage. |
 | Wizard | Arcane Shield | Once per game, when Wizard would take more than 5 damage, block it. |
 | Fighter | Cleave | Deal 1D6 damage to the target and 1D6 damage to the enemy on its left. |
 | Warlock | Vitality Drain | Deal 1D6 damage and heal Warlock for that amount. |
@@ -203,7 +203,7 @@ Strike, Swordsman Critical Strikes, Pyromancer Endless Burn.
 | Timekeeper | Haste | Adjacent allies' abilities have advantage. |
 | Ninja | Vanish | Once per round, after an enemy damages Ninja, it can't be Focused until its next turn. |
 | Dragon Rider | Dismount | When Dragon Rider drops below 9 HP, it permanently loses 3 Defense and can't use its ability. |
-| Bomber | Explosion | When Bomber is defeated, deal 1D6 damage to the hero that defeated it. |
+| Bomber | Explosion | When Bomber is defeated, deal 1D4 damage to the hero that defeated it. |
 | Beast Tamer | Call Beast / Command Attack | Summon the Beast. If the Beast is already summoned, it deals 2D8 damage to the target instead. |
 | Beast Tamer | Pack Tactics | While the Beast is summoned, Beast Tamer's attacks have advantage. |
 | Brawler | Iron Fists | Brawler makes 2 basic attacks per turn. No ability. |
@@ -216,7 +216,7 @@ Strike, Swordsman Critical Strikes, Pyromancer Endless Burn.
 | Ace | Ace Up The Sleeve | When Ace rolls a 1 on an attack or ability, it automatically hits and crits. |
 | Elementalist | Thunderclap | Deal 1D4 damage to the target and 1D4 damage to the enemy on its right. |
 | Elementalist | Wind Wall | Each time Elementalist hits with an attack or ability, it gains +1 Defense until its next turn. |
-| Mech | Charged Fist | Deal 1D6 damage and Taunt the target: it must Focus Mech on its next turn. |
+| Mech | Charged Fist | Deal 1D4 damage to the target and 1D4 damage to the enemy on its left. Each enemy hit is Taunted: it must Focus Mech on its next turn. |
 | Mech | Self Destruct | Mech can destroy itself to deal 2D6 damage to all heroes, including allies. |
 | Diplomat | Declare War | Adjacent allies make a basic attack on the target. |
 | Diplomat | Peace Treaty | Once per game: Diplomat can heal all heroes for 2D6, including enemies. |
@@ -302,7 +302,7 @@ brackets are filled in by the game (the taunting hero, a count).
 | Totems (Shaman) | `i-totem1`, `i-totem2`, `i-totem3` (one head per Totem) | buff, no number | Totems 2/3 | 2 of 3 Totems. Elemental Strike adds a Totem, then deals 1D4 damage per Totem. | While Shaman has Totems. Goes when Shaman dies. |
 | Med Bots (Medic) | `i-bot` | buff, count | Med Bots 2/3 | 2 of 3 Med Bots. At the end of Medic's turn, the lowest-HP ally heals for 2D4. | While Medic has Med Bots. Goes when Medic dies. |
 | Beast (Beast Tamer) | `i-paw` | buff | Beast out | The Beast is out. Beast Tamer's attacks have advantage. | While the Beast is summoned. Goes when Beast Tamer dies (fix k). |
-| Bloodbath (Berserker) | `i-blood` | buff, stacks | Bloodbath +2 | +2 damage to attacks (max 2). | From the first stack. Stays all battle. |
+| Bloodbath (Berserker) | `i-blood` | buff, stacks | Bloodbath +2 | +2 damage to attacks (max 3). | From the first stack. Stays all battle. |
 | Frenzy (Berserker), new | `i-flame` | buff | Frenzy | Below 10 HP: Berserker can attack twice per turn. | While Berserker is below 10 HP. Goes if healed to 10 or more. |
 | Desperate Blows (Fighter), new | `i-blows` | buff | Desperate Blows | Below 10 HP: Fighter's attacks have advantage. | While Fighter is below 10 HP. Goes if healed to 10 or more. |
 | Hidden (Ninja, Vanish) | `i-hidden` | buff | Hidden | Can't be Focused until Ninja's next turn. | When Vanish triggers. Goes at the start of Ninja's next turn. |

@@ -308,7 +308,7 @@ function applyStatusEffect(hero, effect, value, duration = null, stat = null, ca
     case 'damage_stack':
       hero.statusEffects.damageStacks = Math.min(
         (hero.statusEffects.damageStacks || 0) + value, 
-        2 // Max 2 stacks for Berserker
+        3 // Max 3 stacks for Berserker
       );
       break;
     case 'armor_reduction':
