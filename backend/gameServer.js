@@ -1313,6 +1313,11 @@ async function checkSurvivalGameCompletion(result) {
     if (finishedGame.survivalSettled) return;
     finishedGame.survivalSettled = true;
   }
+  // The run each player's match belongs to (stamped when the match was made), so a result only lands on that run
+  const runOf = player => {
+    const seat = finishedGame && finishedGame.players.find(p => p.id === player.id);
+    return seat ? seat.survivalRun : undefined;
+  };
   // The match's tally (with its first-win and streak coins), read now while the game is surely still there
   const progressSettled = finishedGame ? gameManager.getProgressSettled(result.gameId) : null;
   // The match's quest XP lands before the run's XP (the order Random and Draft use): updatePlayerXP reads and
@@ -1340,8 +1345,8 @@ async function checkSurvivalGameCompletion(result) {
     const player2UserId = userIdOf(player2.id);
     
     // For survival ties, both players get a loss (no heroes are banned, no wins incremented)
-    const player1State = await gameManager.updateSurvivalLoss(player1.id, player1.team);
-    const player2State = await gameManager.updateSurvivalLoss(player2.id, player2.team);
+    const player1State = await gameManager.updateSurvivalLoss(player1.id, player1.team, runOf(player1));
+    const player2State = await gameManager.updateSurvivalLoss(player2.id, player2.team, runOf(player2));
     
     // A tie can end a run (3rd loss), which pays out like any other run end
     if (player1State.runEnded) emitSurvivalSettlement(player1.id, player1State.settlement, `your ${player1State.wins}-win survival run`);
@@ -1403,8 +1408,8 @@ async function checkSurvivalGameCompletion(result) {
     
     if (winnerPlayer && loserPlayer) {
       // Update survival states (now async)
-      const winnerState = await gameManager.updateSurvivalWin(winnerPlayer.id, winnerPlayer.team);
-      const loserState = await gameManager.updateSurvivalLoss(loserPlayer.id, loserPlayer.team);
+      const winnerState = await gameManager.updateSurvivalWin(winnerPlayer.id, winnerPlayer.team, runOf(winnerPlayer));
+      const loserState = await gameManager.updateSurvivalLoss(loserPlayer.id, loserPlayer.team, runOf(loserPlayer));
       
       console.log('🏆 Winner new state:', winnerState);
       console.log('💀 Loser new state:', loserState);
@@ -1856,7 +1861,7 @@ io.on('connection', (socket) => {
     // Drop queue entries whose sockets are gone so a live player is never paired with a ghost
     gameManager.survivalQueue = gameManager.survivalQueue.filter(p => io.sockets.sockets.has(p.playerId));
 
-    const result = gameManager.addSurvivalPlayer(socket.id, data.name, prepared.team, profileIcon);
+    const result = gameManager.addSurvivalPlayer(socket.id, data.name, prepared.team, profileIcon, prepared.runId);
     
     if (result.success) {
       if (result.waiting) {

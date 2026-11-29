@@ -518,6 +518,12 @@ describe('Survival team selection', () => {
     assert.equal(result.message, 'Start a run first.');
   });
 
+  test("gives the run id of the account's run for the match", async () => {
+    const result = await gm.prepareSurvivalTeam('sock', names(['Fighter', 'Cleric', 'Monk']));
+    assert.equal(result.success, true);
+    assert.equal(result.runId, (await database.getUserById(userId)).survival_run);
+  });
+
   test('reads the paid run from the account, not from a cached run', async () => {
     await database.setSurvivalPaid(userId, false);
     gm.survivalStates.set('sock', { wins: 0, losses: 0, usedHeroes: [], isActive: true, paid: true });
@@ -563,7 +569,9 @@ describe('Survival team selection', () => {
   });
 
   test('rejects heroes already used by winning this run', async () => {
-    gm.survivalStates.set('sock', { wins: 1, losses: 0, usedHeroes: ['Fighter', 'Cleric', 'Monk'], isActive: true });
+    // Read from the account, not from a cache
+    await database.updateSurvivalState(userId, 1, 0, ['Fighter', 'Cleric', 'Monk']);
+    gm.survivalStates.set('sock', { wins: 0, losses: 0, usedHeroes: [], isActive: true, paid: true });
     const result = await gm.prepareSurvivalTeam('sock', names(['Fighter', 'Ranger', 'Wizard']));
     assert.equal(result.success, false);
     assert.match(result.error, /used/i);

@@ -190,6 +190,8 @@ class Database {
     // Survival redesign (2026-11-29): the run the player has paid for but not finished, and the
     // pack openings they have not watched yet (a JSON list of PackCard { name, kind, holo, hero }).
     addColumn('users', 'survival_paid', 'INTEGER DEFAULT 0');
+    // Which paid run this is: +1 each time a run is paid for (or an older run is marked paid)
+    addColumn('users', 'survival_run', 'INTEGER DEFAULT 0');
     addColumn('users', 'survival_pack_reveal', "TEXT DEFAULT '[]'");
 
     const progressTables = {
@@ -315,7 +317,7 @@ class Database {
       const query = `
         SELECT id, username, password_hash, victory_points, survival_wins, 
                survival_losses, survival_used_heroes, available_heroes, holo_heroes, shards, tutorial_completed,
-               survival_paid, survival_pack_reveal
+               survival_paid, survival_run, survival_pack_reveal
         FROM users 
         WHERE username = ?
       `;
@@ -372,6 +374,7 @@ class Database {
               shards: row.shards || 0,
               tutorial_completed: row.tutorial_completed !== 0,
               survival_paid: !!row.survival_paid,
+              survival_run: row.survival_run || 0,
               survival_pack_reveal: survivalPackReveal,
               xp: playerStats.xp,
               level: playerStats.level
@@ -391,6 +394,7 @@ class Database {
               shards: row.shards || 0,
               tutorial_completed: row.tutorial_completed !== 0,
               survival_paid: !!row.survival_paid,
+              survival_run: row.survival_run || 0,
               survival_pack_reveal: survivalPackReveal,
               xp: 0,
               level: 1
@@ -408,7 +412,7 @@ class Database {
           u.id, u.username, u.victory_points, u.survival_wins, 
           u.survival_losses, u.survival_used_heroes, u.available_heroes, u.holo_heroes, u.shards,
           u.favorite_heroes, u.best_gauntlet_trial, u.player_id,
-          u.survival_paid, u.survival_pack_reveal,
+          u.survival_paid, u.survival_run, u.survival_pack_reveal,
           ps.level, ps.xp
         FROM users u
         LEFT JOIN player_stats ps ON u.id = ps.user_id
@@ -457,6 +461,7 @@ class Database {
           best_gauntlet_trial: row.best_gauntlet_trial || 0,
           player_id: row.player_id || null,
           survival_paid: !!row.survival_paid,
+          survival_run: row.survival_run || 0,
           survival_pack_reveal: parsePackReveal(row.survival_pack_reveal)
         });
       });
@@ -1219,8 +1224,17 @@ class Database {
   // player has no paid run and can afford it. Resolves true when it applied.
   async payForSurvivalRun(userId, cost) {
     const result = await this._run(
-      'UPDATE users SET victory_points = victory_points - ?, survival_paid = 1 WHERE id = ? AND COALESCE(survival_paid, 0) = 0 AND victory_points >= ?',
+      'UPDATE users SET victory_points = victory_points - ?, survival_paid = 1, survival_run = COALESCE(survival_run, 0) + 1 WHERE id = ? AND COALESCE(survival_paid, 0) = 0 AND victory_points >= ?',
       [cost, userId, cost]);
+    return result.changes === 1;
+  }
+
+  // Marks a run from before paid runs (it has wins, losses or used heroes) as paid, as a new run id.
+  // Resolves true when it applied.
+  async markOlderSurvivalRunPaid(userId) {
+    const result = await this._run(
+      'UPDATE users SET survival_paid = 1, survival_run = COALESCE(survival_run, 0) + 1 WHERE id = ? AND COALESCE(survival_paid, 0) = 0',
+      [userId]);
     return result.changes === 1;
   }
 

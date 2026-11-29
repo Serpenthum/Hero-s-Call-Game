@@ -30,6 +30,11 @@ const setRun = async (wins, losses, paid = true) => {
   gm.survivalStates.set(SOCK, { wins, losses, usedHeroes: [], isActive: true, paid });
   await database.updateSurvivalState(userId, wins, losses, []);
   await database.setSurvivalPaid(userId, paid);
+  // A new run id, as paying for a run gives; resolves it
+  await sql('UPDATE users SET survival_run = survival_run + 1 WHERE id = ?', [userId]);
+  const run = (await database.getUserById(userId)).survival_run;
+  gm.survivalStates.get(SOCK).run = run;
+  return run;
 };
 const team = [{ name: 'Fighter' }, { name: 'Cleric' }, { name: 'Monk' }];
 const ENABLED = heroList.filter(h => !h.disabled).map(h => h.name);
@@ -194,11 +199,11 @@ describe('Survival run payouts', () => {
   test('a stale copy of a run that was already settled pays nothing', async () => {
     // The player dropped out of a match (old socket, cached run on 6 wins and 2 losses), came back on a new
     // socket and abandoned: the run is settled. Then the old socket's forfeit gives its cached run a 3rd loss.
-    await setRun(6, 2);
+    const oldRun = await setRun(6, 2);
     gm.setUserSession('sock-new', userId);
     const abandon = await gm.resetSurvivalState('sock-new');
     assert.equal(abandon.settlement.coins, 60);
-    const stale = await gm.updateSurvivalLoss(SOCK, team);
+    const stale = await gm.updateSurvivalLoss(SOCK, team, oldRun);
     assert.equal(stale.stale, true);
     assert.equal(stale.runEnded, false);
     assert.equal(stale.settlement, undefined);
@@ -210,18 +215,53 @@ describe('Survival run payouts', () => {
   });
 
   test('a stale run end does not wipe a newer paid run', async () => {
-    await setRun(6, 2);
+    const oldRun = await setRun(6, 2);
     gm.setUserSession('sock-new', userId);
     await gm.resetSurvivalState('sock-new');
     await database.updateUserVictoryPoints(userId, 20);
-    assert.equal((await gm.startSurvivalRun('sock-new')).success, true);
-    await gm.updateSurvivalWin('sock-new', team);
-    await gm.updateSurvivalLoss(SOCK, team);
+    const started = await gm.startSurvivalRun('sock-new');
+    assert.equal(started.success, true);
+    assert.equal(started.state.run, oldRun + 1, 'paying gives the run a new id');
+    await gm.updateSurvivalWin('sock-new', team, started.state.run);
+    const stale = await gm.updateSurvivalLoss(SOCK, team, oldRun);
+    assert.equal(stale.stale, true);
     const user = await account();
     assert.equal(user.survival_paid, true);
     assert.equal(user.survival_wins, 1);
     assert.equal(user.survival_losses, 0);
     assert.equal(user.victory_points, 60, 'the stale run end paid nothing');
+  });
+
+  test("after a re-login, the old seat's forfeit and the new socket's next result both count", async () => {
+    // Network drop mid-match: the old socket has the run cached on 3-1, the player logs in on socket B (loads 3-1)
+    const run = await setRun(3, 1);
+    gm.setUserSession('sock-b', userId);
+    assert.equal((await gm.getSurvivalState('sock-b')).losses, 1);
+    // The old seat's grace runs out: its forfeit is a loss on the same run
+    const forfeit = await gm.updateSurvivalLoss(SOCK, team, run);
+    assert.equal(forfeit.stale, undefined);
+    assert.deepEqual([forfeit.wins, forfeit.losses], [3, 2]);
+    // B's cache still says 3-1; its next real result lands on the saved 3-2
+    const next = await gm.updateSurvivalWin('sock-b', team, run);
+    assert.equal(next.stale, undefined);
+    assert.deepEqual([next.wins, next.losses], [4, 2]);
+    const user = await account();
+    assert.deepEqual([user.survival_wins, user.survival_losses], [4, 2]);
+  });
+
+  test('a result whose save failed does not make the next result stale', async () => {
+    const run = await setRun(3, 1);
+    const save = database.updateSurvivalState;
+    database.updateSurvivalState = async () => { throw new Error('database is down'); };
+    try {
+      await gm.updateSurvivalWin(SOCK, team, run); // the cache is now 4-1, the account still 3-1
+    } finally {
+      database.updateSurvivalState = save;
+    }
+    const next = await gm.updateSurvivalLoss(SOCK, team, run);
+    assert.equal(next.stale, undefined);
+    assert.deepEqual([next.wins, next.losses], [3, 2]);
+    assert.deepEqual([(await account()).survival_wins, (await account()).survival_losses], [3, 2]);
   });
 
   test('a 7th win and an abandon at the same time pay the run once', async () => {
