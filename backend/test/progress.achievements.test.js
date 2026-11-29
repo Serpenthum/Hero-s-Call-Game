@@ -273,26 +273,41 @@ describe('day-one credit', () => {
     const userId = await newPlayer({ heroes: HERO_NAMES.slice(0, 25), backfill: false });
     await database._run('UPDATE users SET holo_heroes = ? WHERE id = ?', [JSON.stringify(['Ace', 'Angel']), userId]);
     await database._run(
-      'UPDATE player_stats SET total_wins = 60, highest_survival_run = 5, level = 12 WHERE user_id = ?', [userId]);
+      'UPDATE player_stats SET total_wins = 1000, highest_survival_run = 5, level = 12 WHERE user_id = ?', [userId]);
 
     await service.ensureBackfill(userId);
 
     const stored = await counters(userId);
-    assert.equal(stored.wins, 60);
+    assert.equal(stored.wins, 1000);
     assert.equal(stored.best_survival, 5);
-    assert.deepEqual(await steps(userId), { g_wins: 2, g_best_survival: 2, g_heroes: 1, g_holo: 1, g_level: 2 });
-    assert.equal(await shards(userId), 10 + 20 + 10 + 20 + 10 + 10 + 10 + 20);
+    assert.deepEqual(await steps(userId), { g_wins: 4, g_best_survival: 2, g_heroes: 1, g_holo: 1, g_level: 2 });
+    assert.equal(await shards(userId), 10 + 20 + 40 + 80 + 10 + 20 + 10 + 10 + 10 + 20);
     const all = await database.getReveals(userId);
     assert.equal(all.length, 1);
     assert.equal(all[0].kind, 'summary');
-    assert.deepEqual(all[0].payload, { kind: 'summary', steps: 8, shards: 110, totalsBefore: { shards: 0 } });
+    // One line per step paid, in the order paid (achievement order, steps ascending)
+    const lines = [
+      { id: 'g_wins:1', label: 'Win battles: 10', shards: 10 },
+      { id: 'g_wins:2', label: 'Win battles: 50', shards: 20 },
+      { id: 'g_wins:3', label: 'Win battles: 200', shards: 40 },
+      { id: 'g_wins:4', label: 'Win battles: 1,000', shards: 80 },
+      { id: 'g_best_survival:1', label: 'Best Survival run: 3 wins', shards: 10 },
+      { id: 'g_best_survival:2', label: 'Best Survival run: 5 wins', shards: 20 },
+      { id: 'g_heroes:1', label: 'Own heroes: 20', shards: 10 },
+      { id: 'g_holo:1', label: 'Own holographics: 1', shards: 10 },
+      { id: 'g_level:1', label: 'Reach level: 5', shards: 10 },
+      { id: 'g_level:2', label: 'Reach level: 10', shards: 20 },
+    ];
+    assert.deepEqual(all[0].payload, { kind: 'summary', steps: 10, shards: 230, lines, totalsBefore: { shards: 0 } });
+    assert.equal(all[0].payload.steps, all[0].payload.lines.length);
+    assert.equal(all[0].payload.shards, all[0].payload.lines.reduce((sum, line) => sum + line.shards, 0));
 
     await service.ensureBackfill(userId);
-    assert.equal(await shards(userId), 110);
+    assert.equal(await shards(userId), 230);
     assert.equal((await database.getReveals(userId)).length, 1);
 
     await service.recordBattle(credit(userId));
-    assert.equal((await counters(userId)).wins, 61);
+    assert.equal((await counters(userId)).wins, 1001);
   });
 });
 
@@ -363,7 +378,10 @@ describe('unseen reveals', () => {
 
     assert.equal(reveals.length, 1);
     assert.ok(Number.isInteger(reveals[0].id));
-    assert.deepEqual({ ...reveals[0], id: 0 }, { id: 0, kind: 'summary', steps: 1, shards: 10, totalsBefore: { shards: 0 } });
+    assert.deepEqual({ ...reveals[0], id: 0 }, {
+      id: 0, kind: 'summary', steps: 1, shards: 10,
+      lines: [{ id: 'g_wins:1', label: 'Win battles: 10', shards: 10 }], totalsBefore: { shards: 0 },
+    });
     assert.equal((await steps(userId)).g_wins, 1);
   });
 });

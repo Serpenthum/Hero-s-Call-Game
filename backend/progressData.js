@@ -38,13 +38,15 @@ function questReward(scope) {
     : { coins: QUEST_COINS, xp: QUEST_XP };
 }
 
-const general = (id, text, steps, measure) => ({ id, tab: 'general', text, kind: 'career', steps, measure });
+// unit: a word after a step's target where the text alone doesn't say what it counts ("Best Survival run: 5 wins").
+const general = (id, text, steps, measure, unit = null) =>
+  ({ id, tab: 'general', text, kind: 'career', steps, measure, ...(unit && { unit }) });
 
 const GENERAL = [
   general('g_wins', 'Win battles', [10, 50, 200, 1000], 'wins'),
   general('g_draft_wins', 'Win Draft battles', [10, 50, 200], 'draft_wins'),
   general('g_survival_wins', 'Win Survival matches', [10, 50, 200], 'survival_wins'),
-  general('g_best_survival', 'Best Survival run', [3, 5, 7], 'best_survival'),
+  general('g_best_survival', 'Best Survival run', [3, 5, 7], 'best_survival', 'wins'),
   general('g_one_left', 'Win with one hero left', [5, 25, 100], 'win_one_left'),
   general('g_second', 'Win going second', [10, 50], 'win_second'),
   general('g_streak', 'Wins in a row', [3, 5, 10], 'best_streak'),

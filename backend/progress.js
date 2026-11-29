@@ -335,10 +335,10 @@ class ProgressService {
     await this.database.setCounter(userId, 'best_survival', stats.highest_survival_run || 0);
 
     const shardsBefore = (await this.database.getUserById(userId)).shards || 0;
-    const { steps, shards } = await this._payReachedSteps(userId, null, BACKFILL_IDS);
+    const { steps, shards, lines } = await this._payReachedSteps(userId, null, BACKFILL_IDS);
     if (steps > 0) {
       await this.database.addReveal(userId, 'summary', null,
-        { kind: 'summary', steps, shards, totalsBefore: { shards: shardsBefore } });
+        { kind: 'summary', steps, shards, lines, totalsBefore: { shards: shardsBefore } });
     }
   }
 
@@ -371,10 +371,11 @@ class ProgressService {
   }
 
   // Pays every career step reached and not yet paid (only the achievements in `only`, if given).
-  // Resolves { steps, shards } paid.
+  // Resolves { steps, shards, lines } paid: one line per step, in the order paid.
   async _payReachedSteps(userId, pending, only = null) {
     const values = await this._measures(userId);
     const paid = await this.database.getAchievementSteps(userId);
+    const lines = [];
     let steps = 0;
     let shards = 0;
     for (const a of CAREERS) {
@@ -386,9 +387,10 @@ class ProgressService {
         if (got === null) break;
         steps += 1;
         shards += got;
+        lines.push({ id: `${a.id}:${stepIndex + 1}`, label: stepLabel(a, stepIndex), shards: got });
       }
     }
-    return { steps, shards };
+    return { steps, shards, lines };
   }
 
   // The three tabs with each line's progress, and the steps and shards so far. Reads only.
@@ -500,6 +502,12 @@ function questReveal({ quest, before, after, done }, totalsBefore) {
     reward: questReward(quest.scope),
     totalsBefore: { ...totalsBefore },
   };
+}
+
+// A career step as one plaque line: "Win battles: 1,000", "Best Survival run: 5 wins".
+function stepLabel(a, stepIndex) {
+  const target = String(a.steps[stepIndex]).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `${a.text}: ${target}${a.unit ? ` ${a.unit}` : ''}`;
 }
 
 function achievementReveal(a, stepIndex, shards, shardsBefore) {

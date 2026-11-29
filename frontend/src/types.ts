@@ -307,11 +307,20 @@ export interface AchievementRevealData {
 }
 
 // The day-one credit for play before achievements existed: one plaque, no strength
+// One step the day-one credit paid, as the plaque lists it ("Win battles: 1,000" +80)
+export interface SummaryLine {
+  id: string; // '<achievement id>:<step>', e.g. 'g_wins:4'
+  label: string;
+  shards: number;
+}
+
 export interface SummaryRevealData {
   id: number;
   kind: 'summary';
   steps: number;
   shards: number;
+  // In the order paid; missing on a reveal stored before the lines existed (show the plaque without the list)
+  lines?: SummaryLine[];
   totalsBefore: { shards: number };
 }
 

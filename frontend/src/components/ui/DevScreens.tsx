@@ -14,7 +14,7 @@ import config from '../../config';
 import BadgeSprite from '../badges/BadgeSprite';
 import BadgeToken from '../badges/BadgeToken';
 import type { Badge } from '../../battle/badges';
-import type { AchievementStrength, AchievementView, AchievementsView, QuestView, Reveal } from '../../types';
+import type { AchievementStrength, AchievementView, AchievementsView, QuestView, Reveal, SummaryLine } from '../../types';
 import type { AchievementsTab } from '../binder/AchievementsBook';
 import '../../styles/HeroCard.css';
 
@@ -392,6 +392,24 @@ const DEV_QUESTS: Record<'short' | 'long', DevQuestSlot[]> = {
   ],
 };
 const devQuestSet = (query: string) => DEV_QUESTS[new URLSearchParams(query).get('texts') === 'long' ? 'long' : 'short'];
+// The day-one plaque's lines: the first `count` steps of each carried-over achievement, in the server's order
+const DEV_STEP_SHARDS = [10, 20, 40, 80, 150];
+const devDayOneLines = (counts: [string, string, number[], number][]): SummaryLine[] =>
+  counts.flatMap(([id, text, targets, count]) => targets.slice(0, count).map((target, i) => ({
+    id: `${id}:${i + 1}`, label: `${text}: ${target.toLocaleString('en-US')}${id === 'g_best_survival' ? ' wins' : ''}`,
+    shards: DEV_STEP_SHARDS[i],
+  })));
+// ?n=2 a little (30 shards), 12 a lot (480), 20 the most there can be (890)
+const devDayOne = (n: string | null): SummaryLine[] => {
+  const [wins, run, heroes, holo, level] = n === '20' ? [4, 3, 3, 5, 5] : n === '12' ? [4, 1, 1, 1, 5] : [2, 0, 0, 0, 0];
+  return devDayOneLines([
+    ['g_wins', 'Win battles', [10, 50, 200, 1000], wins],
+    ['g_best_survival', 'Best Survival run', [3, 5, 7], run],
+    ['g_heroes', 'Own heroes', [20, 30, 40], heroes],
+    ['g_holo', 'Own holographics', [1, 5, 10, 20, 40], holo],
+    ['g_level', 'Reach level', [5, 10, 20, 30, 50], level],
+  ]);
+};
 // The reveal that takes the quest in a slot (0 to 2 the dailies, 3 the weekly) from `from` to `to`
 const devSlotReveal = (id: number, slots: DevQuestSlot[], slot: number, from: number, to: number,
   totalsBefore?: { coins: number; level: number; xp: number }): Reveal => {
@@ -509,9 +527,16 @@ const DevScreens: React.FC = () => {
         />
       );
     }
-    // The day-one summary plaque: what past play had already earned
-    case 'day-one':
-      return <DevRevealLobby reveals={[{ id: 21, kind: 'summary', steps: 6, shards: 150, totalsBefore: { shards: 40 } }]} live={{ ...DEV_LIVE, xp: 60 }} />;
+    // The day-one summary plaque: what past play had already earned (?n=2|12|20 lines; ?n=none an older reveal with no lines)
+    case 'day-one': {
+      const n = new URLSearchParams(query).get('n');
+      const lines = devDayOne(n);
+      const shards = lines.reduce((sum, line) => sum + line.shards, 0);
+      const reveal: Reveal = n === 'none'
+        ? { id: 21, kind: 'summary', steps: 6, shards: 150, totalsBefore: { shards: 40 } }
+        : { id: 21, kind: 'summary', steps: lines.length, shards, lines, totalsBefore: { shards: 40 } };
+      return <DevRevealLobby reveals={[reveal]} live={{ ...DEV_LIVE, xp: 60 }} />;
+    }
     // The end of a win with its coin lines (the mockup's battle-end): /#screens/battle-end, or ?lines=none for an
     // old server's single amount
     case 'battle-end': {
