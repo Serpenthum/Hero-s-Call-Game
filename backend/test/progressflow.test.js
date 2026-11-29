@@ -224,6 +224,7 @@ describe('Survival', () => {
   test('a Survival run of 5 wins moves the weekly', async () => {
     const c = await account(DAILIES, 'w_survival5');
     gm.setUserSession('s0', c);
+    await database.setSurvivalPaid(c, true);
     await gm.settleSurvivalRun('s0', 5);
     const row = (await database.getQuestRows(c, weekKey(clock.current), 'weekly')).find(r => r.quest_id === 'w_survival5');
     assert.equal(row.progress, 1);

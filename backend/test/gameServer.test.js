@@ -518,6 +518,8 @@ test('a Survival match that ends both runs pays each run once, the winner two pa
   await testDb.database.setSurvivalPaid(loserId, true);
   await presetQuests(testDb.database, loserId, ['d_play3', 'd_win2', 'd_crit2'], { weekly: 'w_play20', date: CLOCK });
   await testDb.database.saveQuestProgress(loserId, 'd_play3', dayKey(CLOCK), 2, false);
+  // questCoins below counts level-up coins from level 1
+  for (const id of [loserId, winnerId]) assert.equal((await testDb.database.getPlayerStats(id)).level, 1);
   const coinsOf = async id => (await testDb.database.getUserById(id)).victory_points;
   const before = { winner: await coinsOf(winnerId), loser: await coinsOf(loserId) };
 

@@ -28,6 +28,7 @@ const standing = async () => {
 };
 const setRun = async (wins, losses, paid = true) => {
   gm.survivalStates.set(SOCK, { wins, losses, usedHeroes: [], isActive: true, paid });
+  await database.updateSurvivalState(userId, wins, losses, []);
   await database.setSurvivalPaid(userId, paid);
 };
 const team = [{ name: 'Fighter' }, { name: 'Cleric' }, { name: 'Monk' }];
@@ -188,6 +189,39 @@ describe('Survival run payouts', () => {
     await setRun(6, 2);
     const { settlement } = await gm.updateSurvivalLoss(SOCK, team);
     assert.deepEqual((await account()).survival_pack_reveal, [unseen, ...settlement.packs]);
+  });
+
+  test('a stale copy of a run that was already settled pays nothing', async () => {
+    // The player dropped out of a match (old socket, cached run on 6 wins and 2 losses), came back on a new
+    // socket and abandoned: the run is settled. Then the old socket's forfeit gives its cached run a 3rd loss.
+    await setRun(6, 2);
+    gm.setUserSession('sock-new', userId);
+    const abandon = await gm.resetSurvivalState('sock-new');
+    assert.equal(abandon.settlement.coins, 60);
+    const stale = await gm.updateSurvivalLoss(SOCK, team);
+    assert.equal(stale.stale, true);
+    assert.equal(stale.runEnded, false);
+    assert.equal(stale.settlement, undefined);
+    // A settlement called again for the claimed run pays nothing either
+    assert.equal((await gm.settleSurvivalRun(SOCK, 6)).coins, 0);
+    const user = await account();
+    assert.equal(user.victory_points, 60);
+    assert.equal(user.holo_heroes.length, 1);
+  });
+
+  test('a stale run end does not wipe a newer paid run', async () => {
+    await setRun(6, 2);
+    gm.setUserSession('sock-new', userId);
+    await gm.resetSurvivalState('sock-new');
+    await database.updateUserVictoryPoints(userId, 20);
+    assert.equal((await gm.startSurvivalRun('sock-new')).success, true);
+    await gm.updateSurvivalWin('sock-new', team);
+    await gm.updateSurvivalLoss(SOCK, team);
+    const user = await account();
+    assert.equal(user.survival_paid, true);
+    assert.equal(user.survival_wins, 1);
+    assert.equal(user.survival_losses, 0);
+    assert.equal(user.victory_points, 60, 'the stale run end paid nothing');
   });
 
   test('a 7th win and an abandon at the same time pay the run once', async () => {

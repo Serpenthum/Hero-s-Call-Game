@@ -518,6 +518,13 @@ describe('Survival team selection', () => {
     assert.equal(result.message, 'Start a run first.');
   });
 
+  test('reads the paid run from the account, not from a cached run', async () => {
+    await database.setSurvivalPaid(userId, false);
+    gm.survivalStates.set('sock', { wins: 0, losses: 0, usedHeroes: [], isActive: true, paid: true });
+    const result = await gm.prepareSurvivalTeam('sock', names(['Fighter', 'Cleric', 'Monk']));
+    assert.equal(result.message, 'Start a run first.');
+  });
+
   test('accepts three owned heroes and rebuilds them from the hero list', async () => {
     const tampered = [{ name: 'Fighter', HP: 999, Defense: 99, BasicAttack: '9D20', currentHP: 999 }, { name: 'Cleric' }, { name: 'Monk' }];
     const result = await gm.prepareSurvivalTeam('sock', tampered);

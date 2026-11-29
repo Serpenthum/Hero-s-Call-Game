@@ -7966,17 +7966,10 @@ class GameManager {
     });
   }
 
-  // Ends the run in memory and in the database after its settlement.
+  // Ends the run in memory after its settlement. The database row was cleared by the settlement's claim
+  // (claimSurvivalRun); a stale copy that claimed nothing must not wipe a newer run saved there.
   async _endSurvivalRun(playerId) {
     this.survivalStates.set(playerId, { wins: 0, losses: 0, usedHeroes: [], isActive: true, paid: false });
-    const userId = this.userSessions.get(playerId);
-    if (userId && this.database) {
-      try {
-        await this.database.resetSurvivalState(userId);
-      } catch (error) {
-        console.error(`❌ Error resetting survival state in database for user ${userId}:`, error);
-      }
-    }
   }
 
   async _saveSurvivalState(playerId, state) {
@@ -7991,9 +7984,36 @@ class GameManager {
     }
   }
 
+  // Inside the Survival lock: this socket's cached run, checked against the run saved on the account. A cache
+  // that no longer matches it (the run was settled or restarted from another socket, e.g. after a reconnect)
+  // is replaced by the saved run and reported stale, so an old match result never touches the newer run.
+  async _checkedSurvivalState(playerId) {
+    const state = await this.getSurvivalState(playerId);
+    const userId = this.userSessions.get(playerId);
+    if (!userId || !this.database) return { state, stale: false };
+    let user = null;
+    try {
+      user = await this.database.getUserById(userId);
+    } catch (error) {
+      console.error(`❌ Error reading the saved survival run of user ${userId}:`, error);
+    }
+    if (!user) return { state, stale: false };
+    const saved = {
+      wins: user.survival_wins || 0,
+      losses: user.survival_losses || 0,
+      usedHeroes: user.survival_used_heroes || [],
+      isActive: true,
+      paid: !!user.survival_paid
+    };
+    if (saved.paid === state.paid && saved.wins === state.wins && saved.losses === state.losses) return { state, stale: false };
+    this.survivalStates.set(playerId, saved);
+    return { state: saved, stale: true };
+  }
+
   updateSurvivalWin(playerId, teamHeroes) {
     return this._survivalExclusive(playerId, async () => {
-      const state = await this.getSurvivalState(playerId);
+      const { state, stale } = await this._checkedSurvivalState(playerId);
+      if (stale) return { ...state, runEnded: false, stale: true };
       const heroNames = teamHeroes.map(h => h.name);
       state.wins += 1;
       state.usedHeroes = [...new Set([...state.usedHeroes, ...heroNames])];
@@ -8012,7 +8032,8 @@ class GameManager {
 
   updateSurvivalLoss(playerId, teamHeroes) {
     return this._survivalExclusive(playerId, async () => {
-      const state = await this.getSurvivalState(playerId);
+      const { state, stale } = await this._checkedSurvivalState(playerId);
+      if (stale) return { ...state, runEnded: false, stale: true };
       // Heroes are NOT banned when losing - only winners ban their heroes
       state.losses += 1;
 
@@ -8031,7 +8052,8 @@ class GameManager {
   // Abandoning ends the run: it is settled for its wins (0 wins pays nothing) and the paid flag is cleared.
   resetSurvivalState(playerId) {
     return this._survivalExclusive(playerId, async () => {
-      const current = await this.getSurvivalState(playerId);
+      // The account's saved run is the one abandoned, whatever this socket had cached
+      const { state: current } = await this._checkedSurvivalState(playerId);
       const settlement = await this.settleSurvivalRun(playerId, current.wins);
       await this._endSurvivalRun(playerId);
       const state = this.survivalStates.get(playerId);
@@ -8051,6 +8073,17 @@ class GameManager {
     const userId = this.userSessions.get(playerId);
     if (!userId || !this.database) return settlement;
     const database = this.database;
+    // Claim the run in the database first: only the call that clears its paid flag pays it. A stale copy of
+    // the run (an old socket's cache, a retry after a crash) finds it already claimed and pays nothing.
+    let claimed = false;
+    try {
+      claimed = await database.claimSurvivalRun(userId);
+    } catch (error) {
+      console.error(`❌ Could not claim the survival run of user ${userId}:`, error);
+    }
+    const cached = this.survivalStates.get(playerId);
+    if (cached) cached.paid = false;
+    if (!claimed) return settlement;
     const step = async (label, task) => {
       try {
         await task();
@@ -8110,9 +8143,6 @@ class GameManager {
     // "Best Survival run" and the weekly Survival quest
     if (wins > 0 && this.progress) await step('run progress', () => this.progress.recordSurvivalRun(userId, wins));
 
-    await step('paid', () => database.setSurvivalPaid(userId, false));
-    const state = this.survivalStates.get(playerId);
-    if (state) state.paid = false;
     await step('balance', async () => {
       settlement.newBalance = (await database.getUserById(userId)).victory_points;
     });
@@ -8728,7 +8758,11 @@ class GameManager {
     }
     
     const state = await this.getSurvivalState(playerId);
-    if (!state.paid) return { success: false, error: 'Start a run first.', message: 'Start a run first.' };
+    // Paid is read from the account, never from this socket's cached run. A run with progress from before paid
+    // runs counts as paid (and is saved as paid).
+    const olderRun = (user.survival_wins || 0) > 0 || (user.survival_losses || 0) > 0 || (user.survival_used_heroes || []).length > 0;
+    if (!user.survival_paid && !olderRun) return { success: false, error: 'Start a run first.', message: 'Start a run first.' };
+    if (!user.survival_paid) await this.database.setSurvivalPaid(userId, true);
     const templates = [];
     for (const name of names) {
       const template = this.heroes.find(h => h.name === name && !h.disabled);

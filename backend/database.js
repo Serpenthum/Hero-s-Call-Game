@@ -1224,6 +1224,15 @@ class Database {
     return result.changes === 1;
   }
 
+  // Claims a paid Survival run for its settlement, once: clears the paid flag and the run (wins, losses, used
+  // heroes) in one guarded write. Resolves true only for the call that cleared it, so a run is never paid twice.
+  async claimSurvivalRun(userId) {
+    const result = await this._run(
+      "UPDATE users SET survival_paid = 0, survival_wins = 0, survival_losses = 0, survival_used_heroes = '[]' WHERE id = ? AND survival_paid = 1",
+      [userId]);
+    return result.changes === 1;
+  }
+
   // Marks whether the player has paid for a Survival run they have not finished.
   async setSurvivalPaid(userId, paid) {
     await this._run('UPDATE users SET survival_paid = ? WHERE id = ?', [paid ? 1 : 0, userId]);
@@ -1248,7 +1257,8 @@ class Database {
         [next, userId, row.survival_pack_reveal]);
       if (result.changes === 1) return;
     }
-    throw new Error('Could not store the Survival pack openings');
+    const names = cards.map(card => card.name || card.kind).join(', ');
+    throw new Error(`Could not store the Survival pack openings (${names}) for user ${userId}`);
   }
 
   // Resolves the unseen pack openings and clears them, so each is shown once: the clear only lands if the
