@@ -951,8 +951,7 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
 
   const handleReturnToLobby = () => {
     if (onReturnToLobby) {
-      // In survival mode, return to survival builder; otherwise return to main lobby
-      onReturnToLobby(!isSurvivalMode);
+      onReturnToLobby(true);
     } else {
       // Fallback - reset the game state to return to lobby
       window.location.reload();
@@ -960,6 +959,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
   };
 
   const renderGameOverOverlay = () => {
+    // A Survival battle has no end screen: the app goes back to the Survival table, which plays the result
+    if (isSurvivalMode && !isSpectating) return null;
     if (isSpectating) {
       // Spectator view - just show who won
       const winnerPlayer = gameState.players.find(p => p.id === gameState.winner);
@@ -1022,21 +1023,12 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
               />
             )}
             
-            {isSurvivalMode ? (
-              <button 
-                className="return-to-lobby-button"
-                onClick={handleReturnToLobby}
-              >
-                Return to Survival
-              </button>
-            ) : (
-              <button 
-                className="return-to-lobby-button"
-                onClick={handleReturnToLobby}
-              >
-                Return to Lobby
-              </button>
-            )}
+            <button
+              className="return-to-lobby-button"
+              onClick={handleReturnToLobby}
+            >
+              Return to Lobby
+            </button>
           </div>
         </div>
       </div>

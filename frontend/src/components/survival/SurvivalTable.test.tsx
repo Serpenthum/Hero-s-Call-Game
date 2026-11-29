@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { useState } from 'react';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config', () => ({ default: { IMAGE_BASE_URL: 'http://img.test', API_BASE_URL: '', SOCKET_URL: '' } }));
@@ -212,6 +212,73 @@ describe('SurvivalTable', () => {
     expect(root.querySelectorAll('.sv-pip--lost')).toHaveLength(1);
     expect(handNames(root)).not.toContain('Ace');
     expect(root.querySelector('.sv-result')).not.toBeNull();
+  });
+
+  describe('the team just fought with (initialTeam)', () => {
+    const slotNames = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll('.sv-tslot[data-name]')).map(s => s.getAttribute('data-name'));
+    const FOUGHT = ['Ace', 'Bard', 'Cleric'];
+
+    it('after a loss stays picked, and the main button is Find battle', async () => {
+      const before = runState({ wins: 1, losses: 0 });
+      const after = runState({ wins: 1, losses: 1 });
+      const pending: SurvivalResult = { type: 'loss', before, after, runEnded: false };
+      const root = await show({ run: fakeRun(after, { pending }), initialTeam: FOUGHT });
+      expect(slotNames(root)).toEqual(FOUGHT);
+      expect(text(mainButton(root))).toBe('Find battle');
+    });
+
+    it('after a tie stays picked', async () => {
+      const same = runState({ wins: 2 });
+      const pending: SurvivalResult = { type: 'tie', before: same, after: same, runEnded: false };
+      const root = await show({ run: fakeRun(same, { pending }), initialTeam: FOUGHT });
+      expect(slotNames(root)).toEqual(FOUGHT);
+    });
+
+    it('after a win is not picked again once the result has played', async () => {
+      const before = runState({ wins: 3 });
+      const after = runState({ wins: 4, usedHeroes: FOUGHT });
+      const pending: SurvivalResult = { type: 'win', before, after, runEnded: false };
+      let setRun: (r: SurvivalRun) => void = () => {};
+      const Harness = () => {
+        const [run, set] = useState<SurvivalRun>(fakeRun(after, { pending }));
+        setRun = set;
+        return <SurvivalTable user={user()} run={run} searching={false} initialTeam={FOUGHT}
+          onFindBattle={() => {}} onCancelSearch={() => {}} onReturnToLobby={() => {}} />;
+      };
+      const root = render(<Harness />);
+      await settle();
+      expect(slotNames(root)).toEqual([]);
+      act(() => setRun(fakeRun(after)));
+      await settle();
+      expect(slotNames(root)).toEqual([]);
+      expect(text(mainButton(root))).toBe('Pick 3 more');
+    });
+
+    it('with no result waiting is picked when none of its heroes is used', async () => {
+      const root = await show({ run: fakeRun(runState({ usedHeroes: ['Monk'] })), initialTeam: FOUGHT });
+      expect(slotNames(root)).toEqual(FOUGHT);
+    });
+
+    it('with no result waiting is not picked when one of its heroes is used (the win came first)', async () => {
+      const root = await show({ run: fakeRun(runState({ usedHeroes: FOUGHT })), initialTeam: FOUGHT });
+      expect(slotNames(root)).toEqual([]);
+    });
+
+    it('is picked once the run has loaded, if it was still loading', async () => {
+      let setRun: (r: SurvivalRun) => void = () => {};
+      const Harness = () => {
+        const [run, set] = useState<SurvivalRun>(fakeRun(null));
+        setRun = set;
+        return <SurvivalTable user={user()} run={run} searching={false} initialTeam={FOUGHT}
+          onFindBattle={() => {}} onCancelSearch={() => {}} onReturnToLobby={() => {}} />;
+      };
+      const root = render(<Harness />);
+      await settle();
+      act(() => setRun(fakeRun(runState({ wins: 1, losses: 1 }))));
+      await settle();
+      expect(slotNames(root)).toEqual(FOUGHT);
+    });
   });
 
   it('Abandon run sits bottom left in a paid run and abandons once confirmed', async () => {

@@ -45,7 +45,8 @@ import { SearchCancels } from './lobby/searchCancels';
 import { lazyWithReload } from './app/lazyWithReload';
 import AppErrorBoundary from './app/AppErrorBoundary';
 import { tutorialStageOnRestore, tutorialBattleFinished } from './app/tutorialResume';
-import { questPaidLast, rewardsFromXPUpdate, withSurvivalBonus, type ShownRewards } from './app/battleRewards';
+import { questPaidLast, rewardsFromXPUpdate, type ShownRewards } from './app/battleRewards';
+import { useSurvivalReturn } from './app/survivalReturn';
 import { REVEALS_WAIT_MS } from './lobby/revealTimings';
 import { useSurvivalRun } from './survival/useSurvivalRun';
 
@@ -298,9 +299,6 @@ function App() {
   const sawSetupRef = useRef(false);
   const prevPhaseRef = useRef<string | null>(null);
 
-  // Ref to track survival return timeout
-  const survivalReturnTimeoutRef = useRef<number | null>(null);
-
   // Rewards data state for displaying XP and VP gains
   const [rewardsData, setRewardsData] = useState<{
     oldXP: number;
@@ -314,10 +312,9 @@ function App() {
     leveledUp: boolean;
     coinLines?: CoinLine[]; // each thing that paid coins; missing from old servers
     gameId?: string | null; // the battle these rewards are for
-    survivalBonus?: boolean; // that battle's Survival bonus is already in
   } | null>(null);
   // The latest battle this tab has seen. A new one starts with an empty rewards box, so no battle's coins show
-  // in another's (Survival's matches between run ends send no XP message to replace it)
+  // in another's
   const rewardsGameRef = useRef<string | null>(null);
   const currentGameId = state.gameState?.id;
   useEffect(() => {
@@ -330,7 +327,7 @@ function App() {
   // What the end screen shows: the rewards with the quest pay still to reveal counted as paid last, so it ends on
   // the totals the lobby's top bar opens with and nothing goes down on the way there. A battle's box waits for the
   // server's list of reveals (an old server never sends one: REVEALS_WAIT_MS); a box already showing keeps its
-  // values while a later message (a Survival bonus) waits for the list again.
+  // values while a later message waits for the list again.
   const [rewardsWait, setRewardsWait] = useState(false);
   const [endRewards, setEndRewards] = useState<ShownRewards | null>(null);
   // The battle's level-up sound plays once the box knows whether the battle's own XP crossed the level
@@ -821,44 +818,12 @@ function App() {
           playerId: prev.playerId,
           isSurvivalMode: prev.isSurvivalMode
         });
-        if (updatedGameState && updatedGameState.winner && prev.gameState && !prev.gameState.winner) {
-          if (updatedGameState.winner === prev.playerId) {
-            // Player won
-            if (prev.isSurvivalMode) {
-              // Survival mode win - add heroes to used list and increment wins
-              console.log('🏆 Survival Victory! Backend will handle survival state update.');
-              // Return to survival mode team selection after a short delay
-              survivalReturnTimeoutRef.current = window.setTimeout(() => {
-                setState(prevState => ({
-                  ...prevState,
-                  showSurvival: true,
-                  gameState: null,
-                  survivalTeam: [],
-                }));
-                survivalReturnTimeoutRef.current = null;
-              }, 3000); // 3 second delay to show victory screen
-            } else {
-              // Regular mode win - award Victory Point
-              newVictoryPoints = prev.victoryPoints + 1;
-              console.log('🏆 Victory! Awarded 1 Victory Point. Total:', newVictoryPoints);
-            }
-          } else {
-            // Player lost
-            if (prev.isSurvivalMode) {
-              // Survival mode loss - add heroes to used list and increment losses
-              console.log('💀 Survival Defeat! Backend will handle survival state update.');
-              // Return to survival mode team selection after a short delay
-              survivalReturnTimeoutRef.current = window.setTimeout(() => {
-                setState(prevState => ({
-                  ...prevState,
-                  showSurvival: true,
-                  gameState: null,
-                  survivalTeam: [],
-                }));
-                survivalReturnTimeoutRef.current = null;
-              }, 3000); // 3 second delay to show defeat screen
-            }
-          }
+        // A Survival battle's result is the Survival table's (useSurvivalReturn takes the player back to it)
+        if (updatedGameState && updatedGameState.winner && prev.gameState && !prev.gameState.winner &&
+            updatedGameState.winner === prev.playerId && !prev.isSurvivalMode) {
+          // Regular mode win - award Victory Point
+          newVictoryPoints = prev.victoryPoints + 1;
+          console.log('🏆 Victory! Awarded 1 Victory Point. Total:', newVictoryPoints);
         }
 
         return {
@@ -1064,8 +1029,8 @@ function App() {
         const newVP = data.totalVictoryPoints;
         const vpGained = data.pointsAwarded || (newVP - oldVP);
         
-        // Update rewards data with VP information (Survival's bonus coins are added to it by the listener below)
-        if (data.type !== 'survival_bonus') setRewardsData(prevRewards => ({
+        // Update rewards data with VP information
+        setRewardsData(prevRewards => ({
           oldXP: prevRewards?.oldXP || prev.user?.xp || 0,
           newXP: prevRewards?.newXP || prev.user?.xp || 0,
           xpGained: prevRewards?.xpGained || 0,
@@ -1136,12 +1101,6 @@ function App() {
     socket.on('victory-points-update', (data) => {
       console.log('🏆 Received Victory Points update:', data);
       setState(prev => {
-        // Survival's first-win and streak coins come after the run's own rewards: add them, don't replace
-        if (data.type === 'survival_bonus') {
-          setRewardsData(prevRewards => withSurvivalBonus(prevRewards, data,
-            { xp: prev.user?.xp || 0, level: prev.user?.level || 1 }, rewardsGameRef.current));
-          return { ...prev, victoryPoints: data.newVictoryPoints ?? prev.victoryPoints };
-        }
         // Update rewards data with VP information
         setRewardsData(prevRewards => ({
           ...prevRewards,
@@ -1361,12 +1320,6 @@ function App() {
   };
 
   const handleReturnToLobby = (forceMainLobby: boolean = false) => {
-    // Clear any pending survival return timeout
-    if (survivalReturnTimeoutRef.current) {
-      window.clearTimeout(survivalReturnTimeoutRef.current);
-      survivalReturnTimeoutRef.current = null;
-    }
-    
     console.log('🏠 Return to lobby requested, forceMainLobby:', forceMainLobby);
     
     // Clear rewards data when returning to lobby
@@ -1396,18 +1349,25 @@ function App() {
           gameState: null,
         };
       } else {
-        // Stay in survival mode - return to survival team selection
+        // Stay in survival mode - return to survival team selection (the team that fought stays for the table)
         console.log('🏠 Manual return to survival mode from battle');
         
         return {
           ...prev,
           showSurvival: true,
           gameState: null,
-          survivalTeam: [],
         };
       }
     });
   };
+
+  // A Survival battle has no end screen: whatever ended it, the player is back at the Survival table shortly after,
+  // where the result plays (a battle being watched is not the player's own to go back from)
+  const survivalEndedId = state.isSurvivalMode && !state.isSpectating && state.gameState?.phase === 'ended'
+    ? state.gameState.id : null;
+  useSurvivalReturn(survivalEndedId, () => handleReturnToLobby(false));
+  // The team that fought last: the table picks it again after a loss or a tie
+  const survivalTeamNames = state.survivalTeam.map(h => h.name);
 
   const handleSurvivalBattle = (team: Hero[]) => {
     // Store selected team for future use
@@ -1908,13 +1868,14 @@ function App() {
     if (state.showSurvival) {
       return (
         <SurvivalMode
-          onReturnToLobby={handleReturnToLobby}
+          onReturnToLobby={() => handleReturnToLobby(true)}
           onStartBattle={handleSurvivalBattle}
           onCancelSearch={handleCancelSurvivalSearch}
           isSearchingForMatch={isSearchingForSurvivalMatch}
           user={state.user}
           run={survivalRun}
           onPacksOpened={refreshPlayerAfterPacks}
+          initialTeam={survivalTeamNames}
         />
       );
     }
@@ -2082,7 +2043,7 @@ function App() {
             tutorialReveal={tutorial.stage === 'battle' ? tutorialReveal : null}
             timekeeperAbilitySelection={state.timekeeperAbilitySelection}
             onClearTimekeeperSelection={() => setState(prev => ({ ...prev, timekeeperAbilitySelection: undefined }))}
-            rewardsData={endRewards || undefined}
+            rewardsData={state.isSurvivalMode ? undefined : endRewards || undefined}
             onInspectChange={setBattleInspect}
           />
         );
@@ -2120,16 +2081,6 @@ function App() {
         {!state.isConnected && (
           <div className="sidebar-header">
             <div className="connection-status">Connecting...</div>
-          </div>
-        )}
-        
-        {/* Survival Mode Information */}
-        {state.isSurvivalMode && (
-          <div className="survival-info">
-            <div className="survival-stats">
-              <div className="survival-wins">Wins: {state.survivalWins}</div>
-              <div className="survival-losses">Losses: {state.survivalLosses}</div>
-            </div>
           </div>
         )}
         

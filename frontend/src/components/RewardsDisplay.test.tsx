@@ -10,7 +10,6 @@ vi.mock('../battleAnimations', async importOriginal => ({
 }));
 
 import RewardsDisplay from './RewardsDisplay';
-import { rewardsFromXPUpdate, withSurvivalBonus } from '../app/battleRewards';
 import type { CoinLine } from '../types';
 import { cleanup, click, render, stubBrowserApis } from '../testing/dom';
 
@@ -90,97 +89,6 @@ describe('RewardsDisplay coin lines', () => {
     expect(friendLeft.querySelector('.reward-lines')).toBeNull();
     expect(friendLeft.querySelector('.vp-gain')).toBeNull();
     expect(friendLeft.querySelector('.vp-number')).not.toBeNull();
-  });
-
-  it('a Survival bonus shows on the Survival end screen', () => {
-    // The run ends: its XP crosses a level (20 coins), then the match's bonus coins arrive after it
-    const runEnd = {
-      ...rewardsFromXPUpdate(
-        { xpGained: 40, newXP: 10, newLevel: 5, leveledUp: true, vpGained: 20 }, { xp: 60, level: 4, victoryPoints: 200 }),
-      gameId: 'g7',
-    };
-    const bonus = {
-      type: 'survival_bonus', gameId: 'g7', victoryPointsGained: 7, oldVictoryPoints: 293, newVictoryPoints: 300,
-      lines: WIN_LINES.slice(1),
-    };
-    const shown = withSurvivalBonus(runEnd, bonus, { xp: 10, level: 5 }, 'g7')!;
-    expect(shown).toMatchObject({
-      oldXP: 60, newXP: 10, xpGained: 40, newLevel: 5, leveledUp: true,
-      oldVictoryPoints: 273, newVictoryPoints: 300, victoryPointsGained: 27, gameId: 'g7',
-    });
-
-    const root = show(shown);
-    expect(shownLines(root)).toEqual([
-      { label: 'First win of the day', coins: '+5', bonus: true },
-      { label: '3 wins in a row', coins: '+2', bonus: true },
-      { label: 'Level up', coins: '+20', bonus: false },
-    ]);
-    expect(root.querySelector('.vp-gain')?.textContent).toBe('+27');
-    cleanup();
-
-    // A match won mid-run shows nothing else yet: the bonus alone
-    expect(withSurvivalBonus(null, bonus, { xp: 10, level: 5 }, 'g7')).toEqual({
-      oldXP: 10, newXP: 10, xpGained: 0, oldLevel: 5, newLevel: 5, leveledUp: false,
-      oldVictoryPoints: 293, newVictoryPoints: 300, victoryPointsGained: 7, coinLines: WIN_LINES.slice(1),
-      gameId: 'g7', survivalBonus: true,
-    });
-  });
-});
-
-describe('Survival bonus boxes stay with their battle', () => {
-  beforeEach(() => { vi.useFakeTimers(); stubBrowserApis(); });
-  afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
-
-  const now = { xp: 10, level: 5 };
-  const bonusFor = (gameId: string, line: CoinLine, balance: number) => ({
-    type: 'survival_bonus', gameId, victoryPointsGained: line.coins,
-    oldVictoryPoints: balance - line.coins, newVictoryPoints: balance, lines: [line],
-  });
-
-  it('two mid-run wins: the second screen shows only its own bonus', () => {
-    // Match 1 pays the first win; the player is sent back to Survival without the box being cleared
-    const first = withSurvivalBonus(null, bonusFor('g1', WIN_LINES[1], 105), now, 'g1');
-    // Match 2 has started (the latest battle is g2) and pays the streak
-    const second = withSurvivalBonus(first, bonusFor('g2', WIN_LINES[2], 107), now, 'g2')!;
-    expect(second).toMatchObject({ gameId: 'g2', victoryPointsGained: 2, oldVictoryPoints: 105, newVictoryPoints: 107 });
-
-    const root = show(second);
-    expect(shownLines(root)).toEqual([{ label: '3 wins in a row', coins: '+2', bonus: true }]);
-    expect(root.querySelector('.vp-gain')?.textContent).toBe('+2');
-  });
-
-  it('the run-ending match keeps its coins and gains only its own bonus lines', () => {
-    // An earlier match's bonus box (g1) is still stored when the run-ending match (g2) sends its XP
-    const stale = withSurvivalBonus(null, bonusFor('g1', WIN_LINES[1], 105), now, 'g1');
-    expect(stale?.gameId).toBe('g1');
-    const runEnd = {
-      ...rewardsFromXPUpdate({ xpGained: 40, newXP: 10, newLevel: 5, leveledUp: true, vpGained: 20 },
-        { xp: 60, level: 4, victoryPoints: 105 }),
-      gameId: 'g2',
-    };
-    const shown = withSurvivalBonus(runEnd, bonusFor('g2', WIN_LINES[2], 127), now, 'g2')!;
-    expect(shown).toMatchObject({ xpGained: 40, leveledUp: true, victoryPointsGained: 22, oldVictoryPoints: 105, newVictoryPoints: 127 });
-
-    const root = show(shown);
-    expect(shownLines(root)).toEqual([
-      { label: '3 wins in a row', coins: '+2', bonus: true },
-      { label: 'Level up', coins: '+20', bonus: false },
-    ]);
-    expect(root.querySelector('.vp-gain')?.textContent).toBe('+22');
-  });
-
-  it('the same bonus arriving twice counts once', () => {
-    const once = withSurvivalBonus(null, bonusFor('g1', WIN_LINES[1], 105), now, 'g1');
-    // A second copy of the message (a new object with the same contents)
-    expect(withSurvivalBonus(once, bonusFor('g1', WIN_LINES[1], 105), now, 'g1')).toBe(once);
-  });
-
-  it("a late bonus for the previous battle stays out of the new battle's box", () => {
-    // g2 has started, and its box was emptied; then g1's bonus arrives late
-    expect(withSurvivalBonus(null, bonusFor('g1', WIN_LINES[1], 105), now, 'g2')).toBeNull();
-    // ...or after g2's own rewards are in: they are left as they are
-    const g2 = withSurvivalBonus(null, bonusFor('g2', WIN_LINES[2], 107), now, 'g2');
-    expect(withSurvivalBonus(g2, bonusFor('g1', WIN_LINES[1], 112), now, 'g2')).toBe(g2);
   });
 });
 

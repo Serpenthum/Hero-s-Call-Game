@@ -103,16 +103,6 @@
     gap: 5px;
   }
 
-  .App:has(.battle-layout) .survival-info {
-    margin-bottom: 4px;
-  }
-
-  .App:has(.battle-layout) .survival-stats {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-  }
-
   .App:has(.battle-layout) .battle-combined-info {
     flex: 1;
     min-height: 0;

@@ -36,9 +36,13 @@ export interface SurvivalTableProps {
   onReturnToLobby(): void;
   /** Special packs were just opened here: the player (holographics, heroes, shards) should be fetched again */
   onPacksOpened?(): void;
+  /** The team (names) the player just fought with: picked again on arrival after a loss or a tie, never after a win */
+  initialTeam?: string[];
 }
 
-const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onFindBattle, onCancelSearch, onReturnToLobby, onPacksOpened }) => {
+const SurvivalTable: React.FC<SurvivalTableProps> = ({
+  user, run, searching, onFindBattle, onCancelSearch, onReturnToLobby, onPacksOpened, initialTeam,
+}) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const sizes = useSurvivalLayout(rootRef);
   const { layout } = sizes;
@@ -79,10 +83,23 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
   );
 
   // The team, in pick order (names). It stays picked after a loss or a tie; a new or ended run starts it empty.
-  const [team, setTeam] = useState<string[]>([]);
+  // Coming back from a battle it starts as the team that fought (initialTeam), unless that battle was a win: one
+  // waiting to play, or one that already played (a hero of the team is used up)
+  const seedTeam = (): string[] => {
+    if (!initialTeam?.length || !shown?.paid) return [];
+    if (pending) return pending.type === 'win' ? [] : initialTeam;
+    return initialTeam.some(n => usedHeroes.includes(n)) ? [] : initialTeam;
+  };
+  const [team, setTeam] = useState<string[]>(seedTeam);
   const runKey = paid ? `run-${shown?.run}` : 'none';
   const [teamRun, setTeamRun] = useState(runKey);
-  if (teamRun !== runKey) {
+  // A run still loading on arrival: the team that fought is picked once it has loaded
+  const [seedWaits, setSeedWaits] = useState(!shown);
+  if (seedWaits && shown) {
+    setSeedWaits(false);
+    setTeamRun(runKey);
+    setTeam(seedTeam());
+  } else if (teamRun !== runKey) {
     setTeamRun(runKey);
     setTeam([]);
   }
