@@ -52,7 +52,9 @@ function connect() {
     }
     throw new Error(`never received ${t}: ` + JSON.stringify(frames).slice(0,800));
   };
-  return { frames, send, waitFor };
+  // The device goes away (a closed tab): the server logs the account out of this socket
+  const close = () => conn.closed();
+  return { frames, send, waitFor, close };
 }
 
 async function loggedInClient(username, password = 'secret1') {
@@ -644,6 +646,7 @@ test('an account with all 40 heroes, 500 coins and level 20 loads unchanged, buy
 async function account(username) {
   await api('POST', '/api/register', { username, password: 'secret1' });
   const login = (await api('POST', '/api/login', { username, password: 'secret1' })).json;
+  assert.ok(login.user, `login of ${username} failed: ${login.message}`);
   return { id: login.user.id, token: login.token };
 }
 // A new socket (a device) authenticated as the account
@@ -765,7 +768,9 @@ test('two devices get the same reveals and one "seen" clears both', async () => 
   const revealId = await testDb.database.addReveal(phone.id, 'achievement', null, plaque('h_monk'));
   const onPhone = await askReveals(phoneDevice);
 
-  // The same account on a computer (a new login; this server keeps one live socket per account)
+  // The same account on a computer. The server turns away a second login while another device is live,
+  // so the phone closes first (one live socket per account)
+  phoneDevice.close();
   const computerDevice = device(await account('revealDev1'));
   await computerDevice.waitFor('authentication-success');
   const onComputer = await askReveals(computerDevice);
@@ -775,6 +780,7 @@ test('two devices get the same reveals and one "seen" clears both', async () => 
   computerDevice.send('reveals-seen', { ids: [revealId] });
   assert.deepEqual((await askReveals(computerDevice)).reveals, []);
   // Back on the phone: nothing left to play
+  computerDevice.close();
   const phoneAgain = device(await account('revealDev1'));
   await phoneAgain.waitFor('authentication-success');
   assert.deepEqual((await askReveals(phoneAgain)).reveals, []);
@@ -800,6 +806,7 @@ test('the first login after go-live credits old progress once', async () => {
   assert.equal(first.totals.shards, 10);
 
   // A second login adds nothing
+  c.close();
   const again = device(await account('dayOne1'));
   await again.waitFor('authentication-success');
   const second = await askReveals(again);

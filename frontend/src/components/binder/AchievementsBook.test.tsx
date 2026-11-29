@@ -65,8 +65,9 @@ function stubFetch(achievements: 'ok' | 'old' = 'ok') {
 const achievementRequests = (fetchMock: ReturnType<typeof stubFetch>) =>
   fetchMock.mock.calls.filter(([url]) => url === `${API}/api/achievements`);
 
-async function openBinder(userId: number | undefined = 7) {
-  const root = render(<HeroCollection onClose={() => {}} userId={userId} />);
+// null opens it signed out (an undefined argument would take the default, a signed-in player)
+async function openBinder(userId: number | null = 7) {
+  const root = render(<HeroCollection onClose={() => {}} userId={userId ?? undefined} />);
   await settle();
   return root;
 }
@@ -291,7 +292,7 @@ describe('the achievements book', () => {
 
   it('signed out, there is no Achievements button', async () => {
     const fetchMock = stubFetch();
-    const root = await openBinder(undefined);
+    const root = await openBinder(null);
     expect(buttonByText(root, 'Achievements')).toBeUndefined();
     expect(buttonByText(root, 'Cards')).toBeUndefined();
     expect(root.querySelector('.binder-switch')).toBeNull();

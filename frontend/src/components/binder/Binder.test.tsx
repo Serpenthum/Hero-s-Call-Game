@@ -557,6 +557,8 @@ describe('the binder', () => {
       expect(large(root)).not.toBeNull();
       expect(pocket(root, 'H11')!.className).toMatch(/binder-pocket--locked/);
       advance(1);
+      // The landing reads the account again: its answer arrives inside the test
+      await settle();
       expect(large(root)).toBeNull();
       expect(pocket(root, 'H11')!.className).not.toMatch(/binder-pocket--locked/);
       expect(pocket(root, 'H11')!.className).toMatch(/binder-pocket--spotlight/);
@@ -673,6 +675,8 @@ describe('the binder', () => {
       expect(large(root)!.querySelector('[role=alert]')).toBeNull();
       expect(large(root)!.dataset.forge).toBe('shell');
       advance(FORGE_LAND_MS);
+      // The landing reads the account again: its answer arrives inside the test
+      await settle();
       expect(large(root)).toBeNull();
       expect(pocket(root, 'H11')!.className).not.toMatch(/binder-pocket--locked/);
       expect(status(root)).toBe('Page 1 of 3 · 11 of 30 heroes · 2 holographic');
@@ -965,6 +969,8 @@ describe('the binder', () => {
         expect(side.querySelector('.binder-large-fav')).toBeNull();
         // Home: its pocket's card is holographic too, and nothing is left on the effects layer
         advance(FORGE_LAND_MS - FORGE_DONE_MS);
+        // The landing reads the account again: its answer arrives inside the test
+        await settle();
         expect(large(root)).toBeNull();
         expect(pocket(root, 'H04')!.querySelector('.binder-card')!.className).toMatch(/card-holo/);
         advance(FORGE_END_MS - FORGE_LAND_MS);
