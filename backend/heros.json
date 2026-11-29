@@ -1346,7 +1346,7 @@
     "name": "Elementalist",
     "HP": 18,
     "Defense": 7,
-    "Accuracy": "+2",
+    "Accuracy": "+3",
     "BasicAttack": "1D6",
     "Ability": [
       {
@@ -1442,15 +1442,20 @@
     "BasicAttack": "1D6",
     "Ability": [
       {
-        "category": "single_target_damage",
+        "category": "multi_target_damage",
         "name": "Charged Fist",
-        "description": "Deal 1D4 damage and Taunt the target and the enemy on its left: they must Focus Mech on their next turn.",
-        "target_type": "single_target",
+        "description": "Deal 1D4 damage to the target and 1D4 damage to the enemy on its left. Each enemy hit is Taunted: it must Focus Mech on its next turn.",
+        "target_type": "multi_target",
         "primary_effects": [
           {
             "type": "damage",
             "value": "1D4",
             "target": "target"
+          },
+          {
+            "type": "damage",
+            "value": "1D4",
+            "target": "adjacent_enemy_left"
           }
         ],
         "secondary_effects": [
@@ -1461,15 +1466,6 @@
             "duration": 1,
             "duration_unit": "turn",
             "target": "target",
-            "taunt_target": "self"
-          },
-          {
-            "category": "apply_debuff",
-            "type": "apply_debuff",
-            "effect": "taunt",
-            "duration": 1,
-            "duration_unit": "turn",
-            "target": "adjacent_enemy_left",
             "taunt_target": "self"
           }
         ]
