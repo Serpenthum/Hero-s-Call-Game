@@ -230,6 +230,16 @@ class SocketService {
     this.socket?.emit('get-survival-state');
   }
 
+  // Pays the entry and starts a run: the server answers 'survival-state-update' type 'start', or 'survival-start-failed'
+  startSurvivalRun() {
+    this.socket?.emit('start-survival-run');
+  }
+
+  // The special packs have been opened: the server forgets them (no reply)
+  markSurvivalPacksSeen() {
+    this.socket?.emit('survival-packs-seen');
+  }
+
   getQuests() {
     this.socket?.emit('get-quests');
   }

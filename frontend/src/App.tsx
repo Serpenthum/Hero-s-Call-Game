@@ -1017,40 +1017,22 @@ function App() {
       }
     });
 
-    // Survival state listeners
-    socket.on('survival-state-response', (data) => {
-      console.log('🔄 Received survival state from server:', data.state);
+    // Survival: keep the user object's run in sync (the run itself is useSurvivalRun's)
+    const syncSurvivalUser = (run: { wins: number; losses: number; usedHeroes: string[] }) => {
       setState(prev => ({
         ...prev,
-        survivalWins: data.state.wins,
-        survivalLosses: data.state.losses,
-        // Update the user object to keep survival data in sync
+        survivalWins: run.wins,
+        survivalLosses: run.losses,
         user: prev.user ? {
           ...prev.user,
-          survival_wins: data.state.wins,
-          survival_losses: data.state.losses,
-          survival_used_heroes: data.state.usedHeroes || prev.user.survival_used_heroes
+          survival_wins: run.wins,
+          survival_losses: run.losses,
+          survival_used_heroes: run.usedHeroes || prev.user.survival_used_heroes
         } : prev.user
       }));
-    });
-
-    socket.on('survival-state-update', (data) => {
-      console.log('🏆 Received survival state update:', data.type, data.state);
-      setState(prev => ({
-        ...prev,
-        survivalWins: data.state.wins,
-        survivalLosses: data.state.losses,
-        // Update the user object to keep it in sync
-        user: prev.user ? {
-          ...prev.user,
-          survival_wins: data.state.wins,
-          survival_losses: data.state.losses,
-          survival_used_heroes: data.state.usedHeroes || prev.user.survival_used_heroes
-        } : prev.user,
-        // Update victory points if provided (for run completion)
-        ...(data.victoryPoints !== undefined && { victoryPoints: data.victoryPoints })
-      }));
-    });
+    };
+    socket.on('survival-state-response', (data) => syncSurvivalUser(data.state));
+    socket.on('survival-state-update', (data) => syncSurvivalUser(data.state));
 
     // A battle's rewards are in: hold the top bar at the totals from before them (less any reveal still unplayed)
     // and ask for the reveals now, so the list is normally here before the lobby opens
@@ -1062,6 +1044,14 @@ function App() {
 
     socket.on('victory-points-update', (data) => {
       console.log('🏆 Received victory points update:', data);
+      // A Survival entry is a charge, not a reward: only the balance moves (pointsAwarded is -20)
+      if (data.type === 'survival_entry') {
+        if (typeof data.totalVictoryPoints === 'number') {
+          const balance = data.totalVictoryPoints;
+          setState(prev => ({ ...prev, victoryPoints: balance }));
+        }
+        return;
+      }
       socketService.getReveals();
       setRewardsWait(true);
       setState(prev => {
