@@ -506,8 +506,17 @@ describe('Survival team selection', () => {
     gm = makeManager(database);
     userId = await createUser(database, `survivor${++userCount}`, { heroes: owned });
     gm.setUserSession('sock', userId);
+    // A team is picked inside a paid run
+    await database.setSurvivalPaid(userId, true);
   });
   const names = list => list.map(name => ({ name }));
+
+  test('refuses a team before a run is paid for', async () => {
+    await database.setSurvivalPaid(userId, false);
+    const result = await gm.prepareSurvivalTeam('sock', names(['Fighter', 'Cleric', 'Monk']));
+    assert.equal(result.success, false);
+    assert.equal(result.message, 'Start a run first.');
+  });
 
   test('accepts three owned heroes and rebuilds them from the hero list', async () => {
     const tampered = [{ name: 'Fighter', HP: 999, Defense: 99, BasicAttack: '9D20', currentHP: 999 }, { name: 'Cleric' }, { name: 'Monk' }];

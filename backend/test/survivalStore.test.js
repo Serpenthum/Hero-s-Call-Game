@@ -50,6 +50,14 @@ describe('unseen pack openings', () => {
     assert.deepEqual(await database.takeSurvivalPackReveal(uid), []);
     assert.deepEqual((await database.getUserById(uid)).survival_pack_reveal, []);
   });
+
+  test('two takes at the same time return the cards only once', async () => {
+    const uid = await newUser();
+    await database.setSurvivalPackReveal(uid, [card]);
+    const [first, second] = await Promise.all([database.takeSurvivalPackReveal(uid), database.takeSurvivalPackReveal(uid)]);
+    assert.deepEqual([first, second].filter(cards => cards.length), [[card]]);
+    assert.deepEqual((await database.getUserById(uid)).survival_pack_reveal, []);
+  });
 });
 
 describe('best Survival run', () => {

@@ -24,7 +24,7 @@ function rollPack({ heroes, owned, holo, random }) {
 }
 
 // Shards paid by a special pack when every enabled hero is already holographic.
-const SPECIAL_PACK_FALLBACK_SHARDS = 200;
+const SPECIAL_PACK_FALLBACK_SHARDS = HOLO_CRAFT_PRICE;
 
 // The Survival special pack: always one holographic the player does not have yet. This is the
 // "non-common card" draw; later rarities extend this pool. The pool is every enabled hero not

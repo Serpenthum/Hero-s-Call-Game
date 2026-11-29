@@ -467,16 +467,22 @@ test('the third win in a row shows "3 wins in a row +2"', async () => {
   assert.equal((await testDb.database.getPlayerStats(winnerId)).win_streak, 3);
 });
 
-test('a Survival match win sends its bonus lines', async () => {
+test('a Survival match win pays no bonus coins and leaves the streak alone', async () => {
   const run = (sql, params) => new Promise((resolve, reject) => testDb.database.db.run(sql, params, e => (e ? reject(e) : resolve())));
   const allHeroes = JSON.stringify(require('../heros.json').filter(h => !h.disabled).map(h => h.name));
   const quitter = await loggedInClient('survQ1');
   const winner = await loggedInClient('survW1');
   const { userId: quitterId } = await quitter.waitFor('authentication-success');
   const { userId: winnerId } = await winner.waitFor('authentication-success');
-  // Survival opens at 21 heroes owned
-  for (const id of [quitterId, winnerId]) await run('UPDATE users SET available_heroes = ? WHERE id = ?', [allHeroes, id]);
+  // Survival opens at 21 heroes owned, and a team is picked inside a paid run
+  for (const id of [quitterId, winnerId]) {
+    await run('UPDATE users SET available_heroes = ? WHERE id = ?', [allHeroes, id]);
+    await testDb.database.setSurvivalPaid(id, true);
+  }
   await presetUnfinishable(winnerId);
+  await testDb.database.getPlayerStats(winnerId);
+  await testDb.database.setWinStreak(winnerId, 2);
+  const balanceBefore = (await testDb.database.getUserById(winnerId)).victory_points;
   const team = names => names.map(name => ({ name }));
   quitter.send('join-survival-game', { name: 'Quinn', team: team(['Barbarian', 'Ranger', 'Assassin']) });
   await quitter.waitFor('join-result', r => r.waiting);
@@ -487,21 +493,14 @@ test('a Survival match win sends its bonus lines', async () => {
   game.phase = 'battle'; // Survival starts at the initiative roll; surrender needs the battle
   quitter.send('surrender-game');
 
-  const bonus = await winner.waitFor('victory-points-update', d => d.type === 'survival_bonus');
-  assert.equal(bonus.gameMode, 'survival');
-  assert.equal(bonus.gameId, start.gameState.id); // the site adds it only to that battle's box
-  assert.equal(bonus.pointsAwarded, 0);
-  assert.equal(bonus.victoryPointsGained, 5);
-  assert.deepEqual(bonus.lines, [FIRST_WIN]);
-  assert.equal(bonus.newVictoryPoints - bonus.oldVictoryPoints, 5);
-  const balance = (await api('GET', `/api/user/${winnerId}`)).json.user.victory_points;
-  assert.equal(bonus.newVictoryPoints, balance);
-  assert.equal(bonus.totalVictoryPoints, balance);
+  await winner.waitFor('survival-state-update');
   await new Promise(r => setTimeout(r, 100));
-  assert.equal(quitter.frames.some(f => f.t === 'victory-points-update'), false, 'the quitter got no bonus');
+  assert.equal(winner.frames.some(f => f.t === 'victory-points-update' && f.d[0].type === 'survival_bonus'), false);
+  assert.equal((await testDb.database.getUserById(winnerId)).victory_points, balanceBefore, 'no first-win or streak coins');
+  assert.equal((await testDb.database.getPlayerStats(winnerId)).win_streak, 2);
 });
 
-test('a Survival match that ends both runs and finishes a quest on each side keeps every XP gain', { skip: 'rewritten in Task 3 (new Survival economy)' }, async () => {
+test('a Survival match that ends both runs pays each run once, the winner two packs, and still finishes quests', async () => {
   const { dayKey } = require('../progress');
   const run = (sql, params) => new Promise((resolve, reject) => testDb.database.db.run(sql, params, e => (e ? reject(e) : resolve())));
   const allHeroes = JSON.stringify(require('../heros.json').filter(h => !h.disabled).map(h => h.name));
@@ -512,15 +511,15 @@ test('a Survival match that ends both runs and finishes a quest on each side kee
   for (const id of [loserId, winnerId]) await run('UPDATE users SET available_heroes = ? WHERE id = ?', [allHeroes, id]);
   // The winner is on 6 wins (this win is the 7th, which ends the run) and has "Win 1 battle" today
   await testDb.database.updateSurvivalState(winnerId, 6, 0, []);
+  await testDb.database.setSurvivalPaid(winnerId, true);
   await presetQuests(testDb.database, winnerId, ['d_win1', 'd_draft2', 'd_crit2'], { weekly: 'w_play20', date: CLOCK });
   // The loser is on 2 wins and 2 losses (this loss is the 3rd) and is one battle short of "Play 3 battles"
   await testDb.database.updateSurvivalState(loserId, 2, 2, []);
+  await testDb.database.setSurvivalPaid(loserId, true);
   await presetQuests(testDb.database, loserId, ['d_play3', 'd_win2', 'd_crit2'], { weekly: 'w_play20', date: CLOCK });
   await testDb.database.saveQuestProgress(loserId, 'd_play3', dayKey(CLOCK), 2, false);
-  for (const id of [loserId, winnerId]) {
-    const stats = await testDb.database.getPlayerStats(id);
-    assert.deepEqual([stats.level, stats.xp], [1, 0]);
-  }
+  const coinsOf = async id => (await testDb.database.getUserById(id)).victory_points;
+  const before = { winner: await coinsOf(winnerId), loser: await coinsOf(loserId) };
 
   const team = names => names.map(name => ({ name }));
   loser.send('join-survival-game', { name: 'Lou', team: team(['Barbarian', 'Ranger', 'Assassin']) });
@@ -539,16 +538,28 @@ test('a Survival match that ends both runs and finishes a quest on each side kee
   assert.equal(loserEnd.runEnded, true);
   const winnerQuests = await winner.waitFor('quests-update');
   const loserQuests = await loser.waitFor('quests-update');
-  assert.equal(winnerQuests.daily.find(q => q.id === 'd_win1').completed, true);
-  assert.equal(loserQuests.daily.find(q => q.id === 'd_play3').completed, true);
+  const winQuest = winnerQuests.daily.find(q => q.id === 'd_win1');
+  const playQuest = loserQuests.daily.find(q => q.id === 'd_play3');
+  assert.equal(winQuest.completed, true);
+  assert.equal(playQuest.completed, true);
+  await new Promise(r => setTimeout(r, 100));
 
-  // Winner: 80 XP for the 7-win run + 15 for the quest = 95 from level 1 (25 to level 2, 50 to level 3): level 3, 20 XP.
-  // Either gain lost would leave level 3 with 5 XP, or level 1 with 15.
-  const w = await testDb.database.getPlayerStats(winnerId);
-  assert.deepEqual([w.level, w.xp], [3, 20]);
-  // Loser: 10 XP for the 2-win run + 15 for the quest = 25: level 2, 0 XP (level 1 with 10 or 15 if one was lost)
-  const l = await testDb.database.getPlayerStats(loserId);
-  assert.deepEqual([l.level, l.xp], [2, 0]);
+  // Server state only; Task 4 adds the assertions on what the socket messages carry.
+  // The quests' own coins (and any level-up coins from their XP) come on top of the run prizes.
+  const questCoins = async (id, quest) => {
+    const stats = await testDb.database.getPlayerStats(id);
+    const levelUps = (stats.level - 1) * 20;
+    return (quest.coins || quest.reward && quest.reward.coins || 0) + levelUps;
+  };
+  const w = await testDb.database.getUserById(winnerId);
+  const l = await testDb.database.getUserById(loserId);
+  assert.equal(w.victory_points - before.winner - await questCoins(winnerId, winQuest), 80, '7-win prize paid once');
+  assert.equal(l.victory_points - before.loser - await questCoins(loserId, playQuest), 10, '2-win prize paid once');
+  assert.equal(w.holo_heroes.length, 2);
+  assert.equal(l.holo_heroes.length, 0);
+  assert.equal(w.survival_paid, false);
+  assert.equal(l.survival_paid, false);
+  assert.equal((await testDb.database.getCounters(winnerId)).perfect_runs, 1);
 });
 
 test('a finished game whose result is handled twice pays XP once', async () => {

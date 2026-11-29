@@ -266,6 +266,8 @@ describe('holo in game state', () => {
     assert.ok(picks.every(n => owned.includes(n)));
     const plain = await account(owned);
     const holo = await account(owned, ['Monk']);
+    // Survival teams are picked inside a paid run
+    for (const id of [plain, holo]) await database.setSurvivalPaid(id, true);
     const raw = [{ name: 'Monk', holo: true }, { name: 'Fighter', holo: true }, { name: 'Cleric' }];
 
     gm.userSessions.set('surv-plain', plain);

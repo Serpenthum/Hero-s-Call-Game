@@ -1215,6 +1215,15 @@ class Database {
     return { newHighest, highestUpdated: newHighest > best };
   }
 
+  // Pays for a new Survival run in one guarded write: spends `cost` coins and marks the run paid, only if the
+  // player has no paid run and can afford it. Resolves true when it applied.
+  async payForSurvivalRun(userId, cost) {
+    const result = await this._run(
+      'UPDATE users SET victory_points = victory_points - ?, survival_paid = 1 WHERE id = ? AND COALESCE(survival_paid, 0) = 0 AND victory_points >= ?',
+      [cost, userId, cost]);
+    return result.changes === 1;
+  }
+
   // Marks whether the player has paid for a Survival run they have not finished.
   async setSurvivalPaid(userId, paid) {
     await this._run('UPDATE users SET survival_paid = ? WHERE id = ?', [paid ? 1 : 0, userId]);
@@ -1226,12 +1235,32 @@ class Database {
       [JSON.stringify(cards || []), userId]);
   }
 
-  // Resolves the unseen pack openings and clears them, so each is shown once.
+  // Adds pack openings after any the player has not watched yet. The write only lands if the stored value is
+  // still the one read, so a take (or another add) in between is never undone; it then reads again.
+  async addSurvivalPackReveal(userId, cards) {
+    if (!cards || !cards.length) return;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const row = await this._get('SELECT survival_pack_reveal FROM users WHERE id = ?', [userId]);
+      if (!row) return;
+      const next = JSON.stringify([...parsePackReveal(row.survival_pack_reveal), ...cards]);
+      const result = await this._run(
+        'UPDATE users SET survival_pack_reveal = ? WHERE id = ? AND survival_pack_reveal IS ?',
+        [next, userId, row.survival_pack_reveal]);
+      if (result.changes === 1) return;
+    }
+    throw new Error('Could not store the Survival pack openings');
+  }
+
+  // Resolves the unseen pack openings and clears them, so each is shown once: the clear only lands if the
+  // stored value is still the one read, so two takes at the same time cannot both return the cards.
   async takeSurvivalPackReveal(userId) {
     const row = await this._get('SELECT survival_pack_reveal FROM users WHERE id = ?', [userId]);
     const cards = parsePackReveal(row && row.survival_pack_reveal);
-    if (cards.length) await this._run("UPDATE users SET survival_pack_reveal = '[]' WHERE id = ?", [userId]);
-    return cards;
+    if (!cards.length) return [];
+    const result = await this._run(
+      "UPDATE users SET survival_pack_reveal = '[]' WHERE id = ? AND survival_pack_reveal = ?",
+      [userId, row.survival_pack_reveal]);
+    return result.changes === 1 ? cards : [];
   }
 
   // Saves an opened pack in one guarded statement: spends `cost` coins, adds `shards`, and adds the new

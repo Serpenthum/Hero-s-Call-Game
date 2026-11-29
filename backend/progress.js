@@ -215,9 +215,12 @@ class ProgressService {
     await this._backfill(userId);
 
     const won = WINS.has(ending);
+    // Survival pays its coins at the end of a run: its matches pay no first-win or streak coins and
+    // neither advance nor end the streak. Counters and quests count them like any match.
+    const survival = mode === 'survival';
     const stats = await this.database.getPlayerStats(userId);
-    const streak = won ? (stats.win_streak || 0) + 1 : 0;
-    await this.database.setWinStreak(userId, streak);
+    const streak = survival ? (stats.win_streak || 0) : (won ? (stats.win_streak || 0) + 1 : 0);
+    if (!survival) await this.database.setWinStreak(userId, streak);
     if (ending === 'quit_early') return { bonusCoins: 0, lines: [] };
 
     const counts = (tally && tally.counters) || {};
@@ -231,7 +234,7 @@ class ProgressService {
         survival_wins: mode === 'survival' ? 1 : 0,
         win_second: wentSecond ? 1 : 0,
       });
-      await this.database.raiseCounter(userId, 'best_streak', streak);
+      if (!survival) await this.database.raiseCounter(userId, 'best_streak', streak);
       await this.database.addWonHeroes(userId, team || []);
     }
     await this.database.addCounters(userId, counts);
@@ -250,7 +253,7 @@ class ProgressService {
 
     // Bonus coins on wins
     const lines = [];
-    if (won) {
+    if (won && !survival) {
       if (await this.database.claimFirstWin(userId, dayKey(date))) {
         lines.push({ label: 'First win of the day', coins: FIRST_WIN_COINS, bonus: true });
       }

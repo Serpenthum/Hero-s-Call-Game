@@ -321,6 +321,8 @@ test('a Survival forfeit counts as a win for one run and a loss for the other', 
   const ctx = await setup(t, { reconnectGraceMs: 300 });
   const a = await ctx.login('Admin1');
   const b = await ctx.login('Admin2');
+  // A team is picked inside a paid run
+  for (const c of [a, b]) await ctx.gm.database.setSurvivalPaid(c.userId, true);
   const team = (names) => names.map(name => ({ name }));
   a.send('join-survival-game', { name: 'Admin1', team: team(['Barbarian', 'Ranger', 'Assassin']) });
   await a.waitFor('join-result', r => r.waiting);
