@@ -384,6 +384,8 @@ body{font-family:var(--font-ui);padding-left:max(16px,env(safe-area-inset-left,0
   padding:14px 38px 16px;border-radius:10px;background:color-mix(in srgb,var(--card-black) 72%,transparent);border:1px solid var(--brass);box-shadow:0 16px 40px rgb(0 0 0 / .6);
   animation:res-in 420ms var(--ease) both}
 .result.loss{border-color:var(--ember)}
+.result.tie{border-color:var(--bone-dim)}
+.result.tie h3{color:var(--bone)}
 .result h3{margin:0;font:500 var(--res-fs)/1 var(--font-display);color:var(--brass-hi);text-shadow:0 3px 0 var(--card-black)}
 .result.loss h3{color:var(--ember-hi)}
 .result p{margin:0;color:var(--bone);font:700 var(--res-sub)/1.25 var(--font-ui);text-align:center;white-space:nowrap}
@@ -660,6 +662,7 @@ const STATES = {
   ready: {label: 'Team ready', team: ['Barbarian','Ace','Berserker'], cap: 'Three heroes picked: the main button lights up with "Find battle". Same button, same spot as Pick and Ready in Draft.'},
   search: {label: 'Searching', team: ['Barbarian','Ace','Berserker'], cap: 'Looking for an opponent. The button stays exactly where it was and becomes Cancel search; "Searching" appears to its right. Swapping a hero still cancels the search, as today.'},
   won: {label: 'Battle won', team: ['Barbarian','Ace','Berserker'], result: 'win', cap: 'Back from a won battle. Victory shows over the table, the 4th win mark fills, your three heroes are stamped Used and fly to the used count, and the team spots empty for the next pick. Press Replay to watch again.'},
+  tie: {label: 'Battle tied', team: ['Barbarian','Ace','Berserker'], result: 'tie', cap: 'Back from a tie. A tie is neither a win nor a loss: no mark changes, no hero is used, and your team stays picked. Only the XP is given.'},
   lost: {label: 'Battle lost', team: ['Barbarian','Ace','Berserker'], result: 'loss', cap: 'Back from a lost battle. Defeat shows with the lives left ("1 life left" here), the next life mark cracks red, and your three heroes stay picked (a loss does not use them up), ready for Find battle again.'},
   abandon: {label: 'Abandon?', team: ['Barbarian'], modal: 'abandon', cap: 'Abandon run pop-up. Red, because it ends the run. It only shows what abandoning now pays (coins, and a special pack at 6 wins). Keep playing is the main button in the usual spot; Abandon run sits to its left.'},
   runwin: {label: 'Run complete (7 wins)', team: [], run: {wins: 7, losses: 1}, modal: 'runwin', cap: 'Run complete after the 7th win: the trophy, the full track, 80 coins and two special packs. The perfect-run count goes up on the profile. Open packs plays the usual pack opening.'},
@@ -848,9 +851,10 @@ function playResult(stage, st) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const at = (ms, fn) => timers.push(setTimeout(fn, still ? 0 : ms));
   const banner = document.createElement('div');
-  banner.className = `result${win ? '' : ' loss'}`;
-  const xp = win ? 10 : 5;
-  banner.innerHTML = (win ? `<h3>Victory</h3><p>Win ${run.wins + 1} of 7</p>` : `<h3>Defeat</h3><p>${2 - run.losses} ${2 - run.losses === 1 ? 'life' : 'lives'} left</p>`)
+  const tie = st.result === 'tie';
+  banner.className = `result${win ? '' : tie ? ' tie' : ' loss'}`;
+  const xp = win || tie ? 10 : 5;
+  banner.innerHTML = (tie ? `<h3>Tie</h3><p>No win or loss · your team is unchanged</p>` : win ? `<h3>Victory</h3><p>Win ${run.wins + 1} of 7</p>` : `<h3>Defeat</h3><p>${2 - run.losses} ${2 - run.losses === 1 ? 'life' : 'lives'} left</p>`)
     + `<div class="res-xp"><span class="res-xp-gain">+${xp} XP</span><span class="res-xp-bar"><span class="res-xp-fill" style="--from:${95 / 175};--to:${(95 + xp) / 175}"></span></span><span class="res-xp-lvl">Level 7 · ${95 + xp} / 175</span></div>`;
   root.appendChild(banner);
   const bump = (sel, v) => { const el = root.querySelector(sel); if (!el) return; el.textContent = v; el.classList.remove('count-bump'); void el.offsetWidth; el.classList.add('count-bump'); };
@@ -883,6 +887,8 @@ function playResult(stage, st) {
       const act = root.querySelector('.act'); if (act) { act.disabled = true; act.textContent = 'Pick 3 more'; }
       ui.team = [];
     });
+  } else if (tie) {
+    at(3600, () => banner.classList.add('out'));
   } else {
     at(700, () => {
       const p = root.querySelector(`.sv-bar [data-l="${run.losses}"]`); if (!p) return;

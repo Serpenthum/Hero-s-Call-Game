@@ -112,11 +112,14 @@ those heroes leave the hand. Main button: "Pick 3 more".
 the XP bar. The next life mark cracks red with a small shake. The three heroes stay picked (they glow briefly) and
 the main button is "Find battle" straight away.
 
+**Tie** (David's ruling): a tie is its own result, not a loss. No win or loss is added, no hero is used, and the team
+stays picked. Banner: "Tie / No win or loss · your team is unchanged" with "+10 XP" (the usual tie XP, my call); no
+mark changes. Today the server counts a Survival tie as a loss for both players; that changes.
+
 If that battle ended the run (7th win or 3rd loss), the matching pop-up opens after the animation.
 
 XP: NEW for Survival. Each Survival battle gives battle XP right after it ends, at the same rates as other modes
-(`battleXP`: 10 for a win, 5 for a loss). A Survival tie counts as a loss for both players (as the run already treats
-it) and gives 5 XP (my call). Quitting early gives nothing, as elsewhere. Level-up coins (20) are paid when a level is
+(`battleXP`: 10 for a win, 5 for a loss, 10 for a tie). Quitting early gives nothing, as elsewhere. Level-up coins (20) are paid when a level is
 reached; the banner shows only "Level N!" and not the coins.
 
 Quests and achievements keep counting in Survival battles. Their coins and shards are paid as soon as they are earned
@@ -206,7 +209,7 @@ out. Abandon pop-up shows only what abandoning pays, no sentence.
 ## My calls (David can overrule)
 
 - Runs in progress at go-live finish free under the new table.
-- A Survival tie gives 5 XP (it counts as a loss in the run).
+- A Survival tie gives 10 XP, the same as a tie in other modes.
 - Quest coins earned in a Survival battle are paid at once; only the reveal waits for the lobby.
 - The level-up line on the banner shows the new level, not the 20 coins.
 - Abandon pays packs too, if abandoned at 6 wins.
