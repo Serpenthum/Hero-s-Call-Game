@@ -854,7 +854,7 @@ function playResult(stage, st) {
   const tie = st.result === 'tie';
   banner.className = `result${win ? '' : tie ? ' tie' : ' loss'}`;
   const xp = win || tie ? 10 : 5;
-  banner.innerHTML = (tie ? `<h3>Tie</h3><p>No win or loss · your team is unchanged</p>` : win ? `<h3>Victory</h3><p>Win ${run.wins + 1} of 7</p>` : `<h3>Defeat</h3><p>${2 - run.losses} ${2 - run.losses === 1 ? 'life' : 'lives'} left</p>`)
+  banner.innerHTML = (tie ? `<h3>Tie</h3>` : win ? `<h3>Victory</h3><p>Win ${run.wins + 1} of 7</p>` : `<h3>Defeat</h3><p>${2 - run.losses} ${2 - run.losses === 1 ? 'life' : 'lives'} left</p>`)
     + `<div class="res-xp"><span class="res-xp-gain">+${xp} XP</span><span class="res-xp-bar"><span class="res-xp-fill" style="--from:${95 / 175};--to:${(95 + xp) / 175}"></span></span><span class="res-xp-lvl">Level 7 · ${95 + xp} / 175</span></div>`;
   root.appendChild(banner);
   const bump = (sel, v) => { const el = root.querySelector(sel); if (!el) return; el.textContent = v; el.classList.remove('count-bump'); void el.offsetWidth; el.classList.add('count-bump'); };

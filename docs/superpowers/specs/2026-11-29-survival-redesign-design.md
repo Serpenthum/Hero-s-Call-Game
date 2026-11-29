@@ -113,7 +113,7 @@ the XP bar. The next life mark cracks red with a small shake. The three heroes s
 the main button is "Find battle" straight away.
 
 **Tie** (David's ruling): a tie is its own result, not a loss. No win or loss is added, no hero is used, and the team
-stays picked. Banner: "Tie / No win or loss · your team is unchanged" with "+10 XP" (the usual tie XP, my call); no
+stays picked. Banner: "Tie" with only "+10 XP" and the XP bar (no other text, David's ruling) (the usual tie XP, my call); no
 mark changes. Today the server counts a Survival tie as a loss for both players; that changes.
 
 If that battle ended the run (7th win or 3rd loss), the matching pop-up opens after the animation.
