@@ -146,6 +146,10 @@ router.post('/api/register', async (req, res) => {
         survival_losses: user.survival_losses,
         available_heroes: user.available_heroes,
         holo_heroes: user.holo_heroes || [],
+        enchanted_heroes: user.enchanted_heroes || [],
+        gilded_heroes: user.gilded_heroes || [],
+        hero_looks: user.hero_looks || {},
+        hero_legacy: user.hero_legacy || {},
         shards: user.shards || 0
       }
     });
@@ -250,6 +254,10 @@ router.post('/api/login', async (req, res) => {
         survival_used_heroes: user.survival_used_heroes,
         available_heroes: user.available_heroes,
         holo_heroes: user.holo_heroes || [],
+        enchanted_heroes: user.enchanted_heroes || [],
+        gilded_heroes: user.gilded_heroes || [],
+        hero_looks: user.hero_looks || {},
+        hero_legacy: user.hero_legacy || {},
         shards: user.shards || 0,
         favorite_heroes: favoriteHeroes,
         xp: playerStats.xp || 0,
@@ -482,6 +490,10 @@ router.get('/api/user/:userId', async (req, res) => {
         survival_used_heroes: user.survival_used_heroes,
         available_heroes: user.available_heroes,
         holo_heroes: user.holo_heroes || [],
+        enchanted_heroes: user.enchanted_heroes || [],
+        gilded_heroes: user.gilded_heroes || [],
+        hero_looks: user.hero_looks || {},
+        hero_legacy: user.hero_legacy || {},
         shards: user.shards || 0,
         xp: playerStats.xp,
         level: playerStats.level,
@@ -2693,7 +2705,7 @@ io.on('connection', (socket) => {
     // The battle copies of the heroes show the player's own holographics
     const userId = userSessions.get(socket.id);
     const user = userId ? await database.getUserById(userId).catch(() => null) : null;
-    const result = gameManager.queueForGauntletTrial(socket.id, (user && user.holo_heroes) || []);
+    const result = gameManager.queueForGauntletTrial(socket.id, user || []);
     
     if (result.success && result.matched) {
       // Match found - emit to both players

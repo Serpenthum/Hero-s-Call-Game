@@ -7,6 +7,7 @@ const {
   DAILY_QUESTS, WEEKLY_QUESTS, questReward, ACHIEVEMENTS, achievementShards,
 } = require('./progressData');
 const { SURVIVAL_UNLOCK_HEROES, FIRST_WIN_COINS, applyXP, streakBonus } = require('./economy');
+const { legaciesUnlockedCount } = require('./looks');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAILY_GROUPS = ['play', 'win', 'battle'];
@@ -98,8 +99,12 @@ class ProgressService {
 
   // How many of these hero names are enabled heroes (a disabled hero counts for nothing).
   enabledCount(names) {
-    const enabled = new Set(this.getHeroes().filter(h => !h.disabled).map(h => h.name));
+    const enabled = new Set(this.enabledNames());
     return (names || []).filter(name => enabled.has(name)).length;
+  }
+
+  enabledNames() {
+    return this.getHeroes().filter(h => !h.disabled).map(h => h.name);
   }
 
   // Chooses and stores the day's dailies and the week's weekly when none are stored yet. The choice is seeded
@@ -210,7 +215,7 @@ class ProgressService {
     return this.runExclusive(credit.userId, () => this._recordBattle(credit));
   }
 
-  async _recordBattle({ userId, mode, ending, wentSecond, team, tally }) {
+  async _recordBattle({ userId, mode, ending, wentSecond, team, tally, legacy }) {
     const date = this.now();
     await this._backfill(userId);
 
@@ -225,6 +230,8 @@ class ProgressService {
 
     const counts = (tally && tally.counters) || {};
     const pending = [];
+    // Each hero's legacy stats (looks.js), before the achievements read "Unlock legacies"
+    if (legacy) await this.database.addHeroLegacy(userId, legacy);
 
     // Counters
     if (won) {
@@ -357,6 +364,9 @@ class ProgressService {
       heroes_owned: this.enabledCount(user.available_heroes),
       holo_owned: this.enabledCount(user.holo_heroes),
       level: user.level || 1,
+      enchanted_owned: this.enabledCount(user.enchanted_heroes || []),
+      gilded_owned: this.enabledCount(user.gilded_heroes || []),
+      legacies_unlocked: legaciesUnlockedCount(user, this.enabledNames()),
     };
   }
 

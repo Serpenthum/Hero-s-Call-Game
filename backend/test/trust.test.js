@@ -99,6 +99,8 @@ describe('shop', () => {
 
   // Packs draw from this; 0.99 picks the last enabled hero and never hits the holographic roll
   let random = () => 0.99;
+  // The pack's random() calls in turn (hero, holographic roll, Enchanted roll), then the last one again
+  const rolls = (...values) => { let i = 0; return () => values[Math.min(i++, values.length - 1)]; };
   let auth, app;
   before(async () => {
     auth = createAuth();
@@ -187,7 +189,7 @@ describe('shop', () => {
   });
 
   test('a holographic card is saved as hero and holographic', async () => {
-    random = () => 0;
+    random = rolls(0, 0, 0.99); // hero 0, holographic, no Enchanted
     const user = await newUser(20);
     const res = await pack(user);
     assert.equal(res.status, 200);
@@ -393,7 +395,7 @@ describe('shop', () => {
     const first = enabled[0];
     const user = await newUser(20, { shards: 200, heroes: [...new Set([...starters, first])] });
     assert.equal((await craftHolo(user, { heroName: first })).status, 200);
-    random = () => 0;
+    random = rolls(0, 0, 0.99); // hero 0, holographic, no Enchanted
     const res = await pack(user);
     assert.equal(res.status, 200);
     assert.equal(res.json.card.name, first);

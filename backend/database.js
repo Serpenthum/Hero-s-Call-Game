@@ -2,6 +2,33 @@ const { hashPassword, verifyPassword, randomPasswordHash } = require('./password
 const { applyXP, xpForNextLevel } = require('./economy');
 
 // The unseen Survival pack openings stored on a user row; anything unreadable counts as none.
+// A JSON list or object column; anything unreadable reads as empty.
+function parseJson(text, empty) {
+  try {
+    const value = JSON.parse(text || '');
+    if (Array.isArray(empty)) return Array.isArray(value) ? value : empty;
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : empty;
+  } catch (_) {
+    return empty;
+  }
+}
+
+// The hero-looks fields of a users row (enchanted_heroes, gilded_heroes, hero_looks).
+function looksFields(row) {
+  return {
+    enchanted_heroes: parseJson(row.enchanted_heroes, []),
+    gilded_heroes: parseJson(row.gilded_heroes, []),
+    hero_looks: parseJson(row.hero_looks, {}),
+  };
+}
+
+// hero_looks with each [hero, change] merged into that hero's saved look (a newly gained finish or border).
+function equipLooks(looks, changes) {
+  const next = { ...(looks || {}) };
+  for (const [hero, change] of changes) next[hero] = { ...(next[hero] || {}), ...change };
+  return next;
+}
+
 function parsePackReveal(text) {
   try {
     const cards = JSON.parse(text || '[]');
@@ -193,6 +220,11 @@ class Database {
     // Which paid run this is: +1 each time a run is paid for (or an older run is marked paid)
     addColumn('users', 'survival_run', 'INTEGER DEFAULT 0');
     addColumn('users', 'survival_pack_reveal', "TEXT DEFAULT '[]'");
+    // Hero looks (2026-11-29): Enchanted and Gilded heroes, and each hero's chosen border, rarity and legacy
+    // ({ [hero]: { border, rarity, legacy } }, only for heroes the player changed).
+    addColumn('users', 'enchanted_heroes', "TEXT DEFAULT '[]'");
+    addColumn('users', 'gilded_heroes', "TEXT DEFAULT '[]'");
+    addColumn('users', 'hero_looks', "TEXT DEFAULT '{}'");
 
     const progressTables = {
       player_counters: `
@@ -219,6 +251,17 @@ class Database {
           steps_paid INTEGER DEFAULT 0,
           updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           PRIMARY KEY (user_id, achievement_id),
+          FOREIGN KEY (user_id) REFERENCES users (id)
+        )
+      `,
+      // Legacy stats per hero (looks.js LEGACY_STATS): wins, poison, defeats, taken, lone_wins
+      hero_legacy: `
+        CREATE TABLE IF NOT EXISTS hero_legacy (
+          user_id INTEGER NOT NULL,
+          hero TEXT NOT NULL,
+          stat TEXT NOT NULL,
+          value INTEGER DEFAULT 0,
+          PRIMARY KEY (user_id, hero, stat),
           FOREIGN KEY (user_id) REFERENCES users (id)
         )
       `,
@@ -317,7 +360,8 @@ class Database {
       const query = `
         SELECT id, username, password_hash, victory_points, survival_wins, 
                survival_losses, survival_used_heroes, available_heroes, holo_heroes, shards, tutorial_completed,
-               survival_paid, survival_run, survival_pack_reveal
+               survival_paid, survival_run, survival_pack_reveal,
+               enchanted_heroes, gilded_heroes, hero_looks
         FROM users 
         WHERE username = ?
       `;
@@ -376,6 +420,8 @@ class Database {
               survival_paid: !!row.survival_paid,
               survival_run: row.survival_run || 0,
               survival_pack_reveal: survivalPackReveal,
+              ...looksFields(row),
+              hero_legacy: await this.getHeroLegacy(row.id).catch(() => ({})),
               xp: playerStats.xp,
               level: playerStats.level
             });
@@ -396,6 +442,8 @@ class Database {
               survival_paid: !!row.survival_paid,
               survival_run: row.survival_run || 0,
               survival_pack_reveal: survivalPackReveal,
+              ...looksFields(row),
+              hero_legacy: {},
               xp: 0,
               level: 1
             });
@@ -413,6 +461,7 @@ class Database {
           u.survival_losses, u.survival_used_heroes, u.available_heroes, u.holo_heroes, u.shards,
           u.favorite_heroes, u.best_gauntlet_trial, u.player_id,
           u.survival_paid, u.survival_run, u.survival_pack_reveal,
+          u.enchanted_heroes, u.gilded_heroes, u.hero_looks,
           ps.level, ps.xp
         FROM users u
         LEFT JOIN player_stats ps ON u.id = ps.user_id
@@ -445,7 +494,7 @@ class Database {
           console.error('Error parsing user data:', parseErr);
         }
 
-        resolve({
+        const user = {
           id: row.id,
           username: row.username,
           victory_points: row.victory_points || 0,
@@ -462,8 +511,12 @@ class Database {
           player_id: row.player_id || null,
           survival_paid: !!row.survival_paid,
           survival_run: row.survival_run || 0,
-          survival_pack_reveal: parsePackReveal(row.survival_pack_reveal)
-        });
+          survival_pack_reveal: parsePackReveal(row.survival_pack_reveal),
+          ...looksFields(row),
+        };
+        this.getHeroLegacy(row.id)
+          .then(legacy => resolve({ ...user, hero_legacy: legacy }))
+          .catch(() => resolve({ ...user, hero_legacy: {} }));
       });
     });
   }
@@ -1292,21 +1345,30 @@ class Database {
   // heroes and holographics. Every holographic hero is also an owned hero. Applies only if the player
   // can still afford `cost`, so two simultaneous packs can never spend the same coins twice.
   // Resolves { success: true, newVP, shards, available_heroes, holo_heroes } or { success: false, error }.
-  async savePack(userId, { cost = 0, shards = 0, addHeroes = [], addHolo = [] } = {}) {
+  async savePack(userId, { cost = 0, shards = 0, addHeroes = [], addHolo = [], addEnchanted = [] } = {}) {
     const user = await this.getUserById(userId);
     if (!user) return { success: false, error: 'User not found' };
     if (user.victory_points < cost) return { success: false, error: 'Not enough to buy this.' };
 
-    const updatedHeroes = [...new Set([...user.available_heroes, ...addHeroes, ...addHolo])];
+    const updatedHeroes = [...new Set([...user.available_heroes, ...addHeroes, ...addHolo, ...addEnchanted])];
     const updatedHolo = [...new Set([...user.holo_heroes, ...addHolo])];
+    const updatedEnchanted = [...new Set([...user.enchanted_heroes, ...addEnchanted])];
+    // A newly gained finish is equipped at once (Enchanted over holographic when a card gave both)
+    const looks = equipLooks(user.hero_looks, [
+      ...addHolo.filter(n => !user.holo_heroes.includes(n)).map(n => [n, { rarity: 'holo' }]),
+      ...addEnchanted.filter(n => !user.enchanted_heroes.includes(n)).map(n => [n, { rarity: 'enchanted' }]),
+    ]);
     return new Promise((resolve, reject) => {
       this.db.run(
-        'UPDATE users SET victory_points = victory_points - ?, shards = shards + ?, available_heroes = ?, holo_heroes = ? WHERE id = ? AND victory_points >= ?',
-        [cost, shards, JSON.stringify(updatedHeroes), JSON.stringify(updatedHolo), userId, cost],
+        'UPDATE users SET victory_points = victory_points - ?, shards = shards + ?, available_heroes = ?, holo_heroes = ?, enchanted_heroes = ?, hero_looks = ? WHERE id = ? AND victory_points >= ?',
+        [cost, shards, JSON.stringify(updatedHeroes), JSON.stringify(updatedHolo), JSON.stringify(updatedEnchanted), JSON.stringify(looks), userId, cost],
         function(err) {
           if (err) return reject(err);
           if (this.changes !== 1) return resolve({ success: false, error: 'Not enough to buy this.' });
-          resolve({ success: true, newVP: user.victory_points - cost, shards: user.shards + shards, available_heroes: updatedHeroes, holo_heroes: updatedHolo });
+          resolve({
+            success: true, newVP: user.victory_points - cost, shards: user.shards + shards, available_heroes: updatedHeroes,
+            holo_heroes: updatedHolo, enchanted_heroes: updatedEnchanted, hero_looks: looks,
+          });
         }
       );
     });
@@ -1345,17 +1407,66 @@ class Database {
     if (user.shards < price) return { success: false, error: 'Not enough shards.' };
 
     const updatedHolo = [...new Set([...user.holo_heroes, heroName])];
+    const looks = equipLooks(user.hero_looks, [[heroName, { rarity: 'holo' }]]);
     return new Promise((resolve, reject) => {
       this.db.run(
-        'UPDATE users SET shards = shards - ?, holo_heroes = ? WHERE id = ? AND shards >= ?',
-        [price, JSON.stringify(updatedHolo), userId, price],
+        'UPDATE users SET shards = shards - ?, holo_heroes = ?, hero_looks = ? WHERE id = ? AND shards >= ?',
+        [price, JSON.stringify(updatedHolo), JSON.stringify(looks), userId, price],
         function(err) {
           if (err) return reject(err);
           if (this.changes !== 1) return resolve({ success: false, error: 'Not enough shards.' });
-          resolve({ success: true, shards: user.shards - price, holo_heroes: updatedHolo });
+          resolve({ success: true, shards: user.shards - price, holo_heroes: updatedHolo, hero_looks: looks });
         }
       );
     });
+  }
+
+  // ---- Hero looks (2026-11-29) ----
+
+  // Crafts a hero's Gilded border in one guarded statement, like craftHolo (the route checks the hero is owned),
+  // and equips it. Resolves { success: true, shards, gilded_heroes, hero_looks } or { success: false, error }.
+  async craftGilded(userId, heroName, price) {
+    const user = await this.getUserById(userId);
+    if (!user) return { success: false, error: 'User not found' };
+    if (user.shards < price) return { success: false, error: 'Not enough shards.' };
+
+    const updatedGilded = [...new Set([...user.gilded_heroes, heroName])];
+    const looks = equipLooks(user.hero_looks, [[heroName, { border: 'gilded' }]]);
+    const result = await this._run(
+      'UPDATE users SET shards = shards - ?, gilded_heroes = ?, hero_looks = ? WHERE id = ? AND shards >= ?',
+      [price, JSON.stringify(updatedGilded), JSON.stringify(looks), userId, price]);
+    if (result.changes !== 1) return { success: false, error: 'Not enough shards.' };
+    return { success: true, shards: user.shards - price, gilded_heroes: updatedGilded, hero_looks: looks };
+  }
+
+  // Saves one hero's chosen look ({ border, rarity, legacy }; the caller checks the player has each). Resolves
+  // the account's hero_looks.
+  async setHeroLook(userId, heroName, look) {
+    const user = await this.getUserById(userId);
+    const looks = { ...(user.hero_looks || {}), [heroName]: { border: look.border, rarity: look.rarity, legacy: look.legacy } };
+    await this._run('UPDATE users SET hero_looks = ? WHERE id = ?', [JSON.stringify(looks), userId]);
+    return looks;
+  }
+
+  // { [hero]: { [stat]: n } }
+  async getHeroLegacy(userId) {
+    const rows = await this._all('SELECT hero, stat, value FROM hero_legacy WHERE user_id = ?', [userId]);
+    const out = {};
+    for (const row of rows) (out[row.hero] = out[row.hero] || {})[row.stat] = row.value || 0;
+    return out;
+  }
+
+  // Adds one battle's legacy counts: { [hero]: { [stat]: delta } }
+  async addHeroLegacy(userId, deltas) {
+    for (const [hero, stats] of Object.entries(deltas || {})) {
+      for (const [stat, delta] of Object.entries(stats || {})) {
+        if (!delta) continue;
+        await this._run(
+          `INSERT INTO hero_legacy (user_id, hero, stat, value) VALUES (?, ?, ?, ?)
+           ON CONFLICT(user_id, hero, stat) DO UPDATE SET value = hero_legacy.value + excluded.value`,
+          [userId, hero, stat, delta]);
+      }
+    }
   }
 
   async updateHeroUsage(userId, heroName) {
