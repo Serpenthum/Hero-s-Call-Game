@@ -3,7 +3,7 @@ import type { QuestRevealData, Reveal } from '../types';
 import { getAnimSpeed } from '../battleAnimations';
 import { playSound } from '../sound';
 import { displayTotals, fromAbsoluteXP, orderReveals, questKey, toAbsoluteXP } from './revealOrder';
-import { ACHIEVEMENT_MS, PLAQUE_SPLIT_MS, QUEST_MS, STILL_PLAQUE_MS, SUMMARY_MS } from './revealTimings';
+import { ACHIEVEMENT_MS, PLAQUE_SPLIT_MS, QUEST_MS, QUEST_SOUND_MS, REVEAL_START_MS, STILL_PLAQUE_MS, SUMMARY_MS } from './revealTimings';
 
 export type QuestPhase = 'glow' | 'fill' | 'stamp' | 'amounts' | 'fly';
 export type PlaquePhase = 'drop' | 'stamp' | 'shards';
@@ -59,7 +59,8 @@ export function levelsUp(reveal: QuestRevealData): boolean {
  * Plays the lobby's pending reveals one after another (quests, then achievements: orderReveals), each by itself;
  * a tap skips the running one to its end. Each reveal is marked seen when it ends or is skipped, never before, so
  * one cut short by leaving plays again next visit. Until a quest's amounts land the top bar shows the totals from
- * before it. Animations off: quest values land at once, and a plaque shows for STILL_PLAQUE_MS and goes.
+ * before it. The first reveal of a run waits REVEAL_START_MS (arriving in the lobby). Animations off: quest values
+ * land at once, with no wait, and a plaque shows for STILL_PLAQUE_MS and goes.
  */
 export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions): LobbyReveals {
   const still = getAnimSpeed() === 'off';
@@ -70,6 +71,11 @@ export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions):
   const landed = useRef(new Set<number>());
   // The sound cues already played, so a phase entered twice (React's Strict Mode) never plays its sound twice
   const cued = useRef(new Set<string>());
+  // The flying quest's sounds still to come (the first coin landing, the level-up burst)
+  const soundTimers = useRef<number[]>([]);
+  // A run of reveals has started: only its first reveal waits REVEAL_START_MS. Over when nothing is left to play
+  // (or the Shop, the Binder or the wait after a battle holds the list back).
+  const runStarted = useRef(false);
   const [, setEndedCount] = useState(0);
   const [stage, setStage] = useState<{ id: number; phase: RevealPhase } | null>(null);
 
@@ -86,35 +92,54 @@ export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions):
     playSound(sound);
   }, []);
 
-  // The amounts reach the top bar (a quest) or the Binder (a plaque's shards)
+  // The amounts reach the top bar (a quest) or the Binder (a plaque's shards). A quest's amounts count at once,
+  // as its pieces start to fly (the flight counts the top bar up to them); its sounds come as the pieces arrive.
   const land = useCallback((reveal: Reveal) => {
     if (landed.current.has(reveal.id)) return;
     landed.current.add(reveal.id);
-    if (reveal.kind === 'quest') {
-      if (!reveal.done) return;
-      if (reveal.reward.coins > 0) cue(`${reveal.id}:coin`, 'coin');
-      if (levelsUp(reveal)) cue(`${reveal.id}:levelup`, 'levelup');
-    } else if (reveal.shards > 0) {
-      cue(`${reveal.id}:coin`, 'coin');
-    }
+    if (reveal.kind !== 'quest' && reveal.shards > 0) cue(`${reveal.id}:coin`, 'coin');
   }, [cue]);
+
+  const clearSoundTimers = useCallback(() => {
+    soundTimers.current.forEach(timer => window.clearTimeout(timer));
+    soundTimers.current = [];
+  }, []);
+  useEffect(() => clearSoundTimers, [clearSoundTimers]);
 
   const end = useCallback((reveal: Reveal) => {
     if (ended.current.has(reveal.id)) return;
+    // A finished quest's sounds not played yet (a skip, or an end before they were due) play now, once
+    clearSoundTimers();
+    if (reveal.kind === 'quest' && reveal.done) {
+      if (reveal.reward.coins > 0) cue(`${reveal.id}:coin`, 'coin');
+      if (levelsUp(reveal)) cue(`${reveal.id}:levelup`, 'levelup');
+    }
     land(reveal);
     ended.current.add(reveal.id);
     setStage(null);
     setEndedCount(n => n + 1);
     onSeenRef.current([reveal.id]);
-  }, [land]);
+  }, [land, cue, clearSoundTimers]);
 
   const enter = useCallback((reveal: Reveal, to: RevealPhase) => {
     // A quest is stamped done, or a plaque lands (with animations off it is there from the start)
     if (to === 'stamp' || (still && reveal.kind !== 'quest')) cue(`${reveal.id}:quest`, 'quest');
-    // A quest's amounts land as they start to fly: the top bar shows them from here
-    if (to === 'fly') land(reveal);
+    // A quest's amounts land as they start to fly: the top bar shows them from here. The coin sound waits for
+    // the first coin to reach the counter, the level-up sound for the XP bar's burst.
+    if (to === 'fly') {
+      land(reveal);
+      if (reveal.kind === 'quest' && reveal.done) {
+        clearSoundTimers();
+        if (reveal.reward.coins > 0) {
+          soundTimers.current.push(window.setTimeout(() => cue(`${reveal.id}:coin`, 'coin'), QUEST_SOUND_MS.coin));
+        }
+        if (levelsUp(reveal)) {
+          soundTimers.current.push(window.setTimeout(() => cue(`${reveal.id}:levelup`, 'levelup'), QUEST_SOUND_MS.levelup));
+        }
+      }
+    }
     setStage({ id: reveal.id, phase: to });
-  }, [cue, land, still]);
+  }, [cue, land, still, clearSoundTimers]);
 
   const nextRef = useRef(next);
   nextRef.current = next;
@@ -124,7 +149,10 @@ export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions):
 
   useEffect(() => {
     const reveal = nextRef.current;
-    if (!reveal) return;
+    if (!reveal) {
+      runStarted.current = false;
+      return;
+    }
     if (phase === null) {
       if (still && reveal.kind === 'quest') {
         // Animations off: every waiting quest lands at once (quests come before all else), one of each sound
@@ -141,8 +169,17 @@ export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions):
         for (const q of quests) onSeenRef.current([q.id]);
         return;
       }
-      enter(reveal, phasesOf(reveal, still)[0]);
-      return;
+      const first = phasesOf(reveal, still)[0];
+      if (still || runStarted.current) {
+        enter(reveal, first);
+        return;
+      }
+      // The first reveal of a run: a moment to arrive in the lobby first
+      const wait = window.setTimeout(() => {
+        runStarted.current = true;
+        enter(reveal, first);
+      }, REVEAL_START_MS);
+      return () => window.clearTimeout(wait);
     }
     const timer = window.setTimeout(() => {
       const phases = phasesOf(reveal, still);

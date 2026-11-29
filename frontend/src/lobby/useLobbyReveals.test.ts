@@ -15,7 +15,7 @@ vi.mock('../socketService', () => ({ socketService: socket }));
 vi.mock('../config', () => ({ default: { IMAGE_BASE_URL: 'http://img.test', API_BASE_URL: '', SOCKET_URL: '' } }));
 
 import { useLobbyReveals, type LobbyReveals } from './useLobbyReveals';
-import { ACHIEVEMENT_MS, QUEST_MS, REVEALS_WAIT_MS, STILL_PLAQUE_MS } from './revealTimings';
+import { ACHIEVEMENT_MS, QUEST_MS, QUEST_SOUND_MS, REVEALS_WAIT_MS, REVEAL_START_MS, STILL_PLAQUE_MS } from './revealTimings';
 import GameLobby from '../components/GameLobby';
 import type { AchievementStrength, QuestRevealData, QuestView, Reveal } from '../types';
 import { cleanup, click, render, settle, stubBrowserApis } from '../testing/dom';
@@ -47,12 +47,15 @@ const Harness = (props: { reveals: Reveal[]; live: Totals; onSeen(ids: number[])
   hook = useLobbyReveals(props);
   return null;
 };
-const mount = (reveals: Reveal[], onSeen = vi.fn(), live: Totals = LIVE) => {
-  render(createElement(Harness, { reveals, live, onSeen }));
-  return onSeen;
-};
 // Moves the clock on by exactly one phase's time (the next phase's timer starts when this act ends)
 const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+// The first reveal of a run waits REVEAL_START_MS (none with animations off): past it, so it is playing
+const arrive = () => { if (motion.speed !== 'off') advance(REVEAL_START_MS); };
+const mount = (reveals: Reveal[], onSeen = vi.fn(), live: Totals = LIVE, arrived = true) => {
+  render(createElement(Harness, { reveals, live, onSeen }));
+  if (arrived) arrive();
+  return onSeen;
+};
 // Moves the clock on in small steps, so phase after phase can play within it
 const play = (ms: number) => {
   for (let t = 0; t < ms; t += 10) advance(Math.min(10, ms - t));
@@ -72,6 +75,28 @@ describe('useLobbyReveals', () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+  });
+
+  it('the first reveal waits 650 ms, the next ones do not', () => {
+    expect(REVEAL_START_MS).toBe(650);
+    const onSeen = mount([questMoved(1), questDone(2)], vi.fn(), LIVE, false);
+    // Arriving: nothing plays, and the top bar and the quest box show what they showed before the battle
+    expect(playing()).toBeNull();
+    expect(hook.display).toEqual(BEFORE);
+    expect(hook.shownProgress).toEqual({ 'daily:d_play3': 1, 'daily:d_win2': 1 });
+    advance(649);
+    expect(playing()).toBeNull();
+    expect(hook.display).toEqual(BEFORE);
+    expect(hook.shownProgress).toEqual({ 'daily:d_play3': 1, 'daily:d_win2': 1 });
+    expect(onSeen).not.toHaveBeenCalled();
+    advance(1);
+    expect(playing()).toEqual({ id: 1, phase: 'glow' });
+
+    // The second reveal starts the moment the first ends
+    advance(QUEST_MS.glow);
+    advance(QUEST_MS.fill);
+    expect(onSeen.mock.calls).toEqual([[[1]]]);
+    expect(playing()).toEqual({ id: 2, phase: 'glow' });
   });
 
   it('reveals play in order and each is marked seen once', () => {
@@ -227,9 +252,49 @@ describe('useLobbyReveals', () => {
     advance(QUEST_MS.fill); // stamped done
     expect(sound.playSound.mock.calls).toEqual([['quest']]);
     advance(QUEST_MS.stamp);
-    advance(QUEST_MS.hold); // the coins and XP land
+    advance(QUEST_MS.hold); // the coins and XP stars leave: no sound yet
+    expect(playing()).toEqual({ id: 1, phase: 'fly' });
+    expect(sound.playSound.mock.calls).toEqual([['quest']]);
+    advance(QUEST_SOUND_MS.coin - 1);
+    expect(sound.playSound.mock.calls).toEqual([['quest']]);
+    advance(1); // the first coin lands
+    expect(sound.playSound.mock.calls).toEqual([['quest'], ['coin']]);
+    advance(QUEST_SOUND_MS.levelup - QUEST_SOUND_MS.coin - 1);
+    expect(sound.playSound.mock.calls).toEqual([['quest'], ['coin']]);
+    advance(1); // the XP bar bursts
     expect(sound.playSound.mock.calls).toEqual([['quest'], ['coin'], ['levelup']]);
-    advance(FLY_MS);
+    advance(FLY_MS - QUEST_SOUND_MS.levelup);
+    expect(playing()).toBeNull();
+    expect(sound.playSound).toHaveBeenCalledTimes(3);
+  });
+
+  it('the coin sound comes 880 ms into the flight, the level-up sound at 1550 ms', () => {
+    expect(QUEST_SOUND_MS).toEqual({ coin: 880, levelup: 1550 });
+  });
+
+  it('a skip before the first coin lands plays the coin and level-up sounds once, and never again', () => {
+    mount([questDone(1)]);
+    for (const ms of [QUEST_MS.glow, QUEST_MS.fill, QUEST_MS.stamp, QUEST_MS.hold]) advance(ms);
+    advance(QUEST_SOUND_MS.coin - 1);
+    expect(playing()).toEqual({ id: 1, phase: 'fly' });
+    expect(sound.playSound.mock.calls).toEqual([['quest']]);
+
+    act(() => hook.skip());
+    expect(playing()).toBeNull();
+    expect(sound.playSound.mock.calls).toEqual([['quest'], ['coin'], ['levelup']]);
+    // The timers the flight had set are gone
+    play(FLY_MS);
+    expect(sound.playSound).toHaveBeenCalledTimes(3);
+  });
+
+  it('a skip after the coin sound plays only the level-up sound', () => {
+    mount([questDone(1)]);
+    for (const ms of [QUEST_MS.glow, QUEST_MS.fill, QUEST_MS.stamp, QUEST_MS.hold]) advance(ms);
+    advance(QUEST_SOUND_MS.coin);
+    expect(sound.playSound.mock.calls).toEqual([['quest'], ['coin']]);
+    act(() => hook.skip());
+    expect(sound.playSound.mock.calls).toEqual([['quest'], ['coin'], ['levelup']]);
+    play(FLY_MS);
     expect(sound.playSound).toHaveBeenCalledTimes(3);
   });
 
@@ -253,6 +318,7 @@ describe('the lobby plays reveals', () => {
       onStartGame, onStartSurvival: () => undefined, onStartGauntlet: () => undefined, onLogout: () => undefined,
       victoryPoints: LIVE.coins, user, reveals, onRevealsSeen,
     }));
+    arrive();
     return { root, onRevealsSeen, onStartGame };
   };
   // The lobby just after a battle, as App holds it: the reveals not here yet, the top bar held at the totals from
@@ -328,6 +394,8 @@ describe('the lobby plays reveals', () => {
 
     act(() => answer([questDone(1)]));
     expect(coinsShown(root)).toBe('70'); // no jump forward then back
+    arrive();
+    expect(coinsShown(root)).toBe('70');
     for (const ms of [QUEST_MS.glow, QUEST_MS.fill, QUEST_MS.stamp]) {
       advance(ms);
       expect(coinsShown(root)).toBe('70');
@@ -363,8 +431,13 @@ describe('the lobby plays reveals', () => {
     act(() => answer([questDone(1)]));
     expect(winRow(root).classList.contains('completed')).toBe(false);
     expect(progressShown(root)).toBe('1/2');
+    arrive();
+    expect(winRow(root).classList.contains('is-glow')).toBe(true);
+    expect(progressShown(root)).toBe('1/2');
     advance(QUEST_MS.glow);
-    expect(progressShown(root)).toBe('2/2');
+    // The bar is filling; the number arrives with it
+    expect(winRow(root).classList.contains('is-fill')).toBe(true);
+    expect(progressShown(root)).toBe('1/2');
     expect(winRow(root).classList.contains('completed')).toBe(false);
     advance(QUEST_MS.fill);
     expect(winRow(root).classList.contains('completed')).toBe(true);

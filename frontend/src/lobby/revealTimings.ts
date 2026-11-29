@@ -61,6 +61,17 @@ export const QUEST_FX_MS = {
   ribbonOut: 260,
 };
 
+// When a flying quest's sounds play, counted from the start of `fly`: `coin` as the first coin lands on the
+// counter, `levelup` as the XP bar bursts. Worked out from the pieces above, so they cannot drift apart.
+export const QUEST_SOUND_MS = {
+  coin: QUEST_FX_MS.coinOut + QUEST_FX_MS.coinHang + QUEST_FX_MS.coinTravel,
+  levelup: QUEST_FX_MS.xpDelay + QUEST_FX_MS.xpOut + QUEST_FX_MS.xpHang + QUEST_FX_MS.xpTravel + QUEST_FX_MS.levelFill,
+};
+
+// Arriving in the lobby: the first reveal of a run waits this long, so the player sees the quest box before it
+// moves. No wait between reveals, and none with animations off.
+export const REVEAL_START_MS = 650;
+
 // An achievement plaque from first sight to the shards reaching the Binder, by strength
 export const ACHIEVEMENT_MS = { normal: 3000, hard: 4000, very_hard: 5800 };
 

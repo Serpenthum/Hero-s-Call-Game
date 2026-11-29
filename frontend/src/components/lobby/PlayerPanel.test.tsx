@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ComponentProps } from 'react';
+import { act, useState, type ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // "Battle animations" setting: 'off' is the still version (it also follows reduced motion)
@@ -159,6 +159,42 @@ describe('PlayerPanel quest box', () => {
     expect(filling.className).toBe('lobby-quest is-revealing is-fill is-moving');
     expect(filling.querySelector('.lobby-quest-glow')).not.toBeNull();
     expect(filling.querySelector('.lobby-quest-bar > .lobby-quest-glint')).not.toBeNull();
+  });
+
+  it('the number counts up along the bar while it fills', () => {
+    // "Deal 40 damage" went from 22 to 40 in one battle; the server already has it finished
+    const finished = [...DAILY.slice(0, 2), daily('d_damage40', 'Deal 40 damage', 40, 40)];
+    let fill: () => void = () => undefined;
+    const Host = () => {
+      const [filling, setFilling] = useState(false);
+      fill = () => setFilling(true);
+      return (
+        <PlayerPanel
+          username="Ada" profileIcon={null} record={null}
+          daily={finished} weekly={WEEKLY} weeklyResetAt={WEEK_ENDS}
+          shownProgress={{ 'daily:d_damage40': filling ? 40 : 22 }}
+          revealing={{ key: 'daily:d_damage40', phase: filling ? 'fill' : 'glow' }}
+          resetText="New in 5h 12m" collection={null}
+          onOpenProfile={() => {}} onOpenShop={() => {}} onOpenBinder={() => {}}
+        />
+      );
+    };
+    const root = render(<Host />);
+    const shown = () => row(root, 'daily:d_damage40').querySelector('.lobby-quest-progress')?.textContent;
+    expect(shown()).toBe('22/40');
+
+    // The bar starts to fill (800 ms): the number starts where it was, is part of the way at half time, and has
+    // arrived by the end
+    act(() => fill());
+    expect(shown()).toBe('22/40');
+    act(() => { vi.advanceTimersByTime(400); });
+    const half = Number(shown()?.split('/')[0]);
+    expect(half).toBeGreaterThan(22);
+    expect(half).toBeLessThan(40);
+    act(() => { vi.advanceTimersByTime(450); });
+    expect(shown()).toBe('40/40');
+    // The bar itself already has its full width; it grows to it by transform
+    expect((row(root, 'daily:d_damage40').querySelector('.lobby-quest-bar > i') as HTMLElement).style.width).toBe('100%');
   });
 
   it('"+10 coins" and "+15 XP" appear beside a finished row in the amounts phase', () => {

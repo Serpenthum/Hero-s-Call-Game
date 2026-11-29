@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Coin from '../Coin';
 import Icon from '../ui/Icon';
@@ -112,6 +112,27 @@ const QuestRow: React.FC<QuestRowProps> = ({ quest, shown, revealPhase, when, st
     if (phase === null || phase === 'glow') fromRef.current = progress;
   });
 
+  // While the bar fills, the number counts up along with it (in at most 24 steps), arriving as the bar does
+  const counting = phase === 'fill' && !still;
+  const [counted, setCounted] = useState<number | null>(null);
+  useEffect(() => {
+    if (!counting) return;
+    const start = fromRef.current;
+    const steps = Math.min(Math.abs(progress - start), 24);
+    if (steps === 0) return;
+    let step = 0;
+    const timer = window.setInterval(() => {
+      step++;
+      setCounted(Math.round(start + ((progress - start) * step) / steps));
+      if (step >= steps) window.clearInterval(timer);
+    }, (finishing ? QUEST_MS.fill : QUEST_FX_MS.fillMoved) / steps);
+    return () => {
+      window.clearInterval(timer);
+      setCounted(null);
+    };
+  }, [counting, progress, finishing]);
+  const number = counting ? counted ?? from : progress;
+
   // The amounts sit beside the row, on the side of the screen that has room, level with its middle. They are an
   // overlay on the page, so they change nothing in the panel.
   useLayoutEffect(() => {
@@ -176,7 +197,7 @@ const QuestRow: React.FC<QuestRowProps> = ({ quest, shown, revealPhase, when, st
       <div className="lobby-quest-top">
         <span className="lobby-quest-text">{quest.text}</span>
         <span className="lobby-quest-progress">
-          {isDone ? <Icon name="check" title="Done" /> : `${progress}/${quest.target}`}
+          {isDone ? <Icon name="check" title="Done" /> : `${number}/${quest.target}`}
         </span>
       </div>
       <div className="lobby-quest-foot">
