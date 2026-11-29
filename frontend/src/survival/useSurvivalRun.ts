@@ -46,6 +46,19 @@ export function useSurvivalRun(user: { id: number } | null | undefined): Surviva
   }, []);
 
   const userId = user?.id;
+  // Another player signed in on this tab: nothing of the last player's run may show or play
+  const [runOwner, setRunOwner] = useState(userId);
+  if (runOwner !== userId) {
+    setRunOwner(userId);
+    setState(null);
+    setPending(null);
+    setPackReveal([]);
+    setStartError(null);
+  }
+  useEffect(() => {
+    shown.current = null;
+  }, [userId]);
+
   useEffect(() => {
     if (!socket || userId === undefined) return;
 

@@ -1,40 +1,49 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../socketService', () => ({
-  socketService: { getSocket: () => null, connect: () => null, getSurvivalState: vi.fn(), resetSurvivalState: vi.fn() },
+const table = vi.hoisted(() => ({ props: null as any }));
+vi.mock('./survival/SurvivalTable', () => ({
+  default: (props: any) => {
+    table.props = props;
+    return null;
+  },
 }));
-vi.mock('./SurvivalTeamBuilder', () => ({ default: () => null }));
-vi.mock('./SurvivalProgress', () => ({ default: () => null }));
-vi.mock('./SurvivalUsedHeroes', () => ({ default: () => null }));
-vi.mock('./RewardsDisplay', () => ({ default: () => null }));
 
 import SurvivalMode from './SurvivalMode';
-import { buttonByText, cleanup, click, render, settle } from '../testing/dom';
+import type { SurvivalRun } from '../survival/useSurvivalRun';
+import { cleanup, render } from '../testing/dom';
 
-const user = (wins: number) => ({
-  id: 7, username: 'Sam', victory_points: 0, survival_wins: wins, survival_losses: 1,
-  survival_used_heroes: [], available_heroes: [], favorite_heroes: [],
-});
+const run = {
+  state: null, pending: null, packReveal: [], startError: null,
+  start: vi.fn(), abandon: vi.fn(), ackResult: vi.fn(), ackPacks: vi.fn(),
+} as SurvivalRun;
+const user = { id: 7, victory_points: 40, favorite_heroes: [] };
 
-describe('SurvivalMode abandon prompt', () => {
-  beforeEach(() => { vi.spyOn(console, 'log').mockImplementation(() => undefined); });
-  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
-
-  it('says the run\'s coins will be paid out, without stating the win count as a coin amount', async () => {
-    const root = render(<SurvivalMode onReturnToLobby={() => {}} onStartBattle={() => {}} user={user(3)} />);
-    await settle();
-    click(buttonByText(root, 'Abandon Run'));
-    const info = root.querySelector('.survival-victory-points-info');
-    expect(info?.textContent).toBe("Your run's coins will be paid out.");
-    // The server pays 7 for 3 wins; the site states no amount of its own
-    expect(info?.textContent).not.toMatch(/\d/);
+describe('SurvivalMode', () => {
+  afterEach(() => {
+    cleanup();
+    table.props = null;
   });
 
-  it('with no wins there is nothing to pay out', async () => {
-    const root = render(<SurvivalMode onReturnToLobby={() => {}} onStartBattle={() => {}} user={user(0)} />);
-    await settle();
-    click(buttonByText(root, 'Abandon Run'));
-    expect(root.querySelector('.survival-victory-points-info')).toBeNull();
+  it('draws the Survival table with the run App holds and the search state', () => {
+    const onStartBattle = vi.fn();
+    const onCancelSearch = vi.fn();
+    const onReturnToLobby = vi.fn();
+    render(
+      <SurvivalMode run={run} user={user} isSearchingForMatch onStartBattle={onStartBattle}
+        onCancelSearch={onCancelSearch} onReturnToLobby={onReturnToLobby} />,
+    );
+    expect(table.props.run).toBe(run);
+    expect(table.props.user).toBe(user);
+    expect(table.props.searching).toBe(true);
+    expect(table.props.onFindBattle).toBe(onStartBattle);
+    expect(table.props.onReturnToLobby).toBe(onReturnToLobby);
+    table.props.onCancelSearch();
+    expect(onCancelSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws nothing without a signed-in player', () => {
+    render(<SurvivalMode run={run} onStartBattle={() => {}} onReturnToLobby={() => {}} />);
+    expect(table.props).toBeNull();
   });
 });

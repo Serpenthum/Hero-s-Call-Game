@@ -1,0 +1,224 @@
+// @vitest-environment jsdom
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../config', () => ({ default: { IMAGE_BASE_URL: 'http://img.test', API_BASE_URL: '', SOCKET_URL: '' } }));
+vi.mock('../../battleAnimations', () => ({ getAnimSpeed: () => 'off' }));
+
+import SurvivalTable, { type SurvivalTableProps } from './SurvivalTable';
+import type { SurvivalRun, SurvivalResult } from '../../survival/useSurvivalRun';
+import type { Hero, SurvivalRunState } from '../../types';
+import { buttonByText, cleanup, click, render, settle, stubBrowserApis } from '../../testing/dom';
+
+const hero = (name: string): Hero => ({
+  name, HP: 18, Defense: 8, Accuracy: '+2', BasicAttack: '1D6',
+  Ability: [{ name: `${name} move`, description: `${name} rules` } as any], Special: [],
+});
+const FIVE = ['Ace', 'Bard', 'Cleric', 'Druid', 'Monk'].map(hero);
+const EIGHT = [...FIVE, ...['Ninja', 'Rogue', 'Wizard'].map(hero)];
+
+const runState = (over: Partial<SurvivalRunState> = {}): SurvivalRunState =>
+  ({ wins: 0, losses: 0, usedHeroes: [], isActive: true, paid: true, run: 3, ...over });
+const fakeRun = (state: SurvivalRunState | null, over: Partial<SurvivalRun> = {}): SurvivalRun => ({
+  state, pending: null, packReveal: [], startError: null,
+  start: vi.fn(), abandon: vi.fn(), ackResult: vi.fn(), ackPacks: vi.fn(), ...over,
+});
+const user = (coins = 64) => ({ id: 7, username: 'Sam', victory_points: coins, favorite_heroes: [], holo_heroes: [] });
+
+let heroes: Hero[] = FIVE;
+const show = async (props: Partial<SurvivalTableProps> = {}) => {
+  const root = render(
+    <SurvivalTable
+      user={user()}
+      run={fakeRun(runState())}
+      searching={false}
+      onFindBattle={() => {}}
+      onCancelSearch={() => {}}
+      onReturnToLobby={() => {}}
+      {...props}
+    />,
+  );
+  await settle();
+  return root;
+};
+
+const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const mainButton = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('.sv-act')!;
+const handNames = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll('.sv-hcard')).map(c => c.getAttribute('data-name'));
+const tapHand = (root: HTMLElement, name: string) =>
+  click(root.querySelector(`.sv-hcard[data-name="${name}"] .hero-card`));
+
+describe('SurvivalTable', () => {
+  beforeEach(() => {
+    stubBrowserApis();
+    heroes = FIVE;
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => heroes })));
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('fetches the player\'s heroes', async () => {
+    const root = await show();
+    expect(fetch).toHaveBeenCalledWith('/api/heroes?userId=7');
+    expect(handNames(root)).toEqual(['Ace', 'Bard', 'Cleric', 'Druid', 'Monk']);
+  });
+
+  it('with no paid run shows the prize ladder and Start run · 20, which starts the run', async () => {
+    const run = fakeRun(runState({ paid: false, isActive: false }));
+    const root = await show({ run });
+    expect(root.querySelectorAll('.sv-lad')).toHaveLength(8);
+    expect(text(root.querySelector('.sv-ladder-head'))).toContain('Prize by wins');
+    expect(text(root.querySelector('.sv-ladder-head'))).toContain(
+      'Win 7 before you lose 3. You get back your 20 coins at 3 wins.',
+    );
+    expect(root.querySelector('.sv-tslot')).toBeNull();
+    expect(text(mainButton(root))).toBe('Start run · 20');
+    expect(text(root.querySelector('.sv-wallet'))).toBe('You have 64');
+    click(mainButton(root));
+    expect(run.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('with 19 coins the start button reads Need 20 coins, is disabled, and a tap says coins are short', async () => {
+    const run = fakeRun(runState({ paid: false, isActive: false }));
+    const root = await show({ run, user: user(19) });
+    const button = mainButton(root);
+    expect(text(button)).toBe('Need 20 coins');
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    click(button);
+    expect(run.start).not.toHaveBeenCalled();
+    expect(text(root.querySelector('.sv-note'))).toBe("You don't have enough coins.");
+  });
+
+  it('in a paid run, one pick reads Pick 2 more (disabled); three picks read Find battle', async () => {
+    const onFindBattle = vi.fn();
+    const root = await show({ onFindBattle });
+    expect(root.querySelectorAll('.sv-tslot')).toHaveLength(3);
+    expect(text(mainButton(root))).toBe('Pick 3 more');
+    tapHand(root, 'Bard');
+    expect(text(mainButton(root))).toBe('Pick 2 more');
+    expect(mainButton(root).disabled).toBe(true);
+    expect(root.querySelector('.sv-tslot[data-name="Bard"]')).not.toBeNull();
+    tapHand(root, 'Ace');
+    tapHand(root, 'Monk');
+    expect(text(mainButton(root))).toBe('Find battle');
+    expect(mainButton(root).disabled).toBe(false);
+    click(mainButton(root));
+    expect(onFindBattle).toHaveBeenCalledWith([expect.objectContaining({ name: 'Bard' }), expect.objectContaining({ name: 'Ace' }), expect.objectContaining({ name: 'Monk' })]);
+  });
+
+  it('tapping a picked card, in the hand or on the team, takes it off', async () => {
+    const root = await show();
+    tapHand(root, 'Bard');
+    tapHand(root, 'Ace');
+    tapHand(root, 'Bard');
+    expect(text(mainButton(root))).toBe('Pick 2 more');
+    click(root.querySelector('.sv-tslot[data-name="Ace"]'));
+    expect(text(mainButton(root))).toBe('Pick 3 more');
+  });
+
+  it('searching turns the same button into Cancel search with Searching… beside it', async () => {
+    const onCancelSearch = vi.fn();
+    const Harness = () => {
+      const [searching, setSearching] = useState(false);
+      return (
+        <SurvivalTable user={user()} run={fakeRun(runState())} searching={searching}
+          onFindBattle={() => setSearching(true)} onCancelSearch={onCancelSearch} onReturnToLobby={() => {}} />
+      );
+    };
+    const root = render(<Harness />);
+    await settle();
+    ['Ace', 'Bard', 'Cleric'].forEach(n => tapHand(root, n));
+    const before = mainButton(root);
+    expect(root.querySelector('.sv-searching')).toBeNull();
+    click(before);
+    const after = mainButton(root);
+    expect(after).toBe(before);
+    expect(text(after)).toBe('Cancel search');
+    expect(text(root.querySelector('.sv-searching'))).toBe('Searching…');
+    click(after);
+    expect(onCancelSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('changing the team while searching cancels the search', async () => {
+    const onCancelSearch = vi.fn();
+    const root = await show({ searching: true, onCancelSearch });
+    tapHand(root, 'Ace');
+    expect(onCancelSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('the way out reads Return to lobby on a computer and Lobby at 640 wide', async () => {
+    const onReturnToLobby = vi.fn();
+    const root = await show({ onReturnToLobby });
+    expect(text(root.querySelector('.sv-leave'))).toBe('Return to lobby');
+    click(root.querySelector('.sv-leave'));
+    expect(onReturnToLobby).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      { width: 640, height: 360, top: 0, left: 0, right: 640, bottom: 360, x: 0, y: 0, toJSON: () => ({}) } as DOMRect,
+    );
+    const phone = await show();
+    expect(text(phone.querySelector('.sv-leave'))).toBe('Lobby');
+    expect(phone.querySelector('.sv')?.classList.contains('sv--focus')).toBe(true);
+  });
+
+  it('hides used heroes until Show used heroes is on, then shows them last, stamped Used, not pickable', async () => {
+    const root = await show({ run: fakeRun(runState({ usedHeroes: ['Ace'] })) });
+    expect(handNames(root)).toEqual(['Bard', 'Cleric', 'Druid', 'Monk']);
+    click(root.querySelector('.sv-filter-btn'));
+    const toggle = Array.from(root.querySelectorAll('[role="switch"]')).find(s => text(s).startsWith('Show used heroes'))!;
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    click(toggle);
+    expect(handNames(root)).toEqual(['Bard', 'Cleric', 'Druid', 'Monk', 'Ace']);
+    const ace = root.querySelector('.sv-hcard[data-name="Ace"]')!;
+    expect(ace.classList.contains('sv-hcard--used')).toBe(true);
+    expect(text(ace.querySelector('.sv-used-stamp'))).toBe('Used');
+    tapHand(root, 'Ace');
+    expect(text(mainButton(root))).toBe('Pick 3 more');
+    // Something is off the default: the Filter button carries a dot once the panel is closed
+    click(root.querySelector('.sv-filter-btn'));
+    expect(root.querySelector('.sv-filter-dot')).not.toBeNull();
+  });
+
+  it('shows heroes left and used this run in the band', async () => {
+    const root = await show({ run: fakeRun(runState({ usedHeroes: ['Ace', 'Bard'] })) });
+    const lines = Array.from(root.querySelectorAll('.sv-band-side--right > span')).map(text);
+    expect(lines).toEqual(['3 heroes left', '2 used this run']);
+  });
+
+  it('pages the hand five at a time with the side arrows and dots', async () => {
+    heroes = EIGHT;
+    const root = await show();
+    expect(handNames(root)).toEqual(['Ace', 'Bard', 'Cleric', 'Druid', 'Monk']);
+    expect(root.querySelectorAll('.sv-pager i')).toHaveLength(2);
+    click(root.querySelector('[aria-label="Next page"]'));
+    expect(handNames(root)).toEqual(['Ninja', 'Rogue', 'Wizard']);
+    click(root.querySelector('[aria-label="Previous page"]'));
+    expect(handNames(root)[0]).toBe('Ace');
+  });
+
+  it('draws the run track from the state before a result while the result waits to play', async () => {
+    const before = runState({ wins: 3, losses: 1 });
+    const after = runState({ wins: 4, losses: 1, usedHeroes: ['Ace', 'Bard', 'Cleric'] });
+    const pending: SurvivalResult = { type: 'win', before, after, runEnded: false };
+    const root = await show({ run: fakeRun(after, { pending }) });
+    expect(root.querySelector('.sv-track')?.getAttribute('aria-label')).toBe('3 wins, 1 loss');
+    expect(root.querySelectorAll('.sv-pip--win')).toHaveLength(3);
+    expect(root.querySelectorAll('.sv-pip--lost')).toHaveLength(1);
+    expect(handNames(root)).toContain('Ace');
+  });
+
+  it('Abandon run sits bottom left in a paid run and calls abandon', async () => {
+    const run = fakeRun(runState({ wins: 2 }));
+    const root = await show({ run });
+    click(buttonByText(root, 'Abandon run'));
+    expect(run.abandon).toHaveBeenCalledTimes(1);
+    cleanup();
+    const unpaid = await show({ run: fakeRun(runState({ paid: false })) });
+    expect(buttonByText(unpaid, 'Abandon')).toBeUndefined();
+  });
+});

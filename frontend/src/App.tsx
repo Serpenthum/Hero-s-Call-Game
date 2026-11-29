@@ -47,6 +47,7 @@ import AppErrorBoundary from './app/AppErrorBoundary';
 import { tutorialStageOnRestore, tutorialBattleFinished } from './app/tutorialResume';
 import { questPaidLast, rewardsFromXPUpdate, withSurvivalBonus, type ShownRewards } from './app/battleRewards';
 import { REVEALS_WAIT_MS } from './lobby/revealTimings';
+import { useSurvivalRun } from './survival/useSurvivalRun';
 
 // Code-split screens reload the page once if their chunk is gone after a deploy (see lazyWithReload)
 const DraftPhase = lazyWithReload(() => import('./components/DraftPhase'));
@@ -210,6 +211,9 @@ function App() {
 
   });
 
+  // The player's Survival run. Held here, not on the Survival screen, so a result that arrives while the battle
+  // screen is up waits for the Survival screen to play it.
+  const survivalRun = useSurvivalRun(state.user && state.user.id > 0 ? state.user : null);
   const [isSearchingForSurvivalMatch, setIsSearchingForSurvivalMatch] = useState(false);
   // Server drops queue entries on disconnect, so keep the request to re-queue after a reconnect.
   const pendingSurvivalSearchRef = useRef<{ name: string; team: Hero[] } | null>(null);
@@ -1885,7 +1889,7 @@ function App() {
           onCancelSearch={handleCancelSurvivalSearch}
           isSearchingForMatch={isSearchingForSurvivalMatch}
           user={state.user}
-          rewardsData={endRewards || undefined}
+          run={survivalRun}
         />
       );
     }

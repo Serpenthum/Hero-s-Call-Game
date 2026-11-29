@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react';
+import { act, createElement, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // A fake socket: tests fire server events at the hook's listeners
@@ -112,5 +112,35 @@ describe('useSurvivalRun', () => {
   it('stops listening when unmounted', () => {
     cleanup();
     expect(fake.handlers.get('survival-state-update')?.size ?? 0).toBe(0);
+  });
+});
+
+describe('useSurvivalRun when the player changes', () => {
+  let setId: (id: number) => void = () => {};
+  const Switching = () => {
+    const [id, set] = useState(7);
+    setId = set;
+    hook = useSurvivalRun({ id });
+    return null;
+  };
+  beforeEach(() => {
+    fake.handlers.clear();
+    Object.values(fake.service).forEach(fn => (fn as any).mockClear?.());
+    render(createElement(Switching));
+  });
+  afterEach(() => cleanup());
+
+  it('drops the last player\'s run, result and packs, and asks for the new player\'s run', () => {
+    emit('survival-state-response', { state: run({ wins: 3 }), packReveal: [CARD] });
+    emit('survival-state-update', { type: 'loss', state: run({ wins: 3, losses: 1 }), runEnded: false, xp: XP });
+    expect(hook.pending).not.toBeNull();
+    act(() => setId(8));
+    expect(hook.state).toBeNull();
+    expect(hook.pending).toBeNull();
+    expect(hook.packReveal).toEqual([]);
+    expect(fake.service.getSurvivalState).toHaveBeenCalledTimes(2);
+    // The new player's first result plays from their own run, not the last player's
+    emit('survival-state-update', { type: 'win', state: run({ wins: 1 }), runEnded: false, xp: XP });
+    expect(hook.pending?.before.wins).toBe(1);
   });
 });
