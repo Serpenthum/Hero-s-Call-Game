@@ -2799,17 +2799,12 @@ class GameManager {
     // Get the ability first
     const ability = currentHero.Ability[abilityIndex];
     
-    // Check Hoarder's custom silence - prevent using abilities against Hoarder if debuffed.
-    // A self ability is not used against anyone, so only enemy and all-enemy abilities are checked.
-    // A fallen focus is no longer a target, so an area ability goes ahead even if that was the Hoarder.
+    // Hoarder's Bribe: the bribed hero's abilities never touch the bribing Hoarder. A single-target ability
+    // at it is refused; an area or splash ability skips it, and is refused only if that leaves no one to hit.
+    // A self ability is not used against anyone. A fallen focus is no longer a target.
     if (currentHero.statusEffects?.cannotTargetWithAbility && targeting.kind !== 'self' && !this.isFocusFallen(game, player)) {
       const debuff = currentHero.statusEffects.cannotTargetWithAbility;
-      // Check if the focus is the Hoarder who applied the debuff
-      const targetHero = this.focusedHero(game, player);
-
-      // Compare by identity when possible: the target must be the bribing Hoarder, not a same-named hero
-      const isBriber = debuff.ownerId ? targetHero && targetHero.id === debuff.ownerId : targetHero && targetHero.name === debuff.owner;
-      if (isBriber) {
+      if (this.abilityEnemyTargets(game, currentHero, ability, this.focusedHero(game, player)).length === 0) {
         return { success: false, error: `Cannot use abilities against ${debuff.owner} (Bribed)` };
       }
     }
@@ -2847,7 +2842,7 @@ class GameManager {
     if (currentHero.name === 'Timekeeper' && ability.name === 'Chrono Shift' && allyTargetId) {
       const ally = this.findAllyHeroByName(game, currentHero, allyTargetId);
       if (!ally) return { success: false, error: 'Invalid ally selection for Chrono Shift' };
-      const refusal = this.chronoShiftRefusal(ally, this.focusedHero(game, player));
+      const refusal = this.chronoShiftRefusal(ally, this.focusedHero(game, player), null, game);
       if (refusal) return { success: false, error: refusal.error };
     }
 
@@ -2889,8 +2884,8 @@ class GameManager {
       targetName = currentHero.name;
       results = this.processAbilityEffects(ability, currentHero, currentHero, player, opponent, game, null, allyTargetId, null, null);
     } else if (isAOEAbility) {
-      // For AOE abilities, process all enemy targets
-      const allEnemyTargets = opponent.team.filter(h => h.currentHP > 0);
+      // For AOE abilities, process all enemy targets (never a Hoarder whose Bribe the caster is under)
+      const allEnemyTargets = opponent.team.filter(h => h.currentHP > 0 && !this.isBribeProtected(currentHero, h));
       
       if (allEnemyTargets.length === 0) {
         return { success: false, error: 'No valid targets available' };
@@ -2933,8 +2928,9 @@ class GameManager {
       
       debugLog(` Final targets for ${ability.name}:`, allTargets.map(t => t.name));
       
-      // Process each target individually with separate attack and damage rolls
-      for (const target of allTargets) {
+      // Process each target individually with separate attack and damage rolls (a Hoarder whose Bribe the
+      // caster is under is skipped: no roll, no damage)
+      for (const target of allTargets.filter(t => !this.isBribeProtected(currentHero, t))) {
         const targetResults = this.processAbilityEffects(ability, currentHero, target, player, opponent, game, target, null, null, null);
         results.push(...targetResults);
       }
@@ -3068,7 +3064,7 @@ class GameManager {
       return { success: false, error: 'Invalid ability selection' };
     }
 
-    const refusal = this.chronoShiftRefusal(allyToCommand, primaryTarget, selectedAbilityIndex);
+    const refusal = this.chronoShiftRefusal(allyToCommand, primaryTarget, selectedAbilityIndex, game);
     if (refusal) return { success: false, error: refusal.error };
 
     const opponent = game.players.find(p => p.id !== playerId);
@@ -3476,9 +3472,11 @@ class GameManager {
       // Resolve the correct target for this effect
       let target = this.resolveEffectTarget(effect, primaryTarget, caster, casterPlayer, opponent, game, allyTarget);
       if (!target) continue; // Skip if no valid target found
-      
+
       // If we're processing for a specific target, only process effects that affect that target
       if (specificTarget && target !== specificTarget) continue;
+      // A bribed caster's ability never touches the bribing Hoarder (the callers already leave it out)
+      if (this.isBribeProtected(caster, target)) continue;
       switch (effect.type) {
         case 'damage':
           if (abilityHit && target && target.currentHP > 0) {
@@ -4113,6 +4111,8 @@ class GameManager {
       for (const neighbor of [enemyOrder[index - 1], enemyOrder[index + 1]]) {
         if (!neighbor || visited.has(neighbor) || neighbor.currentHP <= 0) continue;
         visited.add(neighbor);
+        // A Hoarder whose Bribe the caster is under is skipped: no roll, no damage
+        if (this.isBribeProtected(caster, neighbor)) continue;
         
         const advantageState = this.hasAdvantageDisadvantage(caster, neighbor, true, game);
         const attackRoll = calculateAttackRoll(caster.modifiedAccuracy, advantageState.advantage, advantageState.disadvantage, caster);
@@ -6383,6 +6383,8 @@ class GameManager {
         heroIndex: currentTurnInfo.heroIndex,
         // One { kind, damaging } per ability of the active hero, in order (Beast Tamer's depends on its beast)
         abilityTargeting: (currentTurnInfo.hero.Ability || []).map(a => classifyAbility(a, currentTurnInfo.hero)),
+        // One per ability: true when a Bribe leaves it no one to hit at the current focus (the button says Bribed)
+        abilityBribed: (currentTurnInfo.hero.Ability || []).map(a => this.isAbilityBribed(game, currentTurnInfo, a)),
         // Timekeeper only: the allies Chrono Shift can't order now, and why ({ name, error, label })
         ...(currentTurnInfo.hero.name === 'Timekeeper' ? { chronoShiftBlocks: this.chronoShiftBlocks(game, currentTurnInfo) } : {})
       } : null,
@@ -6746,7 +6748,7 @@ class GameManager {
   // Silenced), Dismounted (abilities permanently disabled). A Bribed ally obeys the Bribe as on its own turn:
   // with the bribing Hoarder as the living focus, only a self ability may be ordered. abilityIndex: the
   // ability picked (an ally with several); without it the ally is refused only if none of them is allowed.
-  chronoShiftRefusal(ally, focus, abilityIndex = null) {
+  chronoShiftRefusal(ally, focus, abilityIndex = null, game = null) {
     if (!ally) return null;
     if (ally.name === 'Timekeeper') {
       return { error: 'Timekeeper cannot command another Timekeeper to avoid paradoxes!', label: null };
@@ -6766,15 +6768,59 @@ class GameManager {
       };
     }
     const bribe = ally.statusEffects?.cannotTargetWithAbility;
-    if (bribe && focus && focus.currentHP > 0) {
-      // The same briber test as on the ally's own turn (useAbility)
-      const isBriber = bribe.ownerId ? focus.id === bribe.ownerId : focus.name === bribe.owner;
+    if (bribe && game && focus && focus.currentHP > 0) {
+      // As on the ally's own turn: refused when the Bribe leaves the ability no one to hit
       const abilities = abilityIndex === null ? ally.Ability : [ally.Ability[abilityIndex]].filter(Boolean);
-      if (isBriber && abilities.every(a => classifyAbility(a, ally).kind !== 'self')) {
+      const hasTarget = a => { const t = this.abilityEnemyTargets(game, ally, a, focus); return t === null || t.length > 0; };
+      if (!abilities.some(hasTarget)) {
         return { error: `${ally.name} is bribed and cannot be ordered against ${bribe.owner}`, label: `Bribed by ${bribe.owner}` };
       }
     }
     return null;
+  }
+
+  // Hoarder's Bribe: true when `enemy` is the Hoarder whose Bribe `caster` is under (only while it lasts).
+  // A bribed hero's abilities never touch that Hoarder: no roll, no damage, no status. Basic attacks still do.
+  isBribeProtected(caster, enemy) {
+    const bribe = caster?.statusEffects?.cannotTargetWithAbility;
+    if (!bribe || !enemy) return false;
+    return bribe.ownerId ? enemy.id === bribe.ownerId : enemy.name === bribe.owner;
+  }
+
+  // The enemies `caster`'s ability would land on at this focus, without a Hoarder its Bribe protects; null for a
+  // self ability. Follows the target lists of useAbility and runCommandedAbility: every living enemy for an area
+  // ability, the focus and its neighbour for Cleave / Thunderclap / Charged Fist, else the focus.
+  abilityEnemyTargets(game, caster, ability, focus) {
+    const targeting = classifyAbility(ability, caster);
+    if (targeting.kind === 'self') return null;
+    const owner = this.getOwner(game, caster);
+    const opponent = owner ? game.players.find(p => p !== owner) : null;
+    if (!opponent) return [];
+    let targets = [];
+    if (targeting.kind === 'all') {
+      targets = opponent.team.filter(h => h.currentHP > 0);
+    } else if (focus) {
+      targets = [focus];
+      if (ability.target_type === 'multi_target' || ability.category === 'multi_target_damage') {
+        for (const effect of ability.primary_effects || []) {
+          if (effect.target === 'adjacent_enemy' || effect.target === 'adjacent_enemy_left' || effect.target === 'adjacent_enemy_right') {
+            const adjacent = this.resolveEffectTarget(effect, focus, caster, owner, opponent, game, null);
+            if (adjacent && !targets.includes(adjacent)) targets.push(adjacent);
+          }
+        }
+      }
+    }
+    return targets.filter(t => !this.isBribeProtected(caster, t));
+  }
+
+  // The own-turn Bribe refusal of useAbility, for the state: bribed, a living focus, and no one left to hit
+  isAbilityBribed(game, turnInfo, ability) {
+    const hero = turnInfo.hero;
+    if (!hero.statusEffects?.cannotTargetWithAbility) return false;
+    const focus = this.focusedHero(game, turnInfo.player);
+    if (!focus || focus.currentHP <= 0) return false;
+    const targets = this.abilityEnemyTargets(game, hero, ability, focus);
+    return targets !== null && targets.length === 0;
   }
 
   // The living allies a Timekeeper's Chrono Shift can't order at its current focus (itself excluded)
@@ -6782,7 +6828,7 @@ class GameManager {
     const focus = this.focusedHero(game, turnInfo.player);
     return turnInfo.player.team
       .filter(h => h !== turnInfo.hero && h.currentHP > 0)
-      .map(h => ({ hero: h, refusal: this.chronoShiftRefusal(h, focus) }))
+      .map(h => ({ hero: h, refusal: this.chronoShiftRefusal(h, focus, null, game) }))
       .filter(({ refusal }) => refusal)
       .map(({ hero, refusal }) => ({ name: hero.name, error: refusal.error, label: refusal.label }));
   }
@@ -7252,7 +7298,7 @@ class GameManager {
     const commandResults = [];
 
     if (isAOEAbility) {
-      const allEnemyTargets = opponent.team.filter(h => h.currentHP > 0);
+      const allEnemyTargets = opponent.team.filter(h => h.currentHP > 0 && !this.isBribeProtected(ally, h));
       if (allEnemyTargets.length === 0) return null;
       for (const target of allEnemyTargets) {
         commandResults.push(...this.processAbilityEffects(allyAbility, ally, target, casterPlayer, opponent, game, null, null, null, commandContext));
@@ -7265,7 +7311,7 @@ class GameManager {
           if (adjacentTarget && !allTargets.includes(adjacentTarget)) allTargets.push(adjacentTarget);
         }
       }
-      for (const target of allTargets) {
+      for (const target of allTargets.filter(t => !this.isBribeProtected(ally, t))) {
         commandResults.push(...this.processAbilityEffects(allyAbility, ally, target, casterPlayer, opponent, game, target, null, null, commandContext));
       }
     } else {

@@ -841,9 +841,14 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                     buttonText += isStunned ? ' (Stunned)' : ' (Silenced)';
                   }
                   
-                  // Disable if bribed and the living focus is the briber (self abilities never touch it)
+                  // Disable if bribed and the Bribe leaves the ability no one to hit: the server says so per ability
+                  // (an area or splash ability skips the briber and stays usable while anyone else is left)
                   const cannotTargetWith = activeHero.hero.statusEffects?.cannotTargetWithAbility;
-                  if (cannotTargetWith && focus?.alive && focus.name === cannotTargetWith.owner && targeting.kind !== 'self') {
+                  const bribedByServer = gameState.activeHero?.abilityBribed?.[index];
+                  const isBribed = bribedByServer !== undefined
+                    ? bribedByServer
+                    : !!cannotTargetWith && !!focus?.alive && focus.name === cannotTargetWith.owner && targeting.kind !== 'self';
+                  if (isBribed) {
                     isDisabled = true;
                     buttonText += ' (Bribed)';
                   }

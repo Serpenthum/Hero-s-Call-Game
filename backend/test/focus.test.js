@@ -347,14 +347,90 @@ test('a bribed hero that kills the Hoarder can still use an area ability', () =>
   const hoarder = hero(game, 1, 'Hoarder');
   hero(game, 0, 'Wizard').statusEffects.cannotTargetWithAbility = { owner: 'Hoarder', ownerId: hoarder.id, duration: 1, source: 'Hoarder' };
   select(gm, 'p0', 'Hoarder');
-  // While the Hoarder stands, the bribe blocks Fireball
-  assert.deepEqual(pick(gm.useAbility('p0', 0, 'Hoarder')), { success: false, error: 'Cannot use abilities against Hoarder (Bribed)' });
   hoarder.currentHP = 1;
   setD20(20);
-  assert.equal(gm.basicAttack('p0', 'Hoarder').success, true);
+  assert.equal(gm.basicAttack('p0', 'Hoarder').success, true, 'the Bribe does not stop basic attacks');
   assert.ok(hoarder.currentHP <= 0, 'the Hoarder fell');
   const result = gm.useAbility('p0', 0, 'Hoarder');
   assert.equal(result.success, true, result.error);
+});
+
+// `first` acts, Bribed by the enemy Hoarder; the enemies have plenty of HP so nobody falls
+function bribedBattle(first, enemies) {
+  const game = startBattle(gm, [first, 'Cleric', 'Druid'], enemies);
+  for (const h of game.players[1].team) { h.HP = 200; h.currentHP = 200; }
+  const hoarder = hero(game, 1, 'Hoarder');
+  hero(game, 0, first).statusEffects.cannotTargetWithAbility = { owner: 'Hoarder', ownerId: hoarder.id, duration: 1, source: 'Hoarder' };
+  return { game, hoarder };
+}
+// An ability roll (hit or miss) against the named hero
+const touched = (result, name) => result.results.some(r => r && r.type === 'ability_comprehensive' && r.target === name);
+
+test('a bribed area ability skips the bribing Hoarder, focused or not', () => {
+  for (const focusName of ['Hoarder', 'Shroomguard']) {
+    gm = makeManager();
+    setD20(20);
+    const { game, hoarder } = bribedBattle('Wizard', ['Hoarder', 'Shroomguard', 'Plague Spreader']);
+    select(gm, 'p0', focusName);
+    const result = gm.useAbility('p0', 0, focusName);
+    assert.equal(result.success, true, result.error);
+    assert.equal(hoarder.currentHP, 200, `focus ${focusName}: the Hoarder takes no damage`);
+    assert.ok(!touched(result, 'Hoarder'), `focus ${focusName}: no roll against the Hoarder`);
+    assert.ok(hero(game, 1, 'Shroomguard').currentHP < 200 && hero(game, 1, 'Plague Spreader').currentHP < 200);
+  }
+});
+
+test('a bribed Cleave at the Hoarder hits only its neighbour; a single-target ability is refused', () => {
+  setD20(20);
+  // Cleave hits the focus and the enemy to its left
+  let { game, hoarder } = bribedBattle('Fighter', ['Shroomguard', 'Hoarder', 'Plague Spreader']);
+  select(gm, 'p0', 'Hoarder');
+  const cleave = gm.useAbility('p0', 0, 'Hoarder');
+  assert.equal(cleave.success, true, cleave.error);
+  assert.equal(hoarder.currentHP, 200, 'the Hoarder is skipped');
+  assert.ok(hero(game, 1, 'Shroomguard').currentHP < 200 || hero(game, 1, 'Plague Spreader').currentHP < 200, 'the neighbour is hit');
+  assert.ok(!touched(cleave, 'Hoarder'));
+
+  gm = makeManager();
+  ({ game, hoarder } = bribedBattle('Barbarian', ['Shroomguard', 'Hoarder', 'Plague Spreader']));
+  select(gm, 'p0', 'Hoarder');
+  assert.deepEqual(pick(gm.useAbility('p0', 0, 'Hoarder')), { success: false, error: 'Cannot use abilities against Hoarder (Bribed)' });
+  assert.equal(game.players[0].hasUsedAbility, false);
+});
+
+test('a bribed Cleave next to the Hoarder skips it as the neighbour', () => {
+  setD20(20);
+  const { game, hoarder } = bribedBattle('Fighter', ['Hoarder', 'Shroomguard', 'Plague Spreader']);
+  select(gm, 'p0', 'Shroomguard');
+  const cleave = gm.useAbility('p0', 0, 'Shroomguard');
+  assert.equal(cleave.success, true, cleave.error);
+  assert.equal(hoarder.currentHP, 200);
+  assert.ok(hero(game, 1, 'Shroomguard').currentHP < 200);
+});
+
+test('the state marks a bribed ability that has no one left to hit', () => {
+  const { game } = bribedBattle('Barbarian', ['Hoarder', 'Shroomguard', 'Plague Spreader']);
+  select(gm, 'p0', 'Hoarder');
+  assert.deepEqual(gm.getFullGameState(game).activeHero.abilityBribed, [true]);
+  gm = makeManager();
+  const wiz = bribedBattle('Wizard', ['Hoarder', 'Shroomguard', 'Plague Spreader']);
+  select(gm, 'p0', 'Hoarder');
+  assert.deepEqual(gm.getFullGameState(wiz.game).activeHero.abilityBribed, [false]);
+});
+
+test('a bribed ally ordered by Chrono Shift to use an area ability skips the Hoarder', () => {
+  const enemies = ['Hoarder', 'Shroomguard', 'Plague Spreader'];
+  const game = startBattle(gm, ['Timekeeper', 'Wizard', 'Cleric'], enemies);
+  for (const h of game.players[1].team) { h.HP = 200; h.currentHP = 200; }
+  const hoarder = hero(game, 1, 'Hoarder');
+  hero(game, 0, 'Wizard').statusEffects.cannotTargetWithAbility = { owner: 'Hoarder', ownerId: hoarder.id, duration: 1, source: 'Hoarder' };
+  select(gm, 'p0', 'Hoarder');
+  assert.ok(!gm.getFullGameState(game).activeHero.chronoShiftBlocks.some(b => b.name === 'Wizard'), 'Fireball still has targets');
+  setD20(20);
+  const result = gm.useAbility('p0', 0, 'Hoarder', 'Wizard');
+  assert.equal(result.success, true, result.error);
+  assert.equal(hoarder.currentHP, 200);
+  assert.ok(hero(game, 1, 'Shroomguard').currentHP < 200);
 });
 
 test('Chrono Shift cannot order a silenced or stunned ally, and nothing is spent', () => {

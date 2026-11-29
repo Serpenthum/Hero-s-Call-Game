@@ -317,7 +317,7 @@ brackets are filled in by the game (the taunting hero, a count).
 | Silenced | `i-silence` | debuff, turns | Silenced 1 | Can't use abilities for 1 more turn. | Silencer's Silence or the first-pick rule. Goes when it runs out. |
 | Disarmed | `i-stun` | debuff, turns | Disarmed 1 | Can't make basic attacks for 1 more turn. | Dual Defender's Shield Bash. Goes when it runs out. |
 | Stunned | `i-stun` for now (own icon later) | debuff, turns | Stunned 1 | Can't attack or use abilities for 1 more turn. | No hero gives it yet. Goes when it runs out. |
-| Bribed | `i-bribe` | debuff | Bribed | Can't use its ability on Hoarder until Hoarder's next turn. | Offer Bribe. Goes at Hoarder's next turn or when Hoarder dies (fix k). No turn count. |
+| Bribed | `i-bribe` | debuff | Bribed | Can't use its ability on Hoarder until Hoarder's next turn. | Offer Bribe. Goes at Hoarder's next turn or when Hoarder dies (fix k). No turn count. While Bribed, the hero's abilities never touch that Hoarder: area and splash abilities skip it, also when ordered by Chrono Shift (owner, 29 November). |
 | Guiding Bolt | `i-exposed` | debuff | Guiding Bolt | The next attack or ability roll against this hero has advantage. | Guiding Bolt hit. Goes when used up. |
 | Ride Down | `i-shoe` | debuff | Ride Down | Attacks against this hero have advantage. | Cavalier hits it. Goes when healed to full or Cavalier dies (fixes g, j). |
 | Health Link | `i-link` | debuff | Health Link | The next time Angel takes damage, this hero takes it too. | Health Link hit. Goes once used, or when Angel dies (fix k). |

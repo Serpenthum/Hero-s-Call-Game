@@ -188,6 +188,7 @@ export interface GameState {
     playerIndex: number;
     heroIndex: number;
     abilityTargeting?: import('./battle/focus').AbilityTargeting[]; // One entry per ability of the active hero
+    abilityBribed?: boolean[]; // One per ability: a Bribe leaves it no one to hit at the current focus
     // Timekeeper only: living allies Chrono Shift can't order now. label: the picker's word (null: own message)
     chronoShiftBlocks?: { name: string; error: string; label: string | null }[];
   } | null;
