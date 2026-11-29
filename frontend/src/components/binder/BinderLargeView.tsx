@@ -216,7 +216,7 @@ export const BinderLargeView: React.FC<BinderLargeViewProps> = ({
                 {card}
                 {forge && <ForgeLayers loose={struck} />}
               </div>
-              <span className="binder-lock-tag" title="Not owned"><LockIcon /></span>
+              <span className="binder-lock-tag" title="Locked"><LockIcon /></span>
             </div>
             {signedIn && (
               <div className={`binder-craft${asking ? ' is-asking' : ''}`}>

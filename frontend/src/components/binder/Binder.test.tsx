@@ -429,7 +429,7 @@ describe('the binder', () => {
       const view = large(root)!;
       // The picture is grey with a padlock until the card is owned
       expect(view.querySelector('.binder-large-card')!.className).toMatch(/is-locked/);
-      expect(view.querySelector('.binder-lock-tag')!.getAttribute('title')).toBe('Not owned');
+      expect(view.querySelector('.binder-lock-tag')!.getAttribute('title')).toBe('Locked');
       expect(view.querySelector('.binder-craft-state')!.textContent!.trim()).toBe('Locked');
       expect(view.textContent).not.toContain('Not owned');
       // It simply shows the price: nothing about the normal card or its holographic

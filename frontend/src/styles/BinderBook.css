@@ -1218,8 +1218,9 @@
   .binder-craft-btn--holo .binder-craft-price { padding-top: 7px; }
   .binder-craft-note .shard-icon { width: 18px; height: 18px; }
   .binder-craft-short b .shard-icon { width: 20px; height: 20px; }
-  .binder-craft-done h3 { font-size: 68px; }
-  .binder-craft-done p { font-size: 21px; }
+  /* The base rules for these two come later in the file, so these name the panel to win */
+  .binder-craft .binder-craft-done h3 { font-size: 68px; }
+  .binder-craft .binder-craft-done p { font-size: 21px; }
   .binder-spark { width: 8px; height: 8px; margin: -4px; }
   .binder-fly { --fly: 28px; }
   .binder-craft-row .ui-btn { min-height: 58px; padding: 0 20px; font-size: 20px; }
