@@ -13,7 +13,7 @@ const Harness = ({ onReturn, start = null }: { onReturn: () => void; start?: str
 };
 
 describe('useSurvivalReturn: an ended Survival battle goes back to the table', () => {
-  beforeEach(() => vi.useFakeTimers());
+  beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
