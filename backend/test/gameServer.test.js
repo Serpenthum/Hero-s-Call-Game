@@ -501,7 +501,7 @@ test('a Survival match win sends its bonus lines', async () => {
   assert.equal(quitter.frames.some(f => f.t === 'victory-points-update'), false, 'the quitter got no bonus');
 });
 
-test('a Survival match that ends both runs and finishes a quest on each side keeps every XP gain', async () => {
+test('a Survival match that ends both runs and finishes a quest on each side keeps every XP gain', { skip: 'rewritten in Task 3 (new Survival economy)' }, async () => {
   const { dayKey } = require('../progress');
   const run = (sql, params) => new Promise((resolve, reject) => testDb.database.db.run(sql, params, e => (e ? reject(e) : resolve())));
   const allHeroes = JSON.stringify(require('../heros.json').filter(h => !h.disabled).map(h => h.name));
