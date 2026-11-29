@@ -2843,10 +2843,12 @@ class GameManager {
       return { success: false, error: 'Already used ability this turn' };
     }
 
-    // Chrono Shift can't order a silenced or stunned ally (refused before anything is spent)
+    // Chrono Shift refuses an ally it can't order before anything is spent (see chronoShiftRefusal)
     if (currentHero.name === 'Timekeeper' && ability.name === 'Chrono Shift' && allyTargetId) {
-      const refusal = this.chronoShiftRefusal(this.findAllyHeroByName(game, currentHero, allyTargetId));
-      if (refusal) return { success: false, error: refusal };
+      const ally = this.findAllyHeroByName(game, currentHero, allyTargetId);
+      if (!ally) return { success: false, error: 'Invalid ally selection for Chrono Shift' };
+      const refusal = this.chronoShiftRefusal(ally, this.focusedHero(game, player));
+      if (refusal) return { success: false, error: refusal.error };
     }
 
     const opponent = game.players[1 - currentTurnInfo.playerIndex];
@@ -3066,8 +3068,8 @@ class GameManager {
       return { success: false, error: 'Invalid ability selection' };
     }
 
-    const refusal = this.chronoShiftRefusal(allyToCommand);
-    if (refusal) return { success: false, error: refusal };
+    const refusal = this.chronoShiftRefusal(allyToCommand, primaryTarget, selectedAbilityIndex);
+    if (refusal) return { success: false, error: refusal.error };
 
     const opponent = game.players.find(p => p.id !== playerId);
     const chronoShiftAbility = timekeeper.Ability.find(a => a.name === 'Chrono Shift');
@@ -6380,7 +6382,9 @@ class GameManager {
         playerIndex: currentTurnInfo.playerIndex,
         heroIndex: currentTurnInfo.heroIndex,
         // One { kind, damaging } per ability of the active hero, in order (Beast Tamer's depends on its beast)
-        abilityTargeting: (currentTurnInfo.hero.Ability || []).map(a => classifyAbility(a, currentTurnInfo.hero))
+        abilityTargeting: (currentTurnInfo.hero.Ability || []).map(a => classifyAbility(a, currentTurnInfo.hero)),
+        // Timekeeper only: the allies Chrono Shift can't order now, and why ({ name, error, label })
+        ...(currentTurnInfo.hero.name === 'Timekeeper' ? { chronoShiftBlocks: this.chronoShiftBlocks(game, currentTurnInfo) } : {})
       } : null,
       currentDraftPhase: game.currentDraftPhase || 0,
       draftTurn: game.draftTurn || 0,
@@ -6736,19 +6740,54 @@ class GameManager {
     return game.players[1 - index].team.find(h => h.name === name) || null;
   }
 
-  // Hero with this name on the same side as `viewer`
-  // Why Chrono Shift can't order this ally, or null. Silenced (or Stunned, which includes Silenced) allies
-  // can't use abilities, so they can't be ordered to either.
-  chronoShiftRefusal(ally) {
+  // Why Timekeeper's Chrono Shift can't order this ally at this focus, or null: { error, label }. `error` is the
+  // server's refusal, `label` the word the ally picker shows (null: the picker has its own message).
+  // An ally that can't use its ability on its own turn can't be ordered to: Silenced, Stunned (includes
+  // Silenced), Dismounted (abilities permanently disabled). A Bribed ally obeys the Bribe as on its own turn:
+  // with the bribing Hoarder as the living focus, only a self ability may be ordered. abilityIndex: the
+  // ability picked (an ally with several); without it the ally is refused only if none of them is allowed.
+  chronoShiftRefusal(ally, focus, abilityIndex = null) {
     if (!ally) return null;
-    if (ally.statusEffects?.stun?.active) return `${ally.name} is stunned and cannot be ordered`;
+    if (ally.name === 'Timekeeper') {
+      return { error: 'Timekeeper cannot command another Timekeeper to avoid paradoxes!', label: null };
+    }
+    if (!Array.isArray(ally.Ability) || ally.Ability.length === 0) {
+      return { error: `${ally.name} has no abilities to copy`, label: null };
+    }
+    if (ally.statusEffects?.stun?.active) return { error: `${ally.name} is stunned and cannot be ordered`, label: 'Stunned' };
     const silenced = ally.statusEffects?.silenced;
     if (silenced === true || (silenced && typeof silenced === 'object' && silenced.active)) {
-      return `${ally.name} is silenced and cannot be ordered`;
+      return { error: `${ally.name} is silenced and cannot be ordered`, label: 'Silenced' };
+    }
+    if (ally.permanentDisables?.abilities) {
+      return {
+        error: `${ally.name} can't use its ability and cannot be ordered`,
+        label: ally.name === 'Dragon Rider' ? 'Dismounted' : 'Abilities disabled',
+      };
+    }
+    const bribe = ally.statusEffects?.cannotTargetWithAbility;
+    if (bribe && focus && focus.currentHP > 0) {
+      // The same briber test as on the ally's own turn (useAbility)
+      const isBriber = bribe.ownerId ? focus.id === bribe.ownerId : focus.name === bribe.owner;
+      const abilities = abilityIndex === null ? ally.Ability : [ally.Ability[abilityIndex]].filter(Boolean);
+      if (isBriber && abilities.every(a => classifyAbility(a, ally).kind !== 'self')) {
+        return { error: `${ally.name} is bribed and cannot be ordered against ${bribe.owner}`, label: `Bribed by ${bribe.owner}` };
+      }
     }
     return null;
   }
 
+  // The living allies a Timekeeper's Chrono Shift can't order at its current focus (itself excluded)
+  chronoShiftBlocks(game, turnInfo) {
+    const focus = this.focusedHero(game, turnInfo.player);
+    return turnInfo.player.team
+      .filter(h => h !== turnInfo.hero && h.currentHP > 0)
+      .map(h => ({ hero: h, refusal: this.chronoShiftRefusal(h, focus) }))
+      .filter(({ refusal }) => refusal)
+      .map(({ hero, refusal }) => ({ name: hero.name, error: refusal.error, label: refusal.label }));
+  }
+
+  // Hero with this name on the same side as `viewer`
   findAllyHeroByName(game, viewer, name) {
     const owner = this.getOwner(game, viewer);
     return owner ? owner.team.find(h => h.name === name) || null : null;

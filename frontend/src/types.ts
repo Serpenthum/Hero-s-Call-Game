@@ -188,6 +188,8 @@ export interface GameState {
     playerIndex: number;
     heroIndex: number;
     abilityTargeting?: import('./battle/focus').AbilityTargeting[]; // One entry per ability of the active hero
+    // Timekeeper only: living allies Chrono Shift can't order now. label: the picker's word (null: own message)
+    chronoShiftBlocks?: { name: string; error: string; label: string | null }[];
   } | null;
   currentDraftPhase: number;
   draftTurn: number;

@@ -228,13 +228,10 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
     return currentHero?.name === 'Timekeeper' && ability?.name === 'Chrono Shift';
   };
 
-  // Chrono Shift can't order a silenced or stunned ally (the server refuses it too): the word shown, or null
-  const chronoShiftBlock = (hero: Hero): 'Stunned' | 'Silenced' | null => {
-    const se = hero.statusEffects;
-    if (se?.stun?.active) return 'Stunned';
-    if (se?.silenced === true || (typeof se?.silenced === 'object' && se.silenced?.active)) return 'Silenced';
-    return null;
-  };
+  // An ally Chrono Shift can't order now and why (Silenced, Stunned, Dismounted, Bribed by the focus...);
+  // the server works it out and refuses the same allies
+  const chronoShiftBlock = (hero: Hero) =>
+    gameState.activeHero?.chronoShiftBlocks?.find(b => b.name === hero.name) ?? null;
 
   // Helper function to handle ally selection for abilities
   const handleAllyClick = (targetId: string) => {
@@ -535,10 +532,10 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                           alert(`${hero.name} has no abilities to copy with Chrono Shift!`);
                           return;
                         }
-                        // A silenced or stunned ally can't be ordered
+                        // Silenced, Stunned, Dismounted, or Bribed by the focus: can't be ordered
                         const block = chronoShiftBlock(hero);
                         if (block) {
-                          alert(`${hero.name} is ${block.toLowerCase()} and cannot be ordered!`);
+                          alert(`${block.error}!`);
                           return;
                         }
                       }
@@ -658,9 +655,9 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                 <div className="action-prompt">
                   <div>Select an ally who's ability you want to trigger with {abilityName}!</div>
                   {isTimekeeperChronoShift() && currentPlayer.team
-                    .filter(h => (h.currentHP ?? 0) > 0 && h.name !== 'Timekeeper' && chronoShiftBlock(h))
+                    .filter(h => (h.currentHP ?? 0) > 0 && chronoShiftBlock(h)?.label)
                     .map(h => (
-                      <div key={h.name} className="ui-hint chrono-blocked">{h.name}: {chronoShiftBlock(h)}, can't be ordered</div>
+                      <div key={h.name} className="ui-hint chrono-blocked">{h.name}: {chronoShiftBlock(h)?.label}, can't be ordered</div>
                     ))}
                   <button 
                     className="action-button"

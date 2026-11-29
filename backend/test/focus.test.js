@@ -390,3 +390,61 @@ test('a Chrono Shift pick is refused if the ally is silenced', () => {
   assert.deepEqual(pick(gm.useTimekeeperSelectedAbility('p0', 'Warlock', 'Blood Hunter', 0)),
     { success: false, error: 'Blood Hunter is silenced and cannot be ordered' });
 });
+
+// A Timekeeper battle with a living, tough focus
+function chronoBattle(allies, enemies = ENEMIES) {
+  const game = startBattle(gm, ['Timekeeper', ...allies], enemies);
+  const focus = hero(game, 1, enemies[0]);
+  focus.HP = 200;
+  focus.currentHP = 200;
+  select(gm, 'p0', enemies[0]);
+  return { game, focus };
+}
+
+test('Chrono Shift cannot order a dismounted Dragon Rider, and nothing is spent', () => {
+  const { game, focus } = chronoBattle(['Dragon Rider', 'Cleric']);
+  hero(game, 0, 'Dragon Rider').permanentDisables = { abilities: true };
+  assert.deepEqual(pick(gm.useAbility('p0', 0, 'Warlock', 'Dragon Rider')),
+    { success: false, error: "Dragon Rider can't use its ability and cannot be ordered" });
+  assert.equal(game.players[0].hasUsedAbility, false);
+  assert.equal(focus.currentHP, 200);
+  const blocks = gm.getFullGameState(game).activeHero.chronoShiftBlocks;
+  assert.deepEqual(blocks.find(b => b.name === 'Dragon Rider').label, 'Dismounted');
+});
+
+test('an ally with no ability, or one not on the team, is refused and nothing is spent', () => {
+  const { game } = chronoBattle(['Brawler', 'Cleric']);
+  assert.deepEqual(pick(gm.useAbility('p0', 0, 'Warlock', 'Brawler')),
+    { success: false, error: 'Brawler has no abilities to copy' });
+  assert.deepEqual(pick(gm.useAbility('p0', 0, 'Warlock', 'Nobody')),
+    { success: false, error: 'Invalid ally selection for Chrono Shift' });
+  assert.equal(game.players[0].hasUsedAbility, false, 'Chrono Shift is not used up');
+  setD20(20);
+  assert.equal(gm.useAbility('p0', 0, 'Warlock', 'Cleric').success, true, 'a valid ally can still be ordered');
+});
+
+test('a bribed ally cannot be ordered against the Hoarder who bribed it', () => {
+  const enemies = ['Hoarder', 'Shroomguard', 'Plague Spreader'];
+  const { game, focus } = chronoBattle(['Fighter', 'Druid'], enemies);
+  const bribe = () => ({ owner: 'Hoarder', ownerId: focus.id, duration: 1, duration_unit: 'caster_turn', source: 'Hoarder' });
+  hero(game, 0, 'Fighter').statusEffects.cannotTargetWithAbility = bribe();
+  hero(game, 0, 'Druid').statusEffects.cannotTargetWithAbility = bribe();
+  assert.deepEqual(pick(gm.useAbility('p0', 0, 'Hoarder', 'Fighter')),
+    { success: false, error: 'Fighter is bribed and cannot be ordered against Hoarder' });
+  assert.equal(game.players[0].hasUsedAbility, false);
+  assert.equal(focus.currentHP, 200);
+  const blocks = gm.getFullGameState(game).activeHero.chronoShiftBlocks;
+  assert.equal(blocks.find(b => b.name === 'Fighter').label, 'Bribed by Hoarder');
+  assert.ok(!blocks.some(b => b.name === 'Druid'), 'a self ability never touches the Hoarder');
+  setD20(20);
+  assert.equal(gm.useAbility('p0', 0, 'Hoarder', 'Druid').success, true, 'a bribed ally may still use a self ability');
+});
+
+test('a bribed ally can be ordered at another focus', () => {
+  const { game } = chronoBattle(['Fighter', 'Cleric'], ['Shroomguard', 'Hoarder', 'Plague Spreader']);
+  const hoarder = hero(game, 1, 'Hoarder');
+  hero(game, 0, 'Fighter').statusEffects.cannotTargetWithAbility =
+    { owner: 'Hoarder', ownerId: hoarder.id, duration: 1, duration_unit: 'caster_turn', source: 'Hoarder' };
+  setD20(20);
+  assert.equal(gm.useAbility('p0', 0, 'Shroomguard', 'Fighter').success, true);
+});
