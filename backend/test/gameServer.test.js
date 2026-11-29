@@ -4,6 +4,7 @@ const { createHub } = require('../realtime/hub');
 const { createRouter, handleFetch } = require('../http/router');
 const { createGameServer } = require('../gameServer');
 const { createTestDatabase } = require('./support/db');
+const { presetQuests } = require('./support/quests');
 
 let testDb, io, router, server;
 
@@ -12,11 +13,22 @@ before(async () => {
   io = createHub();
   router = createRouter();
   server = await createGameServer({ io, router, database: testDb.database, env: { ADMIN_PASSWORD: 'pw123456' } });
+  // Quests, the first win of the day and the streak read one fixed day, so a run across UTC midnight cannot miss
+  server.gameManager.progress.now = () => CLOCK;
 });
 after(async () => {
   server.stop();
   await testDb.cleanup();
 });
+
+// The server's progress service reads this fixed clock (set in before), and every preset uses its date
+const CLOCK = new Date('2026-11-28T10:00:00Z');
+// The day's dailies (and the weekly) set to quests one battle never finishes, so no quest coins land in a test.
+// "Win 2 battles" finishes on a second win: a test that wins more than once passes NO_WIN_QUEST.
+const NO_WIN_QUEST = ['d_draft2', 'd_defeat4', 'd_crit2'];
+const presetUnfinishable = (userId, dailies = ['d_draft2', 'd_win2', 'd_crit2']) =>
+  presetQuests(testDb.database, userId, dailies, { weekly: 'w_play20', date: CLOCK });
+const FIRST_WIN = { label: 'First win of the day', coins: 5, bonus: true };
 
 const api = async (method, path, body) => {
   const res = await handleFetch(router, new Request('http://t' + path, {
@@ -40,7 +52,9 @@ function connect() {
     }
     throw new Error(`never received ${t}: ` + JSON.stringify(frames).slice(0,800));
   };
-  return { frames, send, waitFor };
+  // The device goes away (a closed tab): the server logs the account out of this socket
+  const close = () => conn.closed();
+  return { frames, send, waitFor, close };
 }
 
 async function loggedInClient(username, password = 'secret1') {
@@ -201,7 +215,8 @@ test('a player who surrenders at once gets no XP and no coins; the winner gets 1
   const quitter = await loggedInClient('quitA1');
   const stayer = await loggedInClient('stayB1');
   await quitter.waitFor('authentication-success');
-  await stayer.waitFor('authentication-success');
+  const { userId: stayerId } = await stayer.waitFor('authentication-success');
+  await presetUnfinishable(stayerId);
   quitter.send('join-game', { name: 'Quinn', mode: 'random' });
   stayer.send('join-game', { name: 'Sam', mode: 'random' });
   // Random mode goes straight to battle
@@ -213,11 +228,13 @@ test('a player who surrenders at once gets no XP and no coins; the winner gets 1
   const xp = await stayer.waitFor('xp-update');
   await new Promise(r => setTimeout(r, 100));
 
-  assert.equal(won.victoryPointsGained, 3);
   assert.equal(won.pointsAwarded, 3);
-  assert.equal(won.newVictoryPoints - won.oldVictoryPoints, 3);
+  assert.equal(won.victoryPointsGained, 8);
+  assert.deepEqual(won.lines, [{ label: 'Win by surrender', coins: 3, bonus: false }, FIRST_WIN]);
+  assert.equal(won.newVictoryPoints - won.oldVictoryPoints, 8);
   assert.match(won.message, /coins/);
   assert.equal(xp.xpGained, 10);
+  assert.deepEqual(quit.lines, []);
   assert.equal(quit.victoryPointsGained, 0);
   assert.equal(quit.newVictoryPoints, quit.oldVictoryPoints);
   assert.equal(quitter.frames.some(f => f.t === 'xp-update'), false, 'no XP for quitting at once');
@@ -237,6 +254,7 @@ test('a winner who levels up gets the XP first, then a coin update with battle a
   await quitter.waitFor('authentication-success');
   const { userId: winnerId } = await winner.waitFor('authentication-success');
   await setXP(winnerId, 20); // level 1 needs 25: the 10 win XP levels up
+  await presetUnfinishable(winnerId);
   quitter.send('join-game', { name: 'Quinn', mode: 'random' });
   winner.send('join-game', { name: 'Wren', mode: 'random' });
   await quitter.waitFor('game-start', s => s.gameState && s.gameState.phase === 'battle');
@@ -250,12 +268,11 @@ test('a winner who levels up gets the XP first, then a coin update with battle a
   assert.deepEqual(order, ['xp-update', 'victory-points-update'], 'the coin update comes last');
 
   assert.equal(coins.pointsAwarded, 3, 'battle coins: random win by surrender');
-  assert.equal(coins.victoryPointsGained, 3 + levelUpCoins);
-  assert.equal(coins.newVictoryPoints - coins.oldVictoryPoints, 3 + levelUpCoins);
-  // A daily quest the win completes pays after this, with its own 'quests-update'; leave those coins out
+  assert.equal(coins.victoryPointsGained, 3 + 5 + levelUpCoins, 'battle, first win of the day and level-up coins');
+  assert.deepEqual(coins.lines, [{ label: 'Win by surrender', coins: 3, bonus: false }, FIRST_WIN]);
+  assert.equal(coins.newVictoryPoints - coins.oldVictoryPoints, 3 + 5 + levelUpCoins);
   await new Promise(r => setTimeout(r, 300));
-  const questCoins = winner.frames.filter(f => f.t === 'quests-update').reduce((sum, f) => sum + (f.d[0].vpGained || 0), 0);
-  const balance = (await api('GET', `/api/user/${winnerId}`)).json.user.victory_points - questCoins;
+  const balance = (await api('GET', `/api/user/${winnerId}`)).json.user.victory_points;
   assert.equal(coins.newVictoryPoints, balance);
   assert.equal(coins.totalVictoryPoints, balance);
 });
@@ -411,9 +428,127 @@ test('friendly wins still do not count toward quests', async () => {
   await host.waitFor('victory-points-update');
   await new Promise(r => setTimeout(r, 300));
   assert.equal(host.frames.some(f => f.t === 'quests-update'), false);
-  const rows = await new Promise((resolve, reject) => testDb.database.db.all(
-    'SELECT * FROM player_quests WHERE user_id = ?', [hostId], (e, r) => (e ? reject(e) : resolve(r))));
-  assert.deepEqual(rows, []);
+  const all = sql => new Promise((resolve, reject) => testDb.database.db.all(
+    sql, [hostId], (e, r) => (e ? reject(e) : resolve(r))));
+  assert.deepEqual(await all('SELECT * FROM player_quests WHERE user_id = ? AND progress > 0'), []);
+  assert.deepEqual(await all('SELECT * FROM pending_reveals WHERE user_id = ?'), []);
+});
+
+test('the third win in a row shows "3 wins in a row +2"', async () => {
+  const winner = await loggedInClient('streakW1');
+  const { userId: winnerId } = await winner.waitFor('authentication-success');
+  // No wins quest: three surrender wins (no hits) finish none of these, so no quest coins or XP
+  await presetUnfinishable(winnerId, NO_WIN_QUEST);
+  const updates = [];
+  for (let round = 1; round <= 3; round++) {
+    const quitter = await loggedInClient(`streakQ${round}`);
+    await quitter.waitFor('authentication-success');
+    winner.frames.length = 0;
+    quitter.send('join-game', { name: 'Quinn', mode: 'random' });
+    winner.send('join-game', { name: 'Wren', mode: 'random' });
+    await quitter.waitFor('game-start', s => s.gameState && s.gameState.phase === 'battle');
+    quitter.send('surrender-game');
+    updates.push(await winner.waitFor('victory-points-update'));
+    await new Promise(r => setTimeout(r, 100));
+    winner.send('return-to-lobby');
+    await winner.waitFor('returned-to-lobby');
+  }
+  const surrenderWin = { label: 'Win by surrender', coins: 3, bonus: false };
+  assert.deepEqual(updates[0].lines, [surrenderWin, FIRST_WIN]);
+  assert.deepEqual(updates[1].lines, [surrenderWin], 'two in a row pays no streak coins yet');
+  assert.deepEqual(updates[2].lines, [surrenderWin, { label: '3 wins in a row', coins: 2, bonus: true }]);
+  assert.equal(updates[2].pointsAwarded, 3);
+  // XP goes 10, 20, then 30: the third win takes level 1 to 2 (25 XP), so its gain holds the 20 level-up coins
+  const xp = winner.frames.find(f => f.t === 'xp-update').d[0];
+  assert.equal(xp.leveledUp, true);
+  assert.equal(xp.newLevel, 2);
+  assert.equal(updates[2].victoryPointsGained, 3 + 2 + 20);
+  assert.equal(updates[2].newVictoryPoints - updates[2].oldVictoryPoints, 3 + 2 + 20);
+  assert.equal((await testDb.database.getPlayerStats(winnerId)).win_streak, 3);
+});
+
+test('a Survival match win sends its bonus lines', async () => {
+  const run = (sql, params) => new Promise((resolve, reject) => testDb.database.db.run(sql, params, e => (e ? reject(e) : resolve())));
+  const allHeroes = JSON.stringify(require('../heros.json').filter(h => !h.disabled).map(h => h.name));
+  const quitter = await loggedInClient('survQ1');
+  const winner = await loggedInClient('survW1');
+  const { userId: quitterId } = await quitter.waitFor('authentication-success');
+  const { userId: winnerId } = await winner.waitFor('authentication-success');
+  // Survival opens at 21 heroes owned
+  for (const id of [quitterId, winnerId]) await run('UPDATE users SET available_heroes = ? WHERE id = ?', [allHeroes, id]);
+  await presetUnfinishable(winnerId);
+  const team = names => names.map(name => ({ name }));
+  quitter.send('join-survival-game', { name: 'Quinn', team: team(['Barbarian', 'Ranger', 'Assassin']) });
+  await quitter.waitFor('join-result', r => r.waiting);
+  winner.send('join-survival-game', { name: 'Wren', team: team(['Druid', 'Paladin', 'Monk']) });
+  const start = await winner.waitFor('game-start');
+  const game = server.gameManager.games.get(start.gameState.id);
+  assert.equal(game.mode, 'survival');
+  game.phase = 'battle'; // Survival starts at the initiative roll; surrender needs the battle
+  quitter.send('surrender-game');
+
+  const bonus = await winner.waitFor('victory-points-update', d => d.type === 'survival_bonus');
+  assert.equal(bonus.gameMode, 'survival');
+  assert.equal(bonus.gameId, start.gameState.id); // the site adds it only to that battle's box
+  assert.equal(bonus.pointsAwarded, 0);
+  assert.equal(bonus.victoryPointsGained, 5);
+  assert.deepEqual(bonus.lines, [FIRST_WIN]);
+  assert.equal(bonus.newVictoryPoints - bonus.oldVictoryPoints, 5);
+  const balance = (await api('GET', `/api/user/${winnerId}`)).json.user.victory_points;
+  assert.equal(bonus.newVictoryPoints, balance);
+  assert.equal(bonus.totalVictoryPoints, balance);
+  await new Promise(r => setTimeout(r, 100));
+  assert.equal(quitter.frames.some(f => f.t === 'victory-points-update'), false, 'the quitter got no bonus');
+});
+
+test('a Survival match that ends both runs and finishes a quest on each side keeps every XP gain', async () => {
+  const { dayKey } = require('../progress');
+  const run = (sql, params) => new Promise((resolve, reject) => testDb.database.db.run(sql, params, e => (e ? reject(e) : resolve())));
+  const allHeroes = JSON.stringify(require('../heros.json').filter(h => !h.disabled).map(h => h.name));
+  const loser = await loggedInClient('survRaceL1');
+  const winner = await loggedInClient('survRaceW1');
+  const { userId: loserId } = await loser.waitFor('authentication-success');
+  const { userId: winnerId } = await winner.waitFor('authentication-success');
+  for (const id of [loserId, winnerId]) await run('UPDATE users SET available_heroes = ? WHERE id = ?', [allHeroes, id]);
+  // The winner is on 6 wins (this win is the 7th, which ends the run) and has "Win 1 battle" today
+  await testDb.database.updateSurvivalState(winnerId, 6, 0, []);
+  await presetQuests(testDb.database, winnerId, ['d_win1', 'd_draft2', 'd_crit2'], { weekly: 'w_play20', date: CLOCK });
+  // The loser is on 2 wins and 2 losses (this loss is the 3rd) and is one battle short of "Play 3 battles"
+  await testDb.database.updateSurvivalState(loserId, 2, 2, []);
+  await presetQuests(testDb.database, loserId, ['d_play3', 'd_win2', 'd_crit2'], { weekly: 'w_play20', date: CLOCK });
+  await testDb.database.saveQuestProgress(loserId, 'd_play3', dayKey(CLOCK), 2, false);
+  for (const id of [loserId, winnerId]) {
+    const stats = await testDb.database.getPlayerStats(id);
+    assert.deepEqual([stats.level, stats.xp], [1, 0]);
+  }
+
+  const team = names => names.map(name => ({ name }));
+  loser.send('join-survival-game', { name: 'Lou', team: team(['Barbarian', 'Ranger', 'Assassin']) });
+  await loser.waitFor('join-result', r => r.waiting);
+  winner.send('join-survival-game', { name: 'Wren', team: team(['Druid', 'Paladin', 'Monk']) });
+  const start = await winner.waitFor('game-start');
+  const game = server.gameManager.games.get(start.gameState.id);
+  game.phase = 'battle';
+  // A hero down first, so the surrender is a real loss (a quit before any hero falls moves no quest)
+  game.players.find(p => p.name === 'Lou').team[0].currentHP = 0;
+  loser.send('surrender-game');
+
+  const winnerEnd = await winner.waitFor('survival-state-update');
+  const loserEnd = await loser.waitFor('survival-state-update');
+  assert.equal(winnerEnd.runEnded, true);
+  assert.equal(loserEnd.runEnded, true);
+  const winnerQuests = await winner.waitFor('quests-update');
+  const loserQuests = await loser.waitFor('quests-update');
+  assert.equal(winnerQuests.daily.find(q => q.id === 'd_win1').completed, true);
+  assert.equal(loserQuests.daily.find(q => q.id === 'd_play3').completed, true);
+
+  // Winner: 80 XP for the 7-win run + 15 for the quest = 95 from level 1 (25 to level 2, 50 to level 3): level 3, 20 XP.
+  // Either gain lost would leave level 3 with 5 XP, or level 1 with 15.
+  const w = await testDb.database.getPlayerStats(winnerId);
+  assert.deepEqual([w.level, w.xp], [3, 20]);
+  // Loser: 10 XP for the 2-win run + 15 for the quest = 25: level 2, 0 XP (level 1 with 10 or 15 if one was lost)
+  const l = await testDb.database.getPlayerStats(loserId);
+  assert.deepEqual([l.level, l.xp], [2, 0]);
 });
 
 test('a finished game whose result is handled twice pays XP once', async () => {
@@ -499,5 +634,206 @@ test('an account with all 40 heroes, 500 coins and level 20 loads unchanged, buy
   assert.equal(after.level, 21);
   assert.equal(after.victory_points, 500);
   assert.equal(after.available_heroes.length, 40);
-  assert.equal(after.shards, pack.shards);
+  // The pack ran the day-one credit (40 heroes, 3 holographics, level 20): its shards land after the pack reply
+  const credited = (await testDb.database.getReveals(id)).reduce((n, r) => n + (r.payload.shards || 0), 0);
+  assert.ok(credited > 0);
+  assert.equal(after.shards, pack.shards + credited);
+});
+
+// ---- Quests, reveals and achievements over the wire ----
+
+// An account logged in over the router: its id and its newest token (a new login replaces the old token)
+async function account(username) {
+  await api('POST', '/api/register', { username, password: 'secret1' });
+  const login = (await api('POST', '/api/login', { username, password: 'secret1' })).json;
+  assert.ok(login.user, `login of ${username} failed: ${login.message}`);
+  return { id: login.user.id, token: login.token };
+}
+// A new socket (a device) authenticated as the account
+function device({ id, token }) {
+  const client = connect();
+  client.send('authenticate', { userId: id, token });
+  return client;
+}
+// Asks for the pending reveals and waits for this answer
+async function askReveals(client) {
+  client.frames.length = 0;
+  client.send('get-reveals');
+  return client.waitFor('reveals');
+}
+const runSql = (sql, params) => new Promise((resolve, reject) => testDb.database.db.run(sql, params, e => (e ? reject(e) : resolve())));
+const plaque = id => ({ kind: 'achievement', achievementId: id, tab: 'heroes', text: 'A feat', strength: 'hero', step: null,
+  stepTarget: null, shards: 60, totalsBefore: { shards: 0 } });
+
+test('get-quests answers three dailies, the weekly, reset times, and the old fields', async () => {
+  const c = await loggedInClient('questList1');
+  const { userId } = await c.waitFor('authentication-success');
+  await presetUnfinishable(userId);
+  c.send('get-quests');
+  const q = await c.waitFor('quests-update');
+  assert.deepEqual(q.daily.map(d => d.id), ['d_draft2', 'd_win2', 'd_crit2']);
+  assert.deepEqual(q.daily[1], {
+    id: 'd_win2', scope: 'daily', text: 'Win 2 battles', progress: 0, target: 2, completed: false, reward: { coins: 10, xp: 15 },
+  });
+  assert.equal(q.weekly.id, 'w_play20');
+  assert.equal(q.weekly.target, 20);
+  assert.equal(q.dailyResetAt, '2026-11-29T00:00:00.000Z');
+  assert.equal(q.weeklyResetAt, '2026-11-30T00:00:00.000Z');
+  // For pages from before the daily/weekly split
+  assert.equal(q.quests.length, 4);
+  assert.deepEqual(q.quests.map(x => x.id), ['d_draft2', 'd_win2', 'd_crit2', 'w_play20']);
+  // Old pages read the coins as reward.vp: the old list carries both names, the new lists only the new one
+  assert.deepEqual(q.quests[1], { ...q.daily[1], reward: { coins: 10, xp: 15, vp: 10 } });
+  assert.deepEqual(q.quests[3].reward, { coins: 50, xp: 50, vp: 50 });
+  for (const x of q.quests) assert.equal(x.reward.vp, x.reward.coins);
+  assert.equal('vp' in q.daily[1].reward, false);
+  assert.equal('vp' in q.weekly.reward, false);
+  assert.deepEqual(q.completed, []);
+});
+
+test('a finished battle sends both players a fresh quest list', async () => {
+  const quitter = await loggedInClient('questEndQ1');
+  const stayer = await loggedInClient('questEndS1');
+  const { userId: quitterId } = await quitter.waitFor('authentication-success');
+  const { userId: stayerId } = await stayer.waitFor('authentication-success');
+  await presetUnfinishable(quitterId);
+  await presetUnfinishable(stayerId);
+  quitter.send('join-game', { name: 'Quinn', mode: 'random' });
+  stayer.send('join-game', { name: 'Sam', mode: 'random' });
+  await quitter.waitFor('game-start', s => s.gameState && s.gameState.phase === 'battle');
+  quitter.send('surrender-game');
+
+  const won = await stayer.waitFor('quests-update');
+  const quit = await quitter.waitFor('quests-update');
+  const progressOf = (list, id) => [...list.daily, list.weekly].find(x => x.id === id).progress;
+  assert.equal(progressOf(won, 'd_win2'), 1);
+  assert.equal(progressOf(won, 'w_play20'), 1);
+  assert.equal(won.quests.length, 4);
+  assert.deepEqual(won.completed, []);
+  // Quitting before losing a hero moves no quest
+  assert.equal(progressOf(quit, 'd_win2'), 0);
+  assert.equal(progressOf(quit, 'w_play20'), 0);
+});
+
+test('get-reveals sends pending reveals and the account totals', async () => {
+  const acct = await account('reveal1');
+  const c = device(acct);
+  await c.waitFor('authentication-success');
+  const revealId = await testDb.database.addReveal(acct.id, 'achievement', null, plaque('h_monk'));
+  await testDb.database.getPlayerStats(acct.id);
+  await runSql('UPDATE users SET victory_points = 42, shards = 7 WHERE id = ?', [acct.id]);
+  await runSql('UPDATE player_stats SET level = 3, xp = 5 WHERE user_id = ?', [acct.id]);
+
+  const answer = await askReveals(c);
+  assert.deepEqual(answer.reveals, [{ ...plaque('h_monk'), id: revealId }]);
+  assert.deepEqual(answer.totals, { coins: 42, level: 3, xp: 5, shards: 7 });
+});
+
+test('reveals-seen deletes them', async () => {
+  const acct = await account('reveal2');
+  const c = device(acct);
+  await c.waitFor('authentication-success');
+  const first = await testDb.database.addReveal(acct.id, 'achievement', null, plaque('h_monk'));
+  const second = await testDb.database.addReveal(acct.id, 'achievement', null, plaque('h_wizard'));
+  assert.deepEqual((await askReveals(c)).reveals.map(r => r.id), [first, second]);
+
+  // Anything but a whole number is ignored
+  c.send('reveals-seen', { ids: [first, String(second), null, 1.5, { id: second }] });
+  assert.deepEqual((await askReveals(c)).reveals.map(r => r.id), [second]);
+  c.send('reveals-seen', { ids: [second] });
+  assert.deepEqual((await askReveals(c)).reveals, []);
+  assert.deepEqual(await testDb.database.getReveals(acct.id), []);
+});
+
+test("reveals-seen cannot delete another account's reveals", async () => {
+  const owner = await account('revealOwn1');
+  const other = await account('revealThf1');
+  const ownerDevice = device(owner);
+  const otherDevice = device(other);
+  await ownerDevice.waitFor('authentication-success');
+  await otherDevice.waitFor('authentication-success');
+  const revealId = await testDb.database.addReveal(owner.id, 'achievement', null, plaque('h_monk'));
+
+  // A userId in the message is not believed: only the sender's rows can go
+  otherDevice.send('reveals-seen', { ids: [revealId], userId: owner.id });
+  assert.deepEqual((await askReveals(otherDevice)).reveals, [], "the owner's reveal is never sent to someone else");
+  assert.deepEqual((await testDb.database.getReveals(owner.id)).map(r => r.id), [revealId]);
+  assert.deepEqual((await askReveals(ownerDevice)).reveals.map(r => r.id), [revealId]);
+});
+
+test('two devices get the same reveals and one "seen" clears both', async () => {
+  const phone = await account('revealDev1');
+  const phoneDevice = device(phone);
+  await phoneDevice.waitFor('authentication-success');
+  const revealId = await testDb.database.addReveal(phone.id, 'achievement', null, plaque('h_monk'));
+  const onPhone = await askReveals(phoneDevice);
+
+  // The same account on a computer. The server turns away a second login while another device is live,
+  // so the phone closes first (one live socket per account)
+  phoneDevice.close();
+  const computerDevice = device(await account('revealDev1'));
+  await computerDevice.waitFor('authentication-success');
+  const onComputer = await askReveals(computerDevice);
+  assert.deepEqual(onComputer.reveals, onPhone.reveals);
+  assert.deepEqual(onComputer.reveals.map(r => r.id), [revealId]);
+
+  computerDevice.send('reveals-seen', { ids: [revealId] });
+  assert.deepEqual((await askReveals(computerDevice)).reveals, []);
+  // Back on the phone: nothing left to play
+  computerDevice.close();
+  const phoneAgain = device(await account('revealDev1'));
+  await phoneAgain.waitFor('authentication-success');
+  assert.deepEqual((await askReveals(phoneAgain)).reveals, []);
+});
+
+test('the first login after go-live credits old progress once', async () => {
+  // An account from before go-live: 12 wins, the 10 starter heroes, level 1, no holographics
+  const acct = await account('dayOne1');
+  await testDb.database.getPlayerStats(acct.id);
+  await runSql('UPDATE player_stats SET total_wins = 12 WHERE user_id = ?', [acct.id]);
+
+  const c = device(acct);
+  await c.waitFor('authentication-success');
+  await server.gameManager.progress.runExclusive(acct.id, async () => {}); // the login's credit has run
+  assert.equal((await testDb.database.getCounters(acct.id)).wins, 12, 'the login itself ran the credit');
+
+  const first = await askReveals(c);
+  const summaries = first.reveals.filter(r => r.kind === 'summary');
+  assert.equal(summaries.length, 1);
+  assert.equal(summaries[0].steps, 1);
+  assert.equal(summaries[0].shards, 10);
+  assert.equal((await testDb.database.getAchievementSteps(acct.id)).g_wins, 1);
+  assert.equal(first.totals.shards, 10);
+
+  // A second login adds nothing
+  c.close();
+  const again = device(await account('dayOne1'));
+  await again.waitFor('authentication-success');
+  const second = await askReveals(again);
+  assert.equal(second.reveals.filter(r => r.kind === 'summary').length, 1);
+  assert.equal(second.reveals.length, first.reveals.length);
+  assert.equal(second.totals.shards, 10);
+  assert.equal((await testDb.database.getCounters(acct.id)).wins, 12);
+});
+
+test('/api/achievements needs a login and answers 19, 40 and 7 entries', async () => {
+  const acct = await account('achView1');
+  const other = await account('achView2');
+  const get = async (path, token) => {
+    const res = await handleFetch(router, new Request('http://t' + path, {
+      method: 'GET',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }));
+    return { status: res.status, json: await res.json() };
+  };
+  assert.equal((await get('/api/achievements')).status, 401);
+  assert.equal((await get(`/api/achievements?userId=${other.id}`, acct.token)).status, 403, 'only the logged-in account');
+
+  const res = await get('/api/achievements', acct.token);
+  assert.equal(res.status, 200);
+  assert.equal(res.json.success, true);
+  assert.equal(res.json.tabs.general.length, 19);
+  assert.equal(res.json.tabs.heroes.length, 40);
+  assert.equal(res.json.tabs.rare.length, 7);
+  assert.equal(res.json.stepsTotal, 166);
 });

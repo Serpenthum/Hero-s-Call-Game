@@ -1,5 +1,5 @@
 // Loads what the binder shows: every hero, plus the signed-in player's owned, holo and favourite heroes and their
-// shards. Crafting a hero with shards goes through here too.
+// shards. Crafting a hero, or the holographic of one already owned, with shards goes through here too.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import config from '../../config';
 import { authHeaders } from '../../authSession';
@@ -15,6 +15,9 @@ export interface BinderData {
   toggleFavourite: (name: string) => Promise<void>;
   shards: number;
   craft: (name: string) => Promise<CraftResult>;
+  craftHolo: (name: string) => Promise<CraftResult>;
+  // Reads the account again (owned, holo, shards); a failed read keeps what is on screen
+  refreshAccount: () => Promise<void>;
 }
 
 export type CraftResult = { ok: true } | { ok: false; message: string };
@@ -26,6 +29,15 @@ export const CRAFT_UNAVAILABLE = "Crafting isn't available right now.";
 export const CRAFT_TIMEOUT_MS = 15000;
 // The server's refusal when the account already has the hero: the binder, which showed it locked, is out of date
 const ALREADY_OWNED = 'You already have this hero.';
+// The same for a holographic craft: the account already has the finish, or no longer shows the hero
+const ALREADY_HOLO = 'You already have this holographic.';
+const HOLO_NOT_OWNED = "You don't have this hero yet.";
+
+// What a craft reply may carry. A reply may be any JSON at all, null included: only an object that says success
+// is a craft.
+type CraftReply = {
+  success?: boolean; message?: unknown; shards?: number; available_heroes?: string[]; holo_heroes?: string[];
+} | null;
 
 async function getJson(url: string): Promise<unknown> {
   const response = await fetch(url);
@@ -137,22 +149,23 @@ export default function useBinderData(
     }
   }, [userId]);
 
-  // The request names the hero and nothing else: a craft always makes the normal card, never a holographic.
-  const craft = useCallback(async (heroName: string): Promise<CraftResult> => {
+  // Sends one craft to `route` and applies a yes with `apply`. Unsure whether it went through (no answer), or the
+  // binder was out of date (one of `stale`): refresh the account from the server. The craft itself is never sent
+  // again.
+  const sendCraft = useCallback(async (
+    route: string, heroName: string, stale: readonly string[], apply: (data: NonNullable<CraftReply>) => void,
+  ): Promise<CraftResult> => {
     let response: Response;
-    // A reply may be any JSON at all, null included: only an object that says success is a craft
-    let data: { success?: boolean; message?: unknown; shards?: number; available_heroes?: string[] } | null;
-    // Unsure whether it went through (no answer), or the binder was out of date (already owned): refresh the
-    // account from the server. The craft itself is never sent again.
+    let data: CraftReply;
     const failed = (message: string): CraftResult => {
-      if (message === CRAFT_UNAVAILABLE || message === ALREADY_OWNED) void refreshAccount();
+      if (message === CRAFT_UNAVAILABLE || stale.includes(message)) void refreshAccount();
       return { ok: false, message };
     };
     // A timer of our own, not AbortSignal.timeout, so it is cleared the moment the request settles
     const limit = new AbortController();
     const timer = setTimeout(() => limit.abort(), CRAFT_TIMEOUT_MS);
     try {
-      response = await fetch(`${API}/api/shop/craft`, {
+      response = await fetch(`${API}${route}`, {
         method: 'POST',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ heroName }),
@@ -170,8 +183,7 @@ export default function useBinderData(
     }
     // Only a refusal the binder knows is shown as sent; a server error's own text never is
     if (!response.ok || !data?.success) return failed(craftErrorText(data?.message, CRAFT_UNAVAILABLE));
-    if (Array.isArray(data.available_heroes)) setOwned(data.available_heroes);
-    if (typeof data.shards === 'number') setShards(data.shards);
+    apply(data);
     // The server said yes: a lobby refresh that throws does not undo the craft
     try {
       onPurchaseCompleteRef.current?.();
@@ -181,5 +193,18 @@ export default function useBinderData(
     return { ok: true };
   }, [refreshAccount]);
 
-  return { heroes, collection: { owned, favourites, holo }, loading, error, retry, toggleFavourite, shards, craft };
+  // The request names the hero and nothing else: a craft always makes the normal card, never a holographic.
+  const craft = useCallback((heroName: string) => sendCraft('/api/shop/craft', heroName, [ALREADY_OWNED], data => {
+    if (Array.isArray(data.available_heroes)) setOwned(data.available_heroes);
+    if (typeof data.shards === 'number') setShards(data.shards);
+  }), [sendCraft]);
+
+  // The holographic of a hero already owned. The reply's shards (as a hero craft's) leave out any achievement shards
+  // this craft just paid; the binder reads the account again once the craft has landed (refreshAccount).
+  const craftHolo = useCallback((heroName: string) => sendCraft('/api/shop/craft-holo', heroName, [ALREADY_HOLO, HOLO_NOT_OWNED], data => {
+    if (Array.isArray(data.holo_heroes)) setHolo(data.holo_heroes);
+    if (typeof data.shards === 'number') setShards(data.shards);
+  }), [sendCraft]);
+
+  return { heroes, collection: { owned, favourites, holo }, loading, error, retry, toggleFavourite, shards, craft, craftHolo, refreshAccount };
 }

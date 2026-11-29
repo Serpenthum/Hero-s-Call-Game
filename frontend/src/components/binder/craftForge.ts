@@ -3,6 +3,10 @@
 // crystal-cold to white-hot; one strike breaks it off and the card underneath is owned and in colour; then the card
 // flies to its pocket, which lights for a moment. Timings and moves are the approved mockup's
 // (docs/superpowers/specs/2026-11-23-economy-core-mockup.html, section d).
+// Crafting a holographic plays the same forge on the owned card and ends on the holographic finish: after the strike
+// the face is lit in the foil's colours, a band of light crosses it, and it settles to the card's own foil
+// (docs/superpowers/specs/2026-11-28-quests-achievements-mockup.html, "The forge ends holographic"). The finish is
+// on the card's face only: no coloured border, rim or glow round the card.
 //
 // React draws the pieces (BinderLargeView the shell and its layers, HeroCollection the balance and the effects layer)
 // and holds the state; this module only moves them. Every step
@@ -15,6 +19,7 @@ const SHARD_GAP_MS = 26;
 const SHARD_FLY_MS = 600;
 const HEAT_MS = 900;
 const FLIGHT_MS = 620;
+const FOIL_MS = 1400; // a holographic craft: how long the face stays lit in foil colours after the strike
 /** The shell is whole and starts to heat. */
 export const FORGE_SET_MS = FIRST_SHARD_MS + (FORGE_SHARDS - 1) * SHARD_GAP_MS + SHARD_FLY_MS + 120;
 /** The strike: the shell bursts off and the card is in colour. */
@@ -92,6 +97,7 @@ const SPARK_TONES = {
   gold: ['--card-white', '--brass-hi', '--pack-spark', '--ember-spark'],
   shard: ['--card-white', '--shard-hot', '--shard', '--shard'],
   forge: ['--card-white', '--pack-light', '--ember-spark', '--shard-hot', '--brass-hi'],
+  holo: ['--card-white', '--holo-spark-cool', '--holo-spark-warm', '--holo-mint', '--holo-pink', '--holo-blue'],
 };
 const HOT_TONES = ['--pack-light', '--ember-glow', '--ember-spark', '--card-white', '--pack-glow'];
 const JOLT = [[0, 0], [-7, 4], [6, -5], [-5, -3], [4, 4], [-2, 1], [0, 0]];
@@ -138,6 +144,8 @@ export function playForge({ root, hero, from, cost, onShards, onPhase, onEnd }: 
   const heat = find('.binder-forge-heat');
   const white = find('.binder-forge-white');
   const glint = find('.binder-forge-glint');
+  // Only a holographic craft's card carries the foil layer (BinderLargeView draws it), so a hero's craft is untouched
+  const foil = find('.binder-forge-foil');
   const polys = Array.from(root.querySelectorAll<SVGPolygonElement>('.binder-forge-shell polygon'));
   const facets = forgeShell();
 
@@ -294,6 +302,16 @@ export function playForge({ root, hero, from, cost, onShards, onPhase, onEnd }: 
     sparks(C.cx, C.cy, 56, C.h * 0.95, 'forge');
     jolt(1, 400);
     an(dark, [{ opacity: 0.55 }, { opacity: 0 }], { duration: 500 });
+    /* 4b. a holographic craft: the white clears to the face lit in foil colours, a band of light crosses it, and
+       it settles to the card's own foil (the card is holographic from the strike) */
+    if (foil) {
+      an(foil, [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 0.8, offset: 0.6 }, { opacity: 0 }], { duration: FOIL_MS, easing: 'ease-out' });
+      an(foil.querySelector('i'), [{ transform: 'translateX(-42%)' }, { transform: 'translateX(42%)' }],
+        { duration: 950, delay: 160, easing: 'cubic-bezier(.4,0,.2,1)' });
+      for (let e = 0; e < 4; e++) {
+        at(() => sparks(C.x + C.w * rnd(0.15, 0.85), C.y + C.h * rnd(0.15, 0.85), 5, C.h * 0.14, 'holo', C.h * 0.12), 220 + e * 170);
+      }
+    }
   }, FORGE_HIT_MS);
   at(() => an(glint, [{ opacity: 1, backgroundPosition: '130% 0' }, { opacity: 1, backgroundPosition: '-70% 0' }],
     { duration: 650, easing: 'ease-in-out', fill: 'none' }), FORGE_HIT_MS + 300);

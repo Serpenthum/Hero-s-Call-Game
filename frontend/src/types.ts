@@ -239,17 +239,30 @@ export interface DiceRoll {
   isCritical?: boolean;
 }
 
-export interface Quest {
+export interface QuestReward {
+  coins: number;
+  xp: number;
+}
+
+// One daily or weekly quest as the server sends it
+export interface QuestView {
   id: string;
+  scope: 'daily' | 'weekly';
   text: string;
   progress: number;
   target: number;
   completed: boolean;
-  reward?: { xp: number; vp: number };
+  reward: QuestReward;
 }
 
+// `daily` and the rest are missing from old servers: today's list is then `quests` (see questsOf). The fields
+// after `completed` come only from old servers (finished quests now come as pending reveals).
 export interface QuestsUpdate {
-  quests: Quest[];
+  daily?: QuestView[];
+  weekly?: QuestView | null;
+  dailyResetAt?: string;
+  weeklyResetAt?: string;
+  quests: QuestView[];
   completed: Array<{ id: string; text: string }>;
   xpGained?: number;
   vpGained?: number;
@@ -262,15 +275,87 @@ export interface QuestsUpdate {
   newVictoryPoints?: number;
 }
 
-// Held back until the lobby is visible, then revealed with an animation.
-export interface PendingQuestReward {
-  completed: Array<{ id: string; text: string }>;
-  xpGained: number;
-  vpGained: number;
-  oldXP: number;
-  oldLevel: number;
-  oldVictoryPoints: number;
-  leveledUp: boolean;
+// A pending reveal: paid already, shown the next time the player is in the lobby. Kinds as progress.js stores them.
+export interface QuestRevealData {
+  id: number;
+  kind: 'quest';
+  questId: string;
+  scope: 'daily' | 'weekly';
+  text: string;
+  target: number;
+  before: number;
+  after: number;
+  done: boolean;
+  reward: QuestReward;
+  totalsBefore: { coins: number; level: number; xp: number };
+}
+
+export type AchievementStrength = 'normal' | 'hard' | 'very_hard';
+
+export interface AchievementRevealData {
+  id: number;
+  kind: 'achievement';
+  achievementId: string;
+  tab: 'general' | 'heroes' | 'rare';
+  text: string;
+  strength: AchievementStrength;
+  step: number | null; // careers only: the step reached, from 1
+  stepTarget: number | null;
+  shards: number;
+  totalsBefore: { shards: number };
+  hero?: string;
+}
+
+// The day-one credit for play before achievements existed: one plaque, no strength
+// One step the day-one credit paid, as the plaque lists it ("Win battles: 1,000" +80)
+export interface SummaryLine {
+  id: string; // '<achievement id>:<step>', e.g. 'g_wins:4'
+  label: string;
+  shards: number;
+}
+
+export interface SummaryRevealData {
+  id: number;
+  kind: 'summary';
+  steps: number;
+  shards: number;
+  // In the order paid; missing on a reveal stored before the lines existed (show the plaque without the list)
+  lines?: SummaryLine[];
+  totalsBefore: { shards: number };
+}
+
+export type Reveal = QuestRevealData | AchievementRevealData | SummaryRevealData;
+
+export interface RevealsMessage {
+  reveals: Reveal[];
+  totals: { coins: number; level: number; xp: number; shards: number };
+}
+
+// One thing that paid coins at the end of a battle ("Win, 2 heroes alive" +4); bonus lines show in gold
+export interface CoinLine {
+  label: string;
+  coins: number;
+  bonus: boolean;
+}
+
+// GET /api/achievements (with `success`)
+export interface AchievementView {
+  id: string;
+  text: string;
+  kind: 'career' | 'hard' | 'very_hard';
+  hero?: string;
+  owned?: boolean; // hero lines only
+  steps?: number[]; // careers only: each step's target
+  value?: number; // careers only: how far along
+  done: boolean;
+  shards: number; // a career's next step (0 when all are done), or the feat's pay
+}
+
+export interface AchievementsView {
+  tabs: { general: AchievementView[]; heroes: AchievementView[]; rare: AchievementView[] };
+  stepsDone: number;
+  stepsTotal: number;
+  shardsEarned: number;
 }
 
 export interface OnlinePlayer {
@@ -347,6 +432,8 @@ export interface SocketEvents {
   'send-message': (data: { targetUserId: number; message: string }) => void;
   'get-messages': (data: { targetUserId: number; limit?: number }) => void;
   'get-quests': () => void;
+  'get-reveals': () => void;
+  'reveals-seen': (data: { ids: number[] }) => void;
 
   // Spectator events
   'get-spectatable-games': () => void;
@@ -391,10 +478,11 @@ export interface SocketEvents {
   'error': (data: { message: string }) => void;
   'survival-state-response': (data: { state: { wins: number; losses: number; usedHeroes: string[]; isActive: boolean } }) => void;
   'survival-state-update': (data: { type: 'win' | 'loss' | 'reset'; state: { wins: number; losses: number; usedHeroes: string[]; isActive: boolean }; message: string; victoryPoints?: number }) => void;
-  'victory-points-update': (data: { type?: string; pointsAwarded?: number; totalVictoryPoints?: number; gameMode?: string; message?: string; oldVictoryPoints?: number; newVictoryPoints?: number; victoryPointsGained?: number }) => void;
+  'victory-points-update': (data: { type?: string; gameId?: string; pointsAwarded?: number; totalVictoryPoints?: number; gameMode?: string; message?: string; oldVictoryPoints?: number; newVictoryPoints?: number; victoryPointsGained?: number; lines?: CoinLine[] }) => void;
   'xp-update': (data: { xpGained: number; newXP: number; newLevel: number; leveledUp: boolean; message: string; vpGained?: number; oldLevel?: number; levelsGained?: number }) => void;
   'tutorial-skipped': (data: { newXP: number; newLevel: number; newVictoryPoints: number }) => void;
   'quests-update': (data: QuestsUpdate) => void;
+  'reveals': (data: RevealsMessage) => void;
   'game-surrendered': (data: { success: boolean; gameId: string; winner: string; surrenderedBy: string; gameState: GameState }) => void;
   'draft-abandoned': (data: { message: string; isOpponent?: boolean }) => void;
   'abandon-draft-result': (data: { success: boolean; message?: string }) => void;

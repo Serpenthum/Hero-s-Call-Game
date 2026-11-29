@@ -1028,6 +1028,42 @@
   opacity: 0.6;
 }
 
+/* "Craft holographic" is too long to share a line with its price in this panel, so the price goes under it */
+.binder .binder-craft-btn--holo {
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 14px 7px;
+}
+
+.binder-craft-btn--holo .binder-craft-price {
+  align-self: stretch;
+  justify-content: center;
+  padding: 5px 0 0;
+  border-top: 1px solid color-mix(in srgb, var(--mode-ink) 40%, transparent);
+  border-left: 0;
+  font-size: 0.9em;
+}
+
+/* Short of shards: grey as a disabled Craft is, but it still takes a tap, which says "Not enough shards." */
+.binder .binder-craft-btn.is-off,
+.binder .binder-craft-btn.is-off:hover {
+  border-color: var(--brass-dim);
+  background: var(--leather);
+  box-shadow: none;
+  color: var(--bone-dim);
+  filter: none;
+  cursor: not-allowed;
+}
+
+.binder-craft-btn.is-off .binder-craft-price {
+  border-top-color: var(--brass-dim);
+}
+
+.binder-craft-btn.is-off .shard-icon {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
 .binder-craft-note {
   color: var(--bone);
   font-size: 15px;
@@ -1178,10 +1214,13 @@
   .binder-craft-ask { font-size: 38px; }
   .binder-craft-ask .shard-icon { width: 30px; height: 30px; }
   .binder-craft-price .shard-icon { width: 28px; height: 28px; }
+  .binder .binder-craft-btn--holo { gap: 7px; padding: 11px 20px 10px; }
+  .binder-craft-btn--holo .binder-craft-price { padding-top: 7px; }
   .binder-craft-note .shard-icon { width: 18px; height: 18px; }
   .binder-craft-short b .shard-icon { width: 20px; height: 20px; }
-  .binder-craft-done h3 { font-size: 68px; }
-  .binder-craft-done p { font-size: 21px; }
+  /* The base rules for these two come later in the file, so these name the panel to win */
+  .binder-craft .binder-craft-done h3 { font-size: 68px; }
+  .binder-craft .binder-craft-done p { font-size: 21px; }
   .binder-spark { width: 8px; height: 8px; margin: -4px; }
   .binder-fly { --fly: 28px; }
   .binder-craft-row .ui-btn { min-height: 58px; padding: 0 20px; font-size: 20px; }
@@ -1315,6 +1354,38 @@
   background-position: 130% 0;
 }
 
+/* A holographic craft's ending (docs/superpowers/specs/2026-11-28-quests-achievements-mockup.html, "The forge ends
+   holographic"): after the strike the face is lit in the foil's colours and a band of light crosses it, then it
+   settles to the card's own foil. Clipped to the card's face: nothing coloured round the card. */
+.binder-forge > .binder-forge-foil {
+  z-index: 3;
+  overflow: hidden;
+  background: linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--holo-pink) 40%, transparent),
+    color-mix(in srgb, var(--holo-yellow) 34%, transparent) 26%,
+    color-mix(in srgb, var(--holo-mint) 34%, transparent) 50%,
+    color-mix(in srgb, var(--holo-blue) 40%, transparent) 74%,
+    color-mix(in srgb, var(--holo-violet) 38%, transparent)
+  );
+}
+
+.binder-forge-foil i {
+  position: absolute;
+  inset: -10% -60%;
+  background: linear-gradient(
+    115deg,
+    transparent 37%,
+    color-mix(in srgb, var(--holo-pink) 55%, transparent) 42%,
+    color-mix(in srgb, var(--holo-yellow) 70%, transparent) 46%,
+    color-mix(in srgb, var(--card-white) 85%, transparent) 50%,
+    color-mix(in srgb, var(--holo-mint) 70%, transparent) 54%,
+    color-mix(in srgb, var(--holo-blue) 55%, transparent) 58%,
+    transparent 63%
+  );
+  transform: translateX(-42%);
+}
+
 /* Where the shards and sparks fly: over the large view and the balance */
 .binder-fx {
   position: absolute;
@@ -1430,6 +1501,15 @@
     align-items: center;
     justify-content: center;
     gap: 8px 14px;
+  }
+
+  /* The holographic craft panel is taller than that row: the card gives it room, so the two fit one over the other */
+  .binder-large:has(.binder-craft--owned) .binder-large-card.hero-card.hero-layout-card {
+    --card-w: min(var(--iw), calc(100cqw - 32px), calc((100cqh - var(--safe-top) - var(--safe-bottom) - 380px) * 260 / 391));
+  }
+
+  .binder-craft--owned {
+    width: min(300px, calc(100cqw - 32px));
   }
 }
 

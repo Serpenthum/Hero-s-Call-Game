@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, Suspense } from 'react';
 import { socketService } from './socketService';
-import { GameState, Player, Hero, Quest, PendingQuestReward } from './types';
+import { GameState, Player, Hero, QuestView, Reveal, CoinLine } from './types';
 import GameLobby from './components/GameLobby';
 import SurvivalBattleTransition from './components/SurvivalBattleTransition';
 import LoginPage from './components/LoginPage';
@@ -13,6 +13,7 @@ import DraftReveal from './components/draft/DraftReveal';
 import { shouldPlayReveal } from './draft/draftRules';
 import { revealOnPhase, revealPhase, setupSeen } from './draft/revealRules';
 import { markLobbyArrival, matchFoundPlayers } from './lobby/lobbyRules';
+import { displayTotals, questsOf, type Totals } from './lobby/revealOrder';
 import InstallHint from './install/InstallHint';
 import { CardReaderProvider } from './cards/CardReader';
 import RegisterPage from './components/RegisterPage';
@@ -44,7 +45,8 @@ import { SearchCancels } from './lobby/searchCancels';
 import { lazyWithReload } from './app/lazyWithReload';
 import AppErrorBoundary from './app/AppErrorBoundary';
 import { tutorialStageOnRestore, tutorialBattleFinished } from './app/tutorialResume';
-import { rewardsFromXPUpdate } from './app/battleRewards';
+import { questPaidLast, rewardsFromXPUpdate, withSurvivalBonus, type ShownRewards } from './app/battleRewards';
+import { REVEALS_WAIT_MS } from './lobby/revealTimings';
 
 // Code-split screens reload the page once if their chunk is gone after a deploy (see lazyWithReload)
 const DraftPhase = lazyWithReload(() => import('./components/DraftPhase'));
@@ -140,8 +142,23 @@ function App() {
     return stored ? parseInt(stored, 10) : 0;
   };
 
-  const [quests, setQuests] = useState<Quest[]>([]);
-  const [pendingQuestReward, setPendingQuestReward] = useState<PendingQuestReward | null>(null);
+  const [quests, setQuests] = useState<{
+    daily: QuestView[];
+    weekly: QuestView | null;
+    dailyResetAt: string | null;
+    weeklyResetAt: string | null;
+  }>({ daily: [], weekly: null, dailyResetAt: null, weeklyResetAt: null });
+  // Paid already, not played yet (in the server's order; the lobby plays them in orderReveals' order)
+  const [reveals, setReveals] = useState<Reveal[]>([]);
+  const revealsRef = useRef(reveals);
+  revealsRef.current = reveals;
+  // From a battle's end until the server's list of reveals arrives: the top bar's totals from before the battle
+  // (its rewards already include the quest pay a reveal has yet to play). The lobby lets go after REVEALS_WAIT_MS.
+  const [revealsHold, setRevealsHold] = useState<Totals | null>(null);
+  // The lobby has played these and told the server; drop them so a later lobby visit never replays them
+  const handleRevealsSeen = useCallback((ids: number[]) => {
+    setReveals(prev => prev.filter(reveal => !ids.includes(reveal.id)));
+  }, []);
 
   // A refresh in this tab logs straight back in (the socket then rejoins any battle in progress)
   const [restoredSession] = useState(() => {
@@ -291,7 +308,47 @@ function App() {
     newVictoryPoints: number;
     victoryPointsGained: number;
     leveledUp: boolean;
+    coinLines?: CoinLine[]; // each thing that paid coins; missing from old servers
+    gameId?: string | null; // the battle these rewards are for
+    survivalBonus?: boolean; // that battle's Survival bonus is already in
   } | null>(null);
+  // The latest battle this tab has seen. A new one starts with an empty rewards box, so no battle's coins show
+  // in another's (Survival's matches between run ends send no XP message to replace it)
+  const rewardsGameRef = useRef<string | null>(null);
+  const currentGameId = state.gameState?.id;
+  useEffect(() => {
+    if (currentGameId && currentGameId !== rewardsGameRef.current) {
+      rewardsGameRef.current = currentGameId;
+      setRewardsData(null);
+    }
+  }, [currentGameId]);
+
+  // What the end screen shows: the rewards with the quest pay still to reveal counted as paid last, so it ends on
+  // the totals the lobby's top bar opens with and nothing goes down on the way there. A battle's box waits for the
+  // server's list of reveals (an old server never sends one: REVEALS_WAIT_MS); a box already showing keeps its
+  // values while a later message (a Survival bonus) waits for the list again.
+  const [rewardsWait, setRewardsWait] = useState(false);
+  const [endRewards, setEndRewards] = useState<ShownRewards | null>(null);
+  // The battle's level-up sound plays once the box knows whether the battle's own XP crossed the level
+  const levelSoundDue = useRef(false);
+  useEffect(() => {
+    if (!rewardsWait) return;
+    const timer = window.setTimeout(() => setRewardsWait(false), REVEALS_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [rewardsWait]);
+  useEffect(() => {
+    if (!rewardsData) {
+      setEndRewards(null);
+      return;
+    }
+    if (rewardsWait) return;
+    const shown = questPaidLast(rewardsData, reveals);
+    setEndRewards(shown);
+    if (levelSoundDue.current) {
+      levelSoundDue.current = false;
+      if (shown.leveledUp) playRewardSounds({ leveledUp: true });
+    }
+  }, [rewardsData, reveals, rewardsWait]);
 
   // Save Victory Points to localStorage whenever it changes
   useEffect(() => {
@@ -995,15 +1052,26 @@ function App() {
       }));
     });
 
+    // A battle's rewards are in: hold the top bar at the totals from before them (less any reveal still unplayed)
+    // and ask for the reveals now, so the list is normally here before the lobby opens
+    const holdForReveals = (prev: AppState) => {
+      const before = displayTotals(
+        { coins: prev.victoryPoints, level: prev.user?.level || 1, xp: prev.user?.xp || 0 }, revealsRef.current);
+      setRevealsHold(hold => hold ?? before);
+    };
+
     socket.on('victory-points-update', (data) => {
       console.log('🏆 Received victory points update:', data);
+      socketService.getReveals();
+      setRewardsWait(true);
       setState(prev => {
+        holdForReveals(prev);
         const oldVP = prev.victoryPoints;
         const newVP = data.totalVictoryPoints;
         const vpGained = data.pointsAwarded || (newVP - oldVP);
         
-        // Update rewards data with VP information
-        setRewardsData(prevRewards => ({
+        // Update rewards data with VP information (Survival's bonus coins are added to it by the listener below)
+        if (data.type !== 'survival_bonus') setRewardsData(prevRewards => ({
           oldXP: prevRewards?.oldXP || prev.user?.xp || 0,
           newXP: prevRewards?.newXP || prev.user?.xp || 0,
           xpGained: prevRewards?.xpGained || 0,
@@ -1012,7 +1080,8 @@ function App() {
           oldVictoryPoints: oldVP,
           newVictoryPoints: newVP,
           victoryPointsGained: vpGained,
-          leveledUp: prevRewards?.leveledUp || false
+          leveledUp: prevRewards?.leveledUp || false,
+          coinLines: data.lines
         }));
         
         return {
@@ -1031,12 +1100,18 @@ function App() {
 
     socket.on('xp-update', (data) => {
       console.log('⭐ Received XP update:', data);
+      socketService.getReveals();
+      setRewardsWait(true);
       setState(prev => {
+        holdForReveals(prev);
         const oldXP = prev.user?.xp || 0;
         const oldLevel = prev.user?.level || 1;
         
         // XP for this battle; its coins come from the 'victory-points-update' that follows
-        setRewardsData(rewardsFromXPUpdate(data, { xp: oldXP, level: oldLevel, victoryPoints: prev.victoryPoints }));
+        setRewardsData({
+          ...rewardsFromXPUpdate(data, { xp: oldXP, level: oldLevel, victoryPoints: prev.victoryPoints }),
+          gameId: rewardsGameRef.current,
+        });
         
         return {
           ...prev,
@@ -1058,12 +1133,21 @@ function App() {
         // Level up from login with existing XP
         console.log(`🎉 LEVEL UP! You are now Level ${data.newLevel}! (+${data.vpGained} VP)`);
       }
-      playRewardSounds({ leveledUp: !!data.leveledUp });
+      // A battle's level up sounds with its box, once the reveals say whether the battle's XP crossed it (a quest's
+      // XP crossing it is the lobby reveal's level up); a level up at sign-in sounds at once
+      if (data.xpGained) levelSoundDue.current = true;
+      else playRewardSounds({ leveledUp: !!data.leveledUp });
     });
 
     socket.on('victory-points-update', (data) => {
       console.log('🏆 Received Victory Points update:', data);
       setState(prev => {
+        // Survival's first-win and streak coins come after the run's own rewards: add them, don't replace
+        if (data.type === 'survival_bonus') {
+          setRewardsData(prevRewards => withSurvivalBonus(prevRewards, data,
+            { xp: prev.user?.xp || 0, level: prev.user?.level || 1 }, rewardsGameRef.current));
+          return { ...prev, victoryPoints: data.newVictoryPoints ?? prev.victoryPoints };
+        }
         // Update rewards data with VP information
         setRewardsData(prevRewards => ({
           ...prevRewards,
@@ -1075,7 +1159,9 @@ function App() {
           oldVictoryPoints: data.oldVictoryPoints,
           newVictoryPoints: data.newVictoryPoints,
           victoryPointsGained: data.victoryPointsGained,
-          leveledUp: prevRewards?.leveledUp || false
+          leveledUp: prevRewards?.leveledUp || false,
+          coinLines: data.lines,
+          gameId: rewardsGameRef.current
         }));
         
         return {
@@ -1097,9 +1183,12 @@ function App() {
     });
 
     socket.on('quests-update', (data) => {
-      setQuests(data.quests);
+      const { daily, weekly } = questsOf(data);
+      setQuests({ daily, weekly, dailyResetAt: data.dailyResetAt ?? null, weeklyResetAt: data.weeklyResetAt ?? null });
 
-      if (data.completed.length > 0) {
+      // Only an old server sends finished quests here (a new one sends them as pending reveals): the totals move
+      // on, with no reveal to play
+      if (data.completed && data.completed.length > 0) {
         setState(prev => ({
           ...prev,
           victoryPoints: data.newVictoryPoints ?? prev.victoryPoints,
@@ -1109,18 +1198,21 @@ function App() {
             level: data.newLevel ?? prev.user.level
           } : prev.user
         }));
-
-        setPendingQuestReward(prev => ({
-          completed: [...(prev?.completed || []), ...data.completed],
-          xpGained: (prev?.xpGained || 0) + (data.xpGained || 0),
-          vpGained: (prev?.vpGained || 0) + (data.vpGained || 0),
-          // Keep the earliest snapshot so several wins before the lobby collapse into one reveal.
-          oldXP: prev?.oldXP ?? data.oldXP ?? 0,
-          oldLevel: prev?.oldLevel ?? data.oldLevel ?? 1,
-          oldVictoryPoints: prev?.oldVictoryPoints ?? data.oldVictoryPoints ?? 0,
-          leveledUp: (prev?.leveledUp || false) || !!data.leveledUp
-        }));
       }
+    });
+
+    // The reveals not seen yet, with the account's totals now (these override a pack or craft reply's shards,
+    // which leave out an achievement step that purchase paid). An old server never sends this: nothing to play.
+    socket.on('reveals', (data) => {
+      setReveals(data.reveals || []);
+      setRevealsHold(null);
+      setRewardsWait(false);
+      const { coins, level, xp, shards } = data.totals;
+      setState(prev => ({
+        ...prev,
+        victoryPoints: coins,
+        user: prev.user ? { ...prev.user, victory_points: coins, level, xp, shards } : prev.user
+      }));
     });
 
     socket.on('authentication-success', (data) => {
@@ -1803,7 +1895,7 @@ function App() {
           onCancelSearch={handleCancelSurvivalSearch}
           isSearchingForMatch={isSearchingForSurvivalMatch}
           user={state.user}
-          rewardsData={rewardsData || undefined}
+          rewardsData={endRewards || undefined}
         />
       );
     }
@@ -1857,9 +1949,13 @@ function App() {
           gameState={state.gameState}
           onCollectionStateChange={handleCollectionStateChange}
           onFavoritesChange={handleFavoritesChange}
-          quests={quests}
-          pendingQuestReward={pendingQuestReward}
-          onClaimQuestReward={() => setPendingQuestReward(null)}
+          daily={quests.daily}
+          weekly={quests.weekly}
+          weeklyResetAt={quests.weeklyResetAt}
+          reveals={reveals}
+          onRevealsSeen={handleRevealsSeen}
+          revealsHold={revealsHold}
+          onRevealsWaitOver={() => setRevealsHold(null)}
           onShopStateChange={setLobbyShopOpen}
           friends={tutorial.stage === null ? {
             onToggle: handleToggleFriendsOverlay,
@@ -1910,7 +2006,7 @@ function App() {
             spectators={state.spectators}
             timekeeperAbilitySelection={state.timekeeperAbilitySelection}
             onClearTimekeeperSelection={() => setState(prev => ({ ...prev, timekeeperAbilitySelection: undefined }))}
-            rewardsData={rewardsData || undefined}
+            rewardsData={endRewards || undefined}
             onInspectChange={setBattleInspect}
           />
         );
@@ -1965,7 +2061,7 @@ function App() {
             tutorialReveal={tutorial.stage === 'battle' ? tutorialReveal : null}
             timekeeperAbilitySelection={state.timekeeperAbilitySelection}
             onClearTimekeeperSelection={() => setState(prev => ({ ...prev, timekeeperAbilitySelection: undefined }))}
-            rewardsData={rewardsData || undefined}
+            rewardsData={endRewards || undefined}
             onInspectChange={setBattleInspect}
           />
         );

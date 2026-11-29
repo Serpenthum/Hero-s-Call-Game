@@ -1,7 +1,7 @@
 const { v4: uuidv4 } = require('uuid');
 const GameManager = require('./gameManager');
 const { snapshotBattle, buildBattleEvent, classifyCast, heroKey } = require('./battleEvents');
-const { QuestService } = require('./quests');
+const { ProgressService } = require('./progress');
 const { createAuth } = require('./auth');
 const { createShopRouter } = require('./shop');
 const { rollDice, shuffleArray, rig } = require('./utils');
@@ -517,6 +517,17 @@ router.get('/api/player-stats/:userId', async (req, res) => {
   }
 });
 
+// The logged-in account's achievements: each tab, steps done and shards earned (login token required)
+router.get('/api/achievements', auth.requireUser, async (req, res) => {
+  try {
+    const view = await progress.getAchievements(req.userId);
+    res.json({ success: true, ...view });
+  } catch (error) {
+    console.error('Get achievements error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load achievements' });
+  }
+});
+
 // API endpoint to update profile icon
 router.post('/api/update-profile-icon', auth.requireUser, async (req, res) => {
   try {
@@ -597,8 +608,12 @@ router.get('/api/favorite-heroes/:userId', async (req, res) => {
   }
 });
 
+// Quests, bonuses and achievements: the game manager counts every finished battle through it, the shop its packs
+// and crafts
+const progress = new ProgressService({ database, getHeroes });
+
 // Shop API endpoints (see shop.js): login token required, 20 coin one-card pack, crafting for 100 shards
-router.use('/api/shop', createShopRouter({ database, getHeroes, auth }));
+router.use('/api/shop', createShopRouter({ database, getHeroes, auth, progress }));
 
 router.get('/api/heroes', (req, res) => {
   try {
@@ -643,32 +658,12 @@ const gameManager = new GameManager(heroes, database);
 if (timing.reconnectGraceMs) gameManager.reconnectGraceMs = timing.reconnectGraceMs;
 if (timing.reconnectBudgetMs) gameManager.reconnectBudgetMs = timing.reconnectBudgetMs;
 if (timing.reconnectMinMs !== undefined) gameManager.reconnectMinMs = timing.reconnectMinMs;
-const questService = new QuestService(database);
+gameManager.progress = progress;
 
 // The account behind a seat. A player who dropped out has no live socket session any more, but the
 // game manager still knows which account the old socket belonged to.
 function userIdOf(playerId) {
   return userSessions.get(playerId) ?? gameManager.userSessions.get(playerId);
-}
-
-// Friendly-room and gauntlet wins never count toward quests (easy to farm / not in scope).
-async function awardQuestProgress(result, winnerPlayer) {
-  try {
-    const gs = result.gameState;
-    if (!gs || gs.isFriendly || !['draft', 'random', 'survival'].includes(gs.mode)) return;
-    const userId = userIdOf(winnerPlayer.id);
-    if (!userId) return;
-
-    const firstPlayer = gs.firstPlayerIndex !== undefined ? gs.players[gs.firstPlayerIndex] : null;
-    const update = await questService.recordWin(userId, {
-      mode: gs.mode,
-      teamNames: (winnerPlayer.team || []).map(h => h.name),
-      wentSecond: firstPlayer ? firstPlayer.id !== winnerPlayer.id : false
-    });
-    if (update) io.to(winnerPlayer.id).emit('quests-update', update);
-  } catch (err) {
-    console.error('Quest progress update failed:', err.message);
-  }
 }
 
 // Runs a battle action and attaches a `battleEvent` (HP/status diff) for client animations.
@@ -1045,6 +1040,12 @@ async function grantTutorialRewards(userId) {
   // Level-ups already pay coins, so only top up to the fixed reward
   const topUp = Math.max(0, TUTORIAL_REWARD_COINS - (xpUpdate.vpGained || 0));
   if (topUp > 0) await database.updateUserVictoryPoints(userId, topUp);
+  // The tutorial's level-up can reach "Reach level"; a progress failure never fails the reward
+  try {
+    await progress.checkLive(userId);
+  } catch (err) {
+    console.error('Failed to check achievements after the tutorial:', err.message);
+  }
   const after = await database.getUserById(userId);
   return {
     xpGained,
@@ -1152,6 +1153,11 @@ async function handleRegularGameCompletion(result) {
     console.error('❌ Error paying battle coins:', error);
   }
 
+  // Each player's progress (and the day-one credit) is recorded before the win is added to player_stats below,
+  // so the credit never already holds this battle's win (payBattle's coins wait for it too). Never rejects.
+  const progressSettled = gameManager.getProgressSettled(result.gameId);
+  await progressSettled;
+
   // A friend room's opponent is chosen, so a win over a friend who quit at once pays no XP either
   const friendQuitEarly = !!gs.isFriendly && !!payout && Object.values(payout.endings).includes('quit_early');
 
@@ -1190,13 +1196,16 @@ async function handleRegularGameCompletion(result) {
       if (coins && coins.total !== null) {
         const user = await database.getUserById(userId);
         const balance = user ? user.victory_points : coins.total + levelUpCoins;
+        const gained = coins.coins + levelUpCoins; // battle + bonus + level-up coins
         io.to(player.id).emit('victory-points-update', {
           type: isTie ? 'game_tie' : 'game_end',
-          oldVictoryPoints: coins.total - coins.coins, // before this battle paid anything
+          // A quest the battle finished paid during the tally: its coins count as before, for the lobby reveal
+          oldVictoryPoints: balance - gained,
           newVictoryPoints: balance,
-          victoryPointsGained: coins.coins + levelUpCoins,
+          victoryPointsGained: gained,
           totalVictoryPoints: balance,
-          pointsAwarded: coins.coins,
+          pointsAwarded: coins.battleCoins,
+          lines: coins.lines || [],
           gameMode: gs.mode,
           message: friendQuitEarly && ending !== 'quit_early' ?
             'No coins or XP when a friend leaves before any of their heroes fall.' :
@@ -1204,11 +1213,37 @@ async function handleRegularGameCompletion(result) {
         });
       }
 
-      if (isWinner) await awardQuestProgress(result, player);
       console.log(`📡 ${player.name}: ${ending}, +${coins ? coins.coins : 0} coins, +${xpGain} XP`);
     } catch (error) {
       console.error('❌ Error updating player stats for regular game:', error);
     }
+  }
+  await emitQuestLists(progressSettled, players);
+}
+
+// The quest list as the site reads it. `quests` (dailies then weekly) and an empty `completed` are only for pages
+// from before the daily/weekly split; finished quests now come as pending reveals. Those pages read a quest's
+// coins as `reward.vp`, so the old list also carries it (for pages opened before the deploy); `daily` and
+// `weekly` stay exactly as the new site reads them.
+function questsMessage(view) {
+  const quests = [...view.daily, view.weekly].filter(Boolean)
+    .map(q => ({ ...q, reward: { ...q.reward, vp: q.reward.coins } }));
+  return { ...view, quests, completed: [] };
+}
+
+// After a counted battle is settled, each of its players with an account gets a fresh quest list (a battle that
+// does not count settles with no players in it, so nobody is sent one). Never throws.
+async function emitQuestLists(progressSettled, players) {
+  try {
+    const settled = (progressSettled && await progressSettled) || {};
+    for (const player of players) {
+      if (!player || !settled[player.id]) continue;
+      const userId = userIdOf(player.id);
+      if (!userId) continue;
+      io.to(player.id).emit('quests-update', questsMessage(await progress.getQuests(userId)));
+    }
+  } catch (error) {
+    console.error('❌ Error sending quest lists:', error);
   }
 }
 
@@ -1242,12 +1277,50 @@ function emitSurvivalSettlement(socketId, settlement, label) {
   });
 }
 
+// Survival pays its coins per run, but a match win's first-win and streak coins are paid at once (by the tally):
+// tell each player who got any, with their own coin lines. Never throws.
+async function emitSurvivalBonuses(progressSettled, players, gameId) {
+  try {
+    const settled = (progressSettled && await progressSettled) || {};
+    for (const player of players) {
+      const bonus = player && settled[player.id];
+      if (!bonus || !(bonus.bonusCoins > 0)) continue;
+      const userId = userIdOf(player.id);
+      const user = userId ? await database.getUserById(userId) : null;
+      if (!user) continue;
+      const balance = user.victory_points;
+      io.to(player.id).emit('victory-points-update', {
+        type: 'survival_bonus',
+        gameId,
+        gameMode: 'survival',
+        pointsAwarded: 0,
+        victoryPointsGained: bonus.bonusCoins,
+        oldVictoryPoints: balance - bonus.bonusCoins,
+        newVictoryPoints: balance,
+        totalVictoryPoints: balance,
+        lines: bonus.lines || [],
+      });
+    }
+  } catch (error) {
+    console.error('❌ Error sending Survival bonus coins:', error);
+  }
+}
+
 async function checkSurvivalGameCompletion(result) {
   // A finished match changes the run (win/loss, bans, payout) exactly once, however often completion is reported
   const finishedGame = result.success && result.gameState && result.gameState.winner ? gameManager.games.get(result.gameId) : null;
   if (finishedGame) {
     if (finishedGame.survivalSettled) return;
     finishedGame.survivalSettled = true;
+  }
+  // The match's tally (with its first-win and streak coins), read now while the game is surely still there
+  const progressSettled = finishedGame ? gameManager.getProgressSettled(result.gameId) : null;
+  // The match's quest XP lands before the run's XP (the order Random and Draft use): updatePlayerXP reads and
+  // then writes, so two at once on one account could lose one gain. settleProgress never rejects.
+  try {
+    await progressSettled;
+  } catch (error) {
+    console.error('❌ Error waiting for Survival match progress:', error);
   }
 
   console.log('🔍 Checking survival game completion. Result success:', result.success);
@@ -1313,6 +1386,8 @@ async function checkSurvivalGameCompletion(result) {
     });
     
     console.log('📡 Sent survival tie state updates to both players');
+    await emitSurvivalBonuses(progressSettled, [player1, player2], result.gameId);
+    await emitQuestLists(progressSettled, [player1, player2]);
     return;
   }
   
@@ -1345,8 +1420,6 @@ async function checkSurvivalGameCompletion(result) {
         
         // Track hero usage for both players
         if (winnerUserId && !winnerIsSpectator) {
-          await awardQuestProgress(result, winnerPlayer);
-
           // Track hero usage
           for (const hero of winnerPlayer.team) {
             await database.updateHeroUsage(winnerUserId, hero.name);
@@ -1426,6 +1499,8 @@ async function checkSurvivalGameCompletion(result) {
             `Defeat! You now have ${loserState.wins} wins and ${loserState.losses} losses.`
         });
       }
+      await emitSurvivalBonuses(progressSettled, [winnerPlayer, loserPlayer], result.gameId);
+      await emitQuestLists(progressSettled, [winnerPlayer, loserPlayer]);
     } else {
       console.log('❌ Could not find winner or loser player in game state');
     }
@@ -1606,6 +1681,9 @@ io.on('connection', (socket) => {
       return;
     }
     if (userId) {
+      // The day-one credit, queued before anything else on this login can read or add to the stats (a rejoined
+      // battle's result waits behind it). Not awaited by the reply.
+      progress.ensureBackfill(userId).catch(err => console.error('Failed to credit old progress:', err.message));
       // Check if user is already connected from another socket
       if (loggedInUsers.has(userId)) {
         const existingSocketId = loggedInUsers.get(userId);
@@ -2503,9 +2581,44 @@ io.on('connection', (socket) => {
     const userId = userSessions.get(socket.id);
     if (!userId) return;
     try {
-      socket.emit('quests-update', { quests: await questService.getQuests(userId), completed: [] });
+      socket.emit('quests-update', questsMessage(await progress.getQuests(userId)));
     } catch (err) {
       console.error('Failed to load quests:', err.message);
+    }
+  });
+
+  // The reveals this account has not seen yet (on any device), with the account's totals now
+  socket.on('get-reveals', async () => {
+    const userId = userSessions.get(socket.id);
+    if (!userId) return;
+    try {
+      const reveals = await progress.getReveals(userId);
+      const user = await database.getUserById(userId);
+      socket.emit('reveals', {
+        reveals,
+        totals: {
+          coins: (user && user.victory_points) || 0,
+          level: (user && user.level) || 1,
+          xp: (user && user.xp) || 0,
+          shards: (user && user.shards) || 0,
+        },
+      });
+    } catch (err) {
+      console.error('Failed to load reveals:', err.message);
+    }
+  });
+
+  // Reveals the site has played: deleted for every device. Only this account's rows; anything but a whole number
+  // is ignored.
+  socket.on('reveals-seen', async (data) => {
+    const userId = userSessions.get(socket.id);
+    if (!userId) return;
+    const ids = (data && Array.isArray(data.ids) ? data.ids : []).filter(id => Number.isInteger(id));
+    if (ids.length === 0) return;
+    try {
+      await progress.markSeen(userId, ids);
+    } catch (err) {
+      console.error('Failed to mark reveals seen:', err.message);
     }
   });
   socket.on('get-survival-state', async () => {

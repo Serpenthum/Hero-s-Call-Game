@@ -1,0 +1,601 @@
+/* The achievement plaque in the lobby, after the owner-approved mockup
+   (docs/superpowers/specs/2026-11-28-quests-achievements-mockup.html, states a-normal, a-hard, a-vhard, a-queue
+   and all, and day-one-small, day-one-big and day-one-most). Three strengths, each clearly more than the last:
+     a step        a brass plaque drops in under the top bar, its medal is stamped, light crosses it;
+     a hard feat   the lobby dims, a wheel of light turns, a bigger ember-lit plaque is stamped down in the
+                   middle of the screen with an ember ring;
+     a very hard   dark; a point of light opens into a flare; a tall plate slams down and shakes, two rings and
+     feat          two wheels of light, its medal rides the top edge and beats.
+   The day-one summary (what past play had already earned) is as strong as a hard feat: its plaque lists a line
+   for each step paid, in two columns when there are many; the lines tick in while its total counts up.
+   Then the shards burst out, hang and stream into the Binder tile, which answers (lobby/shardFlight.ts makes and
+   moves those pieces, and the sparks and embers); the plaque and its light go while they are on their way.
+   Everything moves by transform and opacity only, and all of it is laid over the lobby: nothing here changes the
+   size of anything in it.
+   Times come from lobby/revealTimings.ts (AchievementReveal.tsx hands them over as --a-* custom properties).
+   Animations off or reduced motion: the plaque stands still, the lobby dimmed behind the bigger ones. */
+
+/* --k: everything is 1.6 times larger on a computer than on a sideways phone, as in the mockup */
+.ach-reveal {
+  --k: 1.6;
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+/* ===== The light behind the bigger ones ===== */
+.ach-scrim {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--card-black) 45%, transparent), color-mix(in srgb, var(--card-black) 80%, transparent));
+}
+.ach-reveal--is-very_hard .ach-scrim {
+  background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--card-black) 62%, transparent), color-mix(in srgb, var(--card-black) 92%, transparent));
+}
+/* The bigger ones take the middle of the screen (the very hard one a little lower: its medal rides its top) */
+.ach-center { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.ach-reveal--is-very_hard .ach-center { top: calc(50% + 14px * var(--k)); }
+.ach-center > * { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+.ach-rays {
+  --ray: calc(420px * var(--k));
+  --o: 0.55;
+  width: var(--ray);
+  height: var(--ray);
+  margin: calc(var(--ray) / -2) 0 0 calc(var(--ray) / -2);
+  border-radius: 50%;
+  opacity: 0;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--pack-glow) 60%, transparent) 0 5deg, transparent 5deg 18deg);
+  -webkit-mask: radial-gradient(circle, var(--card-black) 10%, color-mix(in srgb, var(--card-black) 45%, transparent) 34%, transparent 68%);
+  mask: radial-gradient(circle, var(--card-black) 10%, color-mix(in srgb, var(--card-black) 45%, transparent) 34%, transparent 68%);
+}
+.ach-reveal--is-very_hard .ach-rays { --ray: calc(620px * var(--k)); --o: 0.7; }
+.ach-reveal--is-very_hard .ach-rays--b {
+  --o: 0.5;
+  background: repeating-conic-gradient(from 9deg, color-mix(in srgb, var(--ember-hi) 60%, transparent) 0 3deg, transparent 3deg 24deg);
+}
+.ach-bloom {
+  --b: calc(360px * var(--k));
+  --o: 0.4;
+  width: var(--b);
+  height: var(--b);
+  margin: calc(var(--b) / -2) 0 0 calc(var(--b) / -2);
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(1.2);
+  background: radial-gradient(circle, color-mix(in srgb, var(--pack-light) 95%, transparent), color-mix(in srgb, var(--ember-glow) 50%, transparent) 28%, transparent 66%);
+}
+.ach-flare {
+  --f: calc(560px * var(--k));
+  width: var(--f);
+  height: calc(4px * var(--k));
+  margin: calc(-2px * var(--k)) 0 0 calc(var(--f) / -2);
+  border-radius: 50%;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--pack-light) 35%, var(--card-white) 50%, var(--pack-light) 65%, transparent);
+}
+.ach-ring {
+  --ring: calc(120px * var(--k));
+  width: var(--ring);
+  height: var(--ring);
+  margin: calc(var(--ring) / -2) 0 0 calc(var(--ring) / -2);
+  border: 3px solid var(--ember-hi);
+  border-radius: 50%;
+  opacity: 0;
+  box-shadow: 0 0 14px var(--ember-glow), inset 0 0 14px var(--ember-glow);
+}
+.ach-reveal--is-very_hard .ach-ring { border-color: var(--pack-glow); }
+.ach-reveal--is-very_hard .ach-ring--b { border-color: var(--ember-hi); }
+
+/* ===== The plaque ===== */
+.ach-pos { transform: translate(-50%, -50%); }
+/* A step's plaque hangs from its top edge, under the top bar, over the middle of the table (--ach-x, from
+   AchievementReveal.tsx), and never off the screen */
+.ach-reveal--is-normal .ach-center {
+  --ach-half: calc(min(310px * var(--k), 100vw - 16px) / 2 + 8px);
+  left: clamp(var(--ach-half), var(--ach-x, 50%), 100% - var(--ach-half));
+  top: calc(var(--lobby-bar-h) + var(--safe-top) + 14px * var(--k));
+}
+.ach-reveal--is-normal .ach-pos { transform: translate(-50%, 0); }
+
+.ach-plaque {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(10px * var(--k));
+  box-sizing: border-box;
+  width: calc(310px * var(--k));
+  max-width: calc(100vw - 16px);
+  padding: calc(8px * var(--k)) calc(12px * var(--k)) calc(8px * var(--k)) calc(9px * var(--k));
+  color: var(--bone);
+  text-align: left;
+  background: radial-gradient(ellipse at 50% 0, var(--leather-hi), var(--walnut) 85%);
+  border: 1px solid var(--brass);
+  border-radius: 8px;
+  box-shadow:
+    inset 0 0 0 3px var(--draft-bar-bottom),
+    inset 0 0 0 4px var(--brass-dim),
+    0 12px 28px color-mix(in srgb, var(--card-black) 75%, transparent);
+}
+.ach-clip { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.ach-glint {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 34%;
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--card-white) 34%, transparent), transparent);
+  transform: translateX(-130%);
+}
+.ach-medal {
+  flex: none;
+  width: calc(42px * var(--k));
+  height: calc(42px * var(--k));
+  filter: drop-shadow(0 3px 4px var(--shade));
+}
+.ach-medal svg { display: block; width: 100%; height: 100%; }
+/* The medals' two paints: an empty drawing that takes no room */
+.ach-paints { position: absolute; }
+.ach-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ach-line { display: block; }
+.ach-plaque-kicker { font: italic 400 calc(14px * var(--k)) / 1.1 var(--font-label); color: var(--brass-hi); }
+.ach-plaque-name { font: 500 calc(20px * var(--k)) / 1.05 var(--font-display); color: var(--bone); text-wrap: balance; }
+.ach-plaque-sub { margin-top: calc(2px * var(--k)); font: 400 calc(13px * var(--k)) / 1.15 var(--font-ui); color: var(--bone-dim); }
+.ach-plaque-shards {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: calc(4px * var(--k));
+  font: 800 calc(17px * var(--k)) / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--shard-hot);
+}
+.ach-plaque-shards .shard-icon {
+  width: calc(22px * var(--k));
+  height: calc(22px * var(--k));
+  vertical-align: 0;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--shard) 70%, transparent));
+}
+/* The shard stands for the word on the two smaller plaques (it is still read out) */
+.ach-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* A hard feat: bigger, ember-lit, bright corners */
+.ach-plaque--hard,
+.ach-plaque--very_hard,
+.ach-plaque--summary { border: 2px solid var(--brass-hi); }
+.ach-plaque--hard {
+  gap: calc(12px * var(--k));
+  width: calc(390px * var(--k));
+  padding: calc(12px * var(--k)) calc(16px * var(--k)) calc(12px * var(--k)) calc(12px * var(--k));
+}
+.ach-plaque--hard,
+.ach-plaque--summary {
+  box-shadow:
+    inset 0 0 0 3px var(--draft-bar-bottom),
+    inset 0 0 0 4px var(--ember),
+    0 16px 34px color-mix(in srgb, var(--card-black) 80%, transparent),
+    0 0 34px color-mix(in srgb, var(--ember-glow) 40%, transparent);
+}
+.ach-plaque--hard .ach-medal { width: calc(60px * var(--k)); height: calc(60px * var(--k)); }
+.ach-plaque--hard .ach-plaque-kicker { font-size: calc(15px * var(--k)); color: var(--ember-hi); }
+.ach-plaque--hard .ach-plaque-name { font-size: calc(23px * var(--k)); }
+.ach-plaque--hard .ach-plaque-shards { font-size: calc(21px * var(--k)); }
+.ach-plaque--hard .ach-plaque-shards .shard-icon { width: calc(28px * var(--k)); height: calc(28px * var(--k)); }
+.ach-plaque--hard::before,
+.ach-plaque--hard::after,
+.ach-plaque--summary::before,
+.ach-plaque--summary::after,
+.ach-plaque--very_hard::before,
+.ach-plaque--very_hard::after {
+  content: "";
+  position: absolute;
+  width: calc(16px * var(--k));
+  height: calc(16px * var(--k));
+  border: 3px solid var(--pack-glow);
+  pointer-events: none;
+}
+.ach-plaque--hard::before,
+.ach-plaque--summary::before,
+.ach-plaque--very_hard::before { top: -3px; left: -3px; border-right: 0; border-bottom: 0; border-radius: 8px 0 0; }
+.ach-plaque--hard::after,
+.ach-plaque--summary::after,
+.ach-plaque--very_hard::after { right: -3px; bottom: -3px; border-top: 0; border-left: 0; border-radius: 0 0 8px; }
+
+/* A very hard feat: the big one. A tall plate with the medal riding its top edge. */
+.ach-plaque--very_hard {
+  flex-direction: column;
+  gap: calc(6px * var(--k));
+  width: calc(410px * var(--k));
+  padding: calc(40px * var(--k)) calc(20px * var(--k)) calc(14px * var(--k));
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 0, color-mix(in srgb, var(--ember) 38%, var(--leather-hi)), var(--walnut) 62%, var(--draft-bar-bottom));
+  box-shadow:
+    inset 0 0 0 3px var(--draft-bar-bottom),
+    inset 0 0 0 5px var(--ember),
+    inset 0 0 0 6px var(--brass-dim),
+    0 20px 44px color-mix(in srgb, var(--card-black) 85%, transparent),
+    0 0 60px color-mix(in srgb, var(--ember-glow) 55%, transparent);
+}
+.ach-plaque--very_hard .ach-medal {
+  position: absolute;
+  left: 50%;
+  top: calc(-44px * var(--k));
+  width: calc(84px * var(--k));
+  height: calc(84px * var(--k));
+  margin-left: calc(-42px * var(--k));
+}
+.ach-plaque--very_hard .ach-body { flex: none; align-self: stretch; align-items: center; }
+.ach-plaque--very_hard .ach-plaque-kicker {
+  display: inline-block;
+  padding: calc(2px * var(--k)) calc(14px * var(--k)) calc(3px * var(--k));
+  font-size: calc(15px * var(--k));
+  color: var(--pack-light);
+  background: linear-gradient(var(--ember-hi), var(--ember));
+  border: 1px solid var(--pack-glow);
+  border-radius: 3px;
+  box-shadow: 0 2px 6px var(--shade);
+}
+.ach-plaque--very_hard .ach-plaque-name {
+  margin-top: calc(6px * var(--k));
+  font-size: calc(29px * var(--k));
+  font-weight: 600;
+  color: var(--pack-light);
+  text-shadow: 0 2px 0 var(--card-black), 0 0 18px color-mix(in srgb, var(--ember-glow) 60%, transparent);
+}
+.ach-plaque--very_hard .ach-plaque-sub { font-size: calc(14px * var(--k)); }
+.ach-plaque--very_hard .ach-plaque-shards {
+  gap: calc(7px * var(--k));
+  margin-top: calc(4px * var(--k));
+  padding: calc(5px * var(--k)) calc(16px * var(--k)) calc(5px * var(--k)) calc(10px * var(--k));
+  font-size: calc(24px * var(--k));
+  background: color-mix(in srgb, var(--card-black) 45%, transparent);
+  border: 1px solid var(--shard);
+  border-radius: 999px;
+}
+.ach-plaque--very_hard .ach-plaque-shards .shard-icon { width: calc(30px * var(--k)); height: calc(30px * var(--k)); }
+.ach-plaque--very_hard .ach-word,
+.ach-plaque--summary .ach-word {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  font-size: 0.72em;
+  font-weight: 700;
+  color: var(--shard);
+}
+
+/* ===== The day-one summary: what past play had already earned, one line for each step =====
+   As strong as a hard feat (it shares that plaque's border, ember light and bright corners, above). Its head is
+   the medal beside "Achievements" and the count of steps; under it the list, sunk into the plaque; under that
+   the total. More than six lines go in two columns, filled downwards, on a wider plaque: all twenty there can
+   ever be fit on the smallest sideways phone. */
+.ach-reveal--is-summary .ach-rays { --o: 0.5; }
+.ach-plaque--summary {
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(8px * var(--k));
+  width: calc(350px * var(--k));
+  padding: calc(12px * var(--k)) calc(14px * var(--k));
+}
+.ach-reveal--day-wide .ach-plaque--summary { width: calc(520px * var(--k)); }
+.ach-day-head { display: flex; align-items: center; gap: calc(12px * var(--k)); }
+.ach-plaque--summary .ach-medal { width: calc(50px * var(--k)); height: calc(50px * var(--k)); }
+.ach-plaque--summary .ach-plaque-name { font-size: calc(22px * var(--k)); }
+.ach-day-list {
+  list-style: none;
+  margin: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), auto);
+  gap: calc(1px * var(--k)) calc(26px * var(--k));
+  padding: calc(6px * var(--k)) calc(12px * var(--k));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--card-black) 32%, transparent);
+  box-shadow:
+    inset 0 2px 6px color-mix(in srgb, var(--card-black) 70%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--brass) 25%, transparent);
+}
+.ach-day-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(10px * var(--k));
+  font: 500 calc(13px * var(--k)) / 1.2 var(--font-ui);
+  color: var(--bone);
+  white-space: nowrap;
+}
+.ach-day-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ach-day-label b { font-weight: 700; font-variant-numeric: tabular-nums lining-nums; color: var(--brass-hi); }
+.ach-day-shards {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(3px * var(--k));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--shard-hot);
+}
+.ach-day-shards .shard-icon { width: calc(13px * var(--k)); height: calc(13px * var(--k)); vertical-align: 0; }
+.ach-day-foot { display: flex; justify-content: center; }
+.ach-plaque--summary .ach-plaque-shards {
+  gap: calc(6px * var(--k));
+  padding: calc(4px * var(--k)) calc(16px * var(--k)) calc(4px * var(--k)) calc(10px * var(--k));
+  font-size: calc(22px * var(--k));
+  background: color-mix(in srgb, var(--card-black) 45%, transparent);
+  border: 1px solid var(--shard);
+  border-radius: 999px;
+}
+
+/* ===== The Binder tile lights up blue as shards land in it (the glow is laid over the tile) ===== */
+.binder-tile { position: relative; }
+.lobby-tile-glow {
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--shard);
+  border-radius: 7px;
+  box-shadow: 0 0 16px 3px color-mix(in srgb, var(--shard) 70%, transparent), inset 0 0 12px color-mix(in srgb, var(--shard) 45%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ===== Overlays on the page: sparks, rings, the flying shards, the amount over the Binder tile ===== */
+.shard-fx { --k: 1.6; position: fixed; inset: 0; z-index: 910; overflow: hidden; pointer-events: none; }
+.shard-fx > * { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+.shard-piece {
+  width: var(--sz);
+  height: var(--sz);
+  margin: calc(var(--sz) / -2) 0 0 calc(var(--sz) / -2);
+}
+.shard-piece--shard { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--shard) 80%, transparent)); }
+.shard-piece--shard .shard-icon { display: block; width: 100%; height: 100%; }
+.shard-piece--spark { border-radius: 50%; background: var(--c); box-shadow: 0 0 6px 1px var(--c); }
+.shard-piece--ring { border: 2px solid var(--c); border-radius: 50%; box-shadow: 0 0 8px var(--c); }
+.shard-piece--tilering {
+  width: var(--w);
+  height: var(--h);
+  margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2);
+  border: 2px solid var(--shard);
+  border-radius: 8px;
+  box-shadow: 0 0 12px var(--shard);
+}
+/* "+60" rising out of the Binder tile */
+.shard-gain {
+  display: flex;
+  align-items: center;
+  gap: calc(5px * var(--k));
+  padding: calc(4px * var(--k)) calc(11px * var(--k)) calc(4px * var(--k)) calc(6px * var(--k));
+  font: 800 calc(16px * var(--k)) / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--shard-hot);
+  white-space: nowrap;
+  background: linear-gradient(color-mix(in srgb, var(--leather) 60%, var(--walnut)), var(--draft-bar-bottom));
+  border: 1px solid var(--shard);
+  border-radius: 999px;
+  box-shadow:
+    0 0 0 2px var(--draft-bar-bottom),
+    0 6px 16px color-mix(in srgb, var(--card-black) 70%, transparent),
+    0 0 16px color-mix(in srgb, var(--shard) 45%, transparent);
+}
+.shard-gain--big { font-size: calc(20px * var(--k)); }
+.shard-gain .shard-icon { flex: none; width: 1.25em; height: 1.25em; vertical-align: 0; }
+
+/* A small computer window: narrower than the big plaques at full size */
+@media (max-width: 900px) and (min-height: 501px) {
+  .ach-reveal { --k: 1.2; }
+}
+@media (max-height: 500px) {
+  .ach-reveal { --k: 1; }
+}
+
+/* ===== Animations off, or reduced motion: the plaque stands still, the lobby dimmed behind the bigger ones ===== */
+.ach-reveal--still .ach-scrim { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .ach-scrim { opacity: 1; }
+}
+
+/* ===== Motion ===== */
+@media (prefers-reduced-motion: no-preference) {
+  /* --- A step: drops in under the top bar, the medal is stamped, light crosses it, the amount pops --- */
+  .ach-reveal:not(.ach-reveal--still) .ach-plaque--normal { animation: ach-drop var(--a-plaque-in) ease-out both; }
+  .ach-reveal:not(.ach-reveal--still) .ach-plaque--normal .ach-medal { animation: ach-medal-step var(--a-medal-in) ease-in var(--a-medal-at) both; }
+  .ach-reveal:not(.ach-reveal--still) .ach-plaque--normal .ach-plaque-shards { animation: ach-amount-step var(--a-reward-in) ease-out var(--a-reward-at) both; }
+
+  /* --- Every strength: the lines rise in one after another, and light crosses the plaque --- */
+  .ach-reveal:not(.ach-reveal--still) .ach-line {
+    animation: ach-line var(--a-line-in) ease-out calc(var(--a-lines-at) + var(--i) * var(--a-line-gap)) both;
+  }
+  .ach-reveal:not(.ach-reveal--still) .ach-glint { animation: ach-glint var(--a-glint) ease-in-out var(--a-glint-at) both; }
+
+  /* --- A hard feat: the lobby dims, light turns, the plaque is stamped down with an ember ring --- */
+  .ach-reveal:not(.ach-reveal--still) .ach-scrim { animation: ach-show var(--a-scrim-in) ease-out both; }
+  .ach-reveal:not(.ach-reveal--still) .ach-rays {
+    animation: ach-show var(--a-rays-in) ease-out var(--a-rays-at) both, ach-turn var(--a-rays-turn) linear infinite;
+  }
+  .ach-reveal:not(.ach-reveal--still) .ach-plaque--hard { animation: ach-stamp var(--a-plaque-in) ease-out var(--a-plaque-at) both; }
+  .ach-reveal--is-hard:not(.ach-reveal--still) .ach-ring { animation: ach-ring-hard var(--a-ring) ease-out var(--a-ring-at) forwards; }
+  .ach-reveal:not(.ach-reveal--still) .ach-plaque--hard .ach-medal { animation: ach-medal-hard var(--a-medal-in) ease-in var(--a-medal-at) both; }
+  .ach-reveal:not(.ach-reveal--still) .ach-plaque--hard .ach-plaque-shards { animation: ach-amount-hard var(--a-reward-in) ease-out var(--a-reward-at) both; }
+
+  /* --- The day-one summary: stamped down like a hard feat; its lines tick in one after another (--a-line-step
+         apart, from AchievementReveal.tsx: closer together when there are many), then light crosses the plaque
+         and the total swells --- */
+  .ach-reveal:not(.ach-reveal--still) .ach-plaque--summary { animation: ach-stamp-day var(--a-plaque-in) ease-out var(--a-plaque-at) both; }
+  .ach-reveal--is-summary:not(.ach-reveal--still) .ach-ring { animation: ach-ring-day var(--a-ring) ease-out var(--a-ring-at) forwards; }
+  .ach-reveal:not(.ach-reveal--still) .ach-plaque--summary .ach-medal { animation: ach-medal-day var(--a-medal-in) ease-in var(--a-medal-at) both; }
+  .ach-reveal:not(.ach-reveal--still) .ach-day-line {
+    animation: ach-day-line var(--a-day-line-in) ease-out calc(var(--a-lines-at) + var(--i) * var(--a-line-step)) both;
+  }
+  .ach-reveal:not(.ach-reveal--still) .ach-plaque--summary .ach-plaque-shards { animation: ach-amount-day var(--a-reward-in) ease-out var(--a-reward-at); }
+
+  /* --- A very hard feat: a point of light opens into a flare, the plate slams down and shakes, two rings,
+         a second wheel of light turning the other way, the medal lands and beats, light crosses twice --- */
+  .ach-reveal:not(.ach-reveal--still) .ach-bloom { animation: ach-bloom var(--a-bloom) ease-out var(--a-bloom-at) both; }
+  .ach-reveal:not(.ach-reveal--still) .ach-flare { animation: ach-flare var(--a-flare) ease-out var(--a-flare-at) both; }
+  .ach-reveal:not(.ach-reveal--still) .ach-plaque--very_hard { animation: ach-slam var(--a-plaque-in) ease-in var(--a-plaque-at) both; }
+  .ach-reveal--is-very_hard:not(.ach-reveal--still) .ach-shake { animation: ach-shake var(--a-shake) linear var(--a-shake-at); }
+  .ach-reveal--is-very_hard:not(.ach-reveal--still) .ach-ring { animation: ach-ring-wide var(--a-ring) ease-out var(--a-ring-at) forwards; }
+  .ach-reveal--is-very_hard:not(.ach-reveal--still) .ach-ring--b { animation: ach-ring-wide-b var(--a-ring) ease-out var(--a-ring-2-at) forwards; }
+  .ach-reveal--is-very_hard:not(.ach-reveal--still) .ach-rays--b {
+    animation: ach-show var(--a-rays-2-in) ease-out var(--a-rays-2-at) both, ach-turn var(--a-rays-2-turn) linear infinite reverse;
+  }
+  .ach-reveal:not(.ach-reveal--still) .ach-plaque--very_hard .ach-medal {
+    animation:
+      ach-medal-rare var(--a-medal-in) ease-in var(--a-medal-at) both,
+      ach-beat var(--a-medal-beat) ease-in-out var(--a-medal-beat-at) infinite;
+  }
+  .ach-reveal--is-very_hard:not(.ach-reveal--still) .ach-glint {
+    animation:
+      ach-glint var(--a-glint) ease-in-out var(--a-glint-at) both,
+      ach-glint var(--a-glint) ease-in-out var(--a-glint-2-at) forwards;
+  }
+  .ach-reveal:not(.ach-reveal--still) .ach-plaque--very_hard .ach-plaque-shards { animation: ach-amount-rare var(--a-reward-in) ease-out var(--a-reward-at) both; }
+
+  /* --- The shards are on their way: the plaque and its light go, so the Binder is in plain view --- */
+  .ach-reveal--shards:not(.ach-reveal--still) .ach-plaque {
+    animation: ach-leave var(--a-plaque-out) ease-in var(--a-leave) both;
+  }
+  .ach-reveal--shards:not(.ach-reveal--still) .ach-scrim,
+  .ach-reveal--shards:not(.ach-reveal--still) .ach-bloom { animation: ach-hide var(--a-light-out) ease-in var(--a-light-leave) both; }
+  .ach-reveal--shards:not(.ach-reveal--still) .ach-rays {
+    animation: ach-hide var(--a-light-out) ease-in var(--a-light-leave) both, ach-turn var(--a-rays-turn) linear infinite;
+  }
+  .ach-reveal--shards.ach-reveal--is-very_hard:not(.ach-reveal--still) .ach-rays--b {
+    animation: ach-hide var(--a-light-out) ease-in var(--a-light-leave) both, ach-turn var(--a-rays-2-turn) linear infinite reverse;
+  }
+}
+
+@keyframes ach-drop {
+  0% { transform: translateY(-34px) scale(0.9); opacity: 0; }
+  62% { transform: translateY(4px) scale(1.03); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes ach-stamp {
+  0% { transform: scale(0.5); opacity: 0; }
+  50% { transform: scale(1.1); opacity: 1; }
+  78% { transform: scale(0.975); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes ach-stamp-day {
+  0% { transform: scale(0.5); opacity: 0; }
+  50% { transform: scale(1.08); opacity: 1; }
+  78% { transform: scale(0.98); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes ach-medal-day {
+  0% { transform: scale(2.4) rotate(-30deg); opacity: 0; }
+  60% { transform: scale(0.88); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes ach-day-line {
+  from { transform: translateX(-10px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes ach-amount-day {
+  0%, 100% { transform: scale(1); }
+  33% { transform: scale(1.3); }
+  66% { transform: scale(0.96); }
+}
+@keyframes ach-ring-day {
+  from { transform: scale(0.3); opacity: 1; }
+  to { transform: scale(5); opacity: 0; }
+}
+@keyframes ach-slam {
+  0% { transform: scale(1.9); opacity: 0; }
+  45% { transform: scale(0.93); opacity: 1; }
+  72% { transform: scale(1.035); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes ach-shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-5px, 3px); }
+  40% { transform: translate(4px, -3px); }
+  60% { transform: translate(-3px, 1px); }
+  80% { transform: translate(2px, -1px); }
+}
+@keyframes ach-medal-step {
+  0% { transform: scale(2) rotate(-22deg); opacity: 0; }
+  60% { transform: scale(0.9); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes ach-medal-hard {
+  0% { transform: scale(2.6) rotate(-30deg); opacity: 0; }
+  60% { transform: scale(0.86); opacity: 1; }
+  82% { transform: scale(1.06); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes ach-medal-rare {
+  0% { transform: translateY(-40px) scale(2.4) rotate(-90deg); opacity: 0; }
+  62% { transform: translateY(4px) scale(0.88) rotate(6deg); opacity: 1; }
+  82% { transform: scale(1.08) rotate(-2deg); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes ach-beat {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+@keyframes ach-line {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes ach-glint {
+  from { transform: translateX(-130%); }
+  to { transform: translateX(420%); }
+}
+@keyframes ach-amount-step {
+  0% { transform: scale(0.4); opacity: 0; }
+  60% { transform: scale(1.25); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes ach-amount-hard {
+  0% { transform: scale(0.3); opacity: 0; }
+  55% { transform: scale(1.35); opacity: 1; }
+  80% { transform: scale(0.95); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes ach-amount-rare {
+  0% { transform: scale(0.2); opacity: 0; }
+  50% { transform: scale(1.4); opacity: 1; }
+  78% { transform: scale(0.94); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes ach-show {
+  from { opacity: 0; }
+  to { opacity: var(--o, 1); }
+}
+@keyframes ach-hide {
+  from { opacity: var(--o, 1); }
+  to { opacity: 0; }
+}
+@keyframes ach-turn {
+  to { transform: rotate(360deg); }
+}
+@keyframes ach-ring-hard {
+  from { transform: scale(0.3); opacity: 1; }
+  to { transform: scale(4); opacity: 0; }
+}
+@keyframes ach-ring-wide {
+  from { transform: scale(0.3); opacity: 1; }
+  to { transform: scale(5.5); opacity: 0; }
+}
+@keyframes ach-ring-wide-b {
+  from { transform: scale(0.3); opacity: 1; }
+  to { transform: scale(4.2); opacity: 0; }
+}
+@keyframes ach-bloom {
+  0% { transform: scale(0); opacity: 0; }
+  30% { transform: scale(0.55); opacity: 1; }
+  100% { transform: scale(1.2); opacity: 0.4; }
+}
+@keyframes ach-flare {
+  0% { transform: scaleX(0); opacity: 0; }
+  35% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1.25) scaleY(0.4); opacity: 0; }
+}
+@keyframes ach-leave {
+  from { transform: none; opacity: 1; }
+  to { transform: translateY(-12px) scale(0.96); opacity: 0; }
+}

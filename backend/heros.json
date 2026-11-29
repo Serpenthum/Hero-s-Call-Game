@@ -765,7 +765,7 @@
     "Special": {
       "category": "scaling",
       "name": "Last Stand",
-      "description": "For each fallen ally, Champion gains +1 Defense and deals an extra 1D6 damage.",
+      "description": "For each defeated ally, Champion gains +1 Defense and deals an extra 1D6 damage.",
       "scale_with": "fallen_allies",
       "effects": [
         {
@@ -1060,7 +1060,7 @@
     "Special": {
       "category": "death",
       "name": "Explosion",
-      "description": "When Bomber dies, deal 1D6 damage to its killer.",
+      "description": "When Bomber is defeated, deal 1D6 damage to the hero that defeated it.",
       "trigger": "on_death",
       "effects": [
         {
@@ -1145,7 +1145,7 @@
       {
         "category": "single_target_damage",
         "name": "Soul Harvest",
-        "description": "Deal 1D8 damage. If this kills the target, heal Reaper to full HP.",
+        "description": "Deal 1D8 damage. If this defeats the target, heal Reaper to full HP.",
         "target_type": "single_target",
         "primary_effects": [
           {
@@ -2039,7 +2039,7 @@
     "Special": {
       "category": "reaction",
       "name": "Resurrect",
-      "description": "Once per game: when an ally dies, revive it at half HP.",
+      "description": "Once per game: when an ally is defeated, revive it at half HP.",
       "trigger": "on_ally_death",
       "frequency": "once",
       "effects": [
@@ -2155,7 +2155,7 @@
       {
         "category": "single_target_damage",
         "name": "Incinerate",
-        "description": "Deal 1D6 damage. If this kills the target, deal 1D6 damage to enemies adjacent to it.",
+        "description": "Deal 1D6 damage. If this defeats the target, deal 1D6 damage to enemies adjacent to it.",
         "target_type": "single_target",
         "primary_effects": [
           {
@@ -2299,7 +2299,7 @@
     "Special": {
       "category": "scaling",
       "name": "Collect Weapons",
-      "description": "When any hero dies, Hoarder adds its basic attack dice to its own.",
+      "description": "When any hero is defeated, Hoarder adds its basic attack dice to its own.",
       "trigger": "on_any_death",
       "scale_with": "fallen_heroes",
       "effects": [

@@ -2,6 +2,7 @@
 const { test, beforeEach, afterEach, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const { makeManager, startBattle, hero, setD20, setRandom, resetDice } = require('./support/battle');
+const battleLog = require('../battleLog');
 
 const FOES = ['Fighter', 'Swordsman', 'Brawler'];
 let gm;
@@ -22,7 +23,10 @@ describe('basic attacks', () => {
     assert.equal(entry.action, 'Attack');
     assert.deepEqual(entry.actor, { name: 'Reaper', side: 0, slot: 0 });
     assert.deepEqual(entry.rows[0].target, { name: 'Swordsman', side: 1, slot: 1 });
-    assert.deepEqual(entry.rows[0].roll, { d20: 15, mod: 2, total: 17, vs: 7, adv: null, rolls: null, why: null, auto: null });
+    assert.deepEqual(entry.rows[0].roll, {
+      d20: 15, mod: 2, total: 17, vs: 7, adv: null, rolls: null, why: null, auto: null,
+      reasons: [], accBonuses: [{ source: 'Bless', value: 1 }]
+    });
     assert.equal(entry.rows[0].outcome, 'hit');
     assert.equal(entry.rows[0].amount, -5);
     assert.deepEqual(result.gameState.log, game.log, 'the result carries the log');
@@ -261,5 +265,229 @@ describe('activated specials', () => {
     assert.equal(game.log.length, 1);
     assert.equal(game.log[0].action, 'Peace Treaty');
     assert.ok(game.log[0].rows.length === 6 && game.log[0].rows.every(r => r.amount === 8));
+  });
+});
+
+describe('data for the tally', () => {
+  const at = h => ({ side: h.side, slot: h.slot });
+
+  test('a Poison chip says how much was gained and who gave it', () => {
+    const game = startBattle(gm, ['Plague Spreader', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 1, 'Swordsman').statusEffects.poison = 2;
+    ability('p0', 'Swordsman'); // damage dice 3 (setRandom 0.5 on 1D4)
+    const row = last(game).rows.find(r => r.target.name === 'Swordsman' && r.target.side === 1);
+    const chip = row.chips.find(c => c.tone === 'poison');
+    assert.deepEqual(chip, { text: 'Poison 5', tone: 'poison', gained: 3, by: { side: 0, slot: 0 } });
+  });
+
+  test("Poison Aura's stacks go to the Shroomguard, not to the hero that hit it", () => {
+    const game = startBattle(gm, ['Plague Spreader', 'Fighter', 'Swordsman'], ['Shroomguard', 'Swordsman', 'Brawler']);
+    // Aura of Death at the battle's start already hit Shroomguard once; start everyone from 0 Poison
+    game.players.forEach(p => p.team.forEach(h => { h.statusEffects.poison = 0; }));
+    ability('p0', 'Shroomguard'); // 3 damage: the aura gives everyone 1, then Poison Touch gives 3
+    const entry = last(game);
+    const row = entry.rows.find(r => r.target.name === 'Shroomguard');
+    const chip = row.chips.find(c => c.tone === 'poison');
+    assert.deepEqual(chip, { text: 'Poison 4', tone: 'poison', gained: 3, by: { side: 0, slot: 0 } });
+    const aura = reaction(entry, 'Poison Aura');
+    assert.deepEqual(aura.actor, { name: 'Shroomguard', side: 1, slot: 0 });
+    assert.equal(aura.text, 'everyone gains 1 Poison');
+    assert.equal(aura.poisonGiven.length, 6, 'every hero got 1 stack from the aura');
+    assert.ok(aura.poisonGiven.every(g => g.gained === 1));
+    assert.deepEqual(aura.poisonGiven.find(g => g.side === 1 && g.slot === 0), { side: 1, slot: 0, gained: 1 });
+  });
+
+  test("rows carry the target's HP before and entries the actor's", () => {
+    const game = startBattle(gm, ['Reaper', 'Fighter', 'Swordsman'], FOES);
+    const swordsman = hero(game, 1, 'Swordsman');
+    swordsman.HP = 12;
+    swordsman.currentHP = 10;
+    const reaper = hero(game, 0, 'Reaper');
+    const reaperHp = reaper.currentHP;
+    const reaperMax = reaper.HP;
+    attack('p0', 'Swordsman');
+    const entry = last(game);
+    assert.equal(entry.rows[0].hpBefore, 10);
+    assert.equal(entry.rows[0].maxHpBefore, 12);
+    assert.equal(entry.actorHpBefore, reaperHp);
+    assert.equal(entry.actorMaxHp, reaperMax);
+  });
+
+  test('every advantage reason is listed', () => {
+    const game = startBattle(gm, ['Ranger', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 1, 'Swordsman').statusEffects.rideDownDebuff = { source: 'Cavalier', maxHP: 17 };
+    attack('p0', 'Swordsman');
+    const roll = last(game).rows[0].roll;
+    assert.deepEqual([...roll.reasons].sort(), ['Eagle Eye', 'Ride Down']);
+    assert.equal(roll.why, 'Eagle Eye, Ride Down', 'why is the joined text, as today');
+  });
+
+  test('a hit records Bless', () => {
+    let game = startBattle(gm, ['Fighter', 'Cleric', 'Swordsman'], FOES);
+    attack('p0', 'Swordsman');
+    assert.deepEqual(last(game).rows[0].roll.accBonuses, [{ source: 'Bless', value: 1 }]);
+
+    game = startBattle(gm, ['Fighter', 'Reaper', 'Swordsman'], FOES);
+    attack('p0', 'Swordsman');
+    assert.deepEqual(last(game).rows[0].roll.accBonuses, []);
+  });
+
+  test('ordered entries say who ordered them', () => {
+    let game = startBattle(gm, ['Timekeeper', 'Fighter', 'Swordsman'], FOES);
+    ability('p0', 'Swordsman', 0, 'Fighter');
+    const [order, act] = game.log;
+    assert.equal(order.orderedBy, null);
+    assert.deepEqual(act.orderedBy, at(order.actor));
+    assert.deepEqual(act.orderedBy, { side: 0, slot: 0 });
+
+    game = startBattle(gm, ['Diplomat', 'Fighter', 'Swordsman'], FOES);
+    ability('p0', 'Swordsman');
+    const ordered = game.log.filter(e => e.action === 'Attack' && e.actor.name !== 'Diplomat');
+    assert.ok(ordered.length > 0, 'Declare War made an ally attack');
+    ordered.forEach(e => assert.deepEqual(e.orderedBy, { side: 0, slot: 0 }));
+
+    game = startBattle(gm, ['Reaper', 'Fighter', 'Swordsman'], FOES);
+    attack('p0', 'Swordsman');
+    assert.equal(last(game).orderedBy, null);
+  });
+
+  test('Elemental Strike records its Totems', () => {
+    let game = startBattle(gm, ['Shaman', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Shaman').statusEffects.totem_count = 3;
+    ability('p0', 'Swordsman');
+    assert.equal(game.log.find(e => e.action === 'Elemental Strike').totems, 3);
+
+    game = startBattle(gm, ['Shaman', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Shaman').statusEffects.totem_count = 0;
+    ability('p0', 'Swordsman');
+    assert.equal(game.log.find(e => e.action === 'Elemental Strike').totems, 1);
+  });
+
+  test('Collect Weapons records the sets collected', () => {
+    const game = startBattle(gm, ['Fighter', 'Hoarder', 'Champion'], FOES);
+    hero(game, 1, 'Swordsman').currentHP = 1;
+    attack('p0', 'Swordsman');
+    assert.equal(last(game).rows[0].killed, true);
+    assert.equal(reaction(last(game), 'Collect Weapons').sets, 1);
+  });
+
+  test('Poison cleansed shows on an ally that already has a row', () => {
+    const base = (name, side, slot, hp, poison) => ({
+      name, side, slot, hp, maxHp: 19, def: 6, se: { poison }, scaling: {}, permanent: {}, conditional: {}, damageBuffs: [], accBuffs: []
+    });
+    const snap = heroes => ({ heroes: Object.fromEntries(heroes.map(h => [`${h.side}:${h.slot}`, h])), twinSpell: [false, false], length: 0 });
+    const before = snap([
+      base('Shroomguard', 0, 0, 19, 0), base('Fighter', 0, 1, 10, 2), base('Cleric', 0, 2, 19, 0),
+      base('Brawler', 1, 0, 18, 0), base('Swordsman', 1, 1, 17, 0), base('Reaper', 1, 2, 17, 0)
+    ]);
+    const after = snap([
+      base('Shroomguard', 0, 0, 19, 0), base('Fighter', 0, 1, 13, 0), base('Cleric', 0, 2, 19, 0),
+      base('Brawler', 1, 0, 15, 0), base('Swordsman', 1, 1, 17, 0), base('Reaper', 1, 2, 17, 0)
+    ]);
+    const result = {
+      results: [
+        { type: 'ability_comprehensive', caster: 'Shroomguard', target: 'Brawler', damage: 3, attackRoll: 15, attackTotal: 17, hit: true },
+        { type: 'ability_comprehensive', caster: 'Shroomguard', target: 'Fighter', healing: 3 }
+      ]
+    };
+    const entries = battleLog.build({ players: [] }, 'ability', before, result, { actorKey: '0:0', abilityName: 'Cleansing Spores', after });
+    const ally = entries[0].rows.filter(r => r.target.side === 0 && r.target.slot === 1);
+    assert.equal(ally.length, 1, 'the ally has one row');
+    assert.equal(ally[0].amount, 3);
+    assert.ok(chips(ally[0]).includes('Poison cleansed'));
+  });
+
+  test('the new fields change nothing players see', () => {
+    const game = startBattle(gm, ['Reaper', 'Fighter', 'Cleric'], FOES);
+    attack('p0', 'Swordsman');
+    const entry = last(game);
+    const row = entry.rows[0];
+    assert.equal(entry.action, 'Attack');
+    assert.equal(entry.note, null);
+    assert.equal(row.outcome, 'hit');
+    assert.equal(row.amount, -5);
+    assert.deepEqual(chips(row), []);
+    assert.equal(row.roll.why, null);
+    const { reasons, accBonuses, ...drawn } = row.roll;
+    assert.deepEqual(drawn, { d20: 15, mod: 2, total: 17, vs: 7, adv: null, rolls: null, why: null, auto: null });
+  });
+});
+
+describe('actions, heroes standing and turns', () => {
+  test('all entries of one action share an actionId', () => {
+    const game = startBattle(gm, ['Fighter', 'Swordsman', 'Brawler'], ['Warden', 'Swordsman', 'Brawler']);
+    hero(game, 0, 'Fighter').currentHP = 1;
+    setD20(2); // a miss against Defense 11: Shield Bash answers and defeats the Fighter
+    attack('p0', 'Warden');
+    const act = game.log.filter(e => e.when === null);
+    const entry = act.find(e => e.action === 'Attack');
+    assert.ok(reaction(entry, 'Shield Bash'), 'precondition: Shield Bash answered');
+    assert.deepEqual(entry.falls.map(f => f.name), ['Fighter'], 'precondition: the Fighter was defeated');
+    assert.equal(typeof entry.actionId, 'number');
+    assert.ok(act.every(e => e.actionId === entry.actionId), 'one id for the whole action');
+    setD20(15);
+    attack('p1', 'Swordsman');
+    assert.ok(last(game).actionId > entry.actionId, 'the next action has a higher id');
+  });
+
+  test('start- and end-of-turn entries have no actionId', () => {
+    const game = startBattle(gm, ['Druid', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Fighter').currentHP = 5;
+    gm.endTurn('p0');
+    assert.equal(last(game).action, 'Healing Word');
+    assert.equal(last(game).when, 'end');
+    assert.equal(last(game).actionId, null);
+  });
+
+  test('each entry says how many heroes stand on each side', () => {
+    const game = startBattle(gm, ['Reaper', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 1, 'Swordsman').currentHP = 1;
+    attack('p0', 'Swordsman');
+    assert.equal(last(game).rows[0].killed, true, 'precondition: one enemy defeated');
+    assert.deepEqual(last(game).standing, [3, 2]);
+    assert.ok(game.log.every(e => Array.isArray(e.standing) && e.standing.length === 2));
+  });
+
+  test('turnsTaken counts each side\'s turns, the one in progress included', () => {
+    const game = startBattle(gm, ['Reaper', 'Fighter', 'Swordsman'], FOES);
+    assert.deepEqual(game.turnsTaken, [1, 0]);
+    gm.endTurn('p0');
+    assert.deepEqual(game.turnsTaken, [1, 1]);
+    gm.endTurn('p1');
+    assert.deepEqual(game.turnsTaken, [2, 1]);
+  });
+
+  test("a Mech's Self Destruct hands the turn over and counts it", () => {
+    const game = startBattle(gm, ['Mech', 'Fighter', 'Swordsman'], FOES);
+    assert.deepEqual(game.turnsTaken, [1, 0]);
+    gm.selectTarget('p0', 'Swordsman');
+    gm.activateSpecial('p0'); // the Mech is defeated by its own blast; the turn passes without endTurn
+    assert.equal(hero(game, 0, 'Mech').currentHP, 0, 'precondition: the Mech fell');
+    assert.equal(game.currentPlayerTurn, 1, 'precondition: side 1 is up');
+    assert.deepEqual(game.turnsTaken, [1, 1]);
+  });
+});
+
+describe('blocked reactions', () => {
+  test('a Turret shot that Protective Gear stopped reads as blocked', () => {
+    const game = startBattle(gm, ['Engineer', 'Fighter', 'Swordsman'], ['Fighter', 'Engineer', 'Brawler']);
+    hero(game, 0, 'Engineer').statusEffects.turret_count = 1;
+    hero(game, 1, 'Engineer').statusEffects.turret_count = 1; // random 0.5 picks the middle enemy, this Engineer
+    gm.endTurn('p0');
+    const shot = game.log.find(e => e.action === 'Turret');
+    assert.equal(shot.rows[0].target.side, 1);
+    assert.equal(shot.rows[0].outcome, 'blocked');
+    assert.equal(shot.rows[0].amount, 0);
+    assert.ok(game.log.some(e => e.action === 'Protective Gear'), 'the Engineer sacrificed a Turret');
+  });
+
+  test('a Turret shot that lands shows the damage taken', () => {
+    const game = startBattle(gm, ['Engineer', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Engineer').statusEffects.turret_count = 1;
+    gm.endTurn('p0'); // 1D4 = 3 on the Swordsman
+    const shot = game.log.find(e => e.action === 'Turret');
+    assert.equal(shot.rows[0].outcome, 'hit');
+    assert.equal(shot.rows[0].amount, -3);
+    assert.equal(shot.rows[0].taken, -3);
   });
 });

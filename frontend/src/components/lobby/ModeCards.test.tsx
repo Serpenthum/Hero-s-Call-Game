@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -62,5 +64,23 @@ describe('ModeCards', () => {
     }
     expect(card(html, 'random')).toContain('Normal');
     expect(card(html, 'gauntlet')).toContain('Ranked');
+  });
+
+  // The phone layout is CSS only: it keys on the .mode-cards wrapper (with its data-count), inside the sideways-phone block.
+  it('on a phone the mode cards stack in one column', () => {
+    for (const count of [1, 2, 3]) {
+      const html = renderToStaticMarkup(<ModeCards modes={MODES.slice(0, count)} searchingMode={null} searchClock="0:00" onLeaveQueue={noop} />);
+      expect(html.startsWith(`<div class="mode-cards" data-count="${count}">`)).toBe(true);
+      expect(html.match(/class="mode-card mode-card--/g)).toHaveLength(count);
+    }
+
+    const css = readFileSync(resolve(__dirname, '../../styles/Lobby.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const start = css.indexOf('@media (max-height: 500px) {');
+    const phone = css.slice(start, css.indexOf('@media (max-height: 500px) and (max-width: 700px)'));
+    expect(start).toBeGreaterThan(-1);
+    // One column for every count, beside the featured card; the panel is twice the mode column, which is never under 136px
+    expect(phone).toMatch(/\.mode-cards,\s*\.mode-cards\[data-count\]\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
+    expect(phone).not.toMatch(/\.mode-cards[^{]*\{[^}]*grid-template-columns:\s*repeat/);
+    expect(phone).toMatch(/\.lobby-main\s*\{[^}]*grid-template-columns:\s*auto minmax\(136px, 1fr\) minmax\(0, 2fr\);/);
   });
 });

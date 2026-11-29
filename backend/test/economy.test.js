@@ -3,14 +3,14 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   LEVEL_UP_COINS, TUTORIAL_REWARD_COINS, QUEST_COINS, SURVIVAL_PRIZE,
-  xpForNextLevel, applyXP, endingFor, battleCoins, battleXP,
+  xpForNextLevel, applyXP, endingFor, battleCoins, battleLine, battleXP,
 } = require('../economy');
 
 describe('amounts', () => {
   test('fixed amounts match the spec', () => {
     assert.equal(LEVEL_UP_COINS, 20);
     assert.equal(TUTORIAL_REWARD_COINS, 80);
-    assert.equal(QUEST_COINS, 5);
+    assert.equal(QUEST_COINS, 10);
     assert.deepEqual(SURVIVAL_PRIZE, { 1: 2, 2: 4, 3: 7, 4: 10, 5: 15, 6: 20, 7: 27 });
   });
 });
@@ -85,5 +85,16 @@ describe('battleXP', () => {
       ['win', 'win_by_surrender', 'loss', 'quit_early', 'tie'].map(battleXP),
       [10, 10, 5, 0, 10],
     );
+  });
+});
+
+describe('battleLine', () => {
+  test("a battle's own coin line on the end screen", () => {
+    assert.deepEqual(battleLine('win', 2, 4), { label: 'Win, 2 heroes alive', coins: 4, bonus: false });
+    assert.equal(battleLine('win', 1, 3).label, 'Win, 1 hero alive');
+    assert.deepEqual(battleLine('win_by_surrender', 3, 3), { label: 'Win by surrender', coins: 3, bonus: false });
+    assert.deepEqual(battleLine('loss', 0, 2), { label: 'Good fight', coins: 2, bonus: false });
+    assert.deepEqual(battleLine('tie', 0, 2), { label: 'Tie', coins: 2, bonus: false });
+    assert.equal(battleLine('quit_early', 0, 0), null);
   });
 });

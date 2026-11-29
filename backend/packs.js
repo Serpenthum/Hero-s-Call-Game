@@ -7,6 +7,8 @@ const PACK_PRICE = 20;
 const REPEAT_SHARDS = 10;
 const HOLO_CHANCE = 0.1;
 const CRAFT_PRICE = 100;
+// Crafting the holographic of a hero the player already owns.
+const HOLO_CRAFT_PRICE = 200;
 
 function rollPack({ heroes, owned, holo, random }) {
   const enabled = heroes.filter(h => !h.disabled).map(h => h.name);
@@ -21,4 +23,4 @@ function rollPack({ heroes, owned, holo, random }) {
   return { card: { name, kind, holo: isHolo }, shards: kind === 'repeat' ? REPEAT_SHARDS : 0 };
 }
 
-module.exports = { rollPack, PACK_PRICE, REPEAT_SHARDS, HOLO_CHANCE, CRAFT_PRICE };
+module.exports = { rollPack, PACK_PRICE, REPEAT_SHARDS, HOLO_CHANCE, CRAFT_PRICE, HOLO_CRAFT_PRICE };

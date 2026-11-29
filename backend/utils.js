@@ -72,7 +72,7 @@ function rollDiceString(diceStr, advantage = false) {
 }
 
 // Why the next roll has advantage or disadvantage; set by the engine just before it rolls, shown in the battle log
-const rollNote = { why: null };
+const rollNote = { why: null, reasons: [] };
 
 function calculateAttackRoll(accuracy, advantage = false, disadvantage = false, caster = null) {
   const accuracyBonus = parseInt(accuracy.replace('+', '')) || 0;
@@ -108,6 +108,9 @@ function calculateAttackRoll(accuracy, advantage = false, disadvantage = false, 
   // If both advantage and disadvantage, they cancel out (normal roll)
   if (advantageInfo && rollNote.why) advantageInfo.why = rollNote.why;
   rollNote.why = null;
+  // Every reason, not just the joined text, so the end-of-battle tally can tell which special helped
+  if (advantageInfo && rollNote.reasons && rollNote.reasons.length) advantageInfo.reasons = rollNote.reasons.slice();
+  rollNote.reasons = [];
   
   // Check for modified crit range (like Swordsman's Critical Strikes)
   let critThreshold = 20;

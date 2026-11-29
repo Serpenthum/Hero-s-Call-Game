@@ -1,0 +1,503 @@
+/* The Binder's Cards / Achievements buttons and the achievements book: the binder's leather book with lists in place
+   of pockets. The book reuses the binder's cover, pages, rings, arrows, status line and page turn (BinderBook.css).
+   Look copied from docs/superpowers/specs/2026-11-28-quests-achievements-mockup.html, placement B (states
+   book-general, book-heroes, book-rare and binder-cards). Nothing here moves: no deal-in, no fades. */
+
+/* ---- Signed in: the filter button, the Cards / Achievements buttons and the book's tabs in one row, top left ---- */
+.binder--shards .binder-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  box-sizing: border-box;
+  padding: calc(var(--ctl-top) + var(--safe-top)) 0 0 calc(var(--ctl-side) + var(--safe-left));
+}
+
+.binder--shards .binder-filter {
+  position: relative;
+  top: auto;
+  left: auto;
+}
+
+/* Sideways phones wider than 720px: the book would reach the top corners, so it starts under the row of buttons */
+@media (min-width: 721px) and (max-width: 999px), (min-width: 1000px) and (max-height: 559px) {
+  .binder--shards {
+    --top: calc(var(--ctl-top) + var(--ctl) + 4px);
+  }
+}
+
+/* Two brass buttons joined as one: the side showing is brass, the other dark */
+.binder-switch {
+  flex: none;
+  display: inline-flex;
+}
+
+.binder-switch-btn,
+.abook-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--ctl);
+  box-sizing: border-box;
+  border: 1px solid var(--brass-dim);
+  color: var(--bone);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.binder-switch-btn {
+  padding: 0 10px;
+  background: color-mix(in srgb, var(--card-black) 50%, transparent);
+}
+
+.binder-switch-btn:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.binder-switch-btn:last-child {
+  margin-left: -1px;
+  border-radius: 0 6px 6px 0;
+}
+
+.binder-switch-btn[aria-pressed='true'] {
+  position: relative; /* its darker edge lies over its neighbour's */
+  border-color: var(--draft-act-edge);
+  background: linear-gradient(var(--draft-act-top), var(--draft-act-bottom));
+  color: var(--mode-ink);
+}
+
+/* ---- The book's three tabs, after the two buttons ---- */
+.abook-tabs {
+  flex: none;
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+}
+
+.abook-tab {
+  padding: 0 9px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--card-black) 40%, transparent);
+}
+
+.abook-tab[aria-pressed='true'] {
+  border-color: var(--brass-hi);
+  background: var(--brass);
+  color: var(--mode-ink);
+}
+
+.abook-tab-count {
+  font: inherit;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+/* Brighten only: .binder button:hover already stops the site-wide lift */
+.binder .binder-switch-btn:hover,
+.binder .abook-tab:hover {
+  border-color: var(--brass-hi);
+}
+
+/* Shown outside the binder's top row, the tabs keep to the top right, beside the X */
+.binder > .abook-tabs {
+  position: absolute;
+  top: calc(var(--ctl-top) + var(--safe-top));
+  right: calc(var(--ctl-side) + var(--ctl) + 6px + var(--safe-right));
+  z-index: 20;
+}
+
+/* ---- Sizes: a sideways phone's, then a computer's, which grow with the window past 1280 x 720 ---- */
+.abook {
+  --ae-gap: 4px;
+  --ae-pad-y: 4px;
+  --ae-pad-x: 8px;
+  --ae-name: 13.5px;
+  --ae-hero: 16px;
+  --ae-hero-gap: 3px;
+  --ae-pay-icon: 14px;
+  --ae-tick: 15px;
+  --ae-pip-h: 17px;
+  --ae-pip-pad: 6px;
+  --ae-pip-gap: 2px;
+  --ae-pip-tick: 10px;
+  --ae-link: 4px;
+  --ae-num-gap: 8px;
+  --ae-small: 12px;
+  --ae-kind: 13px;
+  --ar-gap: 10px;
+  --ar-pad: 8px 12px 8px 8px;
+  --ar-medal: 58px;
+  --ar-name: 19px;
+  --ar-pay: 17px;
+  --ar-pay-icon: 24px;
+  --ar-tick: 28px;
+  --ar-corner: 12px;
+}
+
+@media (min-width: 1000px) and (min-height: 560px) {
+  .binder--shards .binder-top {
+    gap: 10px;
+  }
+
+  .abook-tab {
+    padding: 0 14px;
+  }
+
+  .abook {
+    --u: clamp(1px, min(100cqh / 720, 100cqw / 1280), 1.6px);
+    --ae-gap: calc(8 * var(--u));
+    --ae-pad-y: calc(8 * var(--u));
+    --ae-pad-x: calc(16 * var(--u));
+    --ae-name: calc(18 * var(--u));
+    --ae-hero: calc(22 * var(--u));
+    --ae-hero-gap: calc(5 * var(--u));
+    --ae-pay-icon: calc(20 * var(--u));
+    --ae-tick: calc(20 * var(--u));
+    --ae-pip-h: calc(24 * var(--u));
+    --ae-pip-pad: calc(10 * var(--u));
+    --ae-pip-gap: calc(4 * var(--u));
+    --ae-pip-tick: calc(13 * var(--u));
+    --ae-link: calc(6 * var(--u));
+    --ae-num-gap: calc(14 * var(--u));
+    --ae-small: calc(15 * var(--u));
+    --ae-kind: calc(17 * var(--u));
+    --ar-gap: calc(22 * var(--u));
+    --ar-pad: calc(18 * var(--u)) calc(28 * var(--u)) calc(18 * var(--u)) calc(22 * var(--u));
+    --ar-medal: calc(120 * var(--u));
+    --ar-name: calc(32 * var(--u));
+    --ar-pay: calc(26 * var(--u));
+    --ar-pay-icon: calc(40 * var(--u));
+    --ar-tick: calc(46 * var(--u));
+    --ar-corner: calc(16 * var(--u));
+  }
+}
+
+/* ---- The book fills the stage; each page holds its entries in equal rows ---- */
+/* The book is as tall as the stage and no taller, whatever its pages hold */
+.abook-stage,
+.binder-book.abook,
+.abook-spread > .binder-slot {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.abook .abook-spread {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+}
+
+.abook-spread > .binder-slot {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.abook-page {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: repeat(var(--abook-rows), minmax(0, 1fr));
+  gap: var(--g);
+  height: 100%;
+}
+
+.abook-paints {
+  position: absolute;
+}
+
+/* ---- One achievement: a plate pressed into the page, as a card's pocket is ---- */
+.ae {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--ae-gap);
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--ae-pad-y) var(--ae-pad-x);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--card-black) 28%, transparent);
+  box-shadow:
+    inset 0 2px 6px color-mix(in srgb, var(--card-black) 70%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--brass) 25%, transparent);
+  text-align: left;
+}
+
+.ae-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ae-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--bone);
+  font: 500 var(--ae-name) / 1.15 var(--font-ui);
+}
+
+.ae-hero {
+  margin-right: var(--ae-hero-gap);
+  color: var(--brass-hi);
+  font: 500 var(--ae-hero) / 0 var(--font-display); /* the bigger name adds no height to its line */
+}
+
+/* What the next step pays, or a green tick when all of it is done */
+.ae-pay {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--shard-hot);
+  font: 800 var(--ae-name) / 1.15 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.ae-pay .shard-icon {
+  width: var(--ae-pay-icon);
+  height: var(--ae-pay-icon);
+  vertical-align: 0;
+}
+
+.ae-done {
+  color: var(--verdigris);
+}
+
+.ae-tick {
+  display: block;
+  width: var(--ae-tick);
+  height: var(--ae-tick);
+}
+
+/* The step track: each step a small plate, reached ones brass with a tick, and the stretch to the next step
+   filling as you go */
+.ae-track {
+  display: flex;
+  align-items: center;
+}
+
+.ae-pip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ae-pip-gap);
+  height: var(--ae-pip-h);
+  box-sizing: border-box;
+  padding: 0 var(--ae-pip-pad);
+  border: 1px solid var(--brass-dim);
+  border-radius: 999px;
+  background: var(--draft-step-well);
+  color: var(--bone-dim);
+  font: 700 var(--ae-small) / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.ae-pip .ae-tick {
+  width: var(--ae-pip-tick);
+  height: var(--ae-pip-tick);
+}
+
+.ae-pip.on {
+  border-color: var(--brass-hi);
+  background: linear-gradient(var(--draft-act-top), var(--draft-act-bottom));
+  color: var(--mode-ink);
+}
+
+.ae-pip.next {
+  border-color: var(--brass-hi);
+  color: var(--bone);
+}
+
+.ae-link {
+  flex: 1;
+  min-width: 8px;
+  height: var(--ae-link);
+  background:
+    linear-gradient(90deg, var(--brass-dim), var(--brass-hi)) left / calc(var(--fill) * 100%) 100% no-repeat,
+    color-mix(in srgb, var(--walnut) 55%, var(--card-black));
+}
+
+.ae-num {
+  flex: none;
+  margin-left: var(--ae-num-gap);
+  color: var(--brass-hi);
+  font: 700 var(--ae-small) / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A hero's single feat: Hard feat or Very hard feat, and whether it is done */
+.ae-feat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--bone-dim);
+  font-size: var(--ae-small);
+}
+
+.ae-kind {
+  flex: 1;
+  color: var(--ember-hi);
+  font: italic 400 var(--ae-kind) / 1 var(--font-label);
+}
+
+/* All of it done: a green edge, and the name steps back */
+.ae.is-done {
+  box-shadow:
+    inset 0 2px 6px color-mix(in srgb, var(--card-black) 70%, transparent),
+    inset 0 0 0 1px var(--verdigris);
+}
+
+.ae.is-done .ae-name {
+  color: var(--bone-dim);
+}
+
+/* A hero the player does not own: the line is grey, and a small tag at its end says Locked */
+.ae-unowned {
+  flex: none;
+  margin-left: var(--ae-num-gap);
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--bone-dim) 55%, transparent);
+  border-radius: 999px;
+  color: var(--bone-dim);
+  font: 400 var(--ae-small) / 1.2 var(--font-ui);
+  white-space: nowrap;
+}
+
+.ae-feat .ae-unowned {
+  margin-left: 0;
+}
+
+.ae.is-unowned :is(.ae-name, .ae-pay, .ae-pip, .ae-link, .ae-num, .ae-kind, .ae-state) {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+/* ---- A rare feat: a framed plate, ember-lit, with its medal. Until the feat is done the medal sleeps. ---- */
+.ae.rare {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--ar-gap);
+  overflow: visible; /* its bright corners sit on the frame's edge */
+  padding: var(--ar-pad);
+  background: radial-gradient(ellipse at 0 50%, color-mix(in srgb, var(--ember) 30%, var(--leather)), var(--draft-bar-bottom) 75%);
+  box-shadow:
+    inset 0 0 0 1px var(--brass),
+    inset 0 0 0 3px var(--draft-bar-bottom),
+    inset 0 0 0 4px color-mix(in srgb, var(--ember) 80%, var(--card-black)),
+    0 4px 10px var(--shade);
+}
+
+.ae.rare::before,
+.ae.rare::after {
+  content: "";
+  position: absolute;
+  width: var(--ar-corner);
+  height: var(--ar-corner);
+  border: 2px solid var(--pack-glow);
+  pointer-events: none;
+}
+
+.ae.rare::before {
+  top: -1px;
+  left: -1px;
+  border-right: 0;
+  border-bottom: 0;
+  border-radius: 7px 0 0;
+}
+
+.ae.rare::after {
+  right: -1px;
+  bottom: -1px;
+  border-top: 0;
+  border-left: 0;
+  border-radius: 0 0 7px;
+}
+
+.ae.rare.is-done {
+  box-shadow:
+    inset 0 0 0 1px var(--pack-glow),
+    inset 0 0 0 3px var(--draft-bar-bottom),
+    inset 0 0 0 4px var(--ember-hi),
+    0 4px 10px var(--shade),
+    0 0 18px color-mix(in srgb, var(--ember-glow) 35%, transparent);
+}
+
+.ae-medal {
+  flex: none;
+  width: var(--ar-medal);
+  height: var(--ar-medal);
+}
+
+.ae-medal.is-lit {
+  filter: drop-shadow(0 3px 4px var(--shade));
+}
+
+.ae-medal.is-dark {
+  filter: grayscale(0.85) brightness(0.55);
+}
+
+.ae-medal-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ae-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ae.rare .ae-name {
+  flex: none;
+  color: var(--pack-light);
+  font: 500 var(--ar-name) / 1.05 var(--font-display);
+  text-wrap: balance;
+}
+
+.ae-state {
+  font-size: var(--ae-small);
+}
+
+.ae.rare .ae-state {
+  color: var(--bone-dim);
+}
+
+.ae.rare.is-done .ae-state {
+  color: var(--verdigris);
+  font-weight: 700;
+}
+
+.ae.rare .ae-pay {
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--ar-pay);
+}
+
+.ae.rare .ae-pay .shard-icon {
+  width: var(--ar-pay-icon);
+  height: var(--ar-pay-icon);
+}
+
+.ae.rare .ae-done .ae-tick {
+  width: var(--ar-tick);
+  height: var(--ar-tick);
+}
+
+/* ---- The status line: the shards earned get their shard ---- */
+.abook-status {
+  display: inline-flex;
+  align-items: center;
+  white-space: pre;
+}
+
+.abook-status .shard-icon {
+  width: 1em;
+  height: 1em;
+  margin-right: 0.3em;
+  vertical-align: 0;
+}

@@ -15,6 +15,14 @@
 //     amount: HP change shown for the row (negative = damage)   parts: [{ label, value }] explains a bonus
 //     chips: [{ text, tone }]    tone: 'poison' | 'bad' | 'good' | 'buff' | 'defense'
 //   reaction: { actor, action, text, rows }   a special that answered the action
+//
+// Read by the end-of-battle tally and never drawn: entry { actorHpBefore, actorMaxHp, orderedBy: { side, slot } | null,
+// totems (Elemental Strike) }, row { hpBefore, maxHpBefore }, roll { reasons: [name], accBonuses: [{ source, value }] },
+// Poison chip { gained, by: { side, slot } | null } (Poison Aura's stacks left out), Collect Weapons reaction { sets },
+// Poison Aura reaction (or entry) { poisonGiven: [{ side, slot, gained }] },
+// entry { actionId: number | null (shared by the entries of one attack, ability or special; null on turn changes),
+// standing: [side 0, side 1] heroes above 0 HP after the action },
+// reaction row (Turret, Shield Bash, Healing Word...) { taken: HP it really moved, signed }
 
 const SUMMONS = {
   totem_count: { label: 'Totems', max: 3 },
@@ -40,7 +48,8 @@ function snapshot(game) {
         scaling: clone(hero.scalingBuffs) || {},
         permanent: clone(hero.permanentBuffs) || {},
         conditional: clone(hero.conditionalEffects) || {},
-        damageBuffs: (hero.passiveBuffs || []).filter(b => b.stat === 'damage').map(b => ({ value: b.value, source: b.sourceName }))
+        damageBuffs: (hero.passiveBuffs || []).filter(b => b.stat === 'damage').map(b => ({ value: b.value, source: b.sourceName })),
+        accBuffs: (hero.passiveBuffs || []).filter(b => b.stat === 'accuracy').map(b => ({ source: b.sourceName, value: b.value }))
       };
     });
   });
@@ -100,7 +109,8 @@ class Ledger {
   }
 }
 
-function rollOf(piece, vs) {
+// roller: the before-snapshot of the hero that rolled, for the accuracy bonuses it rolled with
+function rollOf(piece, vs, roller = null) {
   if (!piece || !piece.attackRoll || !piece.attackTotal) return null;
   const info = piece.advantageInfo || null;
   const roll = {
@@ -111,7 +121,10 @@ function rollOf(piece, vs) {
     adv: info ? info.type : null,
     rolls: info ? [info.roll1, info.roll2] : null,
     why: info && info.why ? info.why : null,
-    auto: null
+    auto: null,
+    // For the end-of-battle tally, not drawn: every advantage reason, and the accuracy bonuses (Bless) in the roll
+    reasons: info && Array.isArray(info.reasons) ? info.reasons.slice() : [],
+    accBonuses: roller && Array.isArray(roller.accBuffs) ? roller.accBuffs.map(b => ({ source: b.source, value: b.value })) : []
   };
   if (piece.isTimekeeperCommand) roll.auto = 'Auto-hit';
   return roll;
@@ -123,7 +136,8 @@ function statusChips(b, a) {
   const was = b.se || {};
   const now = a.se || {};
   const poisonGain = (now.poison || 0) - (was.poison || 0);
-  if (poisonGain > 0) chips.push({ text: `Poison ${now.poison}`, tone: 'poison' });
+  // `by` (who gave it) is filled in from the entry or reaction the row ends up on
+  if (poisonGain > 0) chips.push({ text: `Poison ${now.poison}`, tone: 'poison', gained: poisonGain, by: null });
   if (!was.silenced && now.silenced) chips.push({ text: 'Silenced', tone: 'bad' });
   if (now.taunt && (!was.taunt || was.taunt.target !== now.taunt.target)) chips.push({ text: `Taunted by ${now.taunt.target}`, tone: 'bad' });
   if ((!was.disableAttack || !was.disableAttack.active) && now.disableAttack && now.disableAttack.active) chips.push({ text: 'Stunned', tone: 'bad' });
@@ -191,11 +205,14 @@ function build(game, kind, before, result, meta) {
   const used = new Set(); // heroes whose status chips are already on a row
 
   const makeEntry = (who, action, entryKind, extra = {}) => ({
-    actor: who, action, kind: entryKind, when: null, note: null, rows: [], reactions: [], falls: [], revives: [], ...extra
+    actor: who, action, kind: entryKind, when: null, note: null, rows: [], reactions: [], falls: [], revives: [], orderedBy: null, ...extra
   });
   const makeRow = (k, fields = {}) => {
     ledger.claimed.add(k);
-    return { target: ref(A[k]), roll: null, outcome: 'effect', amount: null, dice: null, parts: null, chips: [], killed: false, ...fields };
+    return {
+      target: ref(A[k]), roll: null, outcome: 'effect', amount: null, dice: null, parts: null, chips: [], killed: false,
+      hpBefore: B[k] ? B[k].hp : null, maxHpBefore: B[k] ? B[k].maxHp : null, ...fields
+    };
   };
   const attachChips = (row, k) => {
     if (used.has(k)) return;
@@ -203,8 +220,9 @@ function build(game, kind, before, result, meta) {
     row.chips.push(...statusChips(B[k], A[k]));
   };
   // A damaging or healing row built from one piece of an engine result
-  const rowFromPiece = (piece, k, actorBefore, action = null) => {
-    const row = makeRow(k, { roll: rollOf(piece, B[k].def) });
+  // roller: the hero that rolled, when it is not actorBefore (an activated special explains no bonus)
+  const rowFromPiece = (piece, k, actorBefore, action = null, roller = actorBefore) => {
+    const row = makeRow(k, { roll: rollOf(piece, B[k].def, roller) });
     const reported = piece.damage || 0;
     const healed = piece.healing || 0;
     if (row.roll && actorBefore && actorBefore.name === 'Ace' && row.roll.d20 === 1 && piece.isCritical) {
@@ -280,7 +298,7 @@ function build(game, kind, before, result, meta) {
         if (!own && casterKey) {
           // An ally acting on this hero's order (Timekeeper's Chrono Shift)
           if (!commanded || commanded.actor.slot !== A[casterKey].slot) {
-            commanded = makeEntry(ref(A[casterKey]), r.abilityName || 'Ability', 'ability', { note: `ordered by ${actor.name}` });
+            commanded = makeEntry(ref(A[casterKey]), r.abilityName || 'Ability', 'ability', { note: `ordered by ${actor.name}`, orderedBy: { side: actor.side, slot: actor.slot } });
             entries.push(commanded);
             if (main.rows.length === 0) main.rows.push(makeRow(casterKey));
           }
@@ -295,7 +313,7 @@ function build(game, kind, before, result, meta) {
         const casterKey = ledger.find(r.attacker, { side: actor ? actor.side : null });
         const k = ledger.find(r.target, { side: foeSide, sign: -1 });
         if (!casterKey || !k) return;
-        const entry = makeEntry(ref(A[casterKey]), 'Attack', 'attack', { note: `ordered by ${actor.name}` });
+        const entry = makeEntry(ref(A[casterKey]), 'Attack', 'attack', { note: `ordered by ${actor.name}`, orderedBy: { side: actor.side, slot: actor.slot } });
         entry.rows.push(rowFromPiece(r, k, B[casterKey]));
         entries.push(entry);
       } else if (r.type === 'special_comprehensive' && actor && r.caster === actor.name && r.attackRoll && r.target) {
@@ -309,6 +327,13 @@ function build(game, kind, before, result, meta) {
       }
     });
     addPieces(result.deathTriggerEffects, null);
+    // The Totems Elemental Strike struck with, after its own summon (the note shows them only when the count rose)
+    entries.forEach(entry => {
+      if (entry.action !== 'Elemental Strike' || !entry.actor) return;
+      const struck = results.find(r => r.type === 'damage' && r.caster === entry.actor.name && typeof r.totemCount === 'number');
+      const shaman = A[key(entry.actor.side, entry.actor.slot)];
+      entry.totems = struck ? struck.totemCount : ((shaman && shaman.se.totem_count) || 0);
+    });
     // "Call Beast / Command Attack" is one ability with two modes
     if (main.action.includes(' / ')) main.action = main.action.split(' / ')[main.rows.length ? 1 : 0];
   } else if (kind === 'special') {
@@ -317,7 +342,7 @@ function build(game, kind, before, result, meta) {
     (result.results || []).forEach(r => {
       if ((r.type === 'damage' || r.type === 'miss') && r.target) {
         const k = ledger.find(r.target, { sign: r.type === 'damage' ? -1 : 0, fresh: true });
-        if (k) main.rows.push(rowFromPiece({ ...r, hit: r.type === 'damage' && r.hit !== false }, k, null));
+        if (k) main.rows.push(rowFromPiece({ ...r, hit: r.type === 'damage' && r.hit !== false }, k, null, null, actorKey ? B[actorKey] : null));
       }
     });
     addPieces(result.deathTriggerEffects, null);
@@ -329,6 +354,42 @@ function build(game, kind, before, result, meta) {
   // ---- what answered it: specials the engine named ----
   const HIDDEN = new Set(['attack_roll', 'death', 'silence_expired', 'attack_disable_expired', 'taunt_expired', 'stat_modifier_expired', 'damage', 'heal', 'status_applied']);
   const AREA = new Set(['Aura of Death', 'Endless Burn', 'Poison Aura', 'Peace Treaty']);
+  const auras = []; // each Poison Aura that fired: the log object that shows it (its actor is the Shroomguard)
+  const auraSeen = new Set();
+  // The hero a Paladin's Shield of Faith taunted in this action (the Paladin is on the other side)
+  const sofTaunted = Object.keys(A).find(k => B[k] && A[k].se.taunt && A[k].se.taunt.source === 'Shield of Faith' && !(B[k].se.taunt && B[k].se.taunt.source === 'Shield of Faith'));
+  // Both teams can field the named hero: the side whose copy of it reacted (null: no preference)
+  const TURN_EFFECTS = new Set(['Turret', 'Emergency Heal', 'Healing Word', 'Aura of Death', 'Endless Burn']);
+  const DEFENDS = new Set(['Deflect', 'Shield Bash', 'Shield of Faith', 'Protective Gear', 'Arcane Shield', 'Vanish', 'Poison Aura', 'Anti-Magic Field']);
+  const OWN = new Set(['Twin Spell', 'Ace Up The Sleeve']);
+  const sideOf = t => (t && typeof t.side === 'number' ? t.side : null);
+  const casterSideFor = (name, action, when) => {
+    const named = Object.keys(A).filter(k => A[k].name === name && B[k]);
+    if (TURN_EFFECTS.has(action)) {
+      // The side whose turn ends, or starts
+      if (when) return sideOf(when === 'start' ? meta.turnAfter : meta.turn);
+      return actor ? actor.side : null;
+    }
+    if (action === 'Explosion') {
+      const fell = named.filter(k => B[k].hp > 0 && A[k].hp <= 0);
+      if (fell.length === 1) return A[fell[0]].side;
+      return actor ? 1 - actor.side : null;
+    }
+    if (DEFENDS.has(action)) {
+      if (action === 'Shield of Faith' && sofTaunted) return 1 - A[sofTaunted].side;
+      if (action === 'Poison Aura') {
+        // The Shroomguard that was hurt
+        const hurt = named.filter(k => A[k].hp < B[k].hp);
+        if (hurt.length === 1) return A[hurt[0]].side;
+      }
+      if (actor) return 1 - actor.side;
+      // A turn change: the side the ending turn struck
+      const ending = sideOf(meta.turn);
+      return ending === null ? null : 1 - ending;
+    }
+    if (OWN.has(action)) return actor ? actor.side : null;
+    return null;
+  };
   pieces.forEach(({ raw: p, when }) => {
     if (HIDDEN.has(p.type)) return;
     let casterName = p.caster || p.source || p.defender || null;
@@ -343,13 +404,16 @@ function build(game, kind, before, result, meta) {
     if (!action) return;
     // These are read off the state below, so they show once, when they actually take effect
     if (action === 'Vanish' || action === 'Arcane Shield') return;
-    const casterKey = casterName ? ledger.find(casterName, {}) : null;
+    const casterKey = casterName ? ledger.find(casterName, { side: casterSideFor(casterName, action, when) }) : null;
     const reaction = { actor: casterKey ? ref(A[casterKey]) : null, action, text: null, rows: [] };
 
     const amount = p.damage ? -p.damage : (p.healing || p.healAmount || 0);
     const targetName = typeof p.target === 'string' ? p.target : (p.attacker && p.type === 'counter_attack' ? p.attacker : null);
+    // Poison Aura changes no HP: what the acting hero's own action did to it (Vitality Drain's heal) stays for its
+    // own row on the action, below
+    const actorsOwn = k => action === 'Poison Aura' && k === actorKey && (ledger.left[k] || 0) !== 0;
     if (AREA.has(action)) {
-      ledger.open().forEach(k => {
+      ledger.open().filter(k => !actorsOwn(k)).forEach(k => {
         const taken = ledger.takeAll(k);
         const row = makeRow(k, { outcome: taken > 0 ? 'heal' : 'hit', amount: taken });
         attachChips(row, k);
@@ -357,7 +421,7 @@ function build(game, kind, before, result, meta) {
       });
       if (action === 'Poison Aura') {
         Object.keys(A).forEach(k => {
-          if (used.has(k)) return;
+          if (used.has(k) || actorsOwn(k)) return;
           const chips = statusChips(B[k], A[k]).filter(c => c.tone === 'poison');
           if (chips.length) { used.add(k); reaction.rows.push(makeRow(k, { chips })); }
         });
@@ -365,10 +429,15 @@ function build(game, kind, before, result, meta) {
         reaction.rows = reaction.rows.filter(r => r.amount);
       }
     } else if (targetName && amount) {
-      const k = ledger.find(targetName, { sign: Math.sign(amount), fresh: true });
+      // Damage lands on the reacting hero's enemies, a heal on its own side (both teams can field the target)
+      const targetSide = reaction.actor ? (amount < 0 ? 1 - reaction.actor.side : reaction.actor.side) : null;
+      const k = ledger.find(targetName, { side: targetSide, sign: Math.sign(amount), fresh: true });
       if (k) {
         const taken = ledger.take(k, amount) || 0;
-        const row = makeRow(k, { outcome: amount > 0 ? 'heal' : 'hit', amount: taken || amount });
+        // `taken` is the HP it really moved; a shot that moved none reads as blocked
+        const row = makeRow(k, { outcome: amount > 0 ? 'heal' : 'hit', amount: taken || amount, taken });
+        // Damage that moved no HP on a standing hero was stopped (Protective Gear): it reads as blocked, like a main row
+        if (amount < 0 && taken === 0 && B[k].hp > 0 && A[k].hp === B[k].hp) { row.outcome = 'blocked'; row.amount = 0; }
         attachChips(row, k);
         reaction.rows.push(row);
       }
@@ -378,19 +447,23 @@ function build(game, kind, before, result, meta) {
     if (action === 'Vanish') reaction.text = "can't be Focused until its next turn";
     if (action === 'Twin Spell') reaction.text = 'may cast again';
     if (action === 'Shield of Faith') {
-      const taunted = Object.keys(A).find(k => A[k].se.taunt && A[k].se.taunt.source === 'Shield of Faith' && !(B[k].se.taunt && B[k].se.taunt.source === 'Shield of Faith'));
+      const taunted = sofTaunted;
       if (taunted) { const row = makeRow(taunted); attachChips(row, taunted); reaction.rows.push(row); }
     }
+    let holder = reaction;
     if (when) {
       // Start- and end-of-turn effects stand on their own
       const entry = makeEntry(reaction.actor, action, action === 'Poison' ? 'effect' : 'special', { when, note: reaction.text, rows: reaction.rows });
       if (action === 'Poison' && reaction.rows[0]) { entry.actor = reaction.rows[0].target; }
       entries.push(entry);
+      holder = entry;
     } else if (main) {
       main.reactions.push(reaction);
     } else {
-      entries.push(makeEntry(reaction.actor, action, 'special', { note: reaction.text, rows: reaction.rows }));
+      holder = makeEntry(reaction.actor, action, 'special', { note: reaction.text, rows: reaction.rows });
+      entries.push(holder);
     }
+    if (action === 'Poison Aura' && !auraSeen.has(p)) { auraSeen.add(p); auras.push({ holder }); }
   });
 
   const host = main || entries[entries.length - 1] || null;
@@ -426,7 +499,8 @@ function build(game, kind, before, result, meta) {
     const diceWas = (b.scaling.collectedDice || []).length;
     const diceNow = a.scaling.collectedDice || [];
     if (diceNow.length > diceWas) {
-      react(k, 'Collect Weapons', diceNow.slice(diceWas).map(d => `+${d.dice} from ${d.from}`).join(', '));
+      const collected = react(k, 'Collect Weapons', diceNow.slice(diceWas).map(d => `+${d.dice} from ${d.from}`).join(', '));
+      collected.sets = diceNow.length - diceWas;
     }
     Object.keys(a.conditional || {}).forEach(name => {
       if (a.conditional[name] && !(b.conditional && b.conditional[name]) && (name === 'Frenzy' || name === 'Desperate Blows')) {
@@ -489,9 +563,19 @@ function build(game, kind, before, result, meta) {
     });
     // Statuses on heroes no row mentions (a self-buff, a cleanse, a mark)
     Object.keys(A).forEach(k => {
-      if (used.has(k) || !B[k]) return;
-      const chips = statusChips(B[k], A[k]);
+      if (!B[k]) return;
       const cleansed = (B[k].se.poison || 0) > 0 && (A[k].se.poison || 0) === 0 && A[k].hp > 0;
+      if (used.has(k)) {
+        // A cleansed ally that already has a row (it was also healed): the mark goes on that row
+        if (!cleansed || B[k].hp <= 0) return;
+        // (a hero defeated and raised by this action lost its Poison by dying, not by a cleanse)
+        const rows = entries.flatMap(e => [...e.rows, ...e.reactions.flatMap(r => r.rows)])
+          .filter(row => row.target.side === A[k].side && row.target.slot === A[k].slot);
+        if (rows.length === 0 || rows.some(row => row.killed)) return;
+        if (!rows[0].chips.some(c => c.text === 'Poison cleansed')) rows[0].chips.push({ text: 'Poison cleansed', tone: 'good' });
+        return;
+      }
+      const chips = statusChips(B[k], A[k]);
       if (cleansed) chips.push({ text: 'Poison cleansed', tone: 'good' });
       if (chips.length === 0) return;
       used.add(k);
@@ -520,6 +604,42 @@ function build(game, kind, before, result, meta) {
   if (lastEntry) lastEntry.falls = stillDown.map(k => ref(A[k]));
   else if (stillDown.length) entries.push(makeEntry(null, 'Defeated', 'effect', { falls: stillDown.map(k => ref(A[k])) }));
 
+  // ---- for the end-of-battle tally, not drawn ----
+  const pos = h => (h ? { side: h.side, slot: h.slot } : null);
+  // Poison Aura gives every hero 1 stack each time it fires, inside the same action. Those stacks are the
+  // Shroomguard's (`poisonGiven` on its reaction), not the action's: take them out of each Poison chip's `gained`.
+  if (auras.length) {
+    const fromAura = {};
+    Object.keys(A).forEach(k => {
+      if (!B[k]) return;
+      const gain = (A[k].se.poison || 0) - (B[k].se.poison || 0);
+      fromAura[k] = Math.max(0, Math.min(auras.length, gain));
+    });
+    auras.forEach(aura => { aura.holder.poisonGiven = []; });
+    // One stack per hero from each aura, in the order they fired
+    Object.keys(fromAura).forEach(k => {
+      for (let i = 0; i < fromAura[k]; i++) auras[i].holder.poisonGiven.push({ side: A[k].side, slot: A[k].slot, gained: 1 });
+    });
+    const allRows = entries.flatMap(e => [...e.rows, ...e.reactions.flatMap(r => r.rows)]);
+    allRows.forEach(row => row.chips.forEach(c => {
+      const k = key(row.target.side, row.target.slot);
+      if (c.tone === 'poison' && c.gained && fromAura[k]) c.gained -= fromAura[k];
+    }));
+  }
+  const giveBy = (rows, giver) => rows.forEach(row => row.chips.forEach(c => { if (c.tone === 'poison' && c.gained) c.by = giver; }));
+  // Heroes still standing on each side after the action
+  const standing = [0, 0];
+  Object.keys(A).forEach(k => { if (A[k].hp > 0 && (A[k].side === 0 || A[k].side === 1)) standing[A[k].side] += 1; });
+  entries.forEach(entry => {
+    entry.standing = standing.slice();
+    const b = entry.actor ? B[key(entry.actor.side, entry.actor.slot)] : null;
+    entry.actorHpBefore = b ? b.hp : null;
+    entry.actorMaxHp = b ? b.maxHp : null;
+    // Poison was given by the hero whose action or reaction the row is on; a Poison tick's actor is the poisoned hero
+    giveBy(entry.rows, entry.kind === 'effect' ? null : pos(entry.actor));
+    entry.reactions.forEach(r => giveBy(r.rows, pos(r.actor)));
+  });
+
   // An action with nothing to show (an expired status, an empty turn change) is not an entry
   return entries.filter(e => e === main || e.rows.length || e.reactions.length || e.falls.length || e.note);
 }
@@ -536,8 +656,11 @@ function record(game, kind, before, result, meta) {
     console.error('battle log failed:', err.message);
     return [];
   }
+  // One id for every entry of an attack, ability or special; a turn change is no action
+  const actionId = kind !== 'turn' && entries.length ? (game.actionSeq = (game.actionSeq || 0) + 1) : null;
   entries.forEach(entry => {
     entry.id = ++game.logSeq;
+    entry.actionId = actionId;
     entry.turn = entry.when === 'start' ? meta.turnAfter : meta.turn;
   });
   // Entries of an action that ran inside this one (a turn that ended itself) were added first; put ours ahead

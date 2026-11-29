@@ -1,8 +1,9 @@
-// Endless levels: no cap at 20, 20 coins for every level, 5 coins for a finished daily quest.
+// Endless levels: no cap at 20, 20 coins for every level, 10 coins for a finished daily quest.
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const { createTestDatabase, createUser } = require('./support/db');
-const { QuestService } = require('../quests');
+const { ProgressService } = require('../progress');
+const { presetQuests } = require('./support/quests');
 
 let env, database, userCount = 0;
 
@@ -71,13 +72,15 @@ describe('endless levels', () => {
 });
 
 describe('daily quest coins', () => {
-  test('a finished quest pays 5 coins and 15 XP', async () => {
+  test('a finished daily quest pays 10 coins and 15 XP', async () => {
     const userId = await newPlayer(1, 0);
-    const quests = new QuestService(database);
-    const result = await quests.recordWin(userId, { mode: 'random', teamNames: ['Ninja'], wentSecond: false });
-    assert.equal(result.completed.length, 1);
-    assert.equal(result.vpGained, 5);
-    assert.equal(result.xpGained, 15);
-    assert.deepEqual(await standing(userId), { level: 1, xp: 15, coins: 5 });
+    const date = new Date('2026-11-28T10:00:00Z');
+    const progress = new ProgressService({ database, getHeroes: () => [], now: () => date });
+    await presetQuests(database, userId, ['d_play3', 'd_win1', 'd_crit2'], { weekly: 'w_play20', date });
+    const changes = await progress.applyQuestProgress(userId, { wins: 1 }, date);
+    assert.equal(changes.length, 1);
+    assert.equal(changes[0].quest.id, 'd_win1');
+    assert.equal(changes[0].done, true);
+    assert.deepEqual(await standing(userId), { level: 1, xp: 15, coins: 10 });
   });
 });

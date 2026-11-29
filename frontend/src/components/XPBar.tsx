@@ -17,7 +17,7 @@ export const xpNeededForLevel = (lvl: number) => {
 };
 
 const XPBar: React.FC<XPBarProps> = ({ currentXP, level, animated = true, xpGained = 0, leveledUp = false }) => {
-  const [displayXP, setDisplayXP] = useState(animated ? currentXP - xpGained : currentXP);
+  const [displayXP, setDisplayXP] = useState(animated ? Math.max(0, currentXP - xpGained) : currentXP);
   const [isAnimating, setIsAnimating] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
 
@@ -30,7 +30,8 @@ const XPBar: React.FC<XPBarProps> = ({ currentXP, level, animated = true, xpGain
       setIsAnimating(true);
       
       // Animate the XP increase
-      const startXP = currentXP - xpGained;
+      // After a level up the XP left over can be less than the gain: the new level fills from 0, never below
+      const startXP = Math.max(0, currentXP - xpGained);
       const endXP = currentXP;
       const duration = 2500; // 2.5 seconds for slower animation
       const startTime = Date.now();

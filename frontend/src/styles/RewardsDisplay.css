@@ -89,7 +89,7 @@
   padding: 2px 8px;
   background: linear-gradient(135deg, var(--ember-hi), var(--brass-hi));
   border-radius: 12px;
-  font-size: 0.75rem;
+  font-size: 12px;
   color: var(--bone);
   font-weight: 700;
   text-shadow: 0 0 5px color-mix(in srgb, var(--felt-deep) 50%, transparent);
@@ -163,6 +163,151 @@
   text-shadow: 0 0 15px color-mix(in srgb, var(--felt-deep) 60%, transparent);
   min-width: 80px;
   text-align: center;
+}
+
+/* One line for each thing that paid coins; the first-win and streak bonuses in gold */
+.reward-lines {
+  list-style: none;
+  margin: 0 0 10px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.reward-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 1rem;
+  color: var(--bone-dim);
+}
+
+.reward-line-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--bone);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.reward-line-coins .coin-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.reward-line--bonus,
+.reward-line--bonus .reward-line-coins {
+  color: var(--pack-glow);
+}
+
+.reward-line--bonus .reward-line-label::before {
+  content: "";
+  display: inline-block;
+  width: 0.42em;
+  height: 0.42em;
+  margin: 0 0.5em 0.12em 0.1em;
+  background: var(--brass);
+  transform: rotate(45deg);
+}
+
+.reward-total {
+  justify-content: space-between;
+  padding: 8px 0 0 0;
+  border-top: 1px solid color-mix(in srgb, var(--brass-hi) 30%, transparent);
+}
+
+.reward-total-label {
+  color: var(--bone);
+  font-size: 1rem;
+}
+
+/* With lines, the amount gained carries a coin and the counter sits small beside "Your coins" */
+.vp-gain {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.vp-gain .coin-icon {
+  width: 1em;
+  height: 1em;
+}
+
+.reward-total .vp-counter {
+  gap: 8px;
+  padding: 4px 14px 4px 8px;
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.reward-total .vp-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.reward-total .vp-number {
+  display: inline-block;
+  min-width: 0;
+}
+
+/* The lines come in one after another. A line keeps its place while it waits, so the box never changes size. */
+.reward-line--waiting {
+  opacity: 0;
+}
+
+.reward-line--in {
+  animation: reward-line-in 320ms ease both;
+}
+
+.reward-line--in.reward-line--bonus .reward-line-coins {
+  animation: reward-bump-bonus 220ms ease;
+}
+
+.vp-gain--bump {
+  animation: reward-bump-gain 220ms ease;
+}
+
+.vp-number--bump {
+  animation: reward-bump-total 220ms ease;
+}
+
+@keyframes reward-line-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes reward-bump-bonus {
+  50% {
+    transform: scale(1.3);
+  }
+}
+
+@keyframes reward-bump-gain {
+  50% {
+    transform: scale(1.2);
+  }
+}
+
+@keyframes reward-bump-total {
+  50% {
+    transform: scale(1.25);
+  }
+}
+
+/* Animations off, or after a tap: everything stands still at its final value */
+.rewards-display--still .level-up-badge,
+.rewards-display--still .vp-counter {
+  animation: none;
 }
 
 /* Responsive adjustments */

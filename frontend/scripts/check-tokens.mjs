@@ -35,7 +35,6 @@ const MIGRATED = [
   'components/packs/CardBack.tsx',
   'components/packs/PackSparks.tsx',
   'styles/ProfileModal.css',
-  'styles/QuestRewardModal.css',
   'styles/SettingsModal.css',
   'styles/RulesModal.css',
   'styles/RequirementModal.css',
@@ -78,6 +77,8 @@ const MIGRATED = [
   'components/lobby/ModeCards.tsx',
   'components/lobby/ModeCards.test.tsx',
   'components/lobby/ModeIcons.tsx',
+  'components/lobby/AchievementReveal.tsx',
+  'components/lobby/AchievementReveal.test.tsx',
   'lobby/useFriendsOnline.ts',
   'lobby/searchCancels.ts',
   'lobby/searchCancels.test.ts',
@@ -125,6 +126,12 @@ const MIGRATED = [
   'styles/Shard.css',
   'components/binder/craftForge.ts',
   'components/binder/BinderLargeView.tsx',
+  'styles/QuestReveal.css',
+  'lobby/questFlight.ts',
+  'styles/AchievementReveal.css',
+  'lobby/shardFlight.ts',
+  'lobby/fxPieces.ts',
+  'components/ui/Medal.tsx',
 ];
 
 const RAW_COLOUR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g;

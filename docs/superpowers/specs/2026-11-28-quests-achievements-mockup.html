@@ -1,0 +1,1617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hero's Call: quests and achievements mockup</title>
+<!-- A MOCKUP, not product code. One file. The fonts load from the repo's own @fontsource packages (open this file
+     from inside the repo); without them the page falls back to Georgia / Segoe UI. The one hero picture is embedded. -->
+<style>
+/* ---- the game's fonts, from frontend/node_modules/@fontsource ---- */
+@font-face{font-family:'Grenze Gotisch';font-weight:500;font-display:swap;src:url("../../../frontend/node_modules/@fontsource/grenze-gotisch/files/grenze-gotisch-latin-500-normal.woff2") format("woff2")}
+@font-face{font-family:'Grenze Gotisch';font-weight:600;font-display:swap;src:url("../../../frontend/node_modules/@fontsource/grenze-gotisch/files/grenze-gotisch-latin-600-normal.woff2") format("woff2")}
+@font-face{font-family:'IM Fell English';font-weight:400;font-display:swap;src:url("../../../frontend/node_modules/@fontsource/im-fell-english/files/im-fell-english-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:'IM Fell English';font-style:italic;font-weight:400;font-display:swap;src:url("../../../frontend/node_modules/@fontsource/im-fell-english/files/im-fell-english-latin-400-italic.woff2") format("woff2")}
+@font-face{font-family:'Alegreya Sans';font-weight:400;font-display:swap;src:url("../../../frontend/node_modules/@fontsource/alegreya-sans/files/alegreya-sans-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:'Alegreya Sans';font-weight:500;font-display:swap;src:url("../../../frontend/node_modules/@fontsource/alegreya-sans/files/alegreya-sans-latin-500-normal.woff2") format("woff2")}
+@font-face{font-family:'Alegreya Sans';font-weight:700;font-display:swap;src:url("../../../frontend/node_modules/@fontsource/alegreya-sans/files/alegreya-sans-latin-700-normal.woff2") format("woff2")}
+@font-face{font-family:'Alegreya Sans';font-weight:800;font-display:swap;src:url("../../../frontend/node_modules/@fontsource/alegreya-sans/files/alegreya-sans-latin-800-normal.woff2") format("woff2")}
+
+/* ---- tokens: the ones this mockup uses, copied from frontend/src/styles/tokens.css ---- */
+:root{
+  --felt:#101b18;--felt-deep:#0b1311;--walnut:#241a14;--leather:#33261d;--leather-hi:#40322a;
+  --brass:#b08a45;--brass-hi:#cfa95f;--brass-dim:#6e5629;--bone:#e6dfcf;--bone-dim:#a89f8c;
+  --ember:#c4482f;--ember-hi:#dc6246;--verdigris:#5fa08a;
+  --scrim:rgb(5 9 8 / .72);--shade:rgb(0 0 0 / .45);
+  --felt-weave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  --stat-hp:#d2543c;--stat-defense:#7fa3c9;--stat-accuracy:#67b39a;--stat-attack:#d7b061;--fav-gold:#f6cf57;
+  --card-ink:#080a09;--card-black:#000;--card-white:#fff;--card-text:#ece6d8;
+  --mode-random:#cfa95f;--mode-draft:#c9705a;--mode-survival:#d98a3d;--mode-flame-core:#ffd27a;--mode-ink:#17110b;
+  --draft-felt-hi:#1d3d34;--draft-bar-bottom:#1c1410;--draft-step-well:#120d0a;--draft-act-top:#d4ae63;--draft-act-bottom:#a07a35;--draft-act-edge:#5e4519;
+  --ember-spark:#ffcf7a;--ember-glow:#ffaa3c;--pack-light:#fff0be;--pack-glow:#ffe196;--pack-spark:#f0d590;
+  --holo-pink:#ff3c8c;--holo-yellow:#ffd63c;--holo-mint:#3cffbe;--holo-blue:#5a82ff;--holo-violet:#c85aff;--holo-spark-cool:#bee6ff;--holo-spark-warm:#fff0c8;--fav-gold-edge:#7a5a12;
+  --shard-hot:#eaf3ff;--shard:#7fb0ff;--shard-deep:#2f58d8;
+  --font-display:'Grenze Gotisch',Georgia,serif;--font-label:'IM Fell English',Georgia,serif;--font-ui:'Alegreya Sans','Segoe UI',system-ui,sans-serif;
+  --radius-control:4px;--radius-panel:8px;
+  --inset-frame:inset 0 0 0 4px var(--walnut),inset 0 0 0 5px var(--brass-dim);
+  --ease:cubic-bezier(.2,.7,.2,1);--dur:160ms;
+}
+*{box-sizing:border-box}
+body{margin:0;background:color-mix(in srgb,var(--felt-deep) 55%,var(--card-black));color:var(--bone);font:400 16px/1.4 var(--font-ui)}
+button{font:inherit;color:inherit;margin:0;cursor:pointer}
+.coin-icon,.shard-icon{display:inline-block;flex:none;width:18px;height:18px;vertical-align:-.2em}
+
+/* =====================================================================================
+   THE MOCKUP PAGE (not part of the game)
+   ===================================================================================== */
+.page{max-width:1340px;margin:0 auto;padding:18px 16px 80px}
+.page>h1{font:400 1.9rem/1.1 var(--font-label);margin:0}
+.lead{color:var(--bone-dim);margin:6px 0 14px;max-width:110ch}
+.lead b{color:var(--bone)}
+.asks{margin:0 0 16px;padding:12px 16px;border:1px solid var(--brass-dim);border-radius:8px;background:color-mix(in srgb,var(--felt) 60%,transparent)}
+.asks h2{margin:0 0 6px;font:500 1.35rem/1 var(--font-display);color:var(--brass-hi)}
+.asks ol{margin:0;padding-left:1.4em;columns:2 460px;column-gap:40px}
+.asks li{margin:0 0 5px;break-inside:avoid;color:var(--bone-dim)}
+.asks li b{color:var(--bone)}
+.bar{position:sticky;top:0;z-index:100;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin:0 -16px 12px;padding:8px 16px;
+  background:color-mix(in srgb,var(--walnut) 94%,transparent);border-block:1px solid var(--brass-dim)}
+.grp{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--bone-dim)}
+.chip{font:700 .95rem/1 var(--font-ui);color:var(--bone);background:var(--leather);border:1px solid var(--brass-dim);border-radius:4px;padding:8px 12px}
+.chip:hover{border-color:var(--brass-hi)}
+.chip[aria-pressed="true"]{background:var(--brass);color:var(--mode-ink);border-color:var(--brass-hi)}
+.chip.replay{background:var(--ember);border-color:var(--ember-hi)}
+.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin:0 0 10px}
+.states section{padding:6px 8px 8px;border:1px solid color-mix(in srgb,var(--brass-dim) 60%,transparent);border-radius:8px;background:color-mix(in srgb,var(--felt) 45%,transparent)}
+.states h3{margin:0 0 5px;font:500 1.1rem/1 var(--font-display);color:var(--brass-hi)}
+.states .chip{padding:6px 8px;font-size:.88rem}
+.states .grp{gap:5px}
+.caption{min-height:1.4em;margin:0 0 10px;color:var(--bone-dim)}
+.caption b{color:var(--bone)}
+.frame{position:relative;width:calc(var(--fw)*var(--zoom,1));height:calc(var(--fh)*var(--zoom,1));margin:0 auto;border-radius:10px;overflow:hidden;
+  box-shadow:0 0 0 2px var(--card-black),0 0 0 3px var(--brass-dim),0 18px 40px var(--shade)}
+.zoomnote{margin:8px 0 0;text-align:center;color:var(--bone-dim);font-size:.9rem}
+html.bare .page>:not(.frame){display:none}
+html.bare .page{max-width:none;margin:0;padding:0}
+html.bare .frame{margin:0;border-radius:0;box-shadow:none}
+
+/* =====================================================================================
+   THE GAME: everything inside .stage is drawn as the site would draw it
+   ===================================================================================== */
+.stage{--k:1;position:absolute;left:0;top:0;width:var(--fw);height:var(--fh);overflow:hidden;isolation:isolate;
+  transform:scale(var(--zoom,1));transform-origin:0 0;color:var(--bone);font-family:var(--font-ui);user-select:none}
+.stage.vp-d{--k:1.6}
+.stage :is(h1,h2,h3,h4,p,ul){margin:0}
+.stage button:focus-visible{outline:2px solid var(--brass-hi);outline-offset:2px}
+
+/* ---------- Lobby (frontend/src/styles/Lobby.css; the computer size first) ---------- */
+.lobby{--lobby-bar-h:61px;--lobby-gap:16px;position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;
+  background:radial-gradient(ellipse at 62% 40%,color-mix(in srgb,var(--verdigris) 22%,var(--felt)),var(--felt) 55%,var(--felt-deep)),var(--felt-weave),var(--felt);
+  color:var(--bone);font-family:var(--font-ui);text-align:left;font-variant-numeric:lining-nums}
+.lobby::before{content:'';position:absolute;inset:0;z-index:0;background:radial-gradient(ellipse at 62% 45%,transparent 40%,color-mix(in srgb,var(--card-black) 55%,transparent));pointer-events:none}
+.lobby-bar{position:relative;z-index:4;display:flex;align-items:center;gap:14px;min-height:var(--lobby-bar-h);padding:10px 18px;
+  background:linear-gradient(color-mix(in srgb,var(--leather) 45%,var(--walnut)),color-mix(in srgb,var(--walnut) 78%,var(--card-black)));border-bottom:1px solid var(--brass-dim)}
+.lobby-title{flex:1;min-width:0;font:500 30px/1 var(--font-display);color:color-mix(in srgb,var(--bone) 70%,var(--brass-hi));text-shadow:0 2px 0 var(--card-black);white-space:nowrap}
+.lobby-title-gem{display:inline-block;margin:0 .35em;font-size:.7em;vertical-align:.1em;color:var(--brass);text-shadow:none}
+.lobby-title-gem:first-child{margin-left:0}
+.lobby-coins{display:flex;align-items:center;gap:7px;padding:4px 12px 4px 6px;font:700 16px/1.2 var(--font-ui);font-variant-numeric:tabular-nums;
+  background:color-mix(in srgb,var(--walnut) 55%,var(--card-black));border:1px solid var(--brass-dim);border-radius:999px}
+.lobby-coins .coin-icon{width:20px;height:20px}
+.lobby-coins-amount{display:inline-block}
+.lobby-level{min-width:150px}
+.lobby-level-text{display:block;font:400 13px/1 var(--font-ui);color:var(--bone-dim);white-space:nowrap}
+.lobby-level-text b{display:inline-block;font-weight:400}
+.xp-bar{position:relative;height:14px;margin-top:3px;overflow:hidden;background:var(--felt-deep);border:1px solid var(--brass-dim);border-radius:999px;box-shadow:inset 0 2px 4px var(--shade)}
+/* the mockup fills bars by scale, not width, so nothing but transform and opacity ever moves */
+.xp-fill{position:absolute;inset:0;transform-origin:0 50%;background:linear-gradient(90deg,var(--brass-dim),var(--brass-hi))}
+.xp-flash{position:absolute;inset:0;background:var(--pack-light);opacity:0}
+.lobby-bar-btn{position:relative;display:flex;align-items:center;gap:6px;min-height:40px;min-width:40px;justify-content:center;padding:5px 9px;font:400 16px/1 var(--font-ui);color:var(--bone-dim);background:none;border:1px solid transparent;border-radius:var(--radius-control)}
+.lobby-bar-icon{position:relative;display:block;flex:none;width:20px;height:20px}
+.lobby-bar-icon svg{display:block;width:100%;height:100%}
+.lobby-friends-online{position:absolute;top:-3px;right:-4px;width:9px;height:9px;background:var(--verdigris);border-radius:50%;box-shadow:0 0 6px var(--verdigris)}
+
+.lobby-main{position:relative;line-height:1.4;z-index:3;flex:1;min-height:0;display:grid;grid-template-columns:288px minmax(0,1fr);gap:var(--lobby-gap);padding:var(--lobby-gap)}
+.lobby-panel{min-height:0;display:flex;flex-direction:column;gap:10px;padding:16px;overflow:hidden;
+  background:linear-gradient(color-mix(in srgb,var(--leather) 45%,var(--walnut)),color-mix(in srgb,var(--walnut) 85%,var(--card-black)));
+  border:1px solid var(--brass-dim);border-radius:var(--radius-panel);box-shadow:var(--inset-frame),0 14px 30px var(--shade)}
+.lobby-who{display:flex;align-items:center;gap:10px}
+.lobby-portrait{flex:none;width:52px;height:52px;padding:0;overflow:hidden;background:var(--felt-deep);border:1px solid var(--brass);border-radius:6px}
+.lobby-portrait img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 15%}
+.lobby-who-text{min-width:0;display:flex;flex-direction:column}
+.lobby-who-name{font:500 25px/1 var(--font-display)}
+.lobby-record{font-size:14px;color:var(--bone-dim)}
+.lobby-sec{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:4px;padding-bottom:3px;border-bottom:1px solid var(--brass-dim)}
+.lobby-sec-title{font:500 21px/1.1 var(--font-display)}
+.lobby-sec-note{font-size:13px;color:var(--bone-dim);white-space:nowrap}
+
+/* Quests. NEW for this project: the reward shares the bar's line (so it fits and shows on phones too),
+   and the weekly quest carries its own small "This week" label. */
+.lobby-quests{list-style:none;padding:0;display:flex;flex-direction:column;gap:8px}
+.lobby-quest{position:relative;padding:7px 10px 8px;font-size:15px;line-height:1.3;background:var(--leather);border:1px solid var(--brass-dim);border-radius:5px}
+.lobby-quest-top{display:flex;justify-content:space-between;gap:8px;font-weight:500}
+.lobby-quest-text{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lobby-quest-progress{flex:none;display:inline-flex;align-items:center;font-weight:700;font-variant-numeric:tabular-nums;color:var(--brass-hi)}
+.lobby-quest-progress svg{display:block;width:1.2em;height:1.2em}
+.lobby-quest-foot{display:flex;align-items:center;gap:10px;margin-top:4px}
+.lobby-quest-bar{position:relative;flex:1;height:6px;overflow:hidden;background:color-mix(in srgb,var(--walnut) 55%,var(--card-black));border-radius:9px}
+.lobby-quest-bar>i{position:absolute;inset:0;transform-origin:0 50%;background:linear-gradient(90deg,var(--brass-dim),var(--brass-hi))}
+.q-glint{position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(100deg,transparent,color-mix(in srgb,var(--card-white) 85%,transparent),transparent);transform:translateX(-130%)}
+.q-glow{position:absolute;inset:-1px;border:1px solid var(--brass-hi);border-radius:5px;box-shadow:0 0 12px 1px color-mix(in srgb,var(--brass-hi) 60%,transparent),inset 0 0 10px color-mix(in srgb,var(--brass-hi) 22%,transparent);opacity:0;pointer-events:none}
+.lobby-quest-reward{flex:none;display:flex;align-items:center;gap:4px;font-size:14px;line-height:1;color:var(--bone-dim);font-variant-numeric:tabular-nums}
+.lobby-quest-reward .coin-icon{width:14px;height:14px}
+.lobby-dot{margin:0 1px}
+.lobby-quest.completed{border-color:var(--verdigris)}
+.lobby-quest.completed .lobby-quest-progress{color:var(--verdigris)}
+.lobby-quest.completed .lobby-quest-bar>i{background:var(--verdigris)}
+.lobby-quest.completed .lobby-quest-text{color:var(--bone-dim)}
+.lobby-quest.completed .lobby-quest-reward{opacity:.55}
+.lobby-quest--weekly{margin-top:9px;padding-top:11px;border-color:var(--brass)}
+.lobby-quest-when{position:absolute;top:-10px;left:8px;padding:0 6px;font:italic 400 14px/1.3 var(--font-label);color:var(--brass-hi);white-space:nowrap;
+  background:color-mix(in srgb,var(--leather) 40%,var(--walnut));border-radius:3px}
+
+.lobby-collection-body{margin-top:8px;padding:8px 10px;background:var(--leather);border:1px solid var(--brass-dim);border-radius:5px}
+.lobby-collection-body .lobby-quest-bar{flex:none;margin:2px 0 5px}
+.lobby-collection-counts{display:flex;align-items:center;flex-wrap:wrap;gap:4px;font-size:14px;color:var(--bone-dim)}
+.lobby-fav-star{width:14px;height:14px;color:var(--fav-gold);fill:var(--fav-gold)}
+
+.lobby-tiles{margin-top:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.lobby-tile{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:40px;padding:12px 6px 8px;font:500 20px/1 var(--font-display);color:var(--bone);
+  background:linear-gradient(var(--leather),color-mix(in srgb,var(--walnut) 85%,var(--card-black)));border:1px solid var(--brass-dim);border-radius:6px}
+.lobby-tile:hover{border-color:var(--brass-hi)}
+.lobby-tile-icon{width:46px;height:46px;flex:none;filter:drop-shadow(0 3px 4px var(--shade))}
+.lobby-tile-icon .li-brass-fill{fill:var(--brass-hi);stroke:var(--brass-dim)}
+.lobby-tile-icon .li-brass{stroke:var(--brass-hi)}
+.lobby-tile-icon .li-ember-fill{fill:var(--ember);stroke:var(--felt-deep)}
+.lobby-tile-icon .li-bone-fill{fill:var(--bone);stroke:var(--bone-dim)}
+.lobby-tile-icon .li-wood{stroke:var(--leather-hi)}
+.lobby-tile-icon .li-wood-fill{fill:var(--leather);stroke:var(--brass-dim)}
+.lobby-tile-icon .li-leather-fill{fill:var(--ember);stroke:var(--felt-deep)}
+.lobby-tile-icon .li-spine{fill:color-mix(in srgb,var(--ember) 60%,var(--felt-deep));stroke:var(--felt-deep)}
+.lobby-tile-icon .li-line{stroke:var(--brass-dim)}
+/* NEW (placement A): the Achievements tile, a wide one under Shop and Binder */
+.ach-tile{grid-column:1/-1;flex-direction:row;justify-content:center;gap:10px;padding:7px 6px}
+.ach-tile .lobby-tile-icon{width:30px;height:30px}
+/* with three tiles the two above lie flat too, so the panel keeps its height */
+.lobby-tiles.three .lobby-tile{flex-direction:row;justify-content:center;gap:10px;padding:7px 6px}
+.lobby-tiles.three .lobby-tile-icon{width:30px;height:30px}
+/* NEW: the Binder tile lights up blue when shards land in it */
+.tile-glow{position:absolute;inset:-2px;border:2px solid var(--shard);border-radius:7px;box-shadow:0 0 16px 3px color-mix(in srgb,var(--shard) 70%,transparent),inset 0 0 12px color-mix(in srgb,var(--shard) 45%,transparent);opacity:0;pointer-events:none}
+
+.lobby-table{display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0}
+.lobby-stage{position:relative;flex:1;min-height:0;display:grid;place-items:end center;padding-bottom:54px}
+.lobby-pedestal{position:absolute;left:50%;bottom:calc(2% + 18px);width:min(420px,70%);height:64px;transform:translateX(-50%);border:2px solid var(--brass-dim);border-radius:50%;
+  background:radial-gradient(ellipse,color-mix(in srgb,var(--brass-hi) 20%,transparent),transparent 68%);box-shadow:0 0 40px 8px color-mix(in srgb,var(--brass-hi) 14%,transparent);pointer-events:none}
+.lobby-float{position:relative;z-index:2}
+.lobby-featured .hero-card.hero-layout-card{--card-w:228px}
+.lobby-stage-hint{position:absolute;left:50%;bottom:0;z-index:3;transform:translateX(-50%);font-size:13px;color:var(--bone-dim);white-space:nowrap}
+.mode-cards{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:12px}
+.mode-cards[data-count="2"]{grid-template-columns:1.25fr 1fr}
+.mode-card{--acc:var(--brass);position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px;overflow:hidden;
+  background:linear-gradient(color-mix(in srgb,var(--leather) 70%,var(--walnut)),color-mix(in srgb,var(--walnut) 80%,var(--card-black)));
+  border:1px solid var(--brass-dim);border-radius:var(--radius-panel);box-shadow:inset 0 3px 0 var(--acc),0 12px 24px var(--shade)}
+.mode-card--random{--acc:var(--mode-random)}.mode-card--draft{--acc:var(--mode-draft)}.mode-card--survival{--acc:var(--mode-survival)}
+.mode-card--main{border-color:var(--brass)}
+.mode-card-head{display:flex;align-items:center;min-width:0}
+.mode-card-icon{display:block;flex:none;width:30px;height:30px;color:var(--acc)}
+.mode-card-icon svg{display:block}
+.mode-card-icon .flame-core{fill:var(--mode-flame-core)}
+.mode-card-tag{flex:none;margin-left:auto;padding:1px 6px;font:700 12px/1.3 var(--font-ui);color:var(--bone-dim);border:1px solid var(--brass-dim);border-radius:3px}
+.mode-card-text{min-height:1.3em;font-size:14px;color:var(--bone-dim)}
+.mode-card-go{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:auto;min-height:40px;padding:6px 8px;font:700 15px/1.1 var(--font-ui);color:var(--bone);background:transparent;border:1px solid var(--acc);border-radius:var(--radius-control)}
+.mode-card--main .mode-card-go{background:var(--acc);color:var(--mode-ink)}
+.mode-card--main .mode-card-go .mode-card-icon{color:inherit}
+
+/* Sideways phones (the two phone blocks of Lobby.css). NEW: the mode cards stack in one column beside the
+   featured card, and the player panel takes the width that frees (the panel is twice the mode column). */
+.vp-p .lobby{--lobby-bar-h:50px;--lobby-gap:10px}
+.vp-p .lobby-bar{gap:10px;padding:5px 12px}
+.vp-p .lobby-title{font-size:22px}
+.vp-p .lobby-level{min-width:110px}
+.vp-p .lobby-bar-btn-label{display:none}
+.vp-p .lobby-main{grid-template-columns:auto minmax(136px,1fr) minmax(0,2fr);grid-template-rows:minmax(0,1fr)}
+.vp-p .lobby-table{display:contents}
+.vp-p .lobby-stage{grid-column:1;grid-row:1;place-items:start center;padding:0}
+.vp-p .lobby-float{margin-top:0}
+.vp-p .lobby-featured .hero-card.hero-layout-card{--card-w:calc((var(--fh) - 61px)*260/391)}
+.vp-p :is(.lobby-pedestal,.lobby-stage-hint){display:none}
+.vp-p .mode-cards{grid-column:2;grid-row:1;grid-template-columns:minmax(0,1fr);align-content:center;gap:8px}
+.vp-p .mode-card{gap:4px;padding:8px 9px}
+.vp-p .mode-card-text{display:none}
+.vp-p .mode-card-icon{width:24px;height:24px}
+.vp-p .mode-card-go{gap:6px;padding:5px;white-space:nowrap}
+.vp-p .lobby-panel{grid-column:3;grid-row:1;gap:6px;padding:9px}
+.vp-p .lobby-portrait{width:34px;height:34px}
+.vp-p .lobby-who-name{font-size:18px}
+.vp-p :is(.lobby-record,.lobby-collection){display:none}
+.vp-p .lobby-sec{margin-top:0}
+.vp-p .lobby-sec-title{font-size:17px}
+.vp-p .lobby-sec-note{font-size:13px}
+.vp-p .lobby-quests{gap:4px}
+.vp-p .lobby-quest{padding:4px 8px;font-size:13px;line-height:1.2}
+.vp-p .lobby-quest-foot{gap:8px;margin-top:2px}
+.vp-p .lobby-quest-bar{height:5px}
+.vp-p .lobby-quest-reward{gap:3px;font-size:13px}
+.vp-p .lobby-quest-reward .coin-icon{width:13px;height:13px}
+.vp-p .lobby-quest--weekly{margin-top:7px;padding-top:7px}
+.vp-p .lobby-quest-when{top:-8px;left:6px;padding:0 4px;font-size:12px;line-height:1.2}
+.vp-p .lobby-tiles{gap:6px}
+.vp-p .lobby-tile,.vp-p .lobby-tiles.three .lobby-tile{flex-direction:row;justify-content:center;gap:5px;min-height:0;padding:6px 2px;font-size:15px}
+.vp-p .lobby-tile-icon,.vp-p .lobby-tiles.three .lobby-tile-icon{width:22px;height:22px}
+/* placement A: the wider panel takes all three tiles in one row */
+.vp-p .lobby-tiles.three{grid-template-columns:1fr 1fr 1.6fr}
+.vp-p .ach-tile{grid-column:auto}
+/* small sideways phones (under 700 wide) */
+.vp-s .lobby{--lobby-gap:8px}
+.vp-s .lobby-title{font-size:19px}
+.vp-s .lobby-level{min-width:96px}
+.vp-s .lobby-float{margin-top:2px}
+.vp-s .mode-cards{gap:6px}
+.vp-s .mode-card{gap:5px;padding:6px}
+.vp-s .mode-card-head{display:none}
+.vp-s .mode-card-icon{width:20px;height:20px}
+.vp-s .mode-card-go{gap:5px;padding:5px 4px;font-size:14px}
+.vp-s .lobby-panel{gap:4px;padding:7px}
+.vp-s .lobby-portrait{width:28px;height:28px}
+.vp-s .lobby-who-name{font-size:16px}
+.vp-s .lobby-sec-title{font-size:15px}
+.vp-s .lobby-quest{padding:3px 8px}
+.vp-s .lobby-tile,.vp-s .lobby-tiles.three .lobby-tile{font-size:14px}
+.vp-s .lobby-tile-icon,.vp-s .lobby-tiles.three .lobby-tile-icon{width:20px;height:20px}
+
+/* ---------- Hero card (frontend/src/styles/HeroCard.css, the parts the lobby's featured card needs) ---------- */
+.hero-card.hero-layout-card{--card-frame:var(--brass);position:relative;display:block;flex:0 0 auto;width:var(--card-w);height:calc(var(--card-w)*391/260);border-radius:.75em;color:var(--card-text);background:var(--card-ink);
+  box-shadow:0 .6em 1.4em var(--shade);font-family:var(--font-ui);font-size:calc(var(--card-w)/20);font-weight:400;line-height:1.2;text-align:left}
+.hero-card.hero-layout-card::after{content:"";position:absolute;inset:0;z-index:4;border:.1em solid var(--card-frame);border-radius:inherit;pointer-events:none}
+.hero-card .card-art{position:absolute;inset:0;display:block;width:100%;height:100%;border-radius:inherit;object-fit:cover;object-position:50% 12%}
+.hero-card .card-edge{position:absolute;inset:.3em;z-index:2;border:.06em solid color-mix(in srgb,var(--brass-hi) 55%,transparent);border-radius:.5em;pointer-events:none}
+.hero-card .card-edge::before,.hero-card .card-edge::after{content:"";position:absolute;width:1.3em;height:1.3em;border:.14em solid var(--brass-hi)}
+.hero-card .card-edge::before{top:-.1em;left:-.1em;border-right:0;border-bottom:0;border-radius:.45em 0 0}
+.hero-card .card-edge::after{right:-.1em;bottom:-.1em;border-top:0;border-left:0;border-radius:0 0 .45em}
+.hero-card .card-stats{--gem-scale:1.15;position:absolute;top:calc(.9em/var(--gem-scale));left:calc(.7em/var(--gem-scale));z-index:3;display:flex;flex-direction:column;gap:.35em;font-size:calc(1.15em*var(--gem-scale))}
+.hero-card .card-gem{--gem-c:var(--stat-hp);--gem-hex:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;width:2.5em;height:2.75em}
+.hero-card .card-gem-defense{--gem-c:var(--stat-defense)}.hero-card .card-gem-accuracy{--gem-c:var(--stat-accuracy)}.hero-card .card-gem-attack{--gem-c:var(--stat-attack)}
+.hero-card .card-gem::before,.hero-card .card-gem::after{content:"";position:absolute;clip-path:var(--gem-hex)}
+.hero-card .card-gem::before{inset:0;background:linear-gradient(160deg,var(--gem-c),var(--card-ink) 85%)}
+.hero-card .card-gem::after{inset:.13em;background:color-mix(in srgb,var(--card-ink) 86%,transparent)}
+.hero-card .card-gem-icon{position:relative;z-index:1;align-self:center;width:1em;height:1em;color:var(--gem-c);font-size:.72em}
+.hero-card .card-gem-value{position:relative;z-index:1;min-width:100%;margin-top:.06em;color:var(--card-text);font-size:1.01em;font-weight:800;line-height:1;letter-spacing:-.02em;text-align:center;text-shadow:0 0 .2em var(--card-black),0 .06em .12em var(--card-black);white-space:nowrap}
+.hero-card .card-lower{position:absolute;right:0;bottom:0;left:0;z-index:3;padding:2.6em .85em .8em;border-radius:0 0 .75em .75em;
+  background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--card-ink) 34%,transparent) 2.4em,color-mix(in srgb,var(--card-ink) 58%,transparent) 100%)}
+.hero-card .card-hero-name{display:block;color:var(--card-white);font-family:var(--font-display);font-size:2.1em;font-weight:600;line-height:1.05;text-shadow:0 .08em .3em var(--card-black),0 0 .22em var(--card-black)}
+.hero-card .card-rule{height:.07em;margin:.4em 0 .5em;background:linear-gradient(90deg,var(--brass),transparent)}
+.hero-card .card-details{color:var(--card-text);font-size:1.08em;line-height:1.22;text-shadow:0 0 .22em var(--card-black),0 0 .5em color-mix(in srgb,var(--card-black) 85%,transparent),0 .07em .1em var(--card-black)}
+.hero-card .card-text-section{margin:0 0 .45em}
+.hero-card .card-text-section:last-child{margin:0}
+.hero-card .card-text-section h4,.hero-card .card-text-section p{margin:0;color:inherit;font:inherit}
+.hero-card .card-text-section h4{font-weight:800}
+.hero-card .card-type-label{color:var(--brass-hi);font-family:var(--font-label);font-size:1.08em;font-style:italic;font-weight:400}
+
+/* =====================================================================================
+   NEW: the reveals. Everything that moves lives in .fx or .ach and moves by transform and opacity only.
+   ===================================================================================== */
+.fx{position:absolute;inset:0;z-index:60;overflow:hidden;pointer-events:none}
+.fx>*{position:absolute;left:0;top:0;will-change:transform,opacity}
+.pt{width:var(--sz);height:var(--sz);margin:calc(var(--sz)/-2) 0 0 calc(var(--sz)/-2)}
+.pt svg{display:block;width:100%;height:100%}
+.pt.coin{filter:drop-shadow(0 2px 2px var(--shade))}
+.pt.shardp{filter:drop-shadow(0 0 5px color-mix(in srgb,var(--shard) 80%,transparent))}
+.pt.spark{border-radius:50%;background:var(--c);box-shadow:0 0 6px 1px var(--c)}
+.pt.ringp{border:2px solid var(--c);border-radius:50%;box-shadow:0 0 8px var(--c)}
+.pt.tilering{width:var(--w);height:var(--h);margin:calc(var(--h)/-2) 0 0 calc(var(--w)/-2);border:2px solid var(--shard);border-radius:8px;box-shadow:0 0 12px var(--shard)}
+/* the amounts that pop up by a finished quest, and "+60 shards" over the Binder */
+.gain{display:flex;align-items:center;gap:calc(5px*var(--k));padding:calc(4px*var(--k)) calc(11px*var(--k)) calc(4px*var(--k)) calc(6px*var(--k));
+  font:800 calc(16px*var(--k))/1 var(--font-ui);font-variant-numeric:tabular-nums;color:var(--pack-light);white-space:nowrap;
+  background:linear-gradient(color-mix(in srgb,var(--leather) 60%,var(--walnut)),var(--draft-bar-bottom));border:1px solid var(--brass-hi);border-radius:999px;
+  box-shadow:0 0 0 2px var(--draft-bar-bottom),0 6px 16px color-mix(in srgb,var(--card-black) 70%,transparent),0 0 16px color-mix(in srgb,var(--ember-glow) 35%,transparent)}
+.gain :is(.coin-icon,.shard-icon,.xp-star){width:calc(20px*var(--k));height:calc(20px*var(--k));vertical-align:0}
+.gain.xp{padding-left:calc(8px*var(--k))}
+.gain.shards{color:var(--shard-hot);border-color:var(--shard);box-shadow:0 0 0 2px var(--draft-bar-bottom),0 6px 16px color-mix(in srgb,var(--card-black) 70%,transparent),0 0 16px color-mix(in srgb,var(--shard) 45%,transparent)}
+.lvl-ribbon{display:flex;align-items:center;gap:calc(8px*var(--k));padding:calc(5px*var(--k)) calc(8px*var(--k)) calc(5px*var(--k)) calc(12px*var(--k));
+  font:600 calc(19px*var(--k))/1 var(--font-display);color:var(--mode-ink);white-space:nowrap;
+  background:linear-gradient(var(--draft-act-top),var(--draft-act-bottom));border:1px solid var(--pack-light);border-radius:6px;
+  box-shadow:0 0 0 2px var(--draft-bar-bottom),0 8px 18px color-mix(in srgb,var(--card-black) 70%,transparent),0 0 22px color-mix(in srgb,var(--ember-glow) 55%,transparent)}
+.lvl-ribbon .gain{position:static;box-shadow:none;font-size:calc(15px*var(--k))}
+
+/* ---- achievement plaques: three strengths ---- */
+.ach{position:absolute;inset:0;z-index:40;pointer-events:none}
+.ach[hidden]{display:none}
+.ach-scrim{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--card-black) 45%,transparent),color-mix(in srgb,var(--card-black) 80%,transparent))}
+.t3 .ach-scrim{background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--card-black) 62%,transparent),color-mix(in srgb,var(--card-black) 92%,transparent))}
+.t1 :is(.ach-scrim,.ach-rays,.ach-bloom,.ach-flare,.ach-ring){display:none}
+.t2 :is(.ach-rays.r2,.ach-bloom,.ach-flare,.ach-ring.b){display:none}
+.ach-center{position:absolute;width:0;height:0}
+.ach-center>*{position:absolute;left:0;top:0}
+.ach-rays{--ray:calc(420px*var(--k));width:var(--ray);height:var(--ray);margin:calc(var(--ray)/-2) 0 0 calc(var(--ray)/-2);border-radius:50%;opacity:0;
+  background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--pack-glow) 60%,transparent) 0 5deg,transparent 5deg 18deg);
+  -webkit-mask:radial-gradient(circle,#000 10%,rgb(0 0 0 / .45) 34%,transparent 68%);mask:radial-gradient(circle,#000 10%,rgb(0 0 0 / .45) 34%,transparent 68%)}
+.t3 .ach-rays{--ray:calc(620px*var(--k))}
+.ach-rays.r2{background:repeating-conic-gradient(from 9deg,color-mix(in srgb,var(--ember-hi) 60%,transparent) 0 3deg,transparent 3deg 24deg)}
+.ach-bloom{--b:calc(360px*var(--k));width:var(--b);height:var(--b);margin:calc(var(--b)/-2) 0 0 calc(var(--b)/-2);border-radius:50%;opacity:0;
+  background:radial-gradient(circle,color-mix(in srgb,var(--pack-light) 95%,transparent),color-mix(in srgb,var(--ember-glow) 50%,transparent) 28%,transparent 66%)}
+.ach-flare{--f:calc(560px*var(--k));width:var(--f);height:calc(4px*var(--k));margin:calc(-2px*var(--k)) 0 0 calc(var(--f)/-2);opacity:0;border-radius:50%;
+  background:linear-gradient(90deg,transparent,var(--pack-light) 35%,var(--card-white) 50%,var(--pack-light) 65%,transparent)}
+.ach-ring{--ring:calc(120px*var(--k));width:var(--ring);height:var(--ring);margin:calc(var(--ring)/-2) 0 0 calc(var(--ring)/-2);border:3px solid var(--ember-hi);border-radius:50%;opacity:0;
+  box-shadow:0 0 14px var(--ember-glow),inset 0 0 14px var(--ember-glow)}
+.t3 .ach-ring{border-color:var(--pack-glow)}
+.t3 .ach-ring.b{border-color:var(--ember-hi)}
+.ach-pos{transform:translate(-50%,-50%)}
+.ach-plaque{position:relative;display:flex;align-items:center;gap:calc(10px*var(--k));width:calc(310px*var(--k));padding:calc(8px*var(--k)) calc(12px*var(--k)) calc(8px*var(--k)) calc(9px*var(--k));color:var(--bone);
+  background:radial-gradient(ellipse at 50% 0,var(--leather-hi),var(--walnut) 85%);border:1px solid var(--brass);border-radius:8px;
+  box-shadow:inset 0 0 0 3px var(--draft-bar-bottom),inset 0 0 0 4px var(--brass-dim),0 12px 28px color-mix(in srgb,var(--card-black) 75%,transparent)}
+.ach-clip{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none}
+.ach-glint{position:absolute;top:0;bottom:0;left:0;width:34%;background:linear-gradient(100deg,transparent,color-mix(in srgb,var(--card-white) 34%,transparent),transparent);transform:translateX(-130%)}
+.ach-medal{flex:none;width:calc(42px*var(--k));height:calc(42px*var(--k));filter:drop-shadow(0 3px 4px var(--shade))}
+.ach-medal svg{display:block;width:100%;height:100%}
+.ach-body{flex:1;min-width:0}
+.ach-kicker{font:italic 400 calc(14px*var(--k))/1.1 var(--font-label);color:var(--brass-hi)}
+.ach-name{font:500 calc(20px*var(--k))/1.05 var(--font-display);color:var(--bone);text-wrap:balance}
+.ach-sub{margin-top:calc(2px*var(--k));font:400 calc(13px*var(--k))/1.15 var(--font-ui);color:var(--bone-dim)}
+.ach-sub b{color:var(--verdigris);font-weight:700}
+.ach-reward{flex:none;display:flex;align-items:center;gap:calc(4px*var(--k));font:800 calc(17px*var(--k))/1 var(--font-ui);color:var(--shard-hot);font-variant-numeric:tabular-nums}
+.ach-reward .shard-icon{width:calc(22px*var(--k));height:calc(22px*var(--k));vertical-align:0;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--shard) 70%,transparent))}
+.ach-word{font-weight:700;color:var(--shard)}
+.t1 .ach-word,.t2 .ach-word{display:none}
+/* hard feat: bigger, ember-lit, bright corners */
+.t2 .ach-plaque,.t3 .ach-plaque{border:2px solid var(--brass-hi)}
+.t2 .ach-plaque{width:calc(390px*var(--k));padding:calc(12px*var(--k)) calc(16px*var(--k)) calc(12px*var(--k)) calc(12px*var(--k));gap:calc(12px*var(--k));
+  box-shadow:inset 0 0 0 3px var(--draft-bar-bottom),inset 0 0 0 4px var(--ember),0 16px 34px color-mix(in srgb,var(--card-black) 80%,transparent),0 0 34px color-mix(in srgb,var(--ember-glow) 40%,transparent)}
+.t2 .ach-medal{width:calc(60px*var(--k));height:calc(60px*var(--k))}
+.t2 .ach-kicker{color:var(--ember-hi);font-size:calc(15px*var(--k))}
+.t2 .ach-name{font-size:calc(23px*var(--k))}
+.t2 .ach-reward{font-size:calc(21px*var(--k))}
+.t2 .ach-reward .shard-icon{width:calc(28px*var(--k));height:calc(28px*var(--k))}
+.t2 .ach-plaque::before,.t2 .ach-plaque::after,.t3 .ach-plaque::before,.t3 .ach-plaque::after{content:"";position:absolute;width:calc(16px*var(--k));height:calc(16px*var(--k));border:3px solid var(--pack-glow);pointer-events:none}
+.t2 .ach-plaque::before,.t3 .ach-plaque::before{top:-3px;left:-3px;border-right:0;border-bottom:0;border-radius:8px 0 0}
+.t2 .ach-plaque::after,.t3 .ach-plaque::after{right:-3px;bottom:-3px;border-top:0;border-left:0;border-radius:0 0 8px}
+/* very hard feat: the big one. A tall plate with the medal riding its top edge. */
+.t3 .ach-plaque{flex-direction:column;gap:calc(6px*var(--k));width:calc(410px*var(--k));padding:calc(40px*var(--k)) calc(20px*var(--k)) calc(14px*var(--k));text-align:center;
+  background:radial-gradient(ellipse at 50% 0,color-mix(in srgb,var(--ember) 38%,var(--leather-hi)),var(--walnut) 62%,var(--draft-bar-bottom));
+  box-shadow:inset 0 0 0 3px var(--draft-bar-bottom),inset 0 0 0 5px var(--ember),inset 0 0 0 6px var(--brass-dim),0 20px 44px color-mix(in srgb,var(--card-black) 85%,transparent),0 0 60px color-mix(in srgb,var(--ember-glow) 55%,transparent)}
+.t3 .ach-medal{position:absolute;left:50%;top:calc(-44px*var(--k));width:calc(84px*var(--k));height:calc(84px*var(--k));margin-left:calc(-42px*var(--k))}
+.t3 .ach-kicker{display:inline-block;padding:calc(2px*var(--k)) calc(14px*var(--k)) calc(3px*var(--k));font-size:calc(15px*var(--k));color:var(--pack-light);background:linear-gradient(var(--ember-hi),var(--ember));border:1px solid var(--pack-glow);border-radius:3px;box-shadow:0 2px 6px var(--shade)}
+.t3 .ach-name{margin-top:calc(6px*var(--k));font-size:calc(29px*var(--k));font-weight:600;color:var(--pack-light);text-shadow:0 2px 0 var(--card-black),0 0 18px color-mix(in srgb,var(--ember-glow) 60%,transparent)}
+.t3 .ach-sub{font-size:calc(14px*var(--k))}
+.t3 .ach-reward{margin-top:calc(4px*var(--k));padding:calc(5px*var(--k)) calc(16px*var(--k)) calc(5px*var(--k)) calc(10px*var(--k));font-size:calc(24px*var(--k));gap:calc(7px*var(--k));
+  background:color-mix(in srgb,var(--card-black) 45%,transparent);border:1px solid var(--shard);border-radius:999px}
+.t3 .ach-reward .shard-icon{width:calc(30px*var(--k));height:calc(30px*var(--k))}
+.t3 .ach-word{font-size:.72em}
+
+/* ---------- NEW: the achievements book (the binder's leather book, with lists in place of pockets) ---------- */
+.abook{--ctl:28px;--top:40px;--bottom:22px;--gut:26px;--c:3px;--p:6px;--s:14px;--rows:4;position:absolute;inset:0;z-index:30;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 45%,var(--draft-felt-hi),var(--felt) 55%,var(--felt-deep));color:var(--bone);font:400 13px/1.2 var(--font-ui)}
+.abook[hidden]{display:none}
+.vp-d .abook{--ctl:36px;--top:56px;--bottom:38px;--gut:56px;--c:6px;--p:16px;--s:30px;--rows:6;font-size:16px}
+.abook-top{position:absolute;inset:6px 6px auto 6px;z-index:5;display:flex;align-items:center;gap:6px;height:var(--ctl)}
+.vp-d .abook-top{inset:10px 14px auto 14px;gap:10px}
+.abook-title{margin-right:4px;font:500 21px/1 var(--font-display);color:color-mix(in srgb,var(--bone) 70%,var(--brass-hi));text-shadow:0 2px 0 var(--card-black)}
+.vp-d .abook-title{font-size:32px;margin-right:10px}
+.brass-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:var(--ctl);min-width:var(--ctl);padding:0 10px;border:1px solid var(--draft-act-edge);border-radius:6px;
+  background:linear-gradient(var(--draft-act-top),var(--draft-act-bottom));color:var(--mode-ink);font-weight:700;white-space:nowrap}
+.brass-btn svg{display:block;width:1.15em;height:1.15em}
+.brass-btn.sq{width:var(--ctl);padding:0}
+.seg{display:inline-flex}
+.seg .brass-btn{border-radius:0}
+.seg .brass-btn:first-child{border-radius:6px 0 0 6px}
+.seg .brass-btn:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
+.seg .brass-btn[aria-pressed="false"]{background:color-mix(in srgb,var(--card-black) 50%,transparent);color:var(--bone);border-color:var(--brass-dim)}
+.tabs{display:inline-flex;gap:4px;margin-left:6px}
+.tab{display:inline-flex;align-items:center;gap:5px;height:var(--ctl);padding:0 9px;border:1px solid var(--brass-dim);border-radius:5px;background:color-mix(in srgb,var(--card-black) 40%,transparent);color:var(--bone);font-weight:700;white-space:nowrap}
+.tab[aria-pressed="true"]{border-color:var(--brass-hi);background:var(--brass);color:var(--mode-ink)}
+.tab small{font:inherit;font-weight:400;opacity:.8}
+.vp-d .tab{padding:0 14px}
+.abook-shards{margin-left:auto;display:flex;align-items:center;gap:4px;height:22px;padding:0 9px 0 5px;border:1px solid var(--brass-dim);border-radius:999px;background:color-mix(in srgb,var(--walnut) 55%,var(--card-black));font:700 13px/1 var(--font-ui);font-variant-numeric:tabular-nums}
+.abook-shards .shard-icon{width:15px;height:15px;vertical-align:0}
+.vp-d .abook-shards{height:30px;font-size:16px;padding:0 12px 0 7px}
+.vp-d .abook-shards .shard-icon{width:20px;height:20px}
+.game-close-btn{flex:none;width:var(--ctl);height:var(--ctl);padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;border:1px solid var(--brass-dim);background:color-mix(in srgb,var(--card-black) 50%,transparent);color:var(--bone)}
+.abook-stage{position:absolute;top:var(--top);right:var(--gut);bottom:var(--bottom);left:var(--gut);display:flex}
+.abook-spread{position:relative;flex:1;display:flex;padding:var(--c);border-radius:12px;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='4' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 35% 25%,color-mix(in srgb,var(--ember) 62%,var(--card-black)),color-mix(in srgb,var(--ember) 38%,var(--card-black)) 60%,color-mix(in srgb,var(--ember) 22%,var(--card-black)));
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--ember) 14%,var(--card-black)),0 10px 26px color-mix(in srgb,var(--card-black) 60%,transparent)}
+.abook-side{position:relative;flex:1;min-width:0;padding:var(--p);background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--leather) 50%,var(--leather-hi)),var(--walnut) 85%);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brass-dim) 70%,var(--walnut)),inset 0 0 40px color-mix(in srgb,var(--card-black) 55%,transparent)}
+.abook-side.l{padding-right:calc(var(--p) + var(--s)/2);border-radius:9px 0 0 9px}
+.abook-side.r{padding-left:calc(var(--p) + var(--s)/2);border-radius:0 9px 9px 0}
+.abook-side::after{content:"";position:absolute;top:0;bottom:0;width:7%;pointer-events:none}
+.abook-side.l::after{right:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--card-black) 55%,transparent))}
+.abook-side.r::after{left:0;background:linear-gradient(270deg,transparent,color-mix(in srgb,var(--card-black) 55%,transparent))}
+.abook-rings{position:absolute;top:0;bottom:0;left:50%;z-index:6;display:flex;flex-direction:column;justify-content:space-around;width:calc(var(--s)*.8);transform:translateX(-50%);pointer-events:none}
+.abook-rings span{height:11%;border-radius:8px;background:linear-gradient(90deg,var(--brass-dim),var(--pack-spark) 45%,color-mix(in srgb,var(--brass) 50%,var(--brass-dim)));box-shadow:0 2px 4px var(--card-black)}
+.abook-page{position:relative;z-index:1;height:100%;display:grid;grid-template-rows:repeat(var(--rows),minmax(0,1fr));gap:5px}
+.vp-d .abook-page{gap:10px}
+.abook-page.rare{--rows:2}
+.abook-arrow{position:absolute;top:50%;z-index:7;display:grid;place-items:center;width:22px;height:56px;margin-top:-28px;padding:0;border:1px solid var(--brass-dim);border-radius:6px;background:color-mix(in srgb,var(--card-black) 55%,transparent);color:var(--brass-hi)}
+.abook-arrow svg{width:16px;height:16px}
+.abook-arrow.prev{left:calc(var(--gut)*-1 + 2px)}
+.abook-arrow.next{right:calc(var(--gut)*-1 + 2px)}
+.abook-arrow[disabled]{opacity:.3}
+.vp-d .abook-arrow{width:36px;height:88px;margin-top:-44px}
+.vp-d .abook-arrow.prev{left:-46px}.vp-d .abook-arrow.next{right:-46px}
+.vp-d .abook-arrow svg{width:24px;height:24px}
+.abook-status{position:absolute;right:0;bottom:0;left:0;height:var(--bottom);display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:var(--bone-dim)}
+.abook-status .shard-icon{width:13px;height:13px}
+.vp-d .abook-status{font-size:16px}
+.vp-d .abook-status .shard-icon{width:16px;height:16px}
+
+/* one achievement */
+.ae{position:relative;display:flex;flex-direction:column;justify-content:center;gap:4px;min-height:0;padding:4px 8px;border-radius:7px;background:color-mix(in srgb,var(--card-black) 28%,transparent);
+  box-shadow:inset 0 2px 6px color-mix(in srgb,var(--card-black) 70%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--brass) 25%,transparent)}
+.vp-d .ae{gap:8px;padding:8px 16px}
+.ae-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.ae-name{min-width:0;font:500 13.5px/1.15 var(--font-ui);color:var(--bone)}
+.ae-name b{font:500 16px/1 var(--font-display);color:var(--brass-hi);margin-right:3px}
+.vp-d .ae-name{font-size:18px}.vp-d .ae-name b{font-size:22px;margin-right:5px}
+.ae-pay{flex:none;display:flex;align-items:center;gap:3px;font:800 13.5px/1.15 var(--font-ui);color:var(--shard-hot);font-variant-numeric:tabular-nums}
+.ae-pay .shard-icon{width:14px;height:14px;vertical-align:0}
+.vp-d .ae-pay{font-size:18px}.vp-d .ae-pay .shard-icon{width:20px;height:20px}
+.ae-done{color:var(--verdigris)}
+.ae-done svg{width:15px;height:15px}
+.vp-d .ae-done svg{width:20px;height:20px}
+/* the step track: each step a small plate, the stretch to the next step filling as you go */
+.ae-track{display:flex;align-items:center;gap:0}
+.pip{flex:none;display:inline-flex;align-items:center;gap:2px;height:17px;padding:0 6px;border:1px solid var(--brass-dim);border-radius:9px;background:var(--draft-step-well);color:var(--bone-dim);font:700 12px/1 var(--font-ui);font-variant-numeric:tabular-nums}
+.pip svg{width:10px;height:10px}
+.pip.on{border-color:var(--brass-hi);background:linear-gradient(var(--draft-act-top),var(--draft-act-bottom));color:var(--mode-ink)}
+.pip.next{border-color:var(--brass-hi);color:var(--bone)}
+.vp-d .pip{height:24px;padding:0 10px;border-radius:12px;font-size:15px;gap:4px}
+.vp-d .pip svg{width:13px;height:13px}
+.link{position:relative;flex:1;min-width:8px;height:4px;overflow:hidden;background:color-mix(in srgb,var(--walnut) 55%,var(--card-black))}
+.link>i{position:absolute;inset:0;transform-origin:0 50%;background:linear-gradient(90deg,var(--brass-dim),var(--brass-hi))}
+.vp-d .link{height:6px}
+.ae-num{flex:none;margin-left:8px;font:700 12px/1 var(--font-ui);color:var(--brass-hi);font-variant-numeric:tabular-nums}
+.vp-d .ae-num{font-size:15px;margin-left:14px}
+.ae-feat{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--bone-dim)}
+.ae-feat i{font:italic 400 13px/1 var(--font-label);color:var(--ember-hi)}
+.vp-d .ae-feat{font-size:15px}.vp-d .ae-feat i{font-size:17px}
+.ae.is-done{box-shadow:inset 0 2px 6px color-mix(in srgb,var(--card-black) 70%,transparent),inset 0 0 0 1px var(--verdigris)}
+.ae.is-done .ae-name{color:var(--bone-dim)}
+/* rare feats: a framed plate, ember-lit, with its medal. Until it is done the medal sleeps. */
+.ae.rare{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;padding:8px 12px 8px 8px;
+  background:radial-gradient(ellipse at 0 50%,color-mix(in srgb,var(--ember) 30%,var(--leather)),var(--draft-bar-bottom) 75%);
+  box-shadow:inset 0 0 0 1px var(--brass),inset 0 0 0 3px var(--draft-bar-bottom),inset 0 0 0 4px color-mix(in srgb,var(--ember) 80%,var(--card-black)),0 4px 10px var(--shade)}
+.ae.rare::before,.ae.rare::after{content:"";position:absolute;width:12px;height:12px;border:2px solid var(--pack-glow);pointer-events:none}
+.ae.rare::before{top:-1px;left:-1px;border-right:0;border-bottom:0;border-radius:7px 0 0}
+.ae.rare::after{right:-1px;bottom:-1px;border-top:0;border-left:0;border-radius:0 0 7px}
+.ae.rare .ae-medal{flex:none;width:58px;height:58px;filter:drop-shadow(0 3px 4px var(--shade))}
+.ae.rare:not(.is-done) .ae-medal{filter:grayscale(.85) brightness(.55)}
+.ae.rare .ae-medal svg{display:block;width:100%;height:100%}
+.ae.rare .ae-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.ae.rare .ae-kick{font:italic 400 13px/1 var(--font-label);color:var(--ember-hi)}
+.ae.rare .ae-name{font:500 19px/1.05 var(--font-display);color:var(--pack-light);text-wrap:balance}
+.ae.rare .ae-state{font-size:12px;color:var(--bone-dim)}
+.ae.rare.is-done .ae-state{color:var(--verdigris);font-weight:700}
+.ae.rare .ae-pay{flex-direction:column;gap:2px;font-size:17px}
+.ae.rare .ae-pay .shard-icon{width:24px;height:24px}
+.ae.rare .ae-done svg{width:28px;height:28px}
+.vp-d .ae.rare .ae-done svg{width:46px;height:46px}
+.ae.rare.is-done{box-shadow:inset 0 0 0 1px var(--pack-glow),inset 0 0 0 3px var(--draft-bar-bottom),inset 0 0 0 4px var(--ember-hi),0 4px 10px var(--shade),0 0 18px color-mix(in srgb,var(--ember-glow) 35%,transparent)}
+.vp-d .ae.rare{gap:22px;padding:18px 28px 18px 22px}
+.vp-d .ae.rare .ae-medal{width:120px;height:120px}
+.vp-d .ae.rare .ae-kick{font-size:19px}
+.vp-d .ae.rare .ae-name{font-size:32px}
+.vp-d .ae.rare .ae-state{font-size:16px}
+.vp-d .ae.rare .ae-pay{font-size:26px}
+.vp-d .ae.rare .ae-pay .shard-icon{width:40px;height:40px}
+/* placement B, "Cards" side: the binder as it is today (pockets only sketched here) */
+.abook-page.cards{grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}
+.pocket{border-radius:7px;background:color-mix(in srgb,var(--card-black) 28%,transparent);box-shadow:inset 0 2px 6px color-mix(in srgb,var(--card-black) 70%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--brass) 25%,transparent);display:grid;place-items:center}
+.pocket i{width:74%;height:86%;border-radius:6px;border:1px solid var(--brass-dim);background:linear-gradient(160deg,var(--leather-hi),var(--draft-bar-bottom))}
+.cards-note{position:absolute;left:50%;top:50%;z-index:8;transform:translate(-50%,-50%);padding:6px 12px;font:italic 400 15px/1.2 var(--font-label);color:var(--bone);background:var(--scrim);border:1px solid var(--brass-dim);border-radius:6px;white-space:nowrap}
+
+/* ---------- NOT YET APPROVED (1): the day-one summary plaque. One plaque for everything past play had already earned. ---------- */
+.dayone .ach-plaque{flex-direction:column;align-items:stretch;gap:calc(8px*var(--k));width:calc(var(--d1w)*var(--k));padding:calc(12px*var(--k)) calc(14px*var(--k))}
+.d1-head{display:flex;align-items:center;gap:calc(12px*var(--k))}
+.dayone .ach-medal{width:calc(50px*var(--k));height:calc(50px*var(--k))}
+.dayone .ach-kicker{color:var(--brass-hi)}
+.dayone .ach-name{font-size:calc(22px*var(--k))}
+.d1-list{display:grid;grid-auto-flow:column;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),auto);gap:calc(1px*var(--k)) calc(26px*var(--k));
+  padding:calc(6px*var(--k)) calc(12px*var(--k));border-radius:6px;background:color-mix(in srgb,var(--card-black) 32%,transparent);
+  box-shadow:inset 0 2px 6px color-mix(in srgb,var(--card-black) 70%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--brass) 25%,transparent)}
+.d1-line{display:flex;align-items:center;justify-content:space-between;gap:calc(10px*var(--k));font:500 calc(13px*var(--k))/1.2 var(--font-ui);color:var(--bone);white-space:nowrap}
+.d1-line b{color:var(--brass-hi);font-weight:700;font-variant-numeric:tabular-nums}
+.d1-line span:last-child{display:inline-flex;align-items:center;gap:calc(3px*var(--k));color:var(--shard-hot);font-weight:700;font-variant-numeric:tabular-nums}
+.d1-line .shard-icon{width:calc(13px*var(--k));height:calc(13px*var(--k));vertical-align:0}
+.d1-foot{display:flex;justify-content:center}
+.dayone .ach-reward{padding:calc(4px*var(--k)) calc(16px*var(--k)) calc(4px*var(--k)) calc(10px*var(--k));gap:calc(6px*var(--k));font-size:calc(22px*var(--k));background:color-mix(in srgb,var(--card-black) 45%,transparent);border:1px solid var(--shard);border-radius:999px}
+.dayone .ach-word{display:inline;font-size:.72em}
+
+/* ---------- NOT YET APPROVED (2): Craft holographic, in the Binder's large card view (BinderBook.css: the large view,
+   the craft panel and the forge, as they are for crafting a hero) ---------- */
+.hero-card .card-sheen,.hero-card .card-spark{position:absolute;inset:0;z-index:5;border-radius:inherit;pointer-events:none}
+.hero-card .card-sheen{background:linear-gradient(115deg,transparent 30%,color-mix(in srgb,var(--holo-pink) 15%,transparent) 38%,color-mix(in srgb,var(--holo-yellow) 16%,transparent) 45%,color-mix(in srgb,var(--holo-mint) 15%,transparent) 52%,color-mix(in srgb,var(--holo-blue) 17%,transparent) 59%,color-mix(in srgb,var(--holo-violet) 14%,transparent) 65%,transparent 72%);
+  background-position:50% 50%;background-size:260% 260%;mix-blend-mode:color-dodge;animation:card-holo-drift 6s ease-in-out infinite}
+.hero-card .card-spark{background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--card-white) 20%,transparent),transparent 28%),
+    radial-gradient(circle,color-mix(in srgb,var(--card-white) 40%,transparent) 0 .04em,transparent .08em) 0 0/1.64em 2.21em,
+    radial-gradient(circle,color-mix(in srgb,var(--holo-spark-cool) 35%,transparent) 0 .04em,transparent .08em) .79em .93em/2.64em 2.07em,
+    radial-gradient(circle,color-mix(in srgb,var(--holo-spark-warm) 35%,transparent) 0 .045em,transparent .09em) .36em 1.5em/2.93em 3.36em;
+  -webkit-mask:linear-gradient(115deg,transparent 25%,#000 45%,#000 58%,transparent 76%);mask:linear-gradient(115deg,transparent 25%,#000 45%,#000 58%,transparent 76%);
+  -webkit-mask-size:260% 260%;mask-size:260% 260%;-webkit-mask-position:50% 50%;mask-position:50% 50%;mix-blend-mode:screen;animation:card-holo-mask 6s ease-in-out infinite}
+@keyframes card-holo-drift{0%,100%{background-position:10% 20%}50%{background-position:90% 80%}}
+@keyframes card-holo-mask{0%,100%{-webkit-mask-position:10% 20%;mask-position:10% 20%}50%{-webkit-mask-position:90% 80%;mask-position:90% 80%}}
+.stage.still :is(.card-sheen,.card-spark){animation:none}
+.binder-large{--ctl:28px;--dark:var(--draft-bar-bottom);position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;font-size:13.5px;line-height:1.2;
+  background:color-mix(in srgb,color-mix(in srgb,var(--felt-deep) 45%,var(--card-black)) 86%,transparent)}
+.vp-d .binder-large{--ctl:36px;font-size:16px}
+.binder-large-body{position:relative;display:flex;align-items:center;justify-content:center;gap:22px}
+.binder-large-card.hero-card.hero-layout-card{--card-w:min(222px,calc((var(--fh) - 26px)*260/391))}
+.vp-d .binder-large-card.hero-card.hero-layout-card{--card-w:351px}
+.binder-large .card-details{font-size:max(12px,1.08em)}
+.binder-large .binder-large-close{position:absolute;top:6px;right:6px}
+.binder-large .abook-shards{position:absolute;top:9px;right:40px;z-index:5;margin:0}
+.vp-d .binder-large .binder-large-close{top:8px;right:14px}
+.vp-d .binder-large .abook-shards{top:11px;right:60px}
+.binder-icon{display:inline-block;flex:none;width:1.15em;height:1.15em}
+.binder-large-fav{height:calc(var(--ctl) + 8px);padding:0 14px;font-size:1.05em}
+.binder-large-fav .binder-icon{color:var(--fav-gold-edge)}
+.binder-owned{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.binder-owned p,.binder-craft p{margin:0}
+.binder-craft{display:flex;flex-direction:column;align-items:stretch;gap:10px;width:262px;padding:13px 13px 12px;border:2px solid var(--brass);border-radius:8px;text-align:left;
+  background:radial-gradient(ellipse at 50% 0,var(--leather),var(--dark) 80%);box-shadow:inset 0 0 0 3px var(--dark),inset 0 0 0 4px var(--brass-dim),0 12px 30px color-mix(in srgb,var(--card-black) 70%,transparent)}
+.binder-craft-state{display:flex;align-items:center;gap:6px;color:var(--bone-dim);font:italic 400 17px/1 var(--font-label)}
+.binder-craft-state .binder-icon{width:15px;height:15px}
+.binder-craft-btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:46px;padding:0 14px;border:1px solid var(--draft-act-edge);border-radius:6px;
+  background:linear-gradient(var(--draft-act-top),var(--draft-act-bottom));box-shadow:0 3px 8px var(--shade),inset 0 1px 0 color-mix(in srgb,var(--card-white) 40%,transparent);color:var(--mode-ink);white-space:nowrap;font:800 19px/1 var(--font-ui)}
+.binder-craft-price{display:inline-flex;align-items:center;gap:4px;padding-left:10px;border-left:1px solid color-mix(in srgb,var(--mode-ink) 40%,transparent);font-variant-numeric:tabular-nums}
+.binder-craft-price .shard-icon{width:22px;height:22px;vertical-align:0}
+/* NEW: "Craft holographic" is too long to share a line with its price in this panel, so the price goes under it */
+.binder-craft-btn.two{flex-direction:column;gap:5px;padding:8px 14px 7px}
+.binder-craft-btn.two .binder-craft-price{align-self:stretch;justify-content:center;padding:5px 0 0;border-left:0;border-top:1px solid color-mix(in srgb,var(--mode-ink) 40%,transparent);font-size:.9em}
+.binder-craft-btn.is-off{border-color:var(--brass-dim);background:var(--leather);box-shadow:none;color:var(--bone-dim);cursor:not-allowed}
+.binder-craft-btn.is-off .binder-craft-price{border-color:var(--brass-dim)}
+.binder-craft-btn.is-off .shard-icon{filter:grayscale(1);opacity:.6}
+.binder-craft-note{color:var(--bone);font-size:15px;line-height:1.25}
+.binder-craft-note b{font-weight:700}
+.binder-craft-note .shard-icon{width:15px;height:15px;margin-right:3px}
+.binder-craft-fine{color:var(--bone-dim);font-size:13.5px;line-height:1.25}
+.binder-craft-message{color:var(--ember-hi);font-size:15px;font-weight:700;line-height:1.25}
+.binder-craft-short{display:flex;flex-direction:column;gap:5px}
+.binder-craft-short b{display:flex;align-items:center;gap:5px;color:var(--ember-hi);font:700 16px/1.2 var(--font-ui)}
+.binder-craft-short b .shard-icon{width:17px;height:17px}
+.binder-craft-meter{display:block;position:relative;height:8px;overflow:hidden;border:1px solid var(--brass-dim);border-radius:999px;background:var(--felt-deep)}
+.binder-craft-meter span{position:absolute;inset:0;transform-origin:0 50%;background:linear-gradient(90deg,var(--shard-deep),var(--shard))}
+.binder-craft-have{color:var(--bone-dim);font-size:14px}
+.binder-craft .binder-large-fav{align-self:flex-start;margin-top:2px}
+.binder-craft-ask{color:var(--bone);font:500 27px/1.1 var(--font-display);text-shadow:0 2px 0 var(--card-black)}
+.binder-craft-ask b{color:var(--brass-hi);font-weight:600}
+.binder-craft-nw{white-space:nowrap}
+.binder-craft-ask .shard-icon{width:22px;height:22px;margin-right:2px;vertical-align:-.12em}
+.binder-craft-row{display:grid;grid-template-columns:auto 1fr;gap:8px;margin-top:2px}
+.ui-btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 14px;font:700 18px/1 var(--font-ui);color:var(--bone);background:var(--leather);border:1px solid var(--brass-dim);border-radius:6px}
+.binder-craft-row .binder-craft-btn{padding:0 10px}
+.binder-craft-done{display:flex;flex-direction:column;gap:8px}
+.binder-craft-done h3{margin:0;color:var(--brass-hi);font:500 44px/1 var(--font-display);text-shadow:0 2px 4px var(--card-black);transform-origin:0 60%}
+.binder-craft-done p{color:var(--bone);font-size:17px;line-height:1.3}
+.vp-d .binder-large-body{gap:40px}
+.vp-d .binder-craft{gap:16px;width:360px;padding:20px 20px 18px}
+.vp-d .binder-craft-state{font-size:21px}
+.vp-d .binder-craft-btn{min-height:58px;font-size:24px}
+.vp-d :is(.binder-craft-note,.binder-craft-message){font-size:19px}
+.vp-d .binder-craft-short b{font-size:20px}
+.vp-d .binder-craft-have{font-size:17px}
+.vp-d .binder-craft-meter{height:10px}
+.vp-d .binder-craft-fine{font-size:16px}
+.vp-d .binder-craft-ask{font-size:38px}
+.vp-d .binder-craft-ask .shard-icon{width:30px;height:30px}
+.vp-d .binder-craft-price .shard-icon{width:28px;height:28px}
+.vp-d .binder-craft-note .shard-icon{width:18px;height:18px}
+.vp-d .binder-craft-short b .shard-icon{width:20px;height:20px}
+.vp-d .binder-craft-done h3{font-size:68px}
+.vp-d .binder-craft-done p{font-size:21px}
+.vp-d .ui-btn{min-height:58px;padding:0 20px;font-size:20px}
+/* the forge's layers over the card (the live forge builds a shell of crystal facets; here it is one slab) */
+.binder-forge-dark{position:absolute;inset:0;background:var(--card-black);opacity:0;pointer-events:none}
+.binder-forge-card{position:relative;display:grid;z-index:3}
+.binder-forge{position:absolute;inset:0;z-index:7;overflow:hidden;border-radius:.75em;pointer-events:none}
+.binder-forge>*{position:absolute;inset:0;border-radius:inherit;opacity:0}
+.binder-forge-gloss{background:linear-gradient(125deg,color-mix(in srgb,var(--card-white) 60%,transparent),transparent 30%,transparent 64%,color-mix(in srgb,var(--card-white) 22%,transparent)),
+    linear-gradient(160deg,color-mix(in srgb,var(--shard-hot) 74%,transparent),color-mix(in srgb,var(--shard) 76%,transparent) 40%,color-mix(in srgb,var(--shard-deep) 78%,transparent));
+  box-shadow:inset 0 0 0 2px var(--shard-hot),inset 0 0 14px color-mix(in srgb,var(--shard-hot) 80%,transparent),inset 0 0 40px var(--shard)}
+.binder-forge-heat{background:radial-gradient(ellipse at 50% 55%,var(--card-white),var(--pack-light) 28%,var(--ember-glow) 58%,color-mix(in srgb,var(--ember) 80%,transparent) 100%)}
+.binder-forge-white{background:var(--card-white)}
+.binder-forge-glint{background:linear-gradient(105deg,transparent 35%,color-mix(in srgb,var(--card-white) 55%,transparent) 50%,transparent 65%);transform:translateX(-100%)}
+.seg[hidden]{display:none}
+
+/* ---------- After a battle (GameScreens.css game-over + RewardsDisplay.css), with the NEW bonus lines ---------- */
+.over{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(color-mix(in srgb,var(--felt-deep) 80%,transparent),color-mix(in srgb,var(--felt-deep) 80%,transparent)),radial-gradient(ellipse at 50% 28%,color-mix(in srgb,var(--verdigris) 9%,var(--felt)),var(--felt) 58%,var(--felt-deep))}
+.over[hidden]{display:none}
+.over-behind{position:absolute;left:12px;bottom:8px;font:italic 400 13px/1 var(--font-label);color:color-mix(in srgb,var(--bone-dim) 60%,transparent)}
+.game-over-modal{position:relative;width:500px;text-align:center;overflow:hidden;background:linear-gradient(135deg,color-mix(in srgb,var(--leather) 95%,transparent),var(--walnut));border:3px solid color-mix(in srgb,var(--brass) 70%,transparent);border-radius:19px;box-shadow:0 25px 50px color-mix(in srgb,var(--felt-deep) 70%,transparent)}
+.game-over-content{padding:30px 28px}
+.game-over-title{font:700 38px/1.1 var(--font-display);padding-bottom:15px;color:var(--verdigris);border-bottom:3px solid var(--verdigris);text-shadow:2px 2px 4px color-mix(in srgb,var(--felt-deep) 70%,transparent)}
+.game-over-message{margin:16px 0 20px;font-size:17px;line-height:1.5;color:color-mix(in srgb,var(--bone) 90%,transparent)}
+.return-to-lobby-button{margin-top:18px;min-width:180px;min-height:40px;padding:12px 28px;font:700 16px/1 var(--font-ui);color:var(--bone);background:var(--brass);border:0;border-radius:11px;box-shadow:0 4px 15px color-mix(in srgb,var(--felt-deep) 30%,transparent)}
+.rewards-display{margin-top:20px;padding:16px 20px;text-align:left;background:color-mix(in srgb,var(--felt-deep) 30%,transparent);border-radius:10px;border:2px solid color-mix(in srgb,var(--brass-hi) 30%,transparent)}
+.rewards-title{text-align:center;color:var(--brass-hi);font:700 22px/1.1 var(--font-ui);margin:0 0 12px}
+.rewards-content{display:flex;flex-direction:column;gap:12px}
+.reward-section{padding:12px 15px;background:color-mix(in srgb,var(--felt-deep) 20%,transparent);border-radius:8px;border:1px solid color-mix(in srgb,var(--bone) 10%,transparent)}
+.reward-label{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.label-text{color:var(--bone);font-size:17px;font-weight:600}
+.reward-gain{font-size:18px;font-weight:700;padding:3px 12px;border-radius:20px}
+.xp-gain{color:var(--brass);background:color-mix(in srgb,var(--brass) 20%,transparent);border:2px solid var(--brass)}
+.vp-gain{display:inline-flex;align-items:center;gap:5px;color:var(--brass-hi);background:color-mix(in srgb,var(--brass-hi) 20%,transparent);border:2px solid var(--brass-hi)}
+.xp-section{border-left:3px solid var(--brass)}
+.vp-section{border-left:3px solid var(--brass-hi)}
+.level-indicator{color:var(--brass);font-size:16px;font-weight:600;margin-bottom:6px}
+.over .xp-bar{height:24px;margin:0}
+.over .xp-fill{background:var(--brass-dim);box-shadow:inset 0 1px 0 var(--brass)}
+.over .xp-text{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 14px/1 var(--font-ui);font-variant-numeric:tabular-nums;color:var(--bone);text-shadow:0 0 3px var(--felt-deep),0 0 3px var(--felt-deep)}
+/* NEW: one line for each thing that paid coins */
+.reward-lines{list-style:none;padding:0;display:flex;flex-direction:column;gap:3px}
+.reward-line{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:16px;color:var(--bone-dim)}
+.reward-line b{display:inline-flex;align-items:center;gap:4px;color:var(--bone);font-weight:700;font-variant-numeric:tabular-nums}
+.reward-line .coin-icon{width:15px;height:15px;vertical-align:0}
+.reward-line.bonus{color:var(--pack-glow)}
+.reward-line.bonus b{color:var(--pack-glow)}
+.reward-line.bonus span::before{content:"◆";margin-right:6px;font-size:.7em;vertical-align:.15em;color:var(--brass)}
+.reward-total{display:flex;align-items:center;justify-content:space-between;margin-top:7px;padding-top:7px;border-top:1px solid color-mix(in srgb,var(--brass-hi) 30%,transparent);font-size:16px;color:var(--bone)}
+.vp-counter{display:inline-flex;align-items:center;gap:8px;padding:4px 14px 4px 8px;font:700 22px/1 var(--font-ui);font-variant-numeric:tabular-nums;color:var(--brass-hi);background:color-mix(in srgb,var(--brass-hi) 10%,transparent);border-radius:12px;border:2px solid color-mix(in srgb,var(--brass-hi) 30%,transparent)}
+.vp-counter .coin-icon{width:24px;height:24px;vertical-align:0}
+.vp-number{display:inline-block}
+/* sideways phone: result on the left, rewards on the right (as the live dialog does) */
+.vp-p .game-over-modal{width:620px;border-radius:12px}
+.vp-p .game-over-content{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);column-gap:16px;align-items:center;padding:10px 14px}
+.vp-p .game-over-content>*{grid-column:1}
+.vp-p .game-over-content>.rewards-display{grid-column:2;grid-row:1/span 3;margin:0;padding:8px 12px}
+.vp-p .game-over-title{font-size:26px;padding-bottom:8px}
+.vp-p .game-over-message{margin:8px 0;font-size:14px;line-height:1.35}
+.vp-p .return-to-lobby-button{justify-self:center;margin-top:0;padding:8px 20px;font-size:15px}
+.vp-p .rewards-title{margin:0 0 6px;font-size:18px}
+.vp-p .rewards-content{gap:6px}
+.vp-p .reward-section{padding:6px 12px}
+.vp-p .reward-label{margin-bottom:3px}
+.vp-p :is(.label-text,.level-indicator,.reward-gain){font-size:14px}
+.vp-p .reward-gain{padding:1px 10px}
+.vp-p .level-indicator{margin-bottom:3px}
+.vp-p .over .xp-bar{height:18px}
+.vp-p .over .xp-text{font-size:12px}
+.vp-p .reward-line,.vp-p .reward-total{font-size:14px}
+.vp-p .reward-line .coin-icon{width:13px;height:13px}
+.vp-p .reward-total{margin-top:4px;padding-top:4px}
+.vp-p .vp-counter{font-size:17px;padding:2px 10px 2px 5px;gap:5px;border-radius:9px}
+.vp-p .vp-counter .coin-icon{width:18px;height:18px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="coinRim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2a8"/><stop offset=".5" stop-color="#ffc61a"/><stop offset="1" stop-color="#b87800"/></linearGradient>
+  <radialGradient id="coinFace" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#fff0a0"/><stop offset=".6" stop-color="#ffd23f"/><stop offset="1" stop-color="#e0a000"/></radialGradient>
+  <linearGradient id="mBr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0d590"/><stop offset=".5" stop-color="#cfa95f"/><stop offset="1" stop-color="#6e5629"/></linearGradient>
+  <radialGradient id="mEm" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#ffd27a"/><stop offset=".45" stop-color="#dc6246"/><stop offset="1" stop-color="#7a2414"/></radialGradient>
+</defs></svg>
+
+<div class="page">
+  <h1>Hero's Call: quests and achievements</h1>
+  <p class="lead">A mockup to react to before anything is built. The frame below is the game on a <b>sideways phone (640 × 360, the smallest)</b>; switch to the computer size at any time.
+    Press a button to see a state or play an animation. <b>Nothing needs a tap to move on</b>; a tap on the frame skips to the end. Turn animations off to see the still version of each.</p>
+
+  <div class="asks">
+    <h2>Things to decide</h2>
+    <ol>
+      <li><b>Quest rows.</b> The reward now sits on the same line as the bar, so it fits (and shows) on phones. The weekly quest is the last row, with its own "This week" label. OK?</li>
+      <li><b>Where the amounts pop up.</b> When a quest is done, "+10 coins" and "+15 XP" appear right beside that quest, wait about a second, then fly to the top bar. Is the wait right?</li>
+      <li><b>The three achievement strengths.</b> Normal about 3 s, hard feat about 4 s, very hard feat about 6 s. Does the hard one pop enough more than the normal one? Is the very hard one too long?</li>
+      <li><b>Where the achievements live.</b> <b>A</b>: its own "Achievements" tile under Shop and Binder. <b>B</b>: inside the Binder, next to the filter button. Pick one.</li>
+      <li><b>The step track</b> in the book (10 · 50 · 200 · 1,000 with the reached steps in brass). Clear enough?</li>
+      <li><b>Phones: mode cards in one column.</b> Random, Draft and Survival now stack beside the featured card, and the player panel on the right is wider (273 px in place of 172 on the smallest phone), so the quest rows have more air and all three tiles fit in one row. OK?</li>
+      <li><b>End of battle.</b> One line for each thing that paid coins; the bonus lines are gold. OK?</li>
+      <li><b>Not yet approved: the day-one plaque.</b> The first time an existing player reaches the lobby, one plaque lists every step past play had already earned, the total counts up, and the shards fly into the Binder (about as strong as a hard feat). Only five achievements carry over, so it is never more than 20 lines, and all 20 fit on the smallest phone in two columns: no scrolling and no "+6 more". OK, or would you rather one line for each achievement (at most five)?</li>
+      <li><b>Not yet approved: Craft holographic.</b> In the Binder's large view of a card you own, the same leather panel as crafting a hero: "Craft holographic" with "200 shards" under it (the two do not fit on one line), greyed with "50 more shards needed" when you are short, the same question, and the forge ends on the holographic card. OK?</li>
+    </ol>
+  </div>
+
+  <div class="bar">
+    <div class="grp">Size
+      <button class="chip" data-vp="p640">Phone 640 × 360</button>
+      <button class="chip" data-vp="p844">Phone 844 × 390</button>
+      <button class="chip" data-vp="p640x2">Phone, shown double</button>
+      <button class="chip" data-vp="desk">Computer 1280 × 720</button></div>
+    <div class="grp">Animations
+      <button class="chip" data-anim="on">On</button>
+      <button class="chip" data-anim="off">Off (still)</button></div>
+    <div class="grp">Achievements live
+      <button class="chip" data-place="A">A: own tile</button>
+      <button class="chip" data-place="B">B: inside the Binder</button></div>
+    <div class="grp">Modes
+      <button class="chip" data-modes="3">Three</button>
+      <button class="chip" data-modes="2">Two (Survival locked)</button></div>
+    <button class="chip replay" id="replay">Replay</button>
+  </div>
+
+  <div class="states" id="states"></div>
+  <p class="caption" id="caption"></p>
+  <div class="frame" id="frame"><div class="stage vp-p" id="stage">
+    <div class="lobby" id="lobby"></div>
+    <div class="over" id="over" hidden></div>
+    <div class="abook" id="abook" hidden></div>
+    <div class="ach" id="ach" hidden></div>
+    <div class="fx" id="fx"></div>
+  </div></div>
+  <p class="zoomnote" id="zoomnote"></p>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================================
+   Drawings
+   ===================================================================================== */
+const COIN = '<svg class="coin-icon" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="url(#coinRim)" stroke="#4a3000" stroke-width="3"/><circle cx="32" cy="32" r="22" fill="url(#coinFace)" stroke="#b87800" stroke-width="2"/><circle cx="32" cy="32" r="25.5" fill="none" stroke="#fff6c4" stroke-width="1" stroke-dasharray="2 3.2" opacity=".8"/><path d="M32 17 L36.2 26.4 L46.5 27.6 L38.8 34.5 L41 44.6 L32 39.4 L23 44.6 L25.2 34.5 L17.5 27.6 L27.8 26.4 Z" fill="#c98a00" stroke="#7a4f00" stroke-width="1.5" stroke-linejoin="round"/><path d="M14 22 A21 21 0 0 1 28 11" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg>';
+const SHARD = '<svg class="shard-icon" viewBox="0 0 64 64" aria-hidden="true"><g stroke-linejoin="round"><path d="M39 3 L55 24 L46 58 L35 51 L24 61 L10 37 L21 14 Z" fill="var(--shard)"/><path d="M39 3 L21 14 L10 37 L31 30 Z" fill="var(--shard-hot)"/><path d="M10 37 L24 61 L35 51 L31 30 Z" fill="var(--shard-deep)" opacity=".5"/><path d="M31 30 L55 24 L46 58 L35 51 Z" fill="var(--shard-deep)"/><path d="M39 3 L31 30 L35 51 M10 37 L31 30 L55 24" fill="none" stroke="var(--shard-hot)" stroke-width="1.6" opacity=".75"/><path d="M39 3 L55 24 L46 58 L35 51 L24 61 L10 37 L21 14 Z" fill="none" stroke="var(--card-ink)" stroke-width="3"/><path d="M23.5 18 L33 11.5" fill="none" stroke="var(--card-white)" stroke-width="3" stroke-linecap="round" opacity=".7"/></g></svg>';
+const XPSTAR = '<svg class="xp-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500l2.900 7.600 7.600 2.900-7.600 2.900-2.900 7.600-2.900-7.600L1.500 12l7.600-2.900z" fill="var(--pack-glow)" stroke="var(--brass-dim)" stroke-width="1.2" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.600" fill="var(--card-white)"/></svg>';
+const S_ = (d, w = 1.75) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const CHECK = S_('<path d="M5 12.5l4.5 4.5L19 7"/>', 3);
+const I = {
+  logout: S_('<path d="M10 5H5v14h5M14 8l4 4-4 4M18 12H9"/>'),
+  friends: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M1.500 21c0-4 3.400-7 7.500-7s7.500 3 7.500 7z"/><circle cx="17.500" cy="9" r="3"/><path d="M17 14.200c3.200.2 5.500 2.600 5.500 5.800h-4"/></svg>',
+  messages: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 2H4c-1.100 0-1.990.9-1.990 2L2 22l4-4h14c1.100 0 2-.9 2-2V4c0-1.100-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/></svg>',
+  star: '<svg class="lobby-fav-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500l2.900 6.100 6.600.9-4.800 4.600 1.200 6.600L12 17.500l-5.900 3.200 1.200-6.600L2.500 9.500l6.600-.9z"/></svg>',
+  filter: S_('<path d="M3.500 5h17l-6.500 8v6.500l-4-2V13z"/>', 2),
+  prev: S_('<path d="M15 4.500L7.500 12l7.500 7.500"/>', 2.8),
+  next: S_('<path d="M9 4.500l7.500 7.500L9 19.500"/>', 2.8),
+  close: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>',
+  dice: S_('<rect x="3.500" y="3.500" width="17" height="17" rx="3"/><circle cx="8.500" cy="8.500" r="1" fill="currentColor"/><circle cx="15.500" cy="15.500" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="15.500" cy="8.500" r="1" fill="currentColor"/><circle cx="8.500" cy="15.500" r="1" fill="currentColor"/>', 1.8),
+  swords: S_('<path d="M4 3l13 13M13.500 18.500l5-5M17 17l3.500 3.500"/><path d="M20 3L7 16M10.500 18.500l-5-5M7 17l-3.500 3.500"/>', 1.9),
+  flame: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c1 4 5 5.500 5 10.500a5 5 0 0 1-10 0c0-1.800.7-3 1.700-4 .3 1.500 1 2.300 2 2.700C10.200 8 10.500 5 12 2z"/><path class="flame-core" d="M12 22a3 3 0 0 1-3-3c0-1.800 1.500-2.500 3-5 1.500 2.500 3 3.200 3 5a3 3 0 0 1-3 3z"/></svg>',
+  hp: '<svg class="card-gem-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.350l-1.450-1.320C5.400 15.360 2 12.280 2 8.500 2 5.420 4.420 3 7.500 3c1.740 0 3.410.81 4.500 2.090C13.090 3.810 14.760 3 16.500 3 19.580 3 22 5.420 22 8.500c0 3.780-3.400 6.860-8.550 11.540L12 21.350z"/></svg>',
+  defense: '<svg class="card-gem-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l8 3v6c0 5-3.400 9.400-8 11-4.600-1.600-8-6-8-11V5l8-3z"/></svg>',
+  accuracy: '<svg class="card-gem-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="6.500"/><path d="M12 2v5.500M12 16.500V22M2 12h5.500M16.500 12H22"/></svg>',
+  attack: '<svg class="card-gem-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 3l12 12M20 3L8 15M13.500 18.500l5-5M10.500 18.500l-5-5M17 17l3.500 3.500M7 17l-3.500 3.500"/></svg>'
+};
+const SHOP_ICON = '<svg class="lobby-tile-icon" viewBox="0 0 64 64" aria-hidden="true"><g stroke-linejoin="round" stroke-linecap="round" stroke-width="1.6"><path class="li-wood" d="M12 26 V56 M52 26 V56" fill="none" stroke-width="3"/><rect class="li-wood-fill" x="10" y="42" width="44" height="14" rx="1.5"/><path class="li-line" d="M10 48 H54" fill="none"/><path class="li-brass-fill" d="M20 42 q0-8 6-8 t6 8 z"/><circle class="li-brass-fill" cx="40" cy="38" r="4.5"/><circle class="li-brass-fill" cx="46" cy="40.5" r="3.5"/><path class="li-ember-fill" d="M8 12 H20 V26 a4 4 0 0 1 -8 0 a4 4 0 0 1 -4 -4 z"/><path class="li-bone-fill" d="M20 12 H32 V26 a4 4 0 0 1 -8 0 a4 4 0 0 1 -4 0 z"/><path class="li-ember-fill" d="M32 12 H44 V26 a4 4 0 0 1 -8 0 a4 4 0 0 1 -4 0 z"/><path class="li-bone-fill" d="M44 12 H56 V22 a4 4 0 0 1 -4 4 a4 4 0 0 1 -8 0 z"/><path class="li-brass-fill" d="M6 8 H58 L56 12 H8 z"/></g></svg>';
+const BINDER_ICON = '<svg class="lobby-tile-icon" viewBox="0 0 64 64" aria-hidden="true"><g stroke-linejoin="round" stroke-linecap="round" stroke-width="1.6"><path class="li-bone-fill" d="M14 10 H51 a2 2 0 0 1 2 2 V52 a2 2 0 0 1 -2 2 H14 z"/><path class="li-line" d="M17 54 V58 H50 M17 12 H50" fill="none" stroke-width="1"/><path class="li-leather-fill" d="M10 6 H46 a3 3 0 0 1 3 3 V49 a3 3 0 0 1 -3 3 H10 a3 3 0 0 1 -3 -3 V9 a3 3 0 0 1 3 -3 z"/><path class="li-spine" d="M7 9 a3 3 0 0 1 3 -3 H17 V52 H10 a3 3 0 0 1 -3 -3 z"/><path class="li-brass" d="M17 6 V52 M10 14 H17 M10 24 H17 M10 34 H17 M10 44 H17" fill="none"/><path class="li-brass-fill" d="M49 6 V15 M49 6 H40 L49 15 z"/><path class="li-brass-fill" d="M49 52 V43 L40 52 z"/><path class="li-brass-fill" d="M31 18 L38 28 L31 38 L24 28 z"/><path class="li-line" d="M31 22 L34 28 L31 34 L28 28 z" fill="none" stroke-width="1"/><rect class="li-brass-fill" x="45" y="25" width="8" height="7" rx="1.5"/></g></svg>';
+/* NEW drawing: the Achievements tile, a medal on a ribbon, in the same hand as the stall and the tome */
+const ACH_ICON = '<svg class="lobby-tile-icon" viewBox="0 0 64 64" aria-hidden="true"><g stroke-linejoin="round" stroke-linecap="round" stroke-width="1.6"><path class="li-ember-fill" d="M22 34 L13 59 L23 54 L29 62 L33 40 z"/><path class="li-ember-fill" d="M42 34 L51 59 L41 54 L35 62 L31 40 z"/><circle class="li-brass-fill" cx="32" cy="25" r="20"/><circle class="li-wood-fill" cx="32" cy="25" r="14"/><path class="li-brass-fill" d="M32 14 l3.300 6.800 7.400 1 -5.400 5.200 1.300 7.400 -6.600 -3.600 -6.600 3.600 1.300 -7.400 -5.400 -5.200 7.400 -1 z"/></g></svg>';
+/* the three medals */
+const sun = (n, r1, r2) => { let d = ''; for (let i = 0; i < n * 2; i++) { const a = Math.PI * i / n - Math.PI / 2, r = i % 2 ? r2 : r1; d += (i ? 'L' : 'M') + (32 + Math.cos(a) * r).toFixed(1) + ' ' + (32 + Math.sin(a) * r).toFixed(1); } return d + 'z'; };
+const MEDAL = {
+  1: '<svg viewBox="0 0 64 64" aria-hidden="true"><g stroke-linejoin="round"><path d="M22 36 L14 60 L24 55 L29 62 L33 42 z M42 36 L50 60 L40 55 L35 62 L31 42 z" fill="var(--ember)" stroke="var(--card-ink)" stroke-width="2"/><circle cx="32" cy="26" r="21" fill="url(#mBr)" stroke="var(--card-ink)" stroke-width="2.5"/><circle cx="32" cy="26" r="15" fill="var(--walnut)" stroke="var(--brass-dim)" stroke-width="1.5"/><path d="M32 14.500l3.500 7.200 7.900 1.100-5.700 5.500 1.400 7.800-7.100-3.800-7.100 3.800 1.400-7.800-5.700-5.500 7.900-1.100z" fill="var(--brass-hi)" stroke="var(--card-ink)" stroke-width="1.2"/></g></svg>',
+  2: '<svg viewBox="0 0 64 64" aria-hidden="true"><g stroke-linejoin="round"><path d="M32 3 L57 11 V30 C57 46 47 56 32 62 C17 56 7 46 7 30 V11 z" fill="url(#mBr)" stroke="var(--card-ink)" stroke-width="2.5"/><path d="M32 9.500 L51 15.500 V30 C51 43 43 51 32 55.500 C21 51 13 43 13 30 V15.500 z" fill="var(--walnut)" stroke="var(--brass-dim)" stroke-width="1.5"/><path d="M32 14c2 7.500 9.500 10 9.500 19.500a9.500 9.500 0 0 1-19 0c0-3.400 1.300-5.700 3.200-7.600.6 2.800 1.900 4.400 3.800 5.100C28.600 26 29.200 19.500 32 14z" fill="url(#mEm)" stroke="var(--card-ink)" stroke-width="1.4"/><path d="M32 43a4.800 4.800 0 0 1-4.800-4.800c0-2.900 2.400-4 4.800-8 2.400 4 4.800 5.100 4.800 8A4.800 4.800 0 0 1 32 43z" fill="var(--mode-flame-core)"/></g></svg>',
+  3: `<svg viewBox="0 0 64 64" aria-hidden="true"><g stroke-linejoin="round"><path d="${sun(12, 31, 21)}" fill="url(#mBr)" stroke="var(--card-ink)" stroke-width="2"/><circle cx="32" cy="32" r="19" fill="var(--walnut)" stroke="var(--card-ink)" stroke-width="2"/><circle cx="32" cy="32" r="16" fill="none" stroke="var(--brass-hi)" stroke-width="1.5"/><path d="M32 18 L43 31 L32 47 L21 31 z" fill="url(#mEm)" stroke="var(--card-ink)" stroke-width="1.6"/><path d="M32 18 L36 31 L32 47 M21 31 H43 M32 18 L28 31 L32 47" fill="none" stroke="var(--mode-flame-core)" stroke-width="1.1" opacity=".8"/><path d="M26.500 25 L30 21" fill="none" stroke="var(--card-white)" stroke-width="2" stroke-linecap="round" opacity=".8"/></g></svg>`
+};
+const ART = 'data:image/webp;base64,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';
+
+/* =====================================================================================
+   Sample content
+   ===================================================================================== */
+const STEP_PAY = [10, 20, 40, 80, 150], HARD = 60, VHARD = 120;
+const fmt = n => n.toLocaleString('en-US');
+const xpNeed = lvl => lvl >= 20 ? 500 : lvl * 25;
+const BASE = () => ({
+  coins: 146, level: 7, xp: 120, shards: 140,
+  q: {
+    play: { text: 'Play 3 battles', p: 1, t: 3, coins: 10, xp: 15 },
+    win: { text: 'Win 2 battles', p: 1, t: 2, coins: 10, xp: 15 },
+    dmg: { text: 'Deal 40 damage', p: 26, t: 40, coins: 10, xp: 15 },
+    week: { text: 'Win 10 battles', p: 4, t: 10, coins: 50, xp: 50, weekly: true }
+  }
+});
+const ACH = {
+  normal: { tier: 1, kicker: 'Achievement', title: 'Land critical hits', sub: 'Swordsman · <b>5 / 5</b> · next step: 25', pay: 10, plain: 'Swordsman: Land critical hits 5/5' },
+  hard: { tier: 2, kicker: 'Hard feat', title: 'Deflect 2 attacks in one battle', sub: 'Monk', pay: HARD, plain: 'Monk: Deflect 2 attacks in one battle' },
+  vhard: { tier: 3, kicker: 'Very hard feat', title: 'Defeat all 3 enemies with one action', sub: 'Rare feat', pay: VHARD, plain: 'Defeat all 3 enemies with one action' }
+};
+const GENERAL = [
+  { name: 'Win battles', steps: [10, 50, 200, 1000], p: 63 },
+  { name: 'Own holographics', steps: [1, 5, 10, 20, 40], p: 6 },
+  { name: 'Play battles', steps: [25, 100, 500, 2000], p: 141 },
+  { name: 'Finish daily quests', steps: [10, 50, 200], p: 38 },
+  { name: 'Own heroes', steps: [20, 30, 40], p: 23 },
+  { name: 'Open packs', steps: [5, 25, 100], p: 31 },
+  { name: 'Reach level', steps: [5, 10, 20, 30, 50], p: 7 },
+  { name: 'Win Draft battles', steps: [5, 25, 100], p: 3 }
+];
+const HEROES = [
+  { hero: 'Swordsman', name: 'Land critical hits', steps: [5, 25, 100], p: 5 },
+  { hero: 'Monk', name: 'Deflect 2 attacks in one battle', feat: 'hard', done: true },
+  { hero: 'Paladin', name: 'Taunt enemies with Shield of Faith', steps: [5, 25, 100], p: 12 },
+  { hero: 'Wizard', name: 'Defeat 2 heroes with one Fireball', feat: 'hard' },
+  { hero: 'Angel', name: 'Bring allies back with Resurrect', steps: [5, 25, 100], p: 3 },
+  { hero: 'Barbarian', name: 'Use Reckless Swing', steps: [5, 25, 100], p: 27 },
+  { hero: 'Bomber', name: 'Defeat 2 heroes with one Explosion', feat: 'hard' },
+  { hero: 'Champion', name: 'Heal with Inspiring Crowd', steps: [5, 25, 100], p: 100 }
+].concat([['Engineer', 'Call Turret'], ['Bard', 'Song of Valor'], ['Assassin', 'Poison Strike'], ['Sorcerer', 'Chromatic Orb'], ['Druid', 'Wildshape'], ['Cleric', 'Guiding Bolt'],
+  ['Cavalier', 'Trample'], ['Piercer', 'Piercing Strike'], ['Silencer', 'Silence'], ['Berserker', 'Bloodbath'], ['Fighter', 'Cleave'], ['Warlock', 'Vitality Drain'], ['Warden', 'Compel Duel'],
+  ['Witch Doctor', 'Hexburst Mending'], ['Ranger', 'Piercing Shot'], ['Blood Hunter', 'Crimson Rite'], ['Shaman', 'Elemental Strike'], ['Timekeeper', 'Chrono Shift'], ['Ninja', 'Sharpened Shuriken'],
+  ['Dragon Rider', 'Fire Breath'], ['Beast Tamer', 'Call Beast'], ['Reaper', 'Soul Harvest'], ['Plague Spreader', 'Poison Touch'], ['Dual Defender', 'Stun'], ['Ace', 'Stacked Deck'],
+  ['Elementalist', 'Thunderclap'], ['Pixie', 'Wish'], ['Mech', 'Charged Fist'], ['Serpent', 'Poison Strike'], ['Diplomat', 'Declare War'], ['Knight', 'Iron Will'], ['Hacker', 'Hack']
+].map(([hero, ab], i) => ({ hero, name: 'Use ' + ab, steps: [5, 25, 100], p: [0, 2, 7, 0, 31, 4, 0, 11, 26, 1, 0, 5][i % 12] })));
+const RARE = [
+  { name: 'Win with all three heroes alive', feat: 'hard', done: true },
+  { name: 'Defeat all 3 enemies with one action', feat: 'vhard' },
+  { name: 'Win with your last hero after the enemy still had all three', feat: 'vhard' },
+  { name: 'Win 5 battles in a row', feat: 'hard' }
+];
+
+/* day one: the steps past play had already reached (only these five achievements carry over, per the spec) */
+const D1 = (name, steps, n, unit = '') => steps.slice(0, n).map((s, i) => [name, fmt(s) + unit, STEP_PAY[i]]);
+const DAYONE = {
+  small: D1('Win battles', [10, 50, 200, 1000], 2),
+  big: [...D1('Reach level', [5, 10, 20, 30, 50], 5), ...D1('Win battles', [10, 50, 200, 1000], 4), ...D1('Own heroes', [20, 30, 40], 1), ...D1('Own holographics', [1, 5, 10, 20, 40], 1), ...D1('Best Survival run', [3, 5, 7], 1, ' wins')],
+  most: [...D1('Win battles', [10, 50, 200, 1000], 4), ...D1('Best Survival run', [3, 5, 7], 3, ' wins'), ...D1('Own heroes', [20, 30, 40], 3), ...D1('Own holographics', [1, 5, 10, 20, 40], 5), ...D1('Reach level', [5, 10, 20, 30, 50], 5)]
+};
+const HOLO_PRICE = 200;
+
+/* =====================================================================================
+   Page state
+   ===================================================================================== */
+const root = document.documentElement, $ = (s, p = document) => p.querySelector(s), $$ = (s, p = document) => [...p.querySelectorAll(s)];
+const stage = $('#stage'), fx = $('#fx'), lobby = $('#lobby'), over = $('#over'), abook = $('#abook'), ach = $('#ach');
+const P = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+const SIZES = { p640: [640, 360], p667: [667, 375], p844: [844, 390], p932: [932, 430], desk: [1280, 720] };
+let VP = 'p640', BIG = false, PLACE = P.place === 'A' ? 'A' : 'B', MODES = P.modes === '2' ? 2 : 3, ANIM = P.anim !== 'off', current = P.state || 'panel', run = null, S = BASE();
+let book = { sec: 'general', page: 0, view: 'ach' };
+if (P.bare) root.classList.add('bare');
+const K = () => VP === 'desk' ? 1.6 : 1;
+
+/* =====================================================================================
+   Drawing the screens
+   ===================================================================================== */
+function drawLobby() {
+  const need = xpNeed(S.level);
+  const quest = id => { const q = S.q[id], done = q.p >= q.t; return `<li class="lobby-quest${done ? ' completed' : ''}${q.weekly ? ' lobby-quest--weekly' : ''}" data-q="${id}">
+      ${q.weekly ? '<span class="lobby-quest-when">This week · 6 days left</span>' : ''}<span class="q-glow"></span>
+      <div class="lobby-quest-top"><span class="lobby-quest-text">${q.text}</span><span class="lobby-quest-progress">${done ? CHECK : q.p + '/' + q.t}</span></div>
+      <div class="lobby-quest-foot"><div class="lobby-quest-bar"><i style="transform:scaleX(${Math.min(1, q.p / q.t)})"></i><b class="q-glint"></b></div>
+        <span class="lobby-quest-reward">${COIN}<span>${q.coins}</span><span class="lobby-dot">·</span><span>${q.xp} XP</span></span></div></li>`; };
+  const mode = (m, title, text, tag, label, icon) => `<div class="mode-card mode-card--${m}${m === 'random' ? ' mode-card--main' : ''}"><div class="mode-card-head"><span class="mode-card-tag">${tag}</span></div>
+      <p class="mode-card-text">${text}</p><button type="button" class="mode-card-go"><span class="mode-card-icon">${icon}</span><span>${label}</span></button></div>`;
+  const gem = (k, v) => `<div class="card-gem card-gem-${k}">${I[k]}<b class="card-gem-value">${v}</b></div>`;
+  lobby.innerHTML = `
+  <header class="lobby-bar">
+    <h1 class="lobby-title"><span class="lobby-title-gem">◆</span>Hero's Call<span class="lobby-title-gem">◆</span></h1>
+    <div class="lobby-coins">${COIN}<span class="lobby-coins-amount" id="coins">${fmt(S.coins)}</span></div>
+    <div class="lobby-level"><span class="lobby-level-text" id="lvltext"></span><div class="xp-bar" id="xpbar"><div class="xp-fill" id="xpfill" style="transform:scaleX(${S.xp / need})"></div><div class="xp-flash"></div></div></div>
+    <button type="button" class="lobby-bar-btn"><span class="lobby-bar-icon">${I.friends}<span class="lobby-friends-online"></span></span><span class="lobby-bar-btn-label">Friends</span></button>
+    <button type="button" class="lobby-bar-btn"><span class="lobby-bar-icon">${I.messages}</span><span class="lobby-bar-btn-label">Messages</span></button>
+    <button type="button" class="lobby-bar-btn"><span class="lobby-bar-icon">${I.logout}</span><span class="lobby-bar-btn-label">Sign out</span></button>
+  </header>
+  <div class="lobby-main">
+    <aside class="lobby-panel">
+      <div class="lobby-who"><span class="lobby-portrait"><img src="${ART}" alt=""></span>
+        <div class="lobby-who-text"><h2 class="lobby-who-name">Serpenthum</h2><small class="lobby-record">63 wins · 41 losses</small></div></div>
+      <div class="lobby-sec"><h3 class="lobby-sec-title">Quests</h3><small class="lobby-sec-note">New quests in 8h 6m</small></div>
+      <ul class="lobby-quests">${['play', 'win', 'dmg', 'week'].map(quest).join('')}</ul>
+      <div class="lobby-collection"><div class="lobby-sec"><h3 class="lobby-sec-title">Collection</h3><small class="lobby-sec-note">23 of 40 heroes</small></div>
+        <div class="lobby-collection-body"><div class="lobby-quest-bar"><i style="transform:scaleX(.575)"></i></div>
+          <div class="lobby-collection-counts">${I.star}<span>4 favourites</span><span class="lobby-dot">·</span><span>6 holographic</span></div></div></div>
+      <div class="lobby-tiles${PLACE === 'A' ? ' three' : ''}">
+        <button type="button" class="lobby-tile shop-tile">${SHOP_ICON}<span>Shop</span></button>
+        <button type="button" class="lobby-tile binder-tile" data-go="binder">${BINDER_ICON}<span>Binder</span><i class="tile-glow"></i></button>
+        ${PLACE === 'A' ? `<button type="button" class="lobby-tile ach-tile" data-go="book">${ACH_ICON}<span>Achievements</span></button>` : ''}
+      </div>
+    </aside>
+    <div class="lobby-table">
+      <div class="lobby-stage"><div class="lobby-pedestal"></div><div class="lobby-float"><div class="lobby-featured">
+        <div class="hero-card hero-layout-card"><img class="card-art" src="${ART}" alt=""><div class="card-edge"></div>
+          <div class="card-stats">${gem('hp', '16/16')}${gem('defense', 6)}${gem('accuracy', '+2')}${gem('attack', '1D4')}</div>
+          <div class="card-lower"><div class="card-hero-name">Angel</div><div class="card-rule"></div><div class="card-details">
+            <div class="card-text-section"><h4><span class="card-type-label">Ability:</span> Health Link</h4><p>Deal 1D4 damage and link the target to the Angel. The next time Angel takes damage, it is also dealt to the target.</p></div>
+            <div class="card-text-section"><h4><span class="card-type-label">Special:</span> Resurrect</h4><p>Once: When an ally dies, resurrect them at half health.</p></div></div></div></div>
+      </div></div><p class="lobby-stage-hint">Tap the card to read it</p></div>
+      <div class="mode-cards" data-count="${MODES}">${mode('random', 'Random', 'Quick battle with random teams.', 'Normal', 'Play random', I.dice)}${mode('draft', 'Draft', 'Ban, then pick your team.', 'Ranked', 'Play draft', I.swords)}${MODES === 3 ? mode('survival', 'Survival', 'Win with each hero once.', 'Ranked', 'Enter survival', I.flame) : ''}</div>
+    </div>
+  </div>`;
+  setLvl(S.level, S.xp);
+}
+function setLvl(lvl, xp) { $('#lvltext').innerHTML = `<b id="lvlnum">Level ${lvl}</b> · ${xp} / ${xpNeed(lvl)} XP`; }
+
+/* ---- the achievements book ---- */
+function entry(e) {
+  const hero = e.hero ? `<b>${e.hero}</b>` : '';
+  if (e.feat) {
+    const pay = e.feat === 'vhard' ? VHARD : HARD;
+    return `<div class="ae${e.done ? ' is-done' : ''}"><div class="ae-top"><span class="ae-name">${hero}${e.name}</span>${e.done ? `<span class="ae-pay ae-done">${CHECK}</span>` : `<span class="ae-pay">${SHARD}${pay}</span>`}</div>
+      <div class="ae-feat"><i>Hard feat</i><span>${e.done ? 'Done · ' + pay + ' shards earned' : 'Not done yet'}</span></div></div>`;
+  }
+  const reached = e.steps.filter(s => e.p >= s).length, all = reached === e.steps.length;
+  let track = '';
+  e.steps.forEach((s, i) => {
+    if (i) { const a = e.steps[i - 1]; track += `<span class="link"><i style="transform:scaleX(${Math.max(0, Math.min(1, (e.p - a) / (s - a)))})"></i></span>`; }
+    track += `<span class="pip${e.p >= s ? ' on' : i === reached ? ' next' : ''}">${e.p >= s ? CHECK : ''}${fmt(s)}</span>`;
+  });
+  return `<div class="ae${all ? ' is-done' : ''}"><div class="ae-top"><span class="ae-name">${hero}${e.name}</span>${all ? `<span class="ae-pay ae-done">${CHECK}</span>` : `<span class="ae-pay">${SHARD}${STEP_PAY[reached]}</span>`}</div>
+    <div class="ae-track">${track}<span class="ae-num">${all ? 'Done' : fmt(e.p) + ' / ' + fmt(e.steps[reached])}</span></div></div>`;
+}
+function rareEntry(e) {
+  const v = e.feat === 'vhard', pay = v ? VHARD : HARD;
+  return `<div class="ae rare${e.done ? ' is-done' : ''}"><span class="ae-medal">${MEDAL[v ? 3 : 2]}</span><div class="ae-body"><span class="ae-kick">${v ? 'Very hard feat' : 'Hard feat'}</span>
+    <span class="ae-name">${e.name}</span><span class="ae-state">${e.done ? 'Done · ' + pay + ' shards earned' : 'Not done yet'}</span></div>
+    <span class="ae-pay${e.done ? ' ae-done' : ''}">${e.done ? CHECK : SHARD + pay}</span></div>`;
+}
+function earned() {
+  let n = 0, sh = 0;
+  for (const e of GENERAL.concat(HEROES, RARE)) {
+    if (e.feat) { if (e.done) { n++; sh += e.feat === 'vhard' ? VHARD : HARD; } }
+    else e.steps.forEach((s, i) => { if (e.p >= s) { n++; sh += STEP_PAY[i]; } });
+  }
+  return { n, sh };
+}
+function drawBook() {
+  const rows = VP === 'desk' ? 6 : 4, cards = book.view === 'cards';
+  const list = book.sec === 'general' ? GENERAL : book.sec === 'heroes' ? HEROES : RARE;
+  const per = book.sec === 'rare' ? 2 : rows, pages = Math.max(1, Math.ceil(list.length / (per * 2)));
+  book.page = Math.max(0, Math.min(pages - 1, book.page));
+  const slice = n => list.slice((book.page * 2 + n) * per, (book.page * 2 + n + 1) * per).map(book.sec === 'rare' ? rareEntry : entry).join('');
+  const tab = (k, label, n) => `<button type="button" class="tab" data-sec="${k}" aria-pressed="${book.sec === k}">${label} <small>${n}</small></button>`;
+  const tabs = `<div class="tabs">${tab('general', 'General', GENERAL.length)}${tab('heroes', 'Heroes', HEROES.length)}${tab('rare', 'Rare feats', RARE.length)}</div>`;
+  const pockets = '<div class="abook-page cards">' + '<div class="pocket"><i></i></div>'.repeat(6) + '</div>';
+  const e = earned();
+  abook.innerHTML = `
+  <div class="abook-top">
+    ${PLACE === 'A' && !cards ? `<h2 class="abook-title">Achievements</h2>${tabs}`
+      : `<button type="button" class="brass-btn sq" title="Filter">${I.filter}</button>
+         <div class="seg"${PLACE === 'A' ? ' hidden' : ''}><button type="button" class="brass-btn" data-view="cards" aria-pressed="${cards}">Cards</button><button type="button" class="brass-btn" data-view="ach" aria-pressed="${!cards}">Achievements</button></div>${cards ? '' : tabs}`}
+    <div class="abook-shards">${SHARD}<span>${fmt(S.shards)}</span></div>
+    <button type="button" class="game-close-btn" data-go="close" title="Close">${I.close}</button>
+  </div>
+  <div class="abook-stage"><div class="abook-spread">
+    <div class="abook-side l">${cards ? pockets : `<div class="abook-page${book.sec === 'rare' ? ' rare' : ''}">${slice(0)}</div>`}</div>
+    <div class="abook-rings"><span></span><span></span><span></span><span></span></div>
+    <div class="abook-side r">${cards ? pockets : `<div class="abook-page${book.sec === 'rare' ? ' rare' : ''}">${slice(1)}</div>`}</div>
+    ${cards ? '<div class="cards-note">Your cards, as the binder shows them today</div>' : ''}
+    <button type="button" class="abook-arrow prev" data-turn="-1" ${book.page === 0 || cards ? 'disabled' : ''}>${I.prev}</button>
+    <button type="button" class="abook-arrow next" data-turn="1" ${book.page >= pages - 1 || cards ? 'disabled' : ''}>${I.next}</button>
+  </div></div>
+  <div class="abook-status">${cards ? 'Page 1 of 4' : `Page ${book.page + 1} of ${pages} <span>·</span> ${e.n} steps done <span>·</span> ${SHARD} ${fmt(e.sh)} shards earned from achievements`}</div>`;
+}
+
+/* ---- after a battle ---- */
+function drawOver() {
+  over.innerHTML = `<span class="over-behind">(the battle is behind this box)</span>
+  <div class="game-over-modal"><div class="game-over-content">
+    <h2 class="game-over-title">You win!</h2>
+    <p class="game-over-message">Congratulations! You have defeated your opponent!</p>
+    <div class="rewards-display"><h3 class="rewards-title">Battle Rewards</h3><div class="rewards-content">
+      <div class="reward-section xp-section"><div class="reward-label"><span class="label-text">Experience Points</span><span class="reward-gain xp-gain">+25 XP</span></div>
+        <div class="level-indicator">Level 7</div>
+        <div class="xp-bar"><div class="xp-fill" id="oxp" style="transform:scaleX(${95 / 175})"></div><span class="xp-text" id="oxptext">95 / 175 XP</span></div></div>
+      <div class="reward-section vp-section"><div class="reward-label"><span class="label-text">Coins</span><span class="reward-gain vp-gain" id="ogain">+0</span></div>
+        <ul class="reward-lines">
+          <li class="reward-line" data-c="4"><span>Win, 2 heroes alive</span><b>+4 ${COIN}</b></li>
+          <li class="reward-line bonus" data-c="5"><span>First win of the day</span><b>+5 ${COIN}</b></li>
+          <li class="reward-line bonus" data-c="2"><span>3 wins in a row</span><b>+2 ${COIN}</b></li>
+        </ul>
+        <div class="reward-total"><span>Your coins</span><span class="vp-counter">${COIN}<span class="vp-number" id="ocoins">135</span></span></div></div>
+    </div></div>
+    <button type="button" class="return-to-lobby-button">Return to Lobby</button>
+  </div></div>`;
+}
+
+/* =====================================================================================
+   The engine: a run can be skipped (a tap) or killed (another button pressed).
+   With animations off, every wait and every movement is skipped and the values simply land.
+   ===================================================================================== */
+const NEVER = new Promise(() => {});
+const EASE = 'cubic-bezier(.2,.7,.2,1)', BACK = 'cubic-bezier(.3,1.5,.5,1)';
+class Run {
+  constructor() { this.skip = false; this.dead = false; this.busy = false; this.anims = new Set(); this.timers = new Set(); this.loops = []; }
+  get fast() { return this.skip || !ANIM; }
+  _t(ms) { return new Promise(res => { const o = { res }; o.t = setTimeout(() => { this.timers.delete(o); res(); }, ms); this.timers.add(o); }); }
+  wait(ms) { return this.dead ? NEVER : this.fast ? Promise.resolve() : this._t(ms); }
+  hold(ms) { return this.dead ? NEVER : this.skip ? Promise.resolve() : this._t(ms); }   /* waits even with animations off */
+  anim(el, kf, opt) {
+    if (this.dead) return NEVER;
+    if (this.fast || !el) return Promise.resolve();
+    const a = el.animate(kf, Object.assign({ fill: 'backwards', easing: 'ease-out' }, opt));
+    this.anims.add(a); a._t0 = performance.now();
+    /* (only for the still pictures used to check this mockup: a headless browser's clock does not run animations) */
+    if (P.freeze) return this._t((opt.duration || 0) + (opt.delay || 0)).then(() => { this.anims.delete(a); a.finish(); });
+    return new Promise(res => { const fin = () => { this.anims.delete(a); if (!this.dead) res(); }; a.finished.then(fin, fin); });
+  }
+  loop(el, kf, opt) { if (this.fast || this.dead) return; const a = el.animate(kf, Object.assign({ iterations: Infinity, easing: 'linear' }, opt)); a._t0 = performance.now(); this.loops.push(a); }
+  doSkip() {
+    if (!this.busy || this.dead) return;
+    this.skip = true;
+    for (const o of [...this.timers]) { clearTimeout(o.t); o.res(); }
+    this.timers.clear();
+    for (const a of [...this.anims]) { try { a.finish(); } catch (e) { a.cancel(); } }
+    for (const a of this.loops) a.cancel();
+  }
+  kill() {
+    this.dead = true;
+    for (const o of this.timers) clearTimeout(o.t);
+    for (const a of this.anims) a.cancel();
+    for (const a of this.loops) a.cancel();
+  }
+  freeze() { this.dead = true; for (const o of this.timers) clearTimeout(o.t); const now = performance.now(); document.getAnimations().forEach(a => { a.pause(); if (a._t0) a.currentTime = now - a._t0; }); }
+}
+/* where an element is, in the stage's own pixels */
+function box(el) {
+  const r = el.getBoundingClientRect(), s = stage.getBoundingClientRect(), z = s.width / stage.offsetWidth;
+  const b = { x: (r.left - s.left) / z, y: (r.top - s.top) / z, w: r.width / z, h: r.height / z };
+  b.cx = b.x + b.w / 2; b.cy = b.y + b.h / 2; return b;
+}
+function put(cls, html, x, y, vars) {
+  const n = document.createElement('div'); n.className = cls; n.innerHTML = html || '';
+  n.style.left = x + 'px'; n.style.top = y + 'px';
+  if (vars) for (const k in vars) n.style.setProperty(k, vars[k]);
+  fx.appendChild(n); return n;
+}
+const rnd = (a, b) => a + Math.random() * (b - a);
+async function countTo(r, set, from, to, dur) {
+  const steps = Math.min(Math.abs(to - from), 24);
+  for (let i = 1; i <= steps; i++) { await r.wait(dur / steps); set(Math.round(from + (to - from) * i / steps)); }
+  set(to);
+}
+/* sparks thrown out from a point, falling a little */
+function burst(r, x, y, o) {
+  if (r.fast) return;
+  const k = K();
+  for (let i = 0; i < o.n; i++) {
+    const a = (o.from ?? 0) + (i / o.n) * (o.arc ?? Math.PI * 2) + rnd(-.25, .25), d = o.dist * k * rnd(.55, 1), g = (o.grav ?? 18) * k;
+    const c = o.colors[i % o.colors.length], sz = (o.size ?? 4) * k * rnd(.7, 1.3);
+    const n = put('pt spark', '', x, y, { '--sz': sz + 'px', '--c': c });
+    const dx = Math.cos(a) * d, dy = Math.sin(a) * d;
+    r.anim(n, [
+      { transform: 'translate(0,0) scale(1)', opacity: 1 },
+      { transform: `translate(${dx * .7}px,${dy * .7 + g * .2}px) scale(1)`, opacity: 1, offset: .45 },
+      { transform: `translate(${dx}px,${dy + g}px) scale(.2)`, opacity: 0 }
+    ], { duration: (o.dur ?? 600) * rnd(.75, 1.15), delay: o.delay ?? 0, fill: 'both', easing: 'cubic-bezier(.1,.6,.3,1)' }).then(() => n.remove());
+  }
+}
+function ring(r, x, y, o) {
+  if (r.fast) return;
+  const n = put('pt ringp', '', x, y, { '--sz': o.size * K() + 'px', '--c': o.color });
+  r.anim(n, [{ transform: 'scale(.3)', opacity: .95 }, { transform: `scale(${o.to ?? 2})`, opacity: 0 }], { duration: o.dur ?? 420, delay: o.delay ?? 0, fill: 'both' }).then(() => n.remove());
+}
+/* a thing that pops out of a spot, hangs a beat, then flies along a curve to its target, speeding up */
+function flight(r, n, mid, end, o) {
+  const total = o.out + o.hang + o.dur, f = [], N = 14, s0 = o.s0 ?? 1, s1 = o.s1 ?? .75, spin = o.spin ?? 0;
+  f.push({ transform: 'translate(0,0) scale(.2)', opacity: 0, offset: 0 });
+  f.push({ transform: `translate(${mid.x * .8}px,${mid.y * .8}px) scale(${s0 * 1.2})`, opacity: 1, offset: o.out * .6 / total });
+  f.push({ transform: `translate(${mid.x}px,${mid.y}px) scale(${s0})`, opacity: 1, offset: o.out / total });
+  f.push({ transform: `translate(${mid.x * 1.05}px,${mid.y * 1.05 - 2}px) scale(${s0}) rotate(${spin * .15}deg)`, opacity: 1, offset: (o.out + o.hang) / total });
+  const vx = end.x - mid.x, vy = end.y - mid.y, len = Math.hypot(vx, vy) || 1, cx = (mid.x + end.x) / 2 - vy / len * o.bend, cy = (mid.y + end.y) / 2 + vx / len * o.bend;
+  for (let i = 1; i <= N; i++) {
+    const t = i / N, e = Math.pow(t, 2.1), u = 1 - e;
+    const x = u * u * mid.x * 1.05 + 2 * u * e * cx + e * e * end.x, y = u * u * (mid.y * 1.05 - 2) + 2 * u * e * cy + e * e * end.y;
+    f.push({ transform: `translate(${x}px,${y}px) scale(${s0 + (s1 - s0) * e}) rotate(${spin * (.15 + .85 * e)}deg)`, opacity: 1, offset: (o.out + o.hang + o.dur * t) / total });
+  }
+  return r.anim(n, f, { duration: total, delay: o.delay ?? 0, fill: 'both', easing: 'linear' }).then(() => n.remove());
+}
+const bump = (r, el, s = 1.35) => r.anim(el, [{ transform: 'scale(1)' }, { transform: `scale(${s})` }, { transform: 'scale(1)' }], { duration: 220 });
+function popIn(r, el, delay = 0) {
+  return r.anim(el, [{ transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1.16)', opacity: 1, offset: .6 }, { transform: 'scale(1)', opacity: 1 }], { duration: 340, delay });
+}
+
+/* ---- coins fly to the coin counter; the number climbs as each one lands ---- */
+async function flyCoins(r, src, amount) {
+  const amt = $('#coins'), start = S.coins; S.coins += amount;
+  if (!r.fast && src) {
+    const a = box($('.coin-icon', src) || src), b = box($('.lobby-coins .coin-icon')), k = K();
+    const n = Math.max(4, Math.min(9, Math.round(amount / 3) + 2)), jobs = []; let landed = 0;
+    for (let i = 0; i < n; i++) {
+      const node = put('pt coin', COIN, a.cx, a.cy, { '--sz': 18 * k + 'px' });
+      const ang = (i / n) * Math.PI * 2 + rnd(0, .7), rad = rnd(14, 28) * k;
+      jobs.push(flight(r, node, { x: Math.cos(ang) * rad, y: Math.sin(ang) * rad * .8 }, { x: b.cx - a.cx, y: b.cy - a.cy },
+        { delay: i * 75, out: 230, hang: 130, dur: 520, bend: (i % 2 ? 1 : -1) * rnd(20, 55) * k, s1: 1.1 }).then(() => {
+        landed++; amt.textContent = fmt(Math.round(start + amount * landed / n)); bump(r, amt);
+        ring(r, b.cx, b.cy, { size: 22, color: 'var(--pack-glow)', to: 1.9, dur: 320 });
+      }));
+    }
+    r.anim(src, [{ opacity: 1 }, { opacity: 0 }], { duration: 280, delay: 260, fill: 'forwards' });
+    await Promise.all(jobs);
+  }
+  amt.textContent = fmt(S.coins);
+}
+/* ---- XP sparks fly to the XP bar; the bar fills; a level up bursts and pays its 20 coins ---- */
+const sx = v => `scaleX(${Math.max(0, Math.min(1, v))})`;
+async function flyXP(r, src, amount) {
+  let first = Promise.resolve(); const jobs = [];
+  if (!r.fast && src) {
+    const bar = box($('#xpbar')), a = box($('.xp-star', src) || src), k = K(), n = 6;
+    const tx = bar.x + bar.w * Math.min(1, (S.xp + amount / 2) / xpNeed(S.level));
+    for (let i = 0; i < n; i++) {
+      const node = put('pt', XPSTAR.replace('class="xp-star"', ''), a.cx, a.cy, { '--sz': 13 * k + 'px' });
+      const ang = (i / n) * Math.PI * 2 + rnd(0, .7), rad = rnd(12, 24) * k;
+      jobs.push(flight(r, node, { x: Math.cos(ang) * rad, y: Math.sin(ang) * rad * .8 }, { x: tx - a.cx + rnd(-6, 6) * k, y: bar.cy - a.cy },
+        { delay: i * 70, out: 220, hang: 110, dur: 500, bend: (i % 2 ? 1 : -1) * rnd(15, 45) * k, s1: .8, spin: 180 }));
+    }
+    first = jobs[0];
+    r.anim(src, [{ opacity: 1 }, { opacity: 0 }], { duration: 280, delay: 240, fill: 'forwards' });
+  }
+  await first;
+  await Promise.all(jobs.concat(xpGain(r, amount)));
+}
+async function xpGain(r, amount) {
+  const fill = $('#xpfill'), flash = $('.lobby-level .xp-flash'); let need = xpNeed(S.level); const x0 = S.xp, x1 = x0 + amount;
+  if (x1 < need) {
+    S.xp = x1; fill.style.transform = sx(x1 / need);
+    r.anim(fill, [{ transform: sx(x0 / need) }, { transform: sx(x1 / need) }], { duration: 650, easing: EASE });
+    r.anim(flash, [{ opacity: 0 }, { opacity: .45 }, { opacity: 0 }], { duration: 650 });
+    await countTo(r, v => setLvl(S.level, v), x0, x1, 650);
+    return;
+  }
+  /* level up */
+  fill.style.transform = sx(1);
+  r.anim(fill, [{ transform: sx(x0 / need) }, { transform: sx(1) }], { duration: 480, easing: 'ease-in' });
+  await countTo(r, v => setLvl(S.level, v), x0, need, 480);
+  const bar = box($('#xpbar'));
+  r.anim(flash, [{ opacity: 0 }, { opacity: 1, offset: .25 }, { opacity: 0 }], { duration: 620 });
+  ring(r, bar.cx, bar.cy, { size: 40, color: 'var(--pack-glow)', to: 3.2, dur: 620 });
+  burst(r, bar.x + bar.w * .2, bar.cy, { n: 6, dist: 34, colors: ['var(--pack-glow)', 'var(--brass-hi)'], dur: 700 });
+  burst(r, bar.cx, bar.cy, { n: 8, dist: 44, colors: ['var(--pack-light)', 'var(--ember-glow)'], dur: 800 });
+  burst(r, bar.x + bar.w * .8, bar.cy, { n: 6, dist: 34, colors: ['var(--pack-glow)', 'var(--brass-hi)'], dur: 700 });
+  await r.wait(260);
+  S.level++; S.xp = x1 - need; need = xpNeed(S.level);
+  setLvl(S.level, 0); fill.style.transform = sx(S.xp / need);
+  bump(r, $('#lvlnum'), 1.5);
+  r.anim(fill, [{ transform: sx(0) }, { transform: sx(0), offset: .25 }, { transform: sx(S.xp / need) }], { duration: 700, easing: EASE });
+  let rib = null, chip = null;
+  if (!r.fast) {
+    rib = put('lvl-ribbon', `<span>Level ${S.level}!</span><span class="gain">${COIN}+20</span>`, 0, bar.y + bar.h + 9 * K());
+    const w = rib.offsetWidth; rib.style.left = Math.max(6, Math.min(stage.offsetWidth - w - 6, bar.cx - w / 2)) + 'px';
+    chip = $('.gain', rib);
+    r.anim(rib, [{ transform: 'translateY(-14px) scale(.7)', opacity: 0 }, { transform: 'translateY(2px) scale(1.06)', opacity: 1, offset: .6 }, { transform: 'none', opacity: 1 }], { duration: 380 });
+  }
+  await countTo(r, v => setLvl(S.level, v), 0, S.xp, 500);
+  await r.wait(950);
+  await flyCoins(r, chip, 20);
+  if (rib) { await r.anim(rib, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-8px)' }], { duration: 260, fill: 'forwards' }); rib.remove(); }
+}
+
+/* ---- one quest moves forward; if that finishes it, the flourish, the amounts, the pause, the flight ---- */
+async function questStep(r, id, to) {
+  const q = S.q[id], li = $(`[data-q="${id}"]`), bar = $('.lobby-quest-bar>i', li), prog = $('.lobby-quest-progress', li);
+  const from = q.p, f0 = from / q.t, f1 = Math.min(1, to / q.t), done = to >= q.t, k = K();
+  r.anim($('.q-glow', li), [{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .8 }, { opacity: 0 }], { duration: done ? 2600 : 1250, easing: 'linear' });
+  r.anim(li, [{ transform: 'scale(1)' }, { transform: 'scale(1.045)' }, { transform: 'scale(1)' }], { duration: 520, easing: EASE });
+  await r.wait(220);
+  const dur = 480 + 520 * (f1 - f0);
+  bar.style.transform = sx(f1);
+  r.anim(bar, [{ transform: sx(f0) }, { transform: sx(f1) }], { duration: dur, easing: 'cubic-bezier(.4,0,.2,1)' });
+  await countTo(r, v => { prog.textContent = v + '/' + q.t; }, from, to, dur);
+  q.p = to;
+  const bb = box(bar.parentNode);
+  if (!done) {
+    /* a small tick: the number jumps, a few sparks at the bar's new end */
+    bump(r, prog, 1.45);
+    burst(r, bb.x + bb.w * f1, bb.cy, { n: 5, dist: 13, size: 3, colors: ['var(--pack-glow)', 'var(--brass-hi)'], dur: 420, grav: 6 });
+    await r.wait(560);
+    return;
+  }
+  /* done: the row turns green, the tick is stamped, light crosses the bar, sparks and a ring */
+  li.classList.add('completed'); prog.innerHTML = CHECK;
+  const pb = box(prog);
+  r.anim(prog, [{ transform: 'scale(2.8) rotate(-25deg)', opacity: 0 }, { transform: 'scale(.85)', opacity: 1, offset: .6 }, { transform: 'scale(1)', opacity: 1 }], { duration: 380, easing: 'ease-in' });
+  r.anim($('.q-glint', li), [{ transform: 'translateX(-130%)' }, { transform: 'translateX(330%)' }], { duration: 620, delay: 80, easing: 'ease-in-out' });
+  r.anim(li, [{ transform: 'scale(1)' }, { transform: 'scale(1.06)', offset: .35 }, { transform: 'scale(1)' }], { duration: 460, delay: 180, easing: EASE });
+  await r.wait(220);
+  ring(r, pb.cx, pb.cy, { size: 18, color: 'var(--verdigris)', to: 2.6, dur: 460 });
+  burst(r, pb.cx, pb.cy, { n: 10, dist: 30, size: 3.5, colors: ['var(--pack-glow)', 'var(--verdigris)', 'var(--brass-hi)'], dur: 620, grav: 12 });
+  await r.wait(260);
+  /* the amounts appear beside the quest (on whichever side has room) */
+  let cc = null, cx = null;
+  if (!r.fast) {
+    const row = box(li), left = row.cx > stage.offsetWidth / 2, gap = 8 * k;
+    cc = put('gain', `${COIN}+${q.coins}`, 0, 0); cx = put('gain xp', `${XPSTAR}+${q.xp} XP`, 0, 0);
+    const w1 = cc.offsetWidth, w2 = cx.offsetWidth, h = cc.offsetHeight;
+    const x = left ? row.x - 12 * k - w1 - gap - w2 : row.x + row.w + 12 * k;
+    const y = Math.max(4, Math.min(stage.offsetHeight - h - 4, row.cy - h / 2));
+    cc.style.left = x + 'px'; cx.style.left = x + w1 + gap + 'px'; cc.style.top = cx.style.top = y + 'px';
+    popIn(r, cc); popIn(r, cx, 120);
+  }
+  await r.wait(460 + 1000);                      /* <- "after a moment": the pause before they fly */
+  await Promise.all([flyCoins(r, cc, q.coins), r.wait(240).then(() => flyXP(r, cx, q.xp))]);
+  if (cc) cc.remove(); if (cx) cx.remove();
+  await r.wait(200);
+}
+
+/* ---- shards burst from the plaque, hang, then stream into the Binder tile ---- */
+async function flyShards(r, src, o) {
+  const tile = $('.binder-tile'), icon = $('.lobby-tile-icon', tile), glow = $('.tile-glow', tile), k = K();
+  if (r.fast) return;
+  const a = box(src), b = box(icon), tb = box(tile), jobs = []; let landed = 0;
+  for (let i = 0; i < o.n; i++) {
+    const node = put('pt shardp', SHARD.replace('class="shard-icon"', ''), a.cx, a.cy, { '--sz': o.size * k + 'px' });
+    const ang = o.fan ? -Math.PI / 2 + (i - (o.n - 1) / 2) * .7 : (i / o.n) * Math.PI * 2 - Math.PI / 2, rad = o.radius * k * (o.fan ? 1 : rnd(.85, 1.1));
+    jobs.push(flight(r, node, { x: Math.cos(ang) * rad, y: Math.sin(ang) * rad * (o.fan ? 1 : .62) }, { x: b.cx - a.cx, y: b.cy - a.cy },
+      { delay: i * o.stagger, out: o.out, hang: o.hang + (o.n - 1 - i) * 0, dur: o.dur, bend: (i % 2 ? 1 : -1) * rnd(25, 70) * k, s0: 1, s1: .7, spin: o.spin ?? 90 }).then(() => {
+      landed++;
+      r.anim(icon, [{ transform: 'scale(1)' }, { transform: 'scale(1.32) rotate(-7deg)' }, { transform: 'scale(1)' }], { duration: 230 });
+      r.anim(glow, [{ opacity: 0 }, { opacity: 1, offset: .3 }, { opacity: 0 }], { duration: 480 });
+      burst(r, b.cx, b.cy, { n: 3, dist: 14, size: 3, colors: ['var(--shard-hot)', 'var(--shard)'], dur: 380, grav: 4 });
+      if (o.tier > 1) r.anim(tile, [{ transform: 'none' }, { transform: 'translateY(2px) scale(.97)' }, { transform: 'none' }], { duration: 160 });
+    }));
+  }
+  /* the plaque and its light leave while the shards are on their way (so the Binder is in plain view when they land) */
+  if (o.leave) r.wait(o.out + o.hang + 120).then(o.leave);
+  await Promise.all(jobs);
+  /* the Binder answers: rings for the bigger ones, and the amount rises out of it */
+  for (let i = 0; i < o.tier - 1; i++) {
+    const n = put('pt tilering', '', tb.cx, tb.cy, { '--w': tb.w + 'px', '--h': tb.h + 'px' });
+    r.anim(n, [{ transform: 'scale(1)', opacity: .9 }, { transform: 'scale(1.5,1.9)', opacity: 0 }], { duration: 620, delay: i * 180, fill: 'both' }).then(() => n.remove());
+  }
+  r.anim(glow, [{ opacity: 0 }, { opacity: 1, offset: .2 }, { opacity: 1, offset: .6 }, { opacity: 0 }], { duration: 500 + 350 * o.tier });
+  const g = put('gain shards', `${SHARD}+${o.pay}`, 0, 0); if (o.tier === 3) g.style.fontSize = 20 * k + 'px';
+  const w = g.offsetWidth, h = g.offsetHeight;
+  g.style.left = Math.max(4, Math.min(stage.offsetWidth - w - 4, tb.cx - w / 2)) + 'px'; g.style.top = tb.y - h - 6 * k + 'px';
+  r.anim(g, [{ transform: 'translateY(14px) scale(.5)', opacity: 0 }, { transform: 'translateY(0) scale(1.12)', opacity: 1, offset: .2 }, { transform: 'translateY(-2px) scale(1)', opacity: 1, offset: .75 }, { transform: 'translateY(-14px) scale(1)', opacity: 0 }],
+    { duration: 1100 + 250 * o.tier, fill: 'both' }).then(() => g.remove());
+  await r.wait(350);
+}
+
+/* ---- an achievement: three strengths ---- */
+async function achieve(r, a) {
+  const t = a.tier, k = K(), W = stage.offsetWidth, H = stage.offsetHeight;
+  ach.className = 'ach t' + t; ach.hidden = false;
+  ach.innerHTML = `<div class="ach-scrim"></div><div class="ach-center">
+    <div class="ach-rays"></div><div class="ach-rays r2"></div><div class="ach-bloom"></div><div class="ach-flare"></div><div class="ach-ring"></div><div class="ach-ring b"></div>
+    <div class="ach-pos"><div class="ach-shake"><div class="ach-plaque"><div class="ach-clip"><i class="ach-glint"></i></div>
+      <div class="ach-medal">${MEDAL[t]}</div>
+      <div class="ach-body"><div class="ach-line"><span class="ach-kicker">${a.kicker}</span></div><div class="ach-line ach-name">${a.title}</div><div class="ach-line ach-sub">${a.sub}</div></div>
+      <div class="ach-reward">${SHARD}<span>+${a.pay}</span><span class="ach-word">shards</span></div>
+    </div></div></div></div>`;
+  const q = s => $(s, ach), center = q('.ach-center'), plaque = q('.ach-plaque'), medal = q('.ach-medal'), scrim = q('.ach-scrim'), rew = q('.ach-reward'), lines = $$('.ach-line', ach);
+  const rays = $$('.ach-rays', ach), rings = $$('.ach-ring', ach), bloom = q('.ach-bloom'), flare = q('.ach-flare');
+  /* the small one sits at the top of the table, clear of the player panel; the big ones take the middle of the screen */
+  const table = box($('.mode-cards')), stg = box($('.lobby-stage')), bar = box($('.lobby-bar'));
+  const tx = (Math.min(table.x, stg.x) + Math.max(table.x + table.w, stg.x + stg.w)) / 2;
+  center.style.left = (t === 1 ? tx : W / 2) + 'px';
+  center.style.top = (t === 1 ? bar.h + 14 * k + plaque.offsetHeight / 2 : H / 2 + (t === 3 ? 14 * k : 0)) + 'px';
+  S.shards += a.pay;
+  if (!ANIM) {                                   /* still version: the plaque just shows, then goes */
+    if (t > 1) scrim.style.opacity = 1;
+    const tb = box($('.binder-tile')), g = put('gain shards', `${SHARD}+${a.pay}`, 0, 0);
+    g.style.left = Math.max(4, Math.min(W - g.offsetWidth - 4, tb.cx - g.offsetWidth / 2)) + 'px'; g.style.top = tb.y - g.offsetHeight - 6 * k + 'px';
+    await r.hold(2200); g.remove(); ach.hidden = true; ach.innerHTML = ''; return;
+  }
+  const pc = () => box(plaque), mc = () => box(medal);
+  const leave = fade => async () => {
+    for (const e of [scrim, bloom, ...rays]) if (e.style.opacity > 0) { e.style.opacity = 0; r.anim(e, [{ opacity: e === scrim ? 1 : e === bloom ? .4 : .7 }, { opacity: 0 }], { duration: fade, easing: 'ease-in', composite: 'replace' }); }
+    plaque.style.opacity = 0;
+    await r.anim(plaque, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-12px) scale(.96)' }], { duration: 300, delay: t === 1 ? 250 : 0, easing: 'ease-in' });
+  };
+  const show = (e, to, dur, delay = 0) => { e.style.opacity = to; return r.anim(e, [{ opacity: 0 }, { opacity: to }], { duration: dur, delay }); };
+  const linesIn = (delay, gap) => lines.forEach((l, i) => r.anim(l, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: delay + i * gap }));
+  const glint = (delay, dur) => r.anim(q('.ach-glint'), [{ transform: 'translateX(-130%)' }, { transform: 'translateX(420%)' }], { duration: dur, delay, easing: 'ease-in-out' });
+
+  if (t === 1) {
+    /* NORMAL STEP, about 3 s: the plaque drops in under the top bar, the medal is stamped, a glint, three shards */
+    r.anim(plaque, [{ transform: 'translateY(-34px) scale(.9)', opacity: 0 }, { transform: 'translateY(4px) scale(1.03)', opacity: 1, offset: .62 }, { transform: 'none', opacity: 1 }], { duration: 400 });
+    r.anim(medal, [{ transform: 'scale(2) rotate(-22deg)', opacity: 0 }, { transform: 'scale(.9)', opacity: 1, offset: .6 }, { transform: 'none', opacity: 1 }], { duration: 360, delay: 160, easing: 'ease-in' });
+    linesIn(180, 70); glint(430, 760);
+    r.anim(rew, [{ transform: 'scale(.4)', opacity: 0 }, { transform: 'scale(1.25)', opacity: 1, offset: .6 }, { transform: 'none', opacity: 1 }], { duration: 320, delay: 650 });
+    await r.wait(400);
+    { const m = mc(); burst(r, m.cx, m.cy, { n: 9, dist: 38, colors: ['var(--pack-glow)', 'var(--brass-hi)'], dur: 600 }); ring(r, m.cx, m.cy, { size: 40, color: 'var(--brass-hi)', to: 1.9, dur: 420 }); }
+    await r.wait(1250);
+    await flyShards(r, $('.shard-icon', rew), { n: 3, size: 17, radius: 26, fan: true, out: 220, hang: 120, dur: 540, stagger: 85, tier: 1, pay: a.pay, leave: leave(0) });
+  } else if (t === 2) {
+    /* HARD FEAT, about 4 s: the lobby dims, the plaque is stamped down with an ember ring, light turns behind it, six shards */
+    show(scrim, 1, 280); show(rays[0], .55, 500, 150);
+    r.loop(rays[0], [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: 16000 });
+    r.anim(plaque, [{ transform: 'scale(.5)', opacity: 0 }, { transform: 'scale(1.1)', opacity: 1, offset: .5 }, { transform: 'scale(.975)', offset: .78 }, { transform: 'none', opacity: 1 }], { duration: 540, delay: 80 });
+    r.anim(rings[0], [{ transform: 'scale(.3)', opacity: 1 }, { transform: 'scale(4)', opacity: 0 }], { duration: 750, delay: 300 });
+    r.anim(medal, [{ transform: 'scale(2.6) rotate(-30deg)', opacity: 0 }, { transform: 'scale(.86)', opacity: 1, offset: .6 }, { transform: 'scale(1.06)', offset: .82 }, { transform: 'none', opacity: 1 }], { duration: 460, delay: 300, easing: 'ease-in' });
+    linesIn(380, 100); glint(820, 900);
+    r.anim(rew, [{ transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1.35)', opacity: 1, offset: .55 }, { transform: 'scale(.95)', offset: .8 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: 960 });
+    await r.wait(580);
+    { const m = mc(), p = pc(); ring(r, m.cx, m.cy, { size: 56, color: 'var(--ember-glow)', to: 2.4, dur: 520 });
+      burst(r, m.cx, m.cy, { n: 16, dist: 78, colors: ['var(--ember-glow)', 'var(--pack-glow)', 'var(--ember-hi)'], dur: 850, grav: 26 });
+      burst(r, p.cx, p.y, { n: 8, dist: 46, from: Math.PI, arc: Math.PI, colors: ['var(--pack-glow)', 'var(--brass-hi)'], dur: 700, delay: 120 }); }
+    await r.wait(1650);
+    await flyShards(r, $('.shard-icon', rew), { n: 6, size: 20, radius: 46, out: 260, hang: 240, dur: 620, stagger: 70, tier: 2, pay: a.pay, spin: 200, leave: leave(450) });
+  } else {
+    /* VERY HARD FEAT, about 5.5 s: dark; a point of light opens into a flare; the plate slams down; two rings,
+       two wheels of light, a storm of sparks and rising embers; twelve shards circle, then stream into the Binder */
+    show(scrim, 1, 380);
+    bloom.style.opacity = .4;
+    r.anim(bloom, [{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(.55)', opacity: 1, offset: .3 }, { transform: 'scale(1.2)', opacity: .4 }], { duration: 1000, delay: 120 });
+    r.anim(flare, [{ transform: 'scaleX(0)', opacity: 0 }, { transform: 'scaleX(1)', opacity: 1, offset: .35 }, { transform: 'scaleX(1.25) scaleY(.4)', opacity: 0 }], { duration: 800, delay: 180 });
+    await r.wait(480);
+    r.anim(plaque, [{ transform: 'scale(1.9)', opacity: 0 }, { transform: 'scale(.93)', opacity: 1, offset: .45 }, { transform: 'scale(1.035)', offset: .72 }, { transform: 'none', opacity: 1 }], { duration: 620, easing: 'ease-in' });
+    r.anim(q('.ach-shake'), [{ transform: 'translate(0,0)' }, { transform: 'translate(-5px,3px)' }, { transform: 'translate(4px,-3px)' }, { transform: 'translate(-3px,1px)' }, { transform: 'translate(2px,-1px)' }, { transform: 'translate(0,0)' }], { duration: 340, delay: 280, easing: 'linear' });
+    r.anim(rings[0], [{ transform: 'scale(.3)', opacity: 1 }, { transform: 'scale(5.5)', opacity: 0 }], { duration: 900, delay: 280 });
+    r.anim(rings[1], [{ transform: 'scale(.3)', opacity: 1 }, { transform: 'scale(4.2)', opacity: 0 }], { duration: 900, delay: 440 });
+    show(rays[0], .7, 600, 280); show(rays[1], .5, 800, 420);
+    r.loop(rays[0], [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: 20000 });
+    r.loop(rays[1], [{ transform: 'rotate(0deg)' }, { transform: 'rotate(-360deg)' }], { duration: 28000 });
+    r.anim(medal, [{ transform: 'translateY(-40px) scale(2.4) rotate(-90deg)', opacity: 0 }, { transform: 'translateY(4px) scale(.88) rotate(6deg)', opacity: 1, offset: .62 }, { transform: 'scale(1.08) rotate(-2deg)', offset: .82 }, { transform: 'none', opacity: 1 }], { duration: 560, delay: 460, easing: 'ease-in' });
+    r.loop(medal, [{ transform: 'scale(1)' }, { transform: 'scale(1.06)' }, { transform: 'scale(1)' }], { duration: 1400, delay: 1100, easing: 'ease-in-out' });
+    linesIn(620, 150); glint(1250, 1100); glint(2700, 1100);
+    r.anim(rew, [{ transform: 'scale(.2)', opacity: 0 }, { transform: 'scale(1.4)', opacity: 1, offset: .5 }, { transform: 'scale(.94)', offset: .78 }, { transform: 'none', opacity: 1 }], { duration: 480, delay: 1040 });
+    await r.wait(300);
+    { const p = pc(); burst(r, p.cx, p.cy, { n: 30, dist: 170, size: 5, colors: ['var(--pack-light)', 'var(--ember-glow)', 'var(--ember-hi)', 'var(--pack-glow)'], dur: 1200, grav: 36 }); }
+    await r.wait(500);
+    { const m = mc(); ring(r, m.cx, m.cy, { size: 80, color: 'var(--pack-light)', to: 2.6, dur: 600 });
+      burst(r, m.cx, m.cy, { n: 16, dist: 70, colors: ['var(--pack-light)', 'var(--ember-glow)'], dur: 900, grav: 22 }); }
+    /* embers keep rising round the plate while it is read */
+    if (!r.fast) { const p = pc(); for (let i = 0; i < 22; i++) {
+      const n = put('pt spark', '', p.x + rnd(-20, p.w + 20) * 1, p.y + p.h + rnd(-10, 30) * k, { '--sz': rnd(3, 6) * k + 'px', '--c': i % 3 ? 'var(--ember-spark)' : 'var(--ember-hi)' });
+      r.anim(n, [{ transform: 'translate(0,0)', opacity: 0 }, { opacity: .9, offset: .15 }, { transform: `translate(${rnd(-30, 30) * k}px,${-rnd(110, 210) * k}px) scale(.3)`, opacity: 0 }], { duration: rnd(1500, 2600), delay: rnd(0, 2400), fill: 'both', easing: 'ease-out' }).then(() => n.remove());
+    } }
+    await r.wait(2050);
+    await flyShards(r, rew, { n: 12, size: 23, radius: 92, out: 300, hang: 460, dur: 660, stagger: 58, tier: 3, pay: a.pay, spin: 360, leave: leave(550) });
+  }
+  for (const l of r.loops) l.cancel(); r.loops.length = 0;
+  ach.hidden = true; ach.innerHTML = '';
+  await r.wait(260);
+}
+
+/* ---- after a battle: the coin lines come in one by one, the total climbs ---- */
+async function battleEnd(r) {
+  const lines = $$('.reward-line', over), gain = $('#ogain'), coins = $('#ocoins'), fill = $('#oxp'); let total = 0, have = 135;
+  if (!r.fast) lines.forEach(l => { l.style.opacity = 0; });
+  await r.wait(600);
+  fill.style.transform = sx(120 / 175);
+  r.anim(fill, [{ transform: sx(95 / 175) }, { transform: sx(120 / 175) }], { duration: 800, easing: EASE });
+  await countTo(r, v => { $('#oxptext').textContent = v + ' / 175 XP'; }, 95, 120, 800);
+  for (const l of lines) {
+    await r.wait(l.classList.contains('bonus') ? 520 : 250);
+    l.style.opacity = '';
+    r.anim(l, [{ opacity: 0, transform: 'translateX(-12px)' }, { opacity: 1, transform: 'none' }], { duration: 320 });
+    if (l.classList.contains('bonus')) bump(r, $('b', l), 1.3);
+    const c = +l.dataset.c, f = have; total += c; have += c;
+    gain.innerHTML = '+' + total + ' ' + COIN; bump(r, gain, 1.2);
+    await countTo(r, v => { coins.textContent = v; }, f, have, 300); bump(r, coins, 1.25);
+  }
+}
+
+/* ---- NOT YET APPROVED: the Binder's large card view, with Craft holographic ---- */
+const GEM = (k, v) => `<div class="card-gem card-gem-${k}">${I[k]}<b class="card-gem-value">${v}</b></div>`;
+const STAR_ICON = '<svg class="binder-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.600.9-4.800 4.600 1.200 6.600L12 17.500l-5.900 3.200 1.200-6.600L2.500 9.500l6.600-.9z"/></svg>';
+const HOLO_ICON = '<svg class="binder-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 2.500l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><path d="M18.500 13.500l1 2.800 2.800 1-2.800 1-1 2.800-1-2.800-2.800-1 2.800-1z"/></svg>';
+const OWNED_ICON = '<svg class="binder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.500 12.500l5 5L19.500 7"/></svg>';
+const FOIL = '<div class="card-sheen"></div><div class="card-spark"></div>';
+function largeCard(holo) {
+  return `<div class="hero-card hero-layout-card binder-large-card"><img class="card-art" src="${ART}" alt=""><div class="card-edge"></div>
+    <div class="card-stats">${GEM('hp', '16/16')}${GEM('defense', 6)}${GEM('accuracy', '+2')}${GEM('attack', '1D4')}</div>
+    <div class="card-lower"><div class="card-hero-name">Angel</div><div class="card-rule"></div><div class="card-details">
+      <div class="card-text-section"><h4><span class="card-type-label">Ability:</span> Health Link</h4><p>Deal 1D4 damage and link the target to the Angel. The next time Angel takes damage, it is also dealt to the target.</p></div>
+      <div class="card-text-section"><h4><span class="card-type-label">Special:</span> Resurrect</h4><p>Once: When an ally dies, resurrect them at half health.</p></div></div></div>${holo ? FOIL : ''}</div>`;
+}
+const FAV = `<button type="button" class="brass-btn binder-large-fav">${STAR_ICON}Add to favourites</button>`;
+function craftPanel(kind) {
+  const sh = S.shards, left = sh - HOLO_PRICE;
+  if (kind === 'owned') return `<div class="binder-owned"><p class="binder-craft-state">${HOLO_ICON} Owned, holographic.</p>${FAV}</div>`;
+  if (kind === 'done') return `<div class="binder-craft"><p class="binder-craft-state">${HOLO_ICON} Owned, holographic.</p><div class="binder-craft-done"><h3>Crafted!</h3><p>Angel is now holographic.</p></div></div>`;
+  if (kind === 'ask') return `<div class="binder-craft"><p class="binder-craft-state">${OWNED_ICON} Owned.</p>
+    <p class="binder-craft-ask">Craft the holographic <b>Angel</b> for <span class="binder-craft-nw">${SHARD}<b>${HOLO_PRICE}</b> shards?</span></p>
+    <p class="binder-craft-note">You will have <b>${left}</b> shards left.</p>
+    <div class="binder-craft-row"><button type="button" class="ui-btn" data-large="can">Cancel</button><button type="button" class="binder-craft-btn" data-large="forge">Yes, craft</button></div></div>`;
+  const btn = off => `<button type="button" class="binder-craft-btn two${off ? ' is-off' : ''}" data-large="${off ? 'msg' : 'ask'}"${off ? ' aria-disabled="true"' : ''}><span>Craft holographic</span><span class="binder-craft-price">${SHARD}${HOLO_PRICE} shards</span></button>`;
+  if (kind === 'cant') return `<div class="binder-craft"><p class="binder-craft-state">${OWNED_ICON} Owned.</p>${btn(true)}<p class="binder-craft-message" hidden>Not enough shards.</p>
+    <div class="binder-craft-short"><b>${SHARD}${HOLO_PRICE - sh} more shards needed</b><span class="binder-craft-meter"><span style="transform:scaleX(${sh / HOLO_PRICE})"></span></span><span class="binder-craft-have">You have ${sh} of ${HOLO_PRICE}.</span></div>
+    <p class="binder-craft-fine">A hero you already own, pulled from a pack, gives 10 shards.</p>${FAV}</div>`;
+  return `<div class="binder-craft"><p class="binder-craft-state">${OWNED_ICON} Owned.</p>${btn(false)}
+    <p class="binder-craft-note">You have ${SHARD}<b>${sh}</b> shards. You will have <b>${left}</b> left.</p>
+    <p class="binder-craft-fine">Adds the holographic finish to this card.</p>${FAV}</div>`;
+}
+function drawLarge(kind) {
+  const holo = kind === 'owned' || kind === 'done';
+  $('.cards-note', abook)?.remove(); $('.abook-top .abook-shards', abook)?.remove(); $('.abook-top .game-close-btn', abook)?.remove();
+  const d = document.createElement('div'); d.className = 'binder-large';
+  d.innerHTML = `<div class="binder-forge-dark"></div><div class="abook-shards">${SHARD}<span id="lshards">${fmt(S.shards)}</span></div>
+    <button type="button" class="game-close-btn binder-large-close" data-go="cards" title="Close">${I.close}</button>
+    <div class="binder-large-body"><div class="binder-forge-card">${largeCard(holo)}<div class="binder-forge"><div class="binder-forge-gloss"></div><div class="binder-forge-heat"></div><div class="binder-forge-white"></div><div class="binder-forge-glint"></div></div></div>
+    <div class="binder-panel-slot">${craftPanel(kind)}</div></div>`;
+  abook.appendChild(d);
+}
+/* the forge, shortened: shards leave the balance and cover the card in crystal, it heats white, the strike, and the
+   card is holographic (the live forge builds the crystal from many facets; the order and the look are the same) */
+async function holoForge(r) {
+  const large = $('.binder-large'), slot = $('.binder-panel-slot'), card = $('.binder-large-card'), dark = $('.binder-forge-dark'), bal = $('#lshards');
+  const gloss = $('.binder-forge-gloss'), heat = $('.binder-forge-heat'), white = $('.binder-forge-white'), glint = $('.binder-forge-glint'), wrap = $('.binder-forge-card'), k = K();
+  const before = S.shards; S.shards -= HOLO_PRICE;
+  if (!r.fast) {
+    slot.style.opacity = 0; r.anim(slot, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 });
+    dark.style.opacity = .55; r.anim(dark, [{ opacity: 0 }, { opacity: .55 }], { duration: 300 });
+    const a = box($('.abook-shards .shard-icon', large)), c = box(card), jobs = [];
+    for (let i = 0; i < 14; i++) {
+      const n = put('pt shardp', SHARD.replace('class="shard-icon"', ''), a.cx, a.cy, { '--sz': 20 * k + 'px' });
+      jobs.push(flight(r, n, { x: rnd(4, 26) * k, y: rnd(8, 30) * k }, { x: c.x + c.w * rnd(.15, .85) - a.cx, y: c.y + c.h * rnd(.12, .88) - a.cy },
+        { delay: 180 + i * 26, out: 120, hang: 0, dur: 600, bend: rnd(-50, 50) * k, s1: 1.5, spin: 160 }));
+    }
+    r.wait(300).then(() => countTo(r, v => { bal.textContent = fmt(v); }, before, S.shards, 500));
+    gloss.style.opacity = 1; r.anim(gloss, [{ opacity: 0 }, { opacity: 1 }], { duration: 500, delay: 650 });
+    await Promise.all(jobs); await r.wait(160);
+    /* heat */
+    heat.style.opacity = .9; r.anim(heat, [{ opacity: 0 }, { opacity: .35, offset: .6 }, { opacity: .9 }], { duration: 900, easing: 'ease-in' });
+    r.anim(wrap, [{ transform: 'translate(0,0)' }, { transform: 'translate(-2px,1px)' }, { transform: 'translate(2px,-1px)' }, { transform: 'translate(-1px,-1px)' }, { transform: 'translate(1px,1px)' }, { transform: 'translate(0,0)' }], { duration: 300, iterations: 3, easing: 'linear' });
+    await r.wait(900);
+  }
+  /* the strike: the card is holographic from here */
+  card.insertAdjacentHTML('beforeend', FOIL);
+  bal.textContent = fmt(S.shards);
+  gloss.style.opacity = heat.style.opacity = 0;
+  if (!r.fast) {
+    const c = box(card);
+    r.anim(white, [{ opacity: 1 }, { opacity: 1, offset: .2 }, { opacity: 0 }], { duration: 520, easing: 'ease-in' });
+    r.anim(wrap, [{ transform: 'scale(1.07)' }, { transform: 'scale(.985)', offset: .5 }, { transform: 'scale(1)' }], { duration: 420 });
+    ring(r, c.cx, c.cy, { size: 150, color: 'var(--pack-light)', to: 3.4, dur: 700 });
+    burst(r, c.cx, c.cy, { n: 26, dist: 190, size: 5, colors: ['var(--card-white)', 'var(--pack-glow)', 'var(--shard-hot)', 'var(--shard)'], dur: 1000, grav: 30 });
+    r.anim(glint, [{ transform: 'translateX(-100%)', opacity: 1 }, { transform: 'translateX(100%)', opacity: 1 }], { duration: 650, delay: 300, easing: 'ease-in-out' });
+    await r.wait(420);
+    dark.style.opacity = 0; r.anim(dark, [{ opacity: .55 }, { opacity: 0 }], { duration: 500 });
+  } else dark.style.opacity = 0;
+  slot.innerHTML = craftPanel('done'); slot.style.opacity = '';
+  r.anim(slot, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+  r.anim($('.binder-craft-done h3', slot), [{ transform: 'scale(2.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320 });
+  r.anim($('.binder-craft-done p', slot), [{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: 250 });
+  await r.wait(700);
+}
+
+/* ---- NOT YET APPROVED: the day-one summary. About as strong as a hard feat; the lines tick in and the total climbs ---- */
+async function dayOne(r, lines) {
+  const k = K(), W = stage.offsetWidth, H = stage.offsetHeight, n = lines.length, total = lines.reduce((s, l) => s + l[2], 0), cols = n > 6 ? 2 : 1;
+  ach.className = 'ach t2 dayone'; ach.hidden = false;
+  ach.style.setProperty('--d1w', (cols === 2 ? 520 : 350) + 'px');
+  ach.innerHTML = `<div class="ach-scrim"></div><div class="ach-center"><div class="ach-rays"></div><div class="ach-ring"></div>
+    <div class="ach-pos"><div class="ach-plaque"><div class="ach-clip"><i class="ach-glint"></i></div>
+      <div class="d1-head"><div class="ach-medal">${MEDAL[1]}</div><div class="ach-body"><div class="ach-kicker">Achievements</div><div class="ach-name">Past play earned ${n} achievement steps</div></div></div>
+      <div class="d1-list" style="--cols:${cols};--rows:${Math.ceil(n / cols)}">${lines.map(l => `<div class="d1-line"><span>${l[0]}: <b>${l[1]}</b></span><span>+${l[2]}${SHARD}</span></div>`).join('')}</div>
+      <div class="d1-foot"><div class="ach-reward">${SHARD}<span id="d1total">+${fmt(total)}</span><span class="ach-word">shards</span></div></div>
+    </div></div></div>`;
+  const q = s => $(s, ach), plaque = q('.ach-plaque'), scrim = q('.ach-scrim'), rays = q('.ach-rays'), medal = q('.ach-medal'), rew = q('.ach-reward'), tot = q('#d1total'), rows = $$('.d1-line', ach);
+  q('.ach-center').style.left = W / 2 + 'px'; q('.ach-center').style.top = H / 2 + 'px';
+  S.shards += total;
+  if (!ANIM) {
+    scrim.style.opacity = 1;
+    const tb = box($('.binder-tile')), g = put('gain shards', `${SHARD}+${fmt(total)}`, 0, 0);
+    g.style.left = Math.max(4, Math.min(W - g.offsetWidth - 4, tb.cx - g.offsetWidth / 2)) + 'px'; g.style.top = tb.y - g.offsetHeight - 6 * k + 'px';
+    await r.hold(2200 + 60 * n); g.remove(); ach.hidden = true; ach.innerHTML = ''; return;
+  }
+  const step = Math.min(90, 1100 / n), start = 620;
+  scrim.style.opacity = 1; r.anim(scrim, [{ opacity: 0 }, { opacity: 1 }], { duration: 280 });
+  rays.style.opacity = .5; r.anim(rays, [{ opacity: 0 }, { opacity: .5 }], { duration: 500, delay: 150 });
+  r.loop(rays, [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: 16000 });
+  r.anim(plaque, [{ transform: 'scale(.5)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: .5 }, { transform: 'scale(.98)', offset: .78 }, { transform: 'none', opacity: 1 }], { duration: 540, delay: 80 });
+  r.anim(q('.ach-ring'), [{ transform: 'scale(.3)', opacity: 1 }, { transform: 'scale(5)', opacity: 0 }], { duration: 800, delay: 300 });
+  r.anim(medal, [{ transform: 'scale(2.4) rotate(-30deg)', opacity: 0 }, { transform: 'scale(.88)', opacity: 1, offset: .6 }, { transform: 'none', opacity: 1 }], { duration: 440, delay: 300, easing: 'ease-in' });
+  rows.forEach((l, i) => r.anim(l, [{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: start + i * step }));
+  r.anim(q('.ach-glint'), [{ transform: 'translateX(-130%)' }, { transform: 'translateX(420%)' }], { duration: 1000, delay: start + n * step, easing: 'ease-in-out' });
+  tot.textContent = '+0';
+  await r.wait(560);
+  { const m = box(medal); ring(r, m.cx, m.cy, { size: 50, color: 'var(--ember-glow)', to: 2.4, dur: 520 }); burst(r, m.cx, m.cy, { n: 14, dist: 70, colors: ['var(--ember-glow)', 'var(--pack-glow)', 'var(--brass-hi)'], dur: 850, grav: 24 }); }
+  await r.wait(start - 560);
+  let sum = 0;
+  for (const l of lines) { await r.wait(step); sum += l[2]; tot.textContent = '+' + fmt(sum); }
+  tot.textContent = '+' + fmt(total);
+  r.anim(rew, [{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(.96)' }, { transform: 'scale(1)' }], { duration: 420 });
+  await r.wait(1500 + Math.min(1500, 90 * n));       /* time to read: longer for a longer list */
+  const leave = async () => {
+    for (const e of [scrim, rays]) { const o = e.style.opacity; e.style.opacity = 0; r.anim(e, [{ opacity: o }, { opacity: 0 }], { duration: 450, easing: 'ease-in' }); }
+    plaque.style.opacity = 0; await r.anim(plaque, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-12px) scale(.96)' }], { duration: 300, easing: 'ease-in' });
+  };
+  await flyShards(r, $('.shard-icon', rew), { n: Math.max(4, Math.min(12, Math.round(total / 45))), size: 20, radius: 50, out: 260, hang: 260, dur: 620, stagger: 65, tier: 2, pay: fmt(total), spin: 200, leave });
+  for (const l of r.loops) l.cancel(); r.loops.length = 0;
+  ach.hidden = true; ach.innerHTML = '';
+  await r.wait(260);
+}
+/* for checking: is the plaque or the craft panel inside the frame? */
+window.chk = () => { const out = [], W = stage.offsetWidth, H = stage.offsetHeight;
+  for (const s of ['.ach-plaque', '.binder-craft', '.binder-owned', '.binder-large-card']) { const e = $(s); if (!e) continue; const b = box(e);
+    out.push(s + ' ' + [b.x, b.y, b.x + b.w, b.y + b.h].map(Math.round).join(',') + (b.x < 0 || b.y < 0 || b.x + b.w > W || b.y + b.h > H ? ' OUT' : '')); }
+  $$('.d1-line,.binder-craft-btn,.binder-craft-ask,.ui-btn').forEach(e => { if (e.scrollWidth > e.clientWidth + 1) out.push('WIDE ' + e.className + ' ' + e.scrollWidth + '/' + e.clientWidth); });
+  let small = 0; $$('.ach *, .binder-large *').forEach(el => { if (!el.closest('.hero-card') && el.children.length === 0 && el.textContent.trim() && parseFloat(getComputedStyle(el).fontSize) < 12) small++; });
+  out.push('under12 ' + small); return out.join(' | '); };
+
+/* =====================================================================================
+   The states
+   ===================================================================================== */
+const STATES = [
+  { g: '1 · Lobby quest box', id: 'panel', label: 'Quest box', note: 'Three daily quests and the weekly one. Each row: the quest, how far along, a bar, and what it pays.' },
+  { g: '1 · Lobby quest box', id: 'panel-done', label: 'With one quest done', note: 'A finished quest turns green, with a tick; its reward is greyed because it has been paid.', pre: s => { s.q.win.p = 2; s.coins += 10; s.xp += 15; } },
+  { g: '2 · After a battle: quests', id: 'q-progress', label: 'A quest moves forward', note: '<b>Play 3 battles goes from 1 to 2.</b> The bar fills, a small tick, no reward yet.', seq: r => questStep(r, 'play', 2) },
+  { g: '2 · After a battle: quests', id: 'q-complete', label: 'A quest is finished', note: '<b>Win 2 battles is finished.</b> The bar fills, the row is stamped done, +10 coins and +15 XP appear beside it, wait a moment, then fly to the top bar, where the coins count up and the XP bar fills.', seq: r => questStep(r, 'win', 2) },
+  { g: '2 · After a battle: quests', id: 'q-two', label: 'Two quests at once', note: '<b>One battle moved two quests.</b> They play in order: first the one that only moves forward, then the one that is finished.', seq: async r => { await questStep(r, 'play', 2); await questStep(r, 'win', 2); } },
+  { g: '2 · After a battle: quests', id: 'q-level', label: 'Finished, and a level up', note: '<b>The XP from the quest fills the bar.</b> The bar bursts, the level goes up, and the 20 coins for the level fly to the coin counter too.', pre: s => { s.xp = 165; }, seq: r => questStep(r, 'dmg', 40) },
+  { g: '2 · After a battle: quests', id: 'q-weekly', label: 'The weekly quest is finished', note: '<b>The weekly quest pays 50 coins and 50 XP</b>, so more coins fly.', pre: s => { s.q.week.p = 9; }, seq: r => questStep(r, 'week', 10) },
+  { g: '3 · After a battle: achievements', id: 'a-normal', label: 'A normal step', note: '<b>Swordsman: Land critical hits 5/5.</b> A brass plaque under the top bar; 10 shards fly into the Binder.', seq: r => achieve(r, ACH.normal) },
+  { g: '3 · After a battle: achievements', id: 'a-hard', label: 'A hard feat', note: '<b>Monk: Deflect 2 attacks in one battle.</b> The lobby dims, the plaque is stamped down with an ember ring; 60 shards.', seq: r => achieve(r, ACH.hard) },
+  { g: '3 · After a battle: achievements', id: 'a-vhard', label: 'A very hard feat', note: '<b>Defeat all 3 enemies with one action.</b> The biggest: dark, a flare, the plate slams down, embers rise; 120 shards circle, then stream into the Binder.', seq: r => achieve(r, ACH.vhard) },
+  { g: '3 · After a battle: achievements', id: 'a-queue', label: 'Three in a row', note: '<b>Several achievements at once wait their turn</b>, smallest first.', seq: async r => { await achieve(r, ACH.normal); await achieve(r, ACH.hard); await achieve(r, ACH.vhard); } },
+  { g: '3 · After a battle: achievements', id: 'all', label: 'Everything: quests, then achievements', note: '<b>A whole return to the lobby after a good win:</b> three quests move (one is finished), then a normal step and a hard feat.',
+    seq: async r => { await questStep(r, 'play', 2); await questStep(r, 'win', 2); await questStep(r, 'week', 5); await achieve(r, ACH.normal); await achieve(r, ACH.hard); } },
+  { g: '4 · The achievements book', id: 'book-general', label: 'General', note: 'Each achievement: its name, its steps (reached ones in brass, with a tick), how far to the next step, and the shards the next step pays.', book: 'general' },
+  { g: '4 · The achievements book', id: 'book-heroes', label: 'Heroes', note: 'One for each hero (40). Some count up in steps; some are a single hard feat. The arrows turn the page.', book: 'heroes' },
+  { g: '4 · The achievements book', id: 'book-rare', label: 'Rare feats', note: 'The rare ones get a framed plate and a medal. The medal is dark until the feat is done.', book: 'rare' },
+  { g: '4 · The achievements book', id: 'binder-cards', label: 'B only: the Binder\'s Cards side', note: '<b>Placement B:</b> the Binder gets two brass buttons beside the filter button, Cards and Achievements.', book: 'general', view: 'cards', onlyB: true },
+  { g: '5 · End of battle', id: 'battle-end', label: 'Win, with bonus lines', note: 'The coin lines come in one after another: the win, then <b>First win of the day +5</b> and <b>3 wins in a row +2</b> in gold; the total climbs.', over: true, seq: r => battleEnd(r) }
+,
+  { g: '6 · Not yet approved', id: 'day-one-small', label: 'Day one: a little (2 lines, 30 shards)', note: '<b>The first visit after this goes live.</b> One plaque for what past play had already earned; the shards fly into the Binder. It plays before any other achievement.', seq: r => dayOne(r, DAYONE.small) },
+  { g: '6 · Not yet approved', id: 'day-one-big', label: 'Day one: a lot (12 lines, 480 shards)', note: '<b>A long-time player.</b> The lines tick in, the total climbs, a little longer to read, then the shards fly into the Binder.', seq: r => dayOne(r, DAYONE.big) },
+  { g: '6 · Not yet approved', id: 'day-one-most', label: 'Day one: the most there can be (20 lines)', note: '<b>Every step of the five achievements that carry over</b> (wins, best Survival run, heroes, holographics, level): 20 lines, 890 shards. This is the longest it can ever be.', seq: r => dayOne(r, DAYONE.most) },
+  { g: '6 · Not yet approved', id: 'holo-can', label: 'Craft holographic: enough shards', note: '<b>A card you own, not holographic yet.</b> The same leather panel as crafting a hero. Tap the button to see the question.', large: 'can', pre: s => { s.shards = 260; } },
+  { g: '6 · Not yet approved', id: 'holo-cant', label: 'Craft holographic: not enough', note: '<b>150 shards, 200 needed.</b> The button is grey and the panel says how many more are needed. Tap the grey button for the "Not enough shards." message.', large: 'cant', pre: s => { s.shards = 150; } },
+  { g: '6 · Not yet approved', id: 'holo-ask', label: 'The question', note: '<b>The same confirm step as crafting a hero.</b> Only "Yes, craft" spends the shards.', large: 'ask', pre: s => { s.shards = 260; } },
+  { g: '6 · Not yet approved', id: 'holo-forge', label: 'The forge ends holographic', note: '<b>After "Yes, craft".</b> The existing forge (shortened here): shards cover the card in crystal, it heats, the strike, and the card is holographic. No coloured border on the card, only the foil on its face.', large: 'ask', pre: s => { s.shards = 260; }, seq: r => holoForge(r) },
+  { g: '6 · Not yet approved', id: 'holo-owned', label: 'Already holographic', note: '<b>As today:</b> "Owned, holographic." and the favourites button; no craft button.', large: 'owned', pre: s => { s.shards = 60; } }
+];
+const byId = id => STATES.find(s => s.id === id) || STATES[0];
+
+function go(id) {
+  if (run) run.kill();
+  let st = byId(id);
+  if (st.onlyB && PLACE !== 'B') { PLACE = 'B'; }
+  current = st.id;
+  fx.innerHTML = ''; ach.hidden = true; ach.innerHTML = '';
+  S = BASE(); if (st.pre) st.pre(S);
+  drawLobby();
+  over.hidden = !st.over; abook.hidden = !st.book;
+  if (st.over) drawOver();
+  if (st.book) { book = { sec: st.book, page: 0, view: st.view || 'ach' }; drawBook(); }
+  if (st.large) { abook.hidden = false; book = { sec: 'general', page: 0, view: 'cards' }; drawBook(); drawLarge(st.large); }
+  stage.classList.toggle('still', !ANIM);
+  marks();
+  $('#caption').innerHTML = st.note + (st.seq ? (ANIM ? ' <i>(Tap the frame to skip.)</i>' : ' <i>Animations are off: the values just change.</i>') : '');
+  const r = run = new Run();
+  if (!st.seq) return;
+  r.busy = true;
+  (async () => {
+    await r.hold(ANIM ? 650 : 900);              /* arriving in the lobby */
+    await st.seq(r);
+    r.busy = false;
+  })().catch(e => { $('#caption').textContent = 'Mockup error: ' + e.message; });
+  if (P.freeze) setTimeout(() => r.freeze(), +P.freeze);
+}
+function marks() {
+  $$('[data-state]').forEach(b => b.setAttribute('aria-pressed', b.dataset.state === current));
+  $$('[data-vp]').forEach(b => b.setAttribute('aria-pressed', b.dataset.vp === (BIG ? 'p640x2' : VP)));
+  $$('[data-modes]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.modes === MODES));
+  $$('[data-anim]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.anim === 'on') === ANIM));
+  $$('[data-place]').forEach(b => b.setAttribute('aria-pressed', b.dataset.place === PLACE));
+}
+function fit() {
+  const [fw, fh] = SIZES[VP];
+  stage.className = 'stage ' + (VP === 'desk' ? 'vp-d' : fw <= 700 ? 'vp-p vp-s' : 'vp-p');
+  stage.style.setProperty('--fw', fw + 'px'); stage.style.setProperty('--fh', fh + 'px');
+  const avail = P.bare ? fw : $('.page').clientWidth - 32;
+  const z = P.bare ? 1 : Math.min(BIG ? 2 : 1, avail / fw);
+  const f = $('#frame'); f.style.setProperty('--fw', fw + 'px'); f.style.setProperty('--fh', fh + 'px'); f.style.setProperty('--zoom', z);
+  $('#zoomnote').textContent = (VP === 'desk' ? 'Computer' : 'Sideways phone') + `, ${fw} × ${fh}` + (Math.abs(z - 1) > .01 ? ` · shown at ${Math.round(z * 100)}%` : ' · actual size');
+}
+function setVP(v) { BIG = v === 'p640x2'; VP = SIZES[v] ? v : 'p640'; fit(); go(current); }
+
+/* the buttons */
+{
+  const groups = {};
+  for (const s of STATES) (groups[s.g] ||= []).push(s);
+  $('#states').innerHTML = Object.entries(groups).map(([g, list]) => `<section><h3>${g}</h3><div class="grp">${list.map(s => `<button class="chip" data-state="${s.id}">${s.label}</button>`).join('')}</div></section>`).join('');
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.state) go(b.dataset.state);
+  else if (b.dataset.vp) setVP(b.dataset.vp);
+  else if (b.dataset.modes) { MODES = +b.dataset.modes; go(current); }
+  else if (b.dataset.anim) { ANIM = b.dataset.anim === 'on'; go(current); }
+  else if (b.dataset.place) { PLACE = b.dataset.place; go(current === 'binder-cards' && PLACE === 'A' ? 'book-general' : current); }
+  else if (b.id === 'replay') go(current);
+});
+/* inside the frame: a tap skips a running reveal; otherwise the tiles, tabs and arrows work */
+stage.addEventListener('click', e => {
+  if (run && run.busy && !run.dead) { run.doSkip(); e.stopPropagation(); return; }
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.go === 'book') go('book-general');
+  else if (b.dataset.go === 'binder' && PLACE === 'B') go('binder-cards');
+  else if (b.dataset.go === 'close') go('panel');
+  else if (b.dataset.go === 'cards') go(PLACE === 'B' ? 'binder-cards' : 'panel');
+  else if (b.dataset.large === 'msg') { const m = $('.binder-craft-message'); if (m) m.hidden = false; }
+  else if (b.dataset.large) go('holo-' + b.dataset.large);
+  else if (b.dataset.sec) go('book-' + b.dataset.sec);
+  else if (b.dataset.view) go(b.dataset.view === 'cards' ? 'binder-cards' : 'book-general');
+  else if (b.dataset.turn) { book.page += +b.dataset.turn; drawBook(); }
+  e.stopPropagation();
+}, true);
+window.addEventListener('resize', fit);
+window.addEventListener('error', e => { $('#caption').textContent = 'Mockup error: ' + e.message; root.dataset.debug = 'ERR ' + e.message; });
+VP = SIZES[P.vp] ? P.vp : 'p640'; BIG = P.vp === 'p640x2';
+fit(); go(current);
+if (P.page) { book.page = +P.page; drawBook(); }
+/* for checking the layout: does anything overflow? */
+requestAnimationFrame(() => {
+  const p = $('.lobby-panel'), out = [];
+  out.push(`panel ${p.scrollHeight}/${p.clientHeight}`);
+  out.push('card/modes/panel ' + ['.lobby-featured .hero-card', '.mode-cards', '.lobby-panel'].map(s => Math.round(box($(s)).w * 10) / 10).join('/'));
+  $$('.mode-card-go,.lobby-tile,.lobby-sec,.lobby-quest-top,.lobby-quest-foot,.lobby-who,.lobby-bar', lobby).forEach(el => { if (el.scrollWidth > el.clientWidth + 3) out.push('WIDE ' + el.className.split(' ')[0] + ' ' + el.scrollWidth + '/' + el.clientWidth); });
+  { const m = box($('.mode-cards')), s = box($('.lobby-main')); if (m.y < s.y || m.y + m.h > s.y + s.h) out.push('MODES TALL ' + Math.round(m.h)); }
+  $$('.abook-page .ae').forEach((a, i) => { if (a.scrollHeight > a.clientHeight + 1) out.push(`ae${i} ${a.scrollHeight}/${a.clientHeight}`); });
+  const m = $('.game-over-modal'); if (m && !over.hidden) out.push(`modal ${Math.round(m.getBoundingClientRect().height)}`);
+  let small = 0; $$('.stage *').forEach(el => { if (!el.closest('.hero-card') && el.children.length === 0 && el.textContent.trim() && el.getClientRects().length && parseFloat(getComputedStyle(el).fontSize) < 12) small++; });
+  out.push('under12px ' + small);
+  if (!root.dataset.debug) root.dataset.debug = out.join(' | ');
+  if (P.debug) { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;z-index:999;background:#000;color:#0f0;font:12px monospace;padding:2px 4px'; d.textContent = root.dataset.debug; document.body.appendChild(d); }
+});
+</script>
+</body>
+</html>

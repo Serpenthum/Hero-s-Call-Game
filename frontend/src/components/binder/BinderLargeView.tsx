@@ -1,14 +1,18 @@
 // A pocket's card shown large, with its rules text and the favourite button. Escape or a tap outside closes it.
-// A hero the player does not own shows grey with a padlock; signed in, it can be crafted here with shards.
+// A hero the player does not own shows grey with a padlock; signed in, it can be crafted here with shards. An owned
+// hero without its holographic can have the holographic crafted here the same way: the same leather panel, with
+// "Owned." at its top. Short of shards, that button is grey but still answers a tap ("Not enough shards.").
 // Craft asks first, and only "Yes, craft" spends the shards. Once the server has said yes the forge plays here
 // (craftForge.ts moves the pieces this file draws), and the view cannot be closed until the card is home.
+// A holographic craft's forge ends on the card's holographic finish: the foil on its face, nothing round the card.
 import React, { useRef, useState } from 'react';
 import HeroCard, { type HeroCardData } from '../HeroCard';
 import CloseButton from '../CloseButton';
+import { getHoloEffects } from '../../holoSetting';
 import { READ_TEXT_MIN_PX } from '../../draft/draftRules';
 import type { BinderHero, Collection } from './binderRules';
 import Shard from '../ui/Shard';
-import { CRAFT_PRICE, craftState } from './craftRules';
+import { CRAFT_PRICE, HOLO_CRAFT_PRICE, craftState, holoCraftState } from './craftRules';
 import { SHELL_H, SHELL_W, forgeShell, type ForgePhase } from './craftForge';
 import { CRAFT_UNAVAILABLE, type CraftResult } from './useBinderData';
 import { FILTER_ICONS, LockIcon, StarIcon } from './BinderIcons';
@@ -21,13 +25,18 @@ interface BinderLargeViewProps {
   onClose: () => void;
   shards: number;
   onCraft: (name: string) => Promise<CraftResult>;
+  onCraftHolo: (name: string) => Promise<CraftResult>; // the holographic of a hero already owned
   crafting: boolean; // a craft request is on its way
   forge?: Exclude<ForgePhase, 'landed'>; // the crafting animation is playing on this card, and how far it is
 }
 
+// What the tap on the grey "Craft holographic" button says (the server's own words for the same refusal)
+const NOT_ENOUGH = 'Not enough shards.';
+
 // What the forge lays over the card: the shell of crystal (one facet per shard), its gloss, the heat, the white of
-// the strike and the glint after it. All start unseen; craftForge.ts brings them in.
-const ForgeLayers: React.FC<{ loose: boolean }> = ({ loose }) => (
+// the strike and the glint after it. A holographic craft adds the foil that lights the face after the strike.
+// All start unseen; craftForge.ts brings them in.
+const ForgeLayers: React.FC<{ loose: boolean; foil?: boolean }> = ({ loose, foil }) => (
   <div className="binder-forge" aria-hidden="true">
     <svg className={`binder-forge-shell${loose ? ' is-loose' : ''}`} viewBox={`0 0 ${SHELL_W} ${SHELL_H}`} preserveAspectRatio="none">
       {forgeShell().map((facet, i) => <polygon key={i} className={`f${facet.tone}`} points={facet.points} />)}
@@ -36,18 +45,25 @@ const ForgeLayers: React.FC<{ loose: boolean }> = ({ loose }) => (
     <div className="binder-forge-heat" />
     <div className="binder-forge-white" />
     <div className="binder-forge-glint" />
+    {foil && <div className="binder-forge-foil"><i /></div>}
   </div>
 );
 
 export const BinderLargeView: React.FC<BinderLargeViewProps> = ({
-  hero, collection, signedIn, onToggleFavourite, onClose, shards, onCraft, crafting, forge,
+  hero, collection, signedIn, onToggleFavourite, onClose, shards, onCraft, onCraftHolo, crafting, forge,
 }) => {
   const favourite = collection.favourites.includes(hero.name);
   // As the pocket shows it: a disabled hero is not locked, it is out of the game
   const owned = collection.owned.includes(hero.name);
   const locked = !hero.disabled && !owned;
-  const holo = !locked && collection.holo.includes(hero.name);
-  const { canCraft, shortfall } = craftState(shards, !locked);
+  // The strike has landed: the card is in colour and its padlock is gone (or, crafting a holographic, it shines)
+  const struck = forge === 'struck' || forge === 'done';
+  // Only an owned hero's forge is a holographic craft: it shines from the strike, before the binder lists it
+  const ownedHolo = collection.holo.includes(hero.name);
+  const holo = !locked && (ownedHolo || (owned && struck));
+  // A disabled hero cannot be crafted at all, its holographic included (the server refuses it)
+  const holoCraft = holoCraftState(shards, owned && !hero.disabled, ownedHolo);
+  const { canCraft, shortfall } = locked ? craftState(shards, false) : holoCraft;
   const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   // Set from the first "Yes, craft" until its reply: a second tap before the button shows disabled sends nothing
@@ -55,7 +71,11 @@ export const BinderLargeView: React.FC<BinderLargeViewProps> = ({
   const rootEl = useRef<HTMLDivElement>(null);
 
   const askToCraft = () => {
-    if (!canCraft) return;
+    // Only the grey holographic button gets here short of shards (a locked card's Craft is disabled): it says why
+    if (!canCraft) {
+      setMessage(NOT_ENOUGH);
+      return;
+    }
     setMessage(null);
     setAsking(true);
   };
@@ -67,7 +87,7 @@ export const BinderLargeView: React.FC<BinderLargeViewProps> = ({
     rootEl.current?.querySelector<HTMLElement>('.binder-large-close')?.focus();
     let result: CraftResult;
     try {
-      result = await onCraft(hero.name);
+      result = await (locked ? onCraft : onCraftHolo)(hero.name);
     } catch (err) {
       console.error('Error crafting hero:', err);
       result = { ok: false, message: CRAFT_UNAVAILABLE };
@@ -79,13 +99,17 @@ export const BinderLargeView: React.FC<BinderLargeViewProps> = ({
     setMessage(result.message);
   };
 
-  // The strike has landed: the card is in colour and its padlock is gone
-  const struck = forge === 'struck' || forge === 'done';
-
   const favButton = signedIn && (
     <button type="button" className="binder-large-fav" onClick={() => onToggleFavourite(hero.name)}>
       <StarIcon />{favourite ? 'Remove from favourites' : 'Add to favourites'}
     </button>
+  );
+
+  // How the player owns it, at the top of the panel beside the card
+  const ownedLine = owned && (
+    <p className="binder-craft-state">
+      {holo ? FILTER_ICONS.holo : FILTER_ICONS.owned} {holo ? 'Owned, holographic.' : 'Owned.'}
+    </p>
   );
 
   const card = (
@@ -116,17 +140,74 @@ export const BinderLargeView: React.FC<BinderLargeViewProps> = ({
       <div className="binder-large-body">
         {!locked ? (
           <>
-            {card}
-            {signedIn && (
-              <div className="binder-owned">
-                {owned && (
-                  <p className="binder-craft-state">
-                    {holo ? FILTER_ICONS.holo : FILTER_ICONS.owned} {holo ? 'Owned, holographic.' : 'Owned.'}
-                  </p>
+            <div className="binder-large-cardwrap">
+              <div className="binder-forge-card">
+                {card}
+                {/* With "Show holographic effects" off the card is drawn plain, so the forge shows no foil either */}
+                {forge && <ForgeLayers loose={struck} foil={getHoloEffects()} />}
+              </div>
+            </div>
+            {signedIn && (holoCraft.show || forge ? (
+              /* An owned hero without its holographic: the craft panel, asked first as a hero's craft is */
+              <div className={`binder-craft binder-craft--owned${asking ? ' is-asking' : ''}`}>
+                {ownedLine}
+                {forge === 'done' ? (
+                  <div className="binder-craft-done" role="status">
+                    <h3>Crafted!</h3>
+                    <p>{hero.name} is now holographic.</p>
+                  </div>
+                ) : asking ? (
+                  <>
+                    <p className="binder-craft-ask">
+                      Craft the holographic <b>{hero.name}</b> for <span className="binder-craft-nw"><Shard /><b>{HOLO_CRAFT_PRICE}</b> shards?</span>
+                    </p>
+                    {crafting
+                      ? <p className="binder-craft-note binder-craft-wait" role="status">Crafting…</p>
+                      : <p className="binder-craft-note">You will have <b>{shards - (forge ? 0 : HOLO_CRAFT_PRICE)}</b> shards left.</p>}
+                    <div className="binder-craft-row">
+                      <button type="button" className="ui-btn" onClick={() => setAsking(false)} disabled={crafting || !!forge}>Cancel</button>
+                      <button type="button" className="binder-craft-btn" onClick={() => { void confirmCraft(); }}
+                        disabled={crafting || !!forge} aria-busy={crafting || undefined}>Yes, craft</button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {/* Short of shards it is grey, not disabled: a tap says "Not enough shards." */}
+                    <button type="button" className={`binder-craft-btn binder-craft-btn--holo${canCraft ? '' : ' is-off'}`} onClick={askToCraft}
+                      aria-disabled={!canCraft || undefined}
+                      aria-label={`Craft the holographic ${hero.name} for ${HOLO_CRAFT_PRICE} shards`}>
+                      <span>Craft holographic</span><span className="binder-craft-price"><Shard />{HOLO_CRAFT_PRICE} shards</span>
+                    </button>
+                    {message && <p className="binder-craft-message" role="alert">{message}</p>}
+                    {shortfall > 0 ? (
+                      <>
+                        <div className="binder-craft-short">
+                          <b><Shard />{shortfall} more shards needed</b>
+                          <span className="binder-craft-meter" aria-hidden="true">
+                            <span style={{ '--p': shards / HOLO_CRAFT_PRICE } as React.CSSProperties} />
+                          </span>
+                          <span className="binder-craft-have">You have {shards} of {HOLO_CRAFT_PRICE}.</span>
+                        </div>
+                        <p className="binder-craft-fine">A hero you already own, pulled from a pack, gives 10 shards.</p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="binder-craft-note">
+                          You have <Shard /><b>{shards}</b> shards. You will have <b>{shards - HOLO_CRAFT_PRICE}</b> left.
+                        </p>
+                        <p className="binder-craft-fine">Adds the holographic finish to this card.</p>
+                      </>
+                    )}
+                    {favButton}
+                  </>
                 )}
+              </div>
+            ) : (
+              <div className="binder-owned">
+                {ownedLine}
                 {favButton}
               </div>
-            )}
+            ))}
           </>
         ) : (
           <>
@@ -135,11 +216,11 @@ export const BinderLargeView: React.FC<BinderLargeViewProps> = ({
                 {card}
                 {forge && <ForgeLayers loose={struck} />}
               </div>
-              <span className="binder-lock-tag" title="Not owned"><LockIcon /></span>
+              <span className="binder-lock-tag" title="Locked"><LockIcon /></span>
             </div>
             {signedIn && (
               <div className={`binder-craft${asking ? ' is-asking' : ''}`}>
-                {forge !== 'done' && <p className="binder-craft-state"><LockIcon /> Not owned</p>}
+                {forge !== 'done' && <p className="binder-craft-state"><LockIcon /> Locked</p>}
                 {forge === 'done' ? (
                   <div className="binder-craft-done" role="status">
                     <h3>Crafted!</h3>
@@ -178,12 +259,9 @@ export const BinderLargeView: React.FC<BinderLargeViewProps> = ({
                         <p className="binder-craft-fine">A hero you already own, pulled from a pack, gives 10 shards.</p>
                       </>
                     ) : (
-                      <>
-                        <p className="binder-craft-note">
-                          You have <Shard /><b>{shards}</b> shards. You will have <b>{shards - CRAFT_PRICE}</b> left.
-                        </p>
-                        <p className="binder-craft-fine">Crafting makes the normal card. Holographics only come from packs.</p>
-                      </>
+                      <p className="binder-craft-note">
+                        You have <Shard /><b>{shards}</b> shards. You will have <b>{shards - CRAFT_PRICE}</b> left.
+                      </p>
                     )}
                     {favButton}
                   </>

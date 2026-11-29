@@ -1,13 +1,26 @@
 // Shop endpoints: card packs (20 coins, rule in packs.js: one card, a 1 in 10 holographic, a repeat
-// gives 10 shards) and crafting (100 shards for any enabled hero not yet owned, never a holographic).
+// gives 10 shards), crafting (100 shards for any enabled hero not yet owned, never a holographic) and
+// holographic crafting (200 shards for the holographic of an enabled hero the player owns and has no
+// holographic of yet). A server without /craft-holo answers it with a plain 404.
 // Every route needs a login token, acts only on the token's own account, and spends coins or shards
 // through a guarded statement so simultaneous requests can never overspend.
 const { createRouter } = require('./http/router');
-const { rollPack, PACK_PRICE, CRAFT_PRICE } = require('./packs');
+const { rollPack, PACK_PRICE, CRAFT_PRICE, HOLO_CRAFT_PRICE } = require('./packs');
 
-function createShopRouter({ database, getHeroes, auth, random = Math.random }) {
+function createShopRouter({ database, getHeroes, auth, random = Math.random, progress = null }) {
   const router = createRouter();
   router.use(auth.requireUser);
+
+  // "Open packs", "Craft cards" and the collection achievements move after the purchase is saved. A progress
+  // failure is logged and never fails the purchase.
+  async function countProgress(method, userId) {
+    if (!progress) return;
+    try {
+      await progress[method](userId);
+    } catch (error) {
+      console.error(`Failed to record shop progress (${method}):`, error.message);
+    }
+  }
 
   // Requests for the same user run one at a time (read balance -> spend -> write heroes)
   const queues = new Map();
@@ -36,6 +49,7 @@ function createShopRouter({ database, getHeroes, auth, random = Math.random }) {
 
       const purchase = await database.savePack(req.userId, { cost: PACK_PRICE, shards, addHeroes, addHolo });
       if (!purchase.success) return fail(res, 400, purchase.error);
+      await countProgress('afterPack', req.userId);
       const shown = { ...card, hero: heroes.find(h => h.name === card.name) };
       res.json({
         success: true,
@@ -70,6 +84,7 @@ function createShopRouter({ database, getHeroes, auth, random = Math.random }) {
 
       const crafted = await database.craftHero(req.userId, heroName, CRAFT_PRICE);
       if (!crafted.success) return fail(res, 400, crafted.error);
+      await countProgress('afterCraft', req.userId);
       res.json({
         success: true,
         heroName,
@@ -79,6 +94,38 @@ function createShopRouter({ database, getHeroes, auth, random = Math.random }) {
         heroCount: crafted.available_heroes.length
       });
     }).catch(error => fail(res, 500, error.message || 'Failed to craft hero'));
+  });
+
+  // The holographic of a hero the player owns. It moves "Craft cards" like any craft and "Own holographics"
+  // through the same afterCraft call, only once the craft is saved. As with packs and crafts, the reply's
+  // `shards` is the balance right after the craft: it leaves out achievement-step shards this craft just
+  // paid (the reveal and the next /api/user carry those).
+  router.post('/craft-holo', (req, res) => {
+    const heroName = req.body && req.body.heroName;
+    runExclusive(req.userId, async () => {
+      if (typeof heroName !== 'string' || !heroName) return fail(res, 400, 'Hero name is required');
+
+      const user = await database.getUserById(req.userId);
+      if (!user) return fail(res, 404, 'User not found');
+
+      const hero = getHeroes().find(h => h.name === heroName);
+      if (!hero || hero.disabled) return fail(res, 400, 'Hero not available');
+      if (!user.available_heroes.includes(heroName)) return fail(res, 400, "You don't have this hero yet.");
+      if (user.holo_heroes.includes(heroName)) return fail(res, 400, 'You already have this holographic.');
+      if (user.shards < HOLO_CRAFT_PRICE) return fail(res, 400, 'Not enough shards.');
+
+      const crafted = await database.craftHolo(req.userId, heroName, HOLO_CRAFT_PRICE);
+      if (!crafted.success) return fail(res, 400, crafted.error);
+      await countProgress('afterCraft', req.userId);
+      res.json({
+        success: true,
+        heroName,
+        hero,
+        shards: crafted.shards,
+        holo_heroes: crafted.holo_heroes,
+        available_heroes: user.available_heroes
+      });
+    }).catch(error => fail(res, 500, error.message || 'Failed to craft holographic'));
   });
 
   return router;

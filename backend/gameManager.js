@@ -25,12 +25,17 @@ const {
 } = require('./utils');
 const battleLog = require('./battleLog');
 // "Cavalier's Ride Down (target debuffed)" -> "Ride Down"
-const reasonName = reasons => (reasons || []).map(r => r.replace(/\s*\(.*\)$/, '').replace(/^.*'s /, '').replace(/ effect$/, '')).filter((r, i, all) => all.indexOf(r) === i).join(', ') || null;
+const reasonList = reasons => (reasons || []).map(r => r.replace(/\s*\(.*\)$/, '').replace(/^.*'s /, '').replace(/ effect$/, '')).filter((r, i, all) => all.indexOf(r) === i);
+const reasonName = reasons => reasonList(reasons).join(', ') || null;
 const { classifyAbility, lostWithFallenFocus } = require('./abilityTargeting');
 const { noteSound } = require('./battleEvents');
-const { endingFor, battleCoins, SURVIVAL_PRIZE } = require('./economy');
+const { endingFor, battleCoins, battleLine, SURVIVAL_PRIZE, SURVIVAL_UNLOCK_HEROES } = require('./economy');
 // Battles that pay coins (and XP) by how each player's battle ended; other modes keep their own payouts
 const BATTLE_COIN_MODES = new Set(['random', 'draft']);
+const { tallyBattle } = require('./tally');
+// Battles that count for quests, bonuses and achievements (never a friend room). Named here on purpose:
+// PVP_MODES includes Gauntlet, which does not count; neither does the tutorial.
+const PROGRESS_MODES = new Set(['random', 'draft', 'survival']);
 
 // Battle Focus refusals (exact copy shown to players)
 const FOCUS_FIRST = 'Focus an enemy first';
@@ -41,9 +46,6 @@ const FOCUS_FALLEN = 'Your focused target has fallen';
 // Debug mode - set to false in production for better performance
 const DEBUG = typeof process !== 'undefined' && process.env && process.env.DEBUG_GAME === 'true';
 const debugLog = DEBUG ? console.log.bind(console) : () => {};
-
-// Survival is offered once a player owns this many heroes (a full run uses 7 wins x 3 heroes)
-const SURVIVAL_UNLOCK_HEROES = 21;
 
 // Draft Mode unlocks at this player level, and each ban-phase hand has this many heroes
 const DRAFT_HAND_SIZE = 5;
@@ -80,6 +82,8 @@ class GameManager {
     this.onSeatReleased = null;
     // Set by the server: called with the outcome when a disconnected player's grace period runs out
     this.onDisconnectTimeout = null;
+    // Set by the server: the ProgressService that counts finished battles for quests and achievements
+    this.progress = null;
 
     console.log(`Loaded ${this.allHeroes.length} total heroes, ${this.heroes.length} enabled for gameplay`);
   }
@@ -927,6 +931,7 @@ class GameManager {
     game.currentTurn = firstPlayerIndex; // For compatibility
 
     game.firstPlayerIndex = firstPlayerIndex;
+    game.turnsTaken = firstPlayerIndex === 0 ? [1, 0] : [0, 1]; // turns started by each side, the one in progress included
     console.log('🎲 startRandomMode - Initialized turn system: Player', firstPlayerIndex, 'goes first');
 
     // Apply passive effects from specials; battle-start buffs are counted fresh for this battle
@@ -1259,6 +1264,7 @@ class GameManager {
     game.currentTurn = firstPlayerIndex; // For compatibility
 
     game.firstPlayerIndex = firstPlayerIndex;
+    game.turnsTaken = firstPlayerIndex === 0 ? [1, 0] : [0, 1]; // turns started by each side, the one in progress included
     console.log('🎲 chooseTurnOrder - Initialized turn system: Player', firstPlayerIndex, 'goes first');
 
     // Apply passive effects from specials; battle-start buffs are counted fresh for this battle
@@ -2034,6 +2040,7 @@ class GameManager {
     // Calculate net advantage/disadvantage
     const netAdvantage = advantageCount - disadvantageCount;
     rollNote.why = null;
+    rollNote.reasons = [];
     
     if (netAdvantage > 0) {
       debugLog(` ${attacker.name} has advantage: ${advantageReasons.join(', ')} (${advantageCount} sources)`);
@@ -2041,6 +2048,7 @@ class GameManager {
         debugLog(` Disadvantage sources cancelled: ${disadvantageReasons.join(', ')} (${disadvantageCount} sources)`);
       }
       rollNote.why = reasonName(advantageReasons);
+      rollNote.reasons = reasonList(advantageReasons);
       return { advantage: true, disadvantage: false, advantageReasons, disadvantageReasons };
     } else if (netAdvantage < 0) {
       debugLog(` ${attacker.name} has disadvantage: ${disadvantageReasons.join(', ')} (${disadvantageCount} sources)`);
@@ -2048,6 +2056,7 @@ class GameManager {
         debugLog(` Advantage sources cancelled: ${advantageReasons.join(', ')} (${advantageCount} sources)`);
       }
       rollNote.why = reasonName(disadvantageReasons);
+      rollNote.reasons = reasonList(disadvantageReasons);
       return { advantage: false, disadvantage: true, advantageReasons, disadvantageReasons };
     } else if (advantageCount > 0 && disadvantageCount > 0) {
       debugLog(` ${attacker.name} has equal advantage and disadvantage - they cancel out (${advantageCount} vs ${disadvantageCount})`);
@@ -4738,6 +4747,13 @@ class GameManager {
     return null;
   }
 
+  // Every turn hand-over (endTurn, or a Mech defeated by its own Self Destruct) counts the turn that starts,
+  // for the tally's turns per side. A hand-over that ended the battle starts no turn.
+  countTurnStarted(game, nextTurnInfo) {
+    if (!nextTurnInfo || game.phase !== 'battle' || !Array.isArray(game.turnsTaken)) return;
+    game.turnsTaken[nextTurnInfo.playerIndex] += 1;
+  }
+
   // Advance to the next player's turn (strict alternation)
   advanceToNextValidTurn(game) {
     // Initialize tracking if needed
@@ -5257,6 +5273,7 @@ class GameManager {
 
         // Caster-specific expiry at the new hero's turn start, as endTurn does
         this.processCasterDurationEffects(game, nextTurnInfo.hero);
+        this.countTurnStarted(game, nextTurnInfo);
       }
     } else {
       // Check for game over condition
@@ -5686,6 +5703,7 @@ class GameManager {
       game.phase = 'ended';
       game.winner = winner;
     }
+    this.countTurnStarted(game, nextTurnInfo);
 
     // Include turn start effects and clear them after sending
     const turnStartEffects = game.turnStartEffects || [];
@@ -5715,12 +5733,10 @@ class GameManager {
     if (player1AliveHeroes.length === 0 && player2AliveHeroes.length === 0) {
       console.log('🤝 TIE GAME! Both players have no heroes left!');
       
-      // Award victory points for tie (async, but don't wait) - only for non-survival modes
-      if (game.mode !== 'survival') {
-        this.handleGameCompletion(game.id, null, 'tie').catch(error => {
-          console.error('Error awarding victory points for tie:', error);
-        });
-      }
+      // Settle the tie (async, but don't wait). Survival pays no coins per match, but its ties are tallied
+      this.handleGameCompletion(game.id, null, 'tie').catch(error => {
+        console.error('Error awarding victory points for tie:', error);
+      });
       
       return 'TIE';
     }
@@ -8092,6 +8108,14 @@ class GameManager {
     } catch (error) {
       console.error(`❌ Error settling survival run for user ${userId}:`, error);
     }
+    // "Best Survival run" and the weekly Survival quest, after the payout
+    if (this.progress) {
+      try {
+        await this.progress.recordSurvivalRun(userId, wins);
+      } catch (error) {
+        console.error(`❌ Error recording survival run progress for user ${userId}:`, error);
+      }
+    }
     return settlement;
   }
 
@@ -8145,6 +8169,8 @@ class GameManager {
       return { success: true, message: 'Rewards already settled for this game' };
     }
     game.rewardsSettled = true;
+    // Quests, bonuses and achievements, behind the same guard and before Survival's return (they count per match)
+    game.progressSettled = this.settleProgress(game, winnerId, reason);
 
     console.log(`🎮 Processing game completion for game ${gameId}, winner: ${winnerId}, mode: ${game.mode}, reason: ${reason}`);
 
@@ -8225,8 +8251,68 @@ class GameManager {
     return result;
   }
 
+  // Random, Draft and Survival matches count for quests and achievements; friend rooms, the tutorial and
+  // Gauntlet never do.
+  countsForProgress(game) {
+    return !!game && PROGRESS_MODES.has(game.mode) && !game.isFriendly;
+  }
+
+  // Counts a finished battle for both players: the tally of its log, then each account's quests, bonuses and
+  // achievements (ProgressService.recordBattle, once per account; handleGameCompletion's guard makes it once
+  // per battle). Resolves { playerId: { bonusCoins, lines } } for the seats it counted ({} for a battle that
+  // does not count). Never throws.
+  async settleProgress(game, winnerId, reason) {
+    // The seats' accounts now: a disconnected loser's seat is released straight after this call
+    const accounts = (game && game.players ? game.players : []).map(p => this.userIdForPlayer(p));
+    // The logging wrapper writes the action that ended the battle synchronously after the action returns,
+    // so one microtask later the log is complete
+    await Promise.resolve();
+    const settled = {};
+    try {
+      if (!this.progress || !this.countsForProgress(game)) return settled;
+      const players = game.players;
+      const winnerSide = winnerId ? players.findIndex(p => p && p.id === winnerId) : -1;
+      const tally = tallyBattle({
+        log: game.log || [],
+        teams: [0, 1].map(i => ((players[i] && players[i].team) || []).map(h => ({ name: h.name, hp: h.currentHP, maxHp: h.maxHP ?? h.HP }))),
+        winnerSide: winnerSide >= 0 ? winnerSide : null,
+        fullWin: reason === 'victory' && winnerSide >= 0,
+        turnsTaken: game.turnsTaken || null,
+      });
+      // A forfeit during the draft has no battle: the win counts and nothing else does
+      const battled = Array.isArray(game.turnsTaken);
+      for (let side = 0; side < 2; side++) {
+        const player = players[side];
+        const userId = accounts[side];
+        if (!player || !userId) continue;
+        try {
+          const ownHeroesDown = (player.team || []).filter(h => h.currentHP <= 0).length;
+          settled[player.id] = await this.progress.recordBattle({
+            userId,
+            mode: game.mode,
+            ending: endingFor({ reason, isWinner: player.id === winnerId, ownHeroesDown }),
+            wentSecond: (game.firstPlayerIndex === 0 || game.firstPlayerIndex === 1) && game.firstPlayerIndex !== side,
+            team: battled ? (player.team || []).map(h => h.name) : [],
+            tally: battled ? tally[side] : { counters: {}, feats: [] },
+          });
+        } catch (error) {
+          console.error(`❌ Error recording battle progress for user ${userId}:`, error);
+        }
+      }
+    } catch (error) {
+      console.error('❌ Error settling battle progress:', error);
+    }
+    return settled;
+  }
+
+  // The promise settleProgress returned for this game, or null if it was not settled (or is gone)
+  getProgressSettled(gameId) {
+    const game = this.games.get(gameId);
+    return (game && game.progressSettled) || null;
+  }
+
   // How each player's random or draft battle ended, and the coins it paid:
-  // { endings: { playerId: ending }, coins: Promise<{ playerId: { coins, total } }> }, or null.
+  // { endings: { playerId: ending }, coins: Promise<{ playerId: { coins, battleCoins, total, lines } }> }, or null.
   getPayout(gameId) {
     const game = this.games.get(gameId);
     return (game && game.payout) || null;
@@ -8234,7 +8320,9 @@ class GameManager {
 
   // Works out every player's ending at once (so the server can read it straight away), then pays the
   // coins. A friend room pays Random's amounts whatever its mode, and nothing to anyone when a friend
-  // quit early. total is the player's coin balance after the payout, or null if it could not be read.
+  // quit early. Per player: coins = battle + bonus coins (first win, streak; already paid by the progress
+  // service), battleCoins = the battle's own, total = the coin balance after the payout (null if it could not
+  // be read), lines = the end screen's coin lines (the battle's first, then the bonuses).
   payBattle(game, winnerId, reason) {
     const players = game.players.filter(Boolean);
     const endings = {};
@@ -8245,11 +8333,28 @@ class GameManager {
     const friendQuitEarly = !!game.isFriendly && Object.values(endings).includes('quit_early');
     const coinMode = game.isFriendly ? 'random' : game.mode;
     const coins = (async () => {
+      // The battle's progress (with the day-one credit) is recorded first: the server waits for these coins
+      // before it adds the win to player_stats, so the credit never already holds this battle's win
+      let progress = {};
+      try {
+        if (game.progressSettled) progress = (await game.progressSettled) || {};
+      } catch (error) {
+        // settleProgress never rejects; if it did, the battle's coins are still paid
+        console.error('❌ Error reading battle progress:', error);
+      }
       const paid = {};
       for (const player of players) {
         const heroesAlive = player.team.filter(h => h.currentHP > 0).length;
         const amount = friendQuitEarly ? 0 : battleCoins(coinMode, endings[player.id], heroesAlive);
-        paid[player.id] = { coins: amount, total: await this.payBattleCoins(player, amount, `${game.mode}_mode_${reason}`) };
+        const bonus = progress[player.id] || {};
+        const bonusCoins = bonus.bonusCoins || 0;
+        const line = friendQuitEarly ? null : battleLine(endings[player.id], heroesAlive, amount);
+        paid[player.id] = {
+          coins: amount + bonusCoins,
+          battleCoins: amount,
+          total: await this.payBattleCoins(player, amount, `${game.mode}_mode_${reason}`),
+          lines: [...(line ? [line] : []), ...(bonus.lines || [])],
+        };
       }
       return paid;
     })();
