@@ -615,3 +615,283 @@
 .sv-band--loading { min-height: calc(var(--sv-slot-w) * 391 / 260 + 2 * var(--sv-band-pad)); }
 .sv--focus .sv-band--loading { min-height: calc(var(--sv-slot-w) * 391 / 260 + 10px); }
 .sv-hand-error { margin: 0; color: var(--bone-dim); font: 700 16px / 1.3 var(--font-ui); }
+
+/* ---- After a battle: the result plays out on the table (SurvivalResult.tsx holds the times) ---- */
+.sv {
+  --sv-res-top: 52%;
+  --sv-res-fs: 64px;
+  --sv-res-sub: 20px;
+  --sv-panel-w: 520px;
+  --sv-panel-pad: 28px 30px 26px;
+  --sv-panel-gap: 14px;
+  --sv-panel-h: 40px;
+  --sv-panel-fs: 17px;
+  --sv-cup: 64px;
+}
+.sv--focus {
+  --sv-res-top: 55%;
+  --sv-res-fs: 40px;
+  --sv-res-sub: 15px;
+  --sv-panel-w: 420px;
+  --sv-panel-pad: 14px 18px 14px;
+  --sv-panel-gap: 8px;
+  --sv-panel-h: 28px;
+  --sv-panel-fs: 14px;
+  --sv-cup: 36px;
+}
+
+/* Nothing under the banner can be tapped while it plays */
+.sv-result-veil { position: absolute; inset: 0; z-index: 14; }
+
+.sv-result {
+  position: absolute;
+  z-index: 15;
+  left: 50%;
+  top: var(--sv-res-top);
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 38px 16px;
+  pointer-events: none;
+  border: 1px solid var(--brass);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card-black) 72%, transparent);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--card-black) 60%, transparent);
+  animation: sv-res-in 420ms var(--ease) both;
+}
+.sv-result--loss { border-color: var(--ember); }
+.sv-result--tie { border-color: var(--bone-dim); }
+.sv-result h3 {
+  margin: 0;
+  font: 500 var(--sv-res-fs) / 1 var(--font-display);
+  color: var(--brass-hi);
+  text-shadow: 0 3px 0 var(--card-black);
+  white-space: nowrap;
+}
+.sv-result--loss h3 { color: var(--ember-hi); }
+.sv-result--tie h3 { color: var(--bone); }
+.sv-result p {
+  margin: 0;
+  color: var(--bone);
+  font: 700 var(--sv-res-sub) / 1.25 var(--font-ui);
+  text-align: center;
+  white-space: nowrap;
+}
+.sv-result--out { animation: sv-res-out 380ms var(--ease) both; }
+@keyframes sv-res-in {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.7); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes sv-res-out { to { opacity: 0; transform: translate(-50%, -62%) scale(0.96); } }
+
+/* "+10 XP", the bar filling, the level */
+.sv-res-xp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+  color: var(--bone-dim);
+  font: 700 max(12px, calc(var(--sv-res-sub) * 0.75)) / 1 var(--font-ui);
+  white-space: nowrap;
+}
+.sv-res-xp-gain { color: var(--verdigris); font-weight: 800; }
+.sv-res-xp-bar {
+  width: calc(var(--sv-res-sub) * 7);
+  height: 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--brass-dim);
+  border-radius: 999px;
+  background: var(--felt-deep);
+  overflow: hidden;
+}
+.sv-res-xp-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, var(--brass-dim), var(--brass-hi));
+  animation: sv-xpfill 900ms var(--ease) 500ms both;
+}
+@keyframes sv-xpfill { from { transform: scaleX(var(--from)); } to { transform: scaleX(var(--to)); } }
+.sv-res-xp-lvl--up {
+  color: var(--brass-hi);
+  font-weight: 800;
+  animation: sv-lvl-up 520ms cubic-bezier(0.2, 1.6, 0.4, 1) 1400ms both;
+}
+@keyframes sv-lvl-up { from { opacity: 0; transform: scale(1.8); } to { opacity: 1; transform: scale(1); } }
+
+/* The mark: a win pops gold, a lost life cracks red and the track shakes */
+.sv-pip--pop { animation: sv-pip-pop 620ms var(--ease) both; }
+@keyframes sv-pip-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.7); box-shadow: 0 0 0 6px color-mix(in srgb, var(--brass-hi) 35%, transparent), 0 0 26px var(--brass-hi); }
+  100% { transform: scale(1); }
+}
+.sv-pip--crack { animation: sv-pip-crack 700ms var(--ease) both; }
+@keyframes sv-pip-crack {
+  0% { transform: scale(1); }
+  20% { transform: scale(1.6) rotate(-10deg); }
+  35% { transform: scale(1.6) rotate(10deg); }
+  50% { transform: scale(1.5) rotate(-6deg); box-shadow: 0 0 24px var(--ember-hi); }
+  100% { transform: scale(1); }
+}
+.sv-track--shake { animation: sv-shake 420ms linear; }
+@keyframes sv-shake {
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
+/* A win: each team card is stamped "Used" and greys (170 ms apart), then flies into "used this run" */
+.sv-tslot--spent { cursor: default; }
+.sv-tslot--spent .hero-card {
+  filter: grayscale(1) brightness(0.5);
+  transition: filter 300ms;
+  transition-delay: calc(var(--sv-i, 0) * 170ms);
+}
+.sv-x--gone { visibility: hidden; transition: visibility 0s calc(var(--sv-i, 0) * 170ms); }
+.sv-tslot-stamp {
+  position: absolute;
+  z-index: 9;
+  left: 50%;
+  top: 44%;
+  padding: 0.15em 0.45em;
+  border: 2px solid var(--ember-hi);
+  border-radius: 4px;
+  color: var(--ember-hi);
+  background: color-mix(in srgb, var(--card-black) 60%, transparent);
+  font: 800 max(12px, calc(var(--sv-slot-w) * 0.15)) / 1 var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  pointer-events: none;
+  animation: sv-stamp 320ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  animation-delay: calc(var(--sv-i, 0) * 170ms);
+}
+@keyframes sv-stamp {
+  from { opacity: 0; transform: translate(-50%, -50%) rotate(-12deg) scale(2.4); }
+  to { opacity: 1; transform: translate(-50%, -50%) rotate(-12deg) scale(1); }
+}
+.sv-tslot--fly {
+  z-index: 12;
+  opacity: 0;
+  transition: transform 650ms cubic-bezier(0.5, 0, 0.75, 0), opacity 650ms;
+}
+.sv-count-bump { display: inline-block; animation: sv-bump 400ms var(--ease); }
+@keyframes sv-bump { 40% { transform: scale(1.5); color: var(--brass-hi); } }
+
+/* A loss: the team stays picked, and glows twice to say so */
+.sv-team--kept .sv-tslot:not(.sv-tslot--empty) .hero-card { animation: sv-kept 900ms var(--ease) 2; }
+@keyframes sv-kept { 50% { box-shadow: 0 0 0 3px var(--verdigris), 0 0 18px var(--verdigris); } }
+
+/* ---- Pop-ups: Abandon run?, Run complete!, Run over ---- */
+.sv-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--card-black) 62%, transparent);
+  animation: sv-fade 250ms both;
+}
+@keyframes sv-fade { from { opacity: 0; } }
+.sv-panel {
+  position: relative;
+  box-sizing: border-box;
+  width: min(var(--sv-panel-w, 520px), calc(100% - 24px));
+  padding: var(--sv-panel-pad, 28px 30px 26px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sv-panel-gap, 14px);
+  text-align: center;
+  border: 1px solid var(--brass);
+  border-radius: 10px;
+  background: linear-gradient(var(--leather), var(--walnut));
+  box-shadow: 0 20px 50px color-mix(in srgb, var(--card-black) 70%, transparent);
+  animation: sv-panel-in 380ms var(--ease) both;
+}
+@keyframes sv-panel-in { from { opacity: 0; transform: translateY(14px) scale(0.96); } }
+.sv-modal--still,
+.sv-modal--still .sv-panel { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sv-modal,
+  .sv-panel { animation: none; }
+}
+.sv-panel--danger { border-color: var(--ember); }
+.sv-panel h3 {
+  margin: 0;
+  font: 500 var(--sv-panel-h, 40px) / 1 var(--font-display);
+  color: var(--draft-title);
+  text-shadow: 0 2px 0 var(--card-black);
+}
+.sv-panel--danger h3 { color: var(--ember-hi); }
+.sv-panel p {
+  margin: 0;
+  max-width: 40ch;
+  color: var(--bone);
+  font: 400 var(--sv-panel-fs, 17px) / 1.4 var(--font-ui);
+}
+.sv-cup {
+  display: block;
+  width: var(--sv-cup, 64px);
+  height: var(--sv-cup, 64px);
+  color: var(--brass-hi);
+  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--brass-hi) 60%, transparent));
+}
+.sv-cup svg { display: block; width: 100%; height: 100%; }
+.sv-panel .sv-track { flex: none; }
+
+.sv-pay { display: flex; gap: 10px; align-items: stretch; }
+.sv-pay > div {
+  min-width: 110px;
+  box-sizing: border-box;
+  padding: 8px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--brass-dim);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--felt-deep) 70%, transparent);
+}
+.sv-pay span {
+  color: var(--bone-dim);
+  font: 800 12px / 1 var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sv-pay b {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--bone);
+  font: 800 22px / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+.sv-pay .coin-icon { width: 22px; height: 22px; }
+.sv-pay .sv-pack { height: 44px; }
+.sv-pay-packs b { font-size: 16px; white-space: pre; }
+.sv--focus .sv-pay > div { min-width: 88px; padding: 5px 10px; }
+.sv--focus .sv-pay b { font-size: 18px; }
+.sv--focus .sv-pay-packs b { font-size: 14px; }
+.sv--focus .sv-pay .coin-icon { width: 18px; height: 18px; }
+.sv--focus .sv-pay .sv-pack { height: 36px; }
+
+.sv-panel-btns { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 4px; }
+.sv-btn2 {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--brass);
+  border-radius: 6px;
+  background: none;
+  color: var(--bone);
+  font: 700 16px / 1 var(--font-ui);
+}
+.sv-btn2:hover { border-color: var(--brass-hi); }
+.sv-btn2--red { border-color: var(--ember); color: var(--ember-hi); }
+.sv-btn2--red:hover { border-color: var(--ember-hi); color: var(--bone); }
+.sv--focus .sv-btn2 { min-height: 40px; }

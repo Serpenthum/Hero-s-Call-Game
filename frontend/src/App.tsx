@@ -1951,6 +1951,8 @@ function App() {
           revealsHold={revealsHold}
           onRevealsWaitOver={() => setRevealsHold(null)}
           onShopStateChange={setLobbyShopOpen}
+          prizePacks={survivalRun.packReveal}
+          onPrizePacksSeen={survivalRun.ackPacks}
           friends={tutorial.stage === null ? {
             onToggle: handleToggleFriendsOverlay,
             isOpen: state.showFriendsOverlay,

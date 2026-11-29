@@ -5,6 +5,8 @@ interface SurvivalTopBarProps {
   layout: 'table' | 'focus';
   wins: number;
   losses: number;
+  /** A battle result is playing its mark (see SurvivalTrack) */
+  fx?: 'pop' | 'crack' | null;
   /** The Filter button and its panel, just left of the way out */
   filter: React.ReactNode;
   onLeave(): void;
@@ -16,37 +18,63 @@ export const CupIcon = () => (
   </svg>
 );
 
+export type TrackFx = 'pop' | 'crack' | null;
+
+interface SurvivalTrackProps {
+  wins: number;
+  losses: number;
+  /** "Wins" / "Lives" before the marks */
+  labelled?: boolean;
+  /** The mark just made plays: the newest win pops, or the newest lost life cracks and the track shakes */
+  fx?: TrackFx;
+}
+
+/** The run track: 7 win marks (ticks, the next one ringed, a trophy last) and 3 life marks. */
+export const SurvivalTrack: React.FC<SurvivalTrackProps> = ({ wins, losses, labelled = false, fx = null }) => (
+  <div
+    className={`sv-track${fx === 'crack' ? ' sv-track--shake' : ''}`}
+    aria-label={`${wins} ${wins === 1 ? 'win' : 'wins'}, ${losses} ${losses === 1 ? 'loss' : 'losses'}`}
+  >
+    <div className="sv-pips">
+      {labelled && <span className="sv-pips-label" aria-hidden="true">Wins</span>}
+      {Array.from({ length: MAX_WINS }, (_, i) => {
+        const won = i < wins;
+        const goal = i === MAX_WINS - 1;
+        const classes = [
+          'sv-pip', won ? 'sv-pip--win' : '', i === wins ? 'sv-pip--next' : '', goal && !won ? 'sv-pip--goal' : '',
+          fx === 'pop' && i === wins - 1 ? 'sv-pip--pop' : '',
+        ].filter(Boolean).join(' ');
+        return (
+          <i key={i} className={classes} data-w={i} aria-hidden="true">
+            {won ? '✓' : goal ? <CupIcon /> : i + 1}
+          </i>
+        );
+      })}
+    </div>
+    <span className="sv-track-sep" aria-hidden="true" />
+    <div className="sv-pips">
+      {labelled && <span className="sv-pips-label" aria-hidden="true">Lives</span>}
+      {Array.from({ length: MAX_LOSSES }, (_, i) => (
+        <i
+          key={i}
+          className={`sv-pip sv-pip--life${i < losses ? ' sv-pip--lost' : ''}${fx === 'crack' && i === losses - 1 ? ' sv-pip--crack' : ''}`}
+          data-l={i}
+          aria-hidden="true"
+        >
+          {i < losses ? '✕' : ''}
+        </i>
+      ))}
+    </div>
+  </div>
+);
+
 /** "Survival", the run track (7 win marks, 3 life marks), Filter and the way out. */
-const SurvivalTopBar: React.FC<SurvivalTopBarProps> = ({ layout, wins, losses, filter, onLeave }) => {
+const SurvivalTopBar: React.FC<SurvivalTopBarProps> = ({ layout, wins, losses, fx = null, filter, onLeave }) => {
   const labelled = layout === 'table';
   return (
     <header className="sv-bar">
       <h2 className="sv-title">Survival</h2>
-      <div className="sv-track" aria-label={`${wins} ${wins === 1 ? 'win' : 'wins'}, ${losses} ${losses === 1 ? 'loss' : 'losses'}`}>
-        <div className="sv-pips">
-          {labelled && <span className="sv-pips-label" aria-hidden="true">Wins</span>}
-          {Array.from({ length: MAX_WINS }, (_, i) => {
-            const won = i < wins;
-            const goal = i === MAX_WINS - 1;
-            const classes = ['sv-pip', won ? 'sv-pip--win' : '', i === wins ? 'sv-pip--next' : '', goal && !won ? 'sv-pip--goal' : '']
-              .filter(Boolean).join(' ');
-            return (
-              <i key={i} className={classes} data-w={i} aria-hidden="true">
-                {won ? '✓' : goal ? <CupIcon /> : i + 1}
-              </i>
-            );
-          })}
-        </div>
-        <span className="sv-track-sep" aria-hidden="true" />
-        <div className="sv-pips">
-          {labelled && <span className="sv-pips-label" aria-hidden="true">Lives</span>}
-          {Array.from({ length: MAX_LOSSES }, (_, i) => (
-            <i key={i} className={`sv-pip sv-pip--life${i < losses ? ' sv-pip--lost' : ''}`} data-l={i} aria-hidden="true">
-              {i < losses ? '✕' : ''}
-            </i>
-          ))}
-        </div>
-      </div>
+      <SurvivalTrack wins={wins} losses={losses} labelled={labelled} fx={fx} />
       {filter}
       <button type="button" className="sv-bar-btn sv-leave" title="Back to the lobby; your run is kept" onClick={onLeave}>
         {labelled ? 'Return to lobby' : 'Lobby'}

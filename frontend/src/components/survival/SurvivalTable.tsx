@@ -1,8 +1,8 @@
 // The Survival screen, on Draft's rows: top bar (title, run track, Filter, way out), band (team spots, or the prize
 // ladder before a run is paid for), one row of big cards, and the foot with the one main button.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Hero } from '../../types';
-import type { SurvivalRun } from '../../survival/useSurvivalRun';
+import type { SurvivalResult as BattleResult, SurvivalRun } from '../../survival/useSurvivalRun';
 import { handList } from '../../survival/survivalRules';
 import { useSurvivalLayout } from '../../survival/useSurvivalLayout';
 import { useSurvivalHeroes } from '../../survival/useSurvivalHeroes';
@@ -15,6 +15,8 @@ import SurvivalFilter, { DEFAULT_VIEW, type HandView } from './SurvivalFilter';
 import SurvivalBand from './SurvivalBand';
 import SurvivalHand from './SurvivalHand';
 import SurvivalFoot from './SurvivalFoot';
+import SurvivalResult, { stepReached, type ResultStep } from './SurvivalResult';
+import { AbandonPopup, RunEndPopup, SurvivalPrizePacks } from './SurvivalPopups';
 import '../../styles/SurvivalTable.css';
 
 export interface SurvivalTableUser {
@@ -38,11 +40,26 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
   const sizes = useSurvivalLayout(rootRef);
   const { layout } = sizes;
 
-  // While a battle result waits to play, the table shows the run as it was before it (the result layer plays it
-  // forward and calls run.ackResult)
-  const shown = run.pending ? run.pending.before : run.state;
+  // While a battle result waits to play, the table shows the run as it was before it; SurvivalResult plays it
+  // forward step by step (the mark, the Used stamps, the flight, the counts), and at its end the table takes the
+  // run as it is now (run.ackResult)
+  const pending = run.pending;
+  const shown = pending ? pending.before : run.state;
   const paid = !!shown?.paid;
   const usedHeroes = shown?.usedHeroes ?? [];
+  const [play, setPlay] = useState<{ result: BattleResult; step: ResultStep } | null>(null);
+  const step = pending && play?.result === pending ? play.step : null;
+  const won = pending?.type === 'win';
+  const lost = pending?.type === 'loss';
+  const marked = !!pending && stepReached(step, 'mark');
+  const counted = won && stepReached(step, 'count');
+  const flying = won && stepReached(step, 'fly');
+
+  // The run that just ended (its pop-up shows once the result has played), and the Abandon question
+  const [ended, setEnded] = useState<BattleResult | null>(null);
+  const [asking, setAsking] = useState(false);
+  if (ended && !pending && run.state?.paid) setEnded(null);
+  if (asking && (!paid || pending)) setAsking(false);
 
   const { heroes: fetched, failed: heroesFailed } = useSurvivalHeroes(user.id);
   // Holographic owned heroes show holographic; the team sent to the server is the server's own hero objects
@@ -63,7 +80,39 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
     setTeamRun(runKey);
     setTeam([]);
   }
-  const teamHeroes = team.map(n => heroes.find(h => h.name === n)).filter((h): h is Hero => !!h);
+  // A win: the heroes that fought are the ones the win used up; they show in the team spots while it plays
+  const fought = pending && won ? pending.after.usedHeroes.filter(n => !pending.before.usedHeroes.includes(n)) : [];
+  const shownTeam = fought.length > 0 ? fought : team;
+  const teamHeroes = shownTeam.map(n => heroes.find(h => h.name === n)).filter((h): h is Hero => !!h);
+
+  // The flight: from each team spot to the "used this run" count, measured as it starts
+  const [fly, setFly] = useState<{ x: number; y: number }[] | null>(null);
+  useLayoutEffect(() => {
+    if (!flying) {
+      setFly(null);
+      return;
+    }
+    const root = rootRef.current;
+    const target = root?.querySelector('.sv-n-used')?.getBoundingClientRect();
+    if (!root || !target) return;
+    setFly(Array.from(root.querySelectorAll('.sv-tslot--spent')).map(slot => {
+      const box = slot.getBoundingClientRect();
+      return {
+        x: target.left + target.width / 2 - box.left - box.width / 2,
+        y: target.top + target.height / 2 - box.top - box.height / 2,
+      };
+    }));
+  }, [flying]);
+
+  // The result has played: a win leaves the team spots empty (a loss or a tie keeps the team), and a run that
+  // ended opens its pop-up
+  const finishResult = () => {
+    if (!pending) return;
+    if (pending.type === 'win') setTeam([]);
+    if (pending.runEnded) setEnded(pending);
+    setPlay(null);
+    run.ackResult();
+  };
 
   // Big-card layout: the card tapped last shows big
   const [peek, setPeek] = useState<string | null>(null);
@@ -105,18 +154,23 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
     const picked = team.map(n => fetched.find(h => h.name === n)).filter((h): h is Hero => !!h);
     if (picked.length === 3) onFindBattle(picked);
   };
+  // No "Run over" pop-up after an abandon: the table goes back to the prize ladder (a pack won at 6 wins opens)
   const abandon = () => {
+    setAsking(false);
     if (searching) onCancelSearch();
     run.abandon();
   };
 
-  const used = usedHeroes.length;
-  const left = heroes.filter(h => !h.disabled && !usedHeroes.includes(h.name)).length;
+  const countedUsed = pending && counted ? pending.after.usedHeroes : usedHeroes;
+  const used = countedUsed.length;
+  const left = heroes.filter(h => !h.disabled && !countedUsed.includes(h.name)).length;
   const tiny = layout === 'focus' && sizes.handCard < READABLE_CARD_MIN_WIDTH;
 
   // Nothing tapped yet: the first card of the page shows big, so the left side is never an empty box
-  const bigName = peek ?? team[team.length - 1] ?? pageCards[0]?.hero.name ?? null;
+  const bigName = peek ?? shownTeam[shownTeam.length - 1] ?? pageCards[0]?.hero.name ?? null;
   const bigHero = bigName ? heroes.find(h => h.name === bigName) ?? null : null;
+
+  const endedRun = ended && !pending && !paid ? ended : null;
 
   const style = {
     '--sv-card-w': `${sizes.handCard}px`,
@@ -130,14 +184,21 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
   const bar = (
     <SurvivalTopBar
       layout={layout}
-      wins={shown?.wins ?? 0}
-      losses={shown?.losses ?? 0}
+      wins={(pending && won && marked ? pending.after : shown)?.wins ?? 0}
+      losses={(pending && lost && marked ? pending.after : shown)?.losses ?? 0}
+      fx={marked ? (won ? 'pop' : lost ? 'crack' : null) : null}
       filter={<SurvivalFilter view={view} onChange={changeView} labelled={layout === 'table'} />}
       onLeave={onReturnToLobby}
     />
   );
   const band = (
-    <SurvivalBand layout={layout} loading={!shown} paid={paid} team={teamHeroes} favourites={favourites} left={left} used={used} onRemove={remove} />
+    <SurvivalBand layout={layout} loading={!shown} paid={paid} team={teamHeroes} favourites={favourites} left={left} used={used} onRemove={remove}
+      fx={pending ? {
+        spent: won && stepReached(step, 'stamp'),
+        fly: flying ? fly : null,
+        kept: lost && stepReached(step, 'kept'),
+        bump: counted,
+      } : null} />
   );
   const hand = (
     <SurvivalHand
@@ -145,7 +206,7 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
       cards={pageCards}
       page={shownPage}
       pages={pages}
-      team={team}
+      team={shownTeam}
       peek={peek}
       tiny={tiny}
       canPick={paid}
@@ -157,6 +218,7 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
   );
 
   return (
+    <>
     <div
       ref={rootRef}
       className={`sv sv--${layout}${searching ? ' sv--searching' : ''}`}
@@ -197,10 +259,32 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
         onShort={() => setShort(true)}
         onFind={find}
         onCancel={onCancelSearch}
-        onAbandon={abandon}
+        onAbandon={() => setAsking(true)}
       />
-      {/* The result of a battle (run.pending) plays above the table here, then calls run.ackResult */}
+      {pending && (
+        <SurvivalResult result={pending} onDone={finishResult} onStep={next => setPlay({ result: pending, step: next })} />
+      )}
+      {asking && paid && !pending && (
+        <AbandonPopup wins={shown?.wins ?? 0} losses={shown?.losses ?? 0} onAbandon={abandon} onKeep={() => setAsking(false)} />
+      )}
+      {endedRun && (
+        <RunEndPopup
+          wins={endedRun.settlement?.wins ?? endedRun.after.wins}
+          losses={endedRun.after.losses}
+          settlement={endedRun.settlement}
+          packsWaiting={run.packReveal.length > 0}
+          onLobby={() => { setEnded(null); onReturnToLobby(); }}
+          onOpenPacks={() => setEnded(null)}
+          onNewRun={() => { setEnded(null); run.start(); }}
+        />
+      )}
     </div>
+    {/* Special packs won and not opened yet (just now, or before this visit): the prize opening, once. It covers
+        the whole screen, so it sits beside the table, not in it. */}
+    {!pending && !endedRun && run.packReveal.length > 0 && (
+      <SurvivalPrizePacks cards={run.packReveal} onDone={run.ackPacks} />
+    )}
+    </>
   );
 };
 

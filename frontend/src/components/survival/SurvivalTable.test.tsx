@@ -212,10 +212,13 @@ describe('SurvivalTable', () => {
     expect(handNames(root)).toContain('Ace');
   });
 
-  it('Abandon run sits bottom left in a paid run and calls abandon', async () => {
+  it('Abandon run sits bottom left in a paid run and abandons once confirmed', async () => {
     const run = fakeRun(runState({ wins: 2 }));
     const root = await show({ run });
     click(buttonByText(root, 'Abandon run'));
+    // It asks first (SurvivalResult.test.tsx covers the pop-up)
+    expect(run.abandon).not.toHaveBeenCalled();
+    click(buttonByText(root.querySelector('[role="dialog"]')!, 'Abandon run'));
     expect(run.abandon).toHaveBeenCalledTimes(1);
     cleanup();
     const unpaid = await show({ run: fakeRun(runState({ paid: false })) });
