@@ -270,6 +270,49 @@ describe('hero looks storage and shop routes', () => {
     assert.equal((await database.getAchievementSteps(user.id)).g_legacies, 1);
   });
 
+  test('reaching a legacy is its achievement done: a reveal that pays the legacy, once', async () => {
+    const user = await newUser();
+    const progress = new ProgressService({ database, getHeroes });
+    const credit = legacy => ({
+      userId: user.id, mode: 'random', ending: 'win', wentSecond: false, team: ['Monk', 'Assassin'],
+      tally: { counters: {}, feats: [] }, legacy,
+    });
+    const legacyReveals = async () => (await database.getReveals(user.id))
+      .map(r => r.payload).filter(p => p.tab === 'legacies');
+    await progress.recordBattle(credit({ Monk: { wins: 9 } }));
+    assert.deepEqual(await legacyReveals(), []);
+    await progress.recordBattle(credit({ Monk: { wins: 1 }, Assassin: { poison: 50 } }));
+    const shown = await legacyReveals();
+    assert.deepEqual(shown.map(p => [p.hero, p.legacy.key, p.legacy.value, p.shards, p.strength]).sort(),
+      [['Assassin', 'venomous', 50, 0, 'hard'], ['Monk', 'veteran', 10, 0, 'hard']]);
+    assert.equal(shown.find(p => p.hero === 'Monk').text, 'Win 10 battles with one hero');
+    // Past the threshold it is not shown again
+    await progress.recordBattle(credit({ Monk: { wins: 1 } }));
+    assert.equal((await legacyReveals()).length, 2);
+  });
+
+  test('the Achievements book has a Legacies tab: one line per legacy with each hero\'s progress', async () => {
+    const user = await newUser({ heroes: ['Monk', 'Assassin', 'Paladin'] });
+    await database.addHeroLegacy(user.id, { Monk: { wins: 12 }, Assassin: { wins: 4, poison: 20 }, Paladin: { taken: 300 } });
+    const progress = new ProgressService({ database, getHeroes });
+    const view = await progress.getAchievements(user.id);
+    const tab = view.tabs.legacies;
+    assert.deepEqual(tab.map(l => l.id), ['l_veteran', 'l_venomous', 'l_executioner', 'l_tank', 'l_laststand']);
+    const veteran = tab[0];
+    assert.equal(veteran.kind, 'legacy');
+    assert.equal(veteran.text, 'Win 10 battles with one hero');
+    assert.equal(veteran.target, 10);
+    assert.equal(veteran.done, true);
+    assert.equal(veteran.unlocked, 1);
+    assert.deepEqual(veteran.progress.map(h => [h.hero, h.value, h.done]), [['Monk', 12, true], ['Assassin', 4, false], ['Paladin', 0, false]]);
+    // Only heroes that can earn it are listed
+    assert.deepEqual(tab[1].progress.map(h => h.hero), ['Assassin']);
+    assert.deepEqual(tab[3].progress.map(h => [h.hero, h.value]), [['Paladin', 300]]);
+    assert.equal(tab[3].done, false);
+    // Legacies are not counted in the steps or shards
+    assert.equal(view.stepsTotal, 176);
+  });
+
   test('quitting early counts no legacy', async () => {
     const user = await newUser();
     const progress = new ProgressService({ database, getHeroes });

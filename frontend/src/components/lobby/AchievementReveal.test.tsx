@@ -20,6 +20,10 @@ const veryHard: Reveal = {
   id: 3, kind: 'achievement', achievementId: 'r_three_one_action', tab: 'rare', text: 'Defeat all 3 enemies with one action',
   strength: 'very_hard', step: null, stepTarget: null, shards: 120, totalsBefore: { shards: 80 },
 };
+const legacy: Reveal = {
+  id: 7, kind: 'achievement', achievementId: 'l_veteran', tab: 'legacies', text: 'Win 10 battles with one hero', strength: 'hard',
+  step: null, stepTarget: null, shards: 0, totalsBefore: { shards: 20 }, hero: 'Monk', legacy: { key: 'veteran', value: 10 },
+};
 const summary: Reveal = { id: 4, kind: 'summary', steps: 6, shards: 150, totalsBefore: { shards: 0 } };
 // The day-one plaque with its lines, as the server lists them (one for each step paid)
 const DAY_LINES = [
@@ -61,6 +65,15 @@ describe('AchievementReveal', () => {
     expect(rare.classList.contains('ach-plaque--very_hard')).toBe(true);
     expect(rare.textContent).toContain('Very hard feat');
     expect(rare.textContent).toContain('+120 shards');
+  });
+
+  it('a legacy unlocked shows the legacy\'s plaque where the shards would be', () => {
+    const plaque = show(legacy);
+    expect(plaque.textContent).toContain('Legacy unlocked');
+    expect(plaque.textContent).toContain('Win 10 battles with one hero');
+    expect(plaque.textContent).toContain('Monk');
+    expect(plaque.querySelector('.ach-plaque-legacy.ach-legacy-veteran')?.textContent).toBe('Veteran · 10 wins');
+    expect(plaque.querySelector('.ach-plaque-shards')).toBeNull();
   });
 
   it('the day-one summary has its own plaque, with no strength', () => {

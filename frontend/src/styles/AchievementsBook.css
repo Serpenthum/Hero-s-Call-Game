@@ -501,3 +501,108 @@
   margin-right: 0.3em;
   vertical-align: 0;
 }
+
+/* ---- Legacies: each line is a legacy; its reward is the legacy itself, per hero (hero looks, 2026-11-29) ---- */
+.ae--legacy {
+  --plaque: var(--legacy-veteran);
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+.ae-legacy-venomous { --plaque: var(--legacy-venomous); }
+.ae-legacy-executioner { --plaque: var(--legacy-executioner); }
+.ae-legacy-tank { --plaque: var(--legacy-tank); }
+.ae-legacy-laststand { --plaque: var(--legacy-laststand); }
+
+.ae--legacy.is-done {
+  box-shadow:
+    inset 0 2px 6px color-mix(in srgb, var(--card-black) 70%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--plaque) 70%, transparent),
+    0 0 12px color-mix(in srgb, var(--plaque) 25%, transparent);
+}
+
+.ae--legacy .ae-top {
+  align-items: center;
+}
+
+/* The legacy's own plaque, as the card wears it */
+.ae-legacy-plaque {
+  flex: none;
+  padding: 3px 8px 2px;
+  border: 1px solid color-mix(in srgb, var(--plaque) 40%, var(--card-black));
+  border-radius: 3px;
+  color: var(--plaque-ink);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--plaque) 55%, var(--card-white)), var(--plaque) 55%, color-mix(in srgb, var(--plaque) 60%, var(--card-black)));
+  box-shadow: 0 2px 4px var(--card-black);
+  font: 800 0.72rem/1 var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ae-legacy-reward {
+  color: var(--bone-dim);
+  font: italic 400 0.82rem/1.2 var(--font-label);
+}
+
+.ae-legacy-heroes {
+  display: grid;
+  gap: 3px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ae-legacy-heroes li {
+  display: grid;
+  grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  color: var(--bone);
+  font: 400 0.8rem/1.2 var(--font-ui);
+}
+
+.ae-legacy-heroes b {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ae-legacy-bar {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--card-white) 12%, transparent);
+}
+
+.ae-legacy-bar i {
+  display: block;
+  width: calc(var(--p) * 100%);
+  height: 100%;
+  background: var(--plaque);
+}
+
+.ae-legacy-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--bone-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.ae-legacy-heroes li.is-done .ae-legacy-num {
+  color: var(--plaque);
+}
+
+.ae-legacy-num .ae-tick {
+  width: 12px;
+  height: 12px;
+}
+
+.ae-legacy-heroes .ae-legacy-more {
+  display: block;
+  color: var(--bone-dim);
+  font-style: italic;
+}

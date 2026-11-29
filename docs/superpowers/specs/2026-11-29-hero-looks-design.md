@@ -82,9 +82,19 @@ Nothing else on the card. A legacy unlocks for a hero when its stat reaches the 
 - A newly gained finish or border is equipped at once (a pack's Enchanted or holographic, a crafted holographic, a
   crafted Gilded). A newly unlocked legacy is not equipped by itself.
 
+### Legacy achievements
+
+Each legacy is an achievement (owner, 2026-11-29): its reward is the legacy itself, for the hero that reaches it, and
+it pays no shards. The Achievements book has a **Legacies** tab with one line per legacy (owner's choice: one per
+legacy, not one per hero): the legacy's plaque, what it asks ("Win 10 battles with one hero"), its reward, how many
+heroes have it, and each owned hero that can earn it with its progress (unlocked first, then the closest; 4 named on
+a phone, 10 on a computer). Legacies take two lines a page, as rare feats do, and are not counted in the book's steps
+or shards. When a battle takes a hero over a threshold, a "Legacy unlocked" reveal plays in the lobby (as strong as a
+hard feat) with the legacy's plaque where the shards would be.
+
 ### Achievements
 
-Three new general career achievements, on the existing steps (10 / 20 / 40 / 80 / 150 shards):
+Three new general career achievements, on the existing steps (10 / 20 / 40 / 80 / 150 shards). "Unlock legacies" stays alongside the legacy achievements (owner, 2026-11-29):
 
 | Achievement | Steps | Measure |
 |---|---|---|

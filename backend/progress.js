@@ -7,7 +7,7 @@ const {
   DAILY_QUESTS, WEEKLY_QUESTS, questReward, ACHIEVEMENTS, achievementShards,
 } = require('./progressData');
 const { SURVIVAL_UNLOCK_HEROES, FIRST_WIN_COINS, applyXP, streakBonus } = require('./economy');
-const { legaciesUnlockedCount } = require('./looks');
+const { legaciesUnlockedCount, legacyAchievements, legaciesUnlockedBy } = require('./looks');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAILY_GROUPS = ['play', 'win', 'battle'];
@@ -230,8 +230,15 @@ class ProgressService {
 
     const counts = (tally && tally.counters) || {};
     const pending = [];
-    // Each hero's legacy stats (looks.js), before the achievements read "Unlock legacies"
-    if (legacy) await this.database.addHeroLegacy(userId, legacy);
+    // Each hero's legacy stats (looks.js), before the achievements read "Unlock legacies". A legacy a hero reaches
+    // in this battle is its legacy achievement done: its reward is the legacy, shown as a reveal (no shards).
+    if (legacy) {
+      const before = await this.database.getUserById(userId);
+      await this.database.addHeroLegacy(userId, legacy);
+      for (const { hero, legacy: l, value } of legaciesUnlockedBy(before, legacy)) {
+        pending.push({ kind: 'achievement', payload: legacyReveal(l, hero, value, before.shards || 0) });
+      }
+    }
 
     // Counters
     if (won) {
@@ -442,6 +449,9 @@ class ProgressService {
       }
       tabs[a.tab].push(view);
     }
+    // Legacies: one line per legacy, its reward the legacy itself (not counted in the steps or the shards)
+    const user = await this.database.getUserById(userId);
+    tabs.legacies = legacyAchievements(user, this.enabledNames());
     return { tabs, stepsDone, stepsTotal, shardsEarned };
   }
 
@@ -521,6 +531,23 @@ function questReveal({ quest, before, after, done }, totalsBefore) {
 function stepLabel(a, stepIndex) {
   const target = String(a.steps[stepIndex]).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   return `${a.text}: ${target}${a.unit ? ` ${a.unit}` : ''}`;
+}
+
+// A legacy unlocked for a hero: an achievement reveal as strong as a hard feat, paying the legacy, not shards.
+function legacyReveal(l, hero, value, shardsBefore) {
+  return {
+    kind: 'achievement',
+    achievementId: `l_${l.key}`,
+    tab: 'legacies',
+    text: l.text,
+    strength: 'hard',
+    step: null,
+    stepTarget: null,
+    shards: 0,
+    totalsBefore: { shards: shardsBefore },
+    hero,
+    legacy: { key: l.key, value },
+  };
 }
 
 function achievementReveal(a, stepIndex, shards, shardsBefore) {

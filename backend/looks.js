@@ -10,13 +10,21 @@ const { creditedRows } = require('./tally');
 const GILDED_CRAFT_PRICE = 300;
 
 // Legacies in the order the binder lists them. stat: the hero_legacy count it reads; heroes: who can earn it
-// (null = every hero). Names not yet enabled are listed so they work the day they are.
+// (null = every hero). Names not yet enabled are listed so they work the day they are. Each legacy is an
+// achievement (the Achievements book's Legacies tab): name and text are its line there, and its reward is the
+// legacy itself, for the hero that reaches the threshold (no shards).
 const LEGACIES = [
-  { key: 'veteran', stat: 'wins', threshold: 10, heroes: null },
-  { key: 'venomous', stat: 'poison', threshold: 50, heroes: ['Assassin', 'Plague Spreader', 'Shroomguard', 'Serpent', 'Venom'] },
-  { key: 'executioner', stat: 'defeats', threshold: 25, heroes: null },
-  { key: 'tank', stat: 'taken', threshold: 1000, heroes: ['Paladin', 'Warden', 'Mech', 'Guardian'] },
-  { key: 'laststand', stat: 'lone_wins', threshold: 5, heroes: null },
+  { key: 'veteran', name: 'Veteran', text: 'Win 10 battles with one hero', stat: 'wins', threshold: 10, heroes: null },
+  {
+    key: 'venomous', name: 'Venomous', text: 'Give 50 Poison with one hero', stat: 'poison', threshold: 50,
+    heroes: ['Assassin', 'Plague Spreader', 'Shroomguard', 'Serpent', 'Venom'],
+  },
+  { key: 'executioner', name: 'Executioner', text: 'Defeat 25 enemy heroes with one hero', stat: 'defeats', threshold: 25, heroes: null },
+  {
+    key: 'tank', name: 'Tank', text: 'Take 1,000 damage with one hero', stat: 'taken', threshold: 1000,
+    heroes: ['Paladin', 'Warden', 'Mech', 'Guardian'],
+  },
+  { key: 'laststand', name: 'Last Stand', text: 'Win 5 battles with one hero as your last hero standing', stat: 'lone_wins', threshold: 5, heroes: null },
 ];
 const LEGACY_BY_KEY = new Map(LEGACIES.map(l => [l.key, l]));
 const LEGACY_STATS = ['wins', 'poison', 'defeats', 'taken', 'lone_wins'];
@@ -176,7 +184,44 @@ function tallyLegacy(input) {
   return sides;
 }
 
+// The Achievements book's Legacies tab: one line per legacy, with each eligible owned enabled hero's progress.
+// heroes: [{ hero, value, done }], heroes that unlocked it first, then the closest to it.
+function legacyAchievements(user, enabledNames) {
+  const owned = new Set(list(user && user.available_heroes));
+  return LEGACIES.map(l => {
+    const heroes = enabledNames
+      .filter(hero => owned.has(hero) && (!l.heroes || l.heroes.includes(hero)))
+      .map(hero => {
+        const value = statsOf(user, hero)[l.stat] || 0;
+        return { hero, value, done: value >= l.threshold };
+      })
+      .sort((a, b) => Number(b.done) - Number(a.done) || b.value - a.value || a.hero.localeCompare(b.hero));
+    return {
+      id: `l_${l.key}`, kind: 'legacy', legacy: l.key, name: l.name, text: l.text, target: l.threshold,
+      heroes: l.heroes ? l.heroes.filter(h => enabledNames.includes(h)) : null, progress: heroes,
+      unlocked: heroes.filter(h => h.done).length, done: heroes.some(h => h.done),
+    };
+  });
+}
+
+// The legacies a battle's counts unlocked: [{ hero, legacy, value }] for each hero-legacy pair that was under its
+// threshold before `deltas` and is at or over it after. `user` is the account before the battle was added.
+function legaciesUnlockedBy(user, deltas) {
+  const out = [];
+  for (const [hero, add] of Object.entries(deltas || {})) {
+    if (!list(user && user.available_heroes).includes(hero)) continue;
+    for (const l of LEGACIES) {
+      if (l.heroes && !l.heroes.includes(hero)) continue;
+      const before = statsOf(user, hero)[l.stat] || 0;
+      const after = before + ((add && add[l.stat]) || 0);
+      if (before < l.threshold && after >= l.threshold) out.push({ hero, legacy: l, value: after });
+    }
+  }
+  return out;
+}
+
 module.exports = {
+  legacyAchievements, legaciesUnlockedBy,
   GILDED_CRAFT_PRICE, LEGACIES, LEGACY_STATS, BORDERS, RARITIES,
   legacyUnlocked, availableLooks, resolveLook, lookError, stampLooks, legaciesUnlockedCount, tallyLegacy,
 };

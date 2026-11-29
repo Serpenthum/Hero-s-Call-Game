@@ -14,7 +14,7 @@ import config from '../../config';
 import BadgeSprite from '../badges/BadgeSprite';
 import BadgeToken from '../badges/BadgeToken';
 import type { Badge } from '../../battle/badges';
-import type { AchievementStrength, AchievementView, AchievementsView, QuestView, Reveal, SummaryLine } from '../../types';
+import type { AchievementStrength, AchievementView, AchievementsView, LegacyAchievementView, QuestView, Reveal, SummaryLine } from '../../types';
 import type { AchievementsTab } from '../binder/AchievementsBook';
 import SurvivalTable from '../survival/SurvivalTable';
 import type { SurvivalResult, SurvivalRun } from '../../survival/useSurvivalRun';
@@ -198,7 +198,20 @@ function devAchievementBook(): AchievementsView {
       if (a.done) { stepsDone += 1; shardsEarned += a.shards; }
     }
   }
-  return { tabs: { general, heroes, rare }, stepsDone, stepsTotal, shardsEarned };
+  // Legacies, each with its heroes' progress (unlocked first)
+  const legacy = (key: LegacyAchievementView['legacy'], name: string, text: string, target: number, rows: [string, number][],
+    heroes: string[] | null = null): LegacyAchievementView => {
+    const progress = rows.map(([hero, value]) => ({ hero, value, done: value >= target }));
+    return { id: `l_${key}`, kind: 'legacy', legacy: key, name, text, target, heroes, progress, unlocked: progress.filter(p => p.done).length, done: progress.some(p => p.done) };
+  };
+  const legacies = [
+    legacy('veteran', 'Veteran', 'Win 10 battles with one hero', 10, [['Paladin', 112], ['Ninja', 47], ['Monk', 23], ['Barbarian', 7], ['Wizard', 4], ['Druid', 2], ['Ace', 1]]),
+    legacy('venomous', 'Venomous', 'Give 50 Poison with one hero', 50, [['Plague Spreader', 1284], ['Shroomguard', 12]], ['Assassin', 'Plague Spreader', 'Shroomguard']),
+    legacy('executioner', 'Executioner', 'Defeat 25 enemy heroes with one hero', 25, [['Ninja', 64], ['Ranger', 18], ['Fighter', 9]]),
+    legacy('tank', 'Tank', 'Take 1,000 damage with one hero', 1000, [['Paladin', 2310], ['Warden', 640]], ['Paladin', 'Warden', 'Mech']),
+    legacy('laststand', 'Last Stand', 'Win 5 battles with one hero as your last hero standing', 5, [['Monk', 6], ['Champion', 2]]),
+  ];
+  return { tabs: { general, heroes, rare, legacies }, stepsDone, stepsTotal, shardsEarned };
 }
 
 const DEV_HOLO_SHARDS: Record<string, number> = { yes: 260, short: 150 };

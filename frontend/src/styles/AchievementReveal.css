@@ -599,3 +599,26 @@
   from { transform: none; opacity: 1; }
   to { transform: translateY(-12px) scale(0.96); opacity: 0; }
 }
+
+/* A legacy unlocked: the legacy's plaque, as the card wears it, where the shards would be (hero looks) */
+.ach-plaque-legacy {
+  --plaque: var(--legacy-veteran);
+  flex: none;
+  align-self: center;
+  padding: 0.35em 0.8em 0.28em;
+  border: 1px solid color-mix(in srgb, var(--plaque) 40%, var(--card-black));
+  border-radius: 4px;
+  color: var(--plaque-ink);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--plaque) 55%, var(--card-white)), var(--plaque) 55%, color-mix(in srgb, var(--plaque) 60%, var(--card-black)));
+  box-shadow: 0 3px 8px var(--card-black), 0 0 18px color-mix(in srgb, var(--plaque) 40%, transparent);
+  font: 800 0.85em/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ach-legacy-venomous { --plaque: var(--legacy-venomous); }
+.ach-legacy-executioner { --plaque: var(--legacy-executioner); }
+.ach-legacy-tank { --plaque: var(--legacy-tank); }
+.ach-legacy-laststand { --plaque: var(--legacy-laststand); }

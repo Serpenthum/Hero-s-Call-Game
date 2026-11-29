@@ -3,7 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import HeroCollection from '../HeroCollection';
 import type { BinderHero } from './binderRules';
-import type { AchievementView, AchievementsView } from '../../types';
+import type { AchievementView, AchievementsView, LegacyAchievementView } from '../../types';
 import { buttonByText, cleanup, click, render, settle, stubBrowserApis } from '../../testing/dom';
 import { setAuthToken } from '../../authSession';
 import config from '../../config';
@@ -298,5 +298,73 @@ describe('the achievements book', () => {
     expect(root.querySelector('.binder-switch')).toBeNull();
     expect(root.querySelectorAll('.binder-pocket')).toHaveLength(12);
     expect(achievementRequests(fetchMock)).toHaveLength(0);
+  });
+});
+
+describe('the Legacies tab', () => {
+  const LEGACIES: LegacyAchievementView[] = [
+    {
+      id: 'l_veteran', kind: 'legacy', legacy: 'veteran', name: 'Veteran', text: 'Win 10 battles with one hero', target: 10, heroes: null,
+      progress: [
+        { hero: 'H01', value: 12, done: true }, { hero: 'H02', value: 7, done: false }, { hero: 'H03', value: 3, done: false },
+        { hero: 'H04', value: 1, done: false }, { hero: 'H05', value: 0, done: false }, { hero: 'H06', value: 0, done: false },
+      ],
+      unlocked: 1, done: true,
+    },
+    {
+      id: 'l_venomous', kind: 'legacy', legacy: 'venomous', name: 'Venomous', text: 'Give 50 Poison with one hero', target: 50,
+      heroes: ['Assassin', 'Plague Spreader', 'Shroomguard'], progress: [], unlocked: 0, done: false,
+    },
+  ];
+  beforeEach(() => {
+    stubBrowserApis();
+    setAuthToken('token-7');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.startsWith(`${API}/api/heroes`)) return reply(HEROES);
+      if (url === `${API}/api/favorite-heroes/7`) return reply({ favoriteHeroes: [] });
+      if (url === `${API}/api/user/7`) return reply({ success: true, user: { available_heroes: NAMES, holo_heroes: [], shards: 140 } });
+      if (url === `${API}/api/achievements`) return reply({ success: true, ...BOOK, tabs: { ...BOOK.tabs, legacies: LEGACIES } });
+      return Promise.reject(new Error(`unexpected request ${url}`));
+    }));
+  });
+  afterEach(() => {
+    cleanup();
+    setAuthToken(null);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('lists each legacy with its reward and each hero\'s progress toward it', async () => {
+    const root = await openBinder();
+    await openAchievements(root);
+    expect(buttonByText(root, 'Legacies')?.textContent).toBe('Legacies 2');
+    click(buttonByText(root, 'Legacies'));
+    const veteran = entry(root, 'l_veteran');
+    expect(veteran.className).toMatch(/ae--legacy ae-legacy-veteran is-done/);
+    expect(text(veteran.querySelector('.ae-legacy-plaque'))).toBe('Veteran');
+    expect(text(veteran.querySelector('.ae-name'))).toBe('Win 10 battles with one hero');
+    expect(text(veteran.querySelector('.ae-legacy-reward'))).toBe('Reward: the Veteran legacy on that hero · unlocked on 1 hero');
+    // Four heroes by name, the unlocked one first, then the rest counted
+    const rows = Array.from(veteran.querySelectorAll('.ae-legacy-heroes li'));
+    expect(rows.map(li => li.querySelector('b')?.textContent ?? li.textContent)).toEqual(['H01', 'H02', 'H03', 'H04', 'and 2 more heroes']);
+    expect(rows[0].className).toBe('is-done');
+    expect(text(rows[1].querySelector('.ae-legacy-num'))).toBe('7 / 10');
+    // A legacy only some heroes can earn, and the player owns none of them
+    expect(text(entry(root, 'l_venomous').querySelector('.ae-state'))).toBe('Only Assassin, Plague Spreader and Shroomguard can earn this.');
+  });
+
+  it('an older server with no legacies shows no Legacies tab', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.startsWith(`${API}/api/heroes`)) return reply(HEROES);
+      if (url === `${API}/api/favorite-heroes/7`) return reply({ favoriteHeroes: [] });
+      if (url === `${API}/api/user/7`) return reply({ success: true, user: { available_heroes: NAMES, holo_heroes: [], shards: 140 } });
+      if (url === `${API}/api/achievements`) return reply({ success: true, ...BOOK });
+      return Promise.reject(new Error(`unexpected request ${url}`));
+    }));
+    const root = await openBinder();
+    await openAchievements(root);
+    expect(buttonByText(root, 'Legacies')).toBeUndefined();
+    expect(buttonByText(root, 'Rare feats')).toBeDefined();
   });
 });

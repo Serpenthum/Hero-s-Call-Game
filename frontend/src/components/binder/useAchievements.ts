@@ -52,7 +52,11 @@ export default function useAchievements(signedIn: boolean): AchievementsData {
         if (!response.ok || !data?.success || !data.tabs) throw new Error(`HTTP ${response.status} for /api/achievements`);
         if (current) {
           setView({
-            tabs: { general: data.tabs.general ?? [], heroes: data.tabs.heroes ?? [], rare: data.tabs.rare ?? [] },
+            tabs: {
+              general: data.tabs.general ?? [], heroes: data.tabs.heroes ?? [], rare: data.tabs.rare ?? [],
+              // Legacies: only from a server that has them (an older one shows no Legacies tab)
+              ...(Array.isArray(data.tabs.legacies) ? { legacies: data.tabs.legacies } : {}),
+            },
             stepsDone: data.stepsDone ?? 0,
             stepsTotal: data.stepsTotal ?? 0,
             shardsEarned: data.shardsEarned ?? 0,
