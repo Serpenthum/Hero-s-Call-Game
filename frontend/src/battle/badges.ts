@@ -73,7 +73,7 @@ export function getBadges(hero: Hero, ctx: BadgeContext = {}): Badge[] {
     const n = se.damageStacks;
     badges.push({
       key: 'bloodbath', symbol: 'i-blood', rim: 'buff', count: `+${n}`, short: `Bloodbath +${n}`,
-      full: `+${n} damage to attacks (max 2).`,
+      full: `+${n} damage to attacks (max 3).`,
     });
   }
   if (hero.conditionalEffects?.Frenzy === true) {

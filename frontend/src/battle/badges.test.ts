@@ -203,7 +203,7 @@ describe('getBadges', () => {
       symbol: 'i-paw', rim: 'buff', short: 'Beast out', full: 'The Beast is out. Beast Tamer\'s attacks have advantage.',
     });
     expect(only(b, 'bloodbath')).toMatchObject({
-      symbol: 'i-blood', rim: 'buff', count: '+2', short: 'Bloodbath +2', full: '+2 damage to attacks (max 2).',
+      symbol: 'i-blood', rim: 'buff', count: '+2', short: 'Bloodbath +2', full: '+2 damage to attacks (max 3).',
     });
     expect(only(b, 'hidden')).toMatchObject({
       symbol: 'i-hidden', rim: 'buff', short: 'Hidden', full: 'Can\'t be Focused until Ninja\'s next turn.',

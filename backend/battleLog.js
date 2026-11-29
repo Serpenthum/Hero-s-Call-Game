@@ -153,7 +153,7 @@ function statusChips(b, a) {
   if (!was.rideDownDebuff && now.rideDownDebuff) chips.push({ text: 'Ridden Down', tone: 'bad' });
   if (!was.health_link && now.health_link) chips.push({ text: 'Linked', tone: 'bad' });
   if (!was.cannotTargetWithAbility && now.cannotTargetWithAbility) chips.push({ text: 'Bribed', tone: 'bad' });
-  if ((now.damageStacks || 0) > (was.damageStacks || 0)) chips.push({ text: `Stack ${now.damageStacks}/2`, tone: 'buff' });
+  if ((now.damageStacks || 0) > (was.damageStacks || 0)) chips.push({ text: `Stack ${now.damageStacks}/3`, tone: 'buff' });
   return chips;
 }
 
