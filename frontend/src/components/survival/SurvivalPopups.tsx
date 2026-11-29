@@ -150,7 +150,10 @@ const noBuy = () => {};
 
 /** Opens the special packs a run won: the shop's pack opening, with nothing to buy. */
 export const SurvivalPrizePacks: React.FC<SurvivalPrizePacksProps> = ({ cards, onDone }) => {
-  // One result object for as long as the cards are the same: a new one would start the opening again
-  const result = useMemo(() => prizePackResult(cards), [cards]);
+  // One result object for as long as the cards are the same cards: a new one would start the opening again
+  // (the server sends the list again after a reconnect)
+  const key = cards.map(card => `${card.kind}:${card.name ?? ''}`).join('|');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const result = useMemo(() => prizePackResult(cards), [key]);
   return <PackOpening prize result={result} price={0} canBuyAnother={false} buying={false} onBuyAnother={noBuy} onDone={onDone} />;
 };

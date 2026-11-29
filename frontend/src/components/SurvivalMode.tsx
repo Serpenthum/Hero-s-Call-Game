@@ -11,11 +11,13 @@ interface SurvivalModeProps {
   user?: SurvivalTableUser | null;
   /** The player's run (App holds it, so battle results that arrive during a battle are kept for this screen) */
   run: SurvivalRun;
+  /** Special packs were opened on this screen: App fetches the player again */
+  onPacksOpened?: () => void;
 }
 
 /** The Survival screen: the table, for a signed-in player. */
 const SurvivalMode: React.FC<SurvivalModeProps> = ({
-  onReturnToLobby, onStartBattle, onCancelSearch, isSearchingForMatch = false, user, run,
+  onReturnToLobby, onStartBattle, onCancelSearch, isSearchingForMatch = false, user, run, onPacksOpened,
 }) => {
   if (!user) return null;
   return (
@@ -26,6 +28,7 @@ const SurvivalMode: React.FC<SurvivalModeProps> = ({
       onFindBattle={onStartBattle}
       onCancelSearch={() => onCancelSearch?.()}
       onReturnToLobby={onReturnToLobby}
+      onPacksOpened={onPacksOpened}
     />
   );
 };

@@ -6,7 +6,7 @@ vi.mock('../../config', () => ({ default: { IMAGE_BASE_URL: 'http://img.test', A
 const anim = vi.hoisted(() => ({ speed: 'normal' as 'normal' | 'off' }));
 vi.mock('../../battleAnimations', () => ({ getAnimSpeed: () => anim.speed }));
 
-import SurvivalResult, { RESULT_MS } from './SurvivalResult';
+import SurvivalResult, { RESULT_MS, STILL_MS } from './SurvivalResult';
 import SurvivalTable from './SurvivalTable';
 import type { SurvivalRun, SurvivalResult as Result } from '../../survival/useSurvivalRun';
 import type { Hero, SurvivalPackCard, SurvivalRunState, SurvivalSettlement } from '../../types';
@@ -126,18 +126,52 @@ describe('SurvivalResult (the banner and its timeline)', () => {
     expect(text(root.querySelector('.sv-result'))).not.toContain('coin');
   });
 
-  it('with animations off it shows nothing and calls onDone at once', () => {
+  it('with animations off the banner still shows, standing still, for about 2 s, then onDone', () => {
+    anim.speed = 'off';
+    const steps: string[] = [];
+    const onDone = vi.fn();
+    const root = render(
+      <SurvivalResult result={win({ xp: { xpGained: 10, newXP: 4, newLevel: 8, leveledUp: true } })} onDone={onDone} onStep={s => steps.push(s)} />,
+    );
+    const banner = root.querySelector('.sv-result')!;
+    expect(banner.classList.contains('sv-result--still')).toBe(true);
+    expect(text(banner.querySelector('h3'))).toBe('Victory');
+    expect(text(banner.querySelector('p'))).toBe('Win 4 of 7');
+    expect(text(banner.querySelector('.sv-res-xp-gain'))).toBe('+10 XP');
+    expect(text(banner.querySelector('.sv-res-xp-lvl'))).toBe('Level 8!');
+    expect(root.querySelector('.sv-result-veil')).toBeNull();
+    expect(STILL_MS).toBe(2000);
+    tick(STILL_MS - 1);
+    expect(onDone).not.toHaveBeenCalled();
+    tick(1);
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(steps).toEqual([]);
+  });
+
+  it('with animations off a tap ends the banner early', () => {
     anim.speed = 'off';
     const onDone = vi.fn();
-    const root = render(<SurvivalResult result={win()} onDone={onDone} />);
+    render(<SurvivalResult result={tie()} onDone={onDone} />);
+    tick(300);
+    act(() => { window.dispatchEvent(new Event('pointerdown')); });
     expect(onDone).toHaveBeenCalledTimes(1);
-    expect(root.querySelector('.sv-result')).toBeNull();
+    tick(STILL_MS);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('only a win blocks taps, and only over the band and the hand', () => {
+    const root = render(<SurvivalResult result={win()} onDone={() => {}} />);
+    expect(root.querySelector('.sv-result-veil')).not.toBeNull();
+    cleanup();
+    expect(render(<SurvivalResult result={loss(1)} onDone={() => {}} />).querySelector('.sv-result-veil')).toBeNull();
+    cleanup();
+    expect(render(<SurvivalResult result={tie()} onDone={() => {}} />).querySelector('.sv-result-veil')).toBeNull();
   });
 });
 
 // The table with a run that answers ackResult / ackPacks / abandon as the real hook does
 interface Live { run: SurvivalRun; set(next: Partial<SurvivalRun>): void }
-const spies = { ackResult: vi.fn(), ackPacks: vi.fn(), abandon: vi.fn(), start: vi.fn(), lobby: vi.fn() };
+const spies = { ackResult: vi.fn(), ackPacks: vi.fn(), abandon: vi.fn(), start: vi.fn(), lobby: vi.fn(), packsOpened: vi.fn(), find: vi.fn() };
 const live: Live = { run: null as unknown as SurvivalRun, set: () => {} };
 const Harness = ({ first }: { first: Partial<SurvivalRun> }) => {
   const [run, setRun] = useState<Partial<SurvivalRun>>(first);
@@ -155,9 +189,10 @@ const Harness = ({ first }: { first: Partial<SurvivalRun> }) => {
       user={{ id: 7, victory_points: 64, favorite_heroes: [], holo_heroes: [] }}
       run={live.run}
       searching={false}
-      onFindBattle={() => {}}
+      onFindBattle={spies.find}
       onCancelSearch={() => {}}
       onReturnToLobby={spies.lobby}
+      onPacksOpened={spies.packsOpened}
     />
   );
 };
@@ -249,6 +284,46 @@ describe('SurvivalTable after a battle', () => {
     expect(text(mainButton(root))).toBe('Find battle');
   });
 
+  it('the way out works while a result plays', async () => {
+    const result = win();
+    const root = await show({ state: result.after, pending: result });
+    tick(RESULT_MS.mark);
+    // The veil sits inside the table, between the top bar and the foot
+    expect(root.querySelector('.sv > .sv-result-veil')).not.toBeNull();
+    expect(root.querySelector('.sv-bar .sv-result-veil, .sv-foot .sv-result-veil')).toBeNull();
+    click(root.querySelector('.sv-leave'));
+    expect(spies.lobby).toHaveBeenCalledTimes(1);
+  });
+
+  it('Find battle works straight after a loss, and takes the result as played', async () => {
+    const root = await show({ state: runState({ wins: 3, losses: 1 }) });
+    TEAM.forEach(name => tapHand(root, name));
+    const result = loss(2);
+    live.set({ state: result.after, pending: result });
+    tick(RESULT_MS.mark);
+    expect(root.querySelector('.sv-result-veil')).toBeNull();
+    click(mainButton(root));
+    expect(spies.find).toHaveBeenCalledTimes(1);
+    expect(spies.ackResult).toHaveBeenCalledTimes(1);
+  });
+
+  it('with animations off the table is at its end state under the still banner', async () => {
+    anim.speed = 'off';
+    const result = win();
+    const root = await show({ state: result.after, pending: result });
+    expect(text(root.querySelector('.sv-result h3'))).toBe('Victory');
+    expect(root.querySelectorAll('.sv-pip--win')).toHaveLength(4);
+    expect(root.querySelector('.sv-pip--pop')).toBeNull();
+    expect(filled(root)).toEqual([]);
+    expect(text(root.querySelector('.sv-n-used'))).toBe('3');
+    expect(handNames(root)).toEqual(['Druid', 'Monk']);
+    expect(spies.ackResult).not.toHaveBeenCalled();
+    tick(STILL_MS);
+    expect(spies.ackResult).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('.sv-result')).toBeNull();
+    expect(filled(root)).toEqual([]);
+  });
+
   it('a tie changes no mark and keeps the team', async () => {
     const root = await show({ state: runState({ wins: 3 }) });
     TEAM.forEach(name => tapHand(root, name));
@@ -328,6 +403,8 @@ describe('SurvivalTable after a battle', () => {
     expect(root.querySelector('.pack-opening [data-name="Druid"]')).not.toBeNull();
     click(buttonByText(root, 'Done'));
     expect(spies.ackPacks).toHaveBeenCalledTimes(1);
+    // The player is fetched again (new holographics, shards): once
+    expect(spies.packsOpened).toHaveBeenCalledTimes(1);
     expect(root.querySelector('.pack-opening')).toBeNull();
     expect(root.querySelectorAll('.sv-lad')).toHaveLength(8);
   });

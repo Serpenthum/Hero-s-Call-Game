@@ -1696,6 +1696,30 @@ function App() {
     }
   };
 
+  // Survival's special packs were opened on the Survival screen: what they gave (holographics, new heroes,
+  // shards) is fetched, as the lobby does after a purchase
+  const refreshPlayerAfterPacks = async () => {
+    const userId = state.user?.id;
+    if (!userId) return;
+    try {
+      const response = await fetch(`${config.API_BASE_URL}/api/user/${userId}`);
+      if (!response.ok) return;
+      const data = await response.json();
+      const fresh = data.user || data;
+      setState(prev => (prev.user && prev.user.id === userId ? {
+        ...prev,
+        user: {
+          ...prev.user,
+          available_heroes: fresh.available_heroes ?? prev.user.available_heroes,
+          holo_heroes: fresh.holo_heroes || [],
+          shards: fresh.shards ?? 0,
+        },
+      } : prev));
+    } catch (error) {
+      console.error('Error fetching the player after opening special packs:', error);
+    }
+  };
+
   const handleCollectionStateChange = (isOpen: boolean) => {
     setState(prev => ({
       ...prev,
@@ -1890,6 +1914,7 @@ function App() {
           isSearchingForMatch={isSearchingForSurvivalMatch}
           user={state.user}
           run={survivalRun}
+          onPacksOpened={refreshPlayerAfterPacks}
         />
       );
     }

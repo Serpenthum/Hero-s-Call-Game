@@ -201,15 +201,17 @@ describe('SurvivalTable', () => {
     expect(handNames(root)[0]).toBe('Ace');
   });
 
-  it('draws the run track from the state before a result while the result waits to play', async () => {
+  it('with animations off (as here) a waiting result shows the run as it is now, under the still banner', async () => {
     const before = runState({ wins: 3, losses: 1 });
     const after = runState({ wins: 4, losses: 1, usedHeroes: ['Ace', 'Bard', 'Cleric'] });
     const pending: SurvivalResult = { type: 'win', before, after, runEnded: false };
     const root = await show({ run: fakeRun(after, { pending }) });
-    expect(root.querySelector('.sv-track')?.getAttribute('aria-label')).toBe('3 wins, 1 loss');
-    expect(root.querySelectorAll('.sv-pip--win')).toHaveLength(3);
+    // SurvivalResult.test.tsx covers the played result, which starts from the state before it
+    expect(root.querySelector('.sv-track')?.getAttribute('aria-label')).toBe('4 wins, 1 loss');
+    expect(root.querySelectorAll('.sv-pip--win')).toHaveLength(4);
     expect(root.querySelectorAll('.sv-pip--lost')).toHaveLength(1);
-    expect(handNames(root)).toContain('Ace');
+    expect(handNames(root)).not.toContain('Ace');
+    expect(root.querySelector('.sv-result')).not.toBeNull();
   });
 
   it('Abandon run sits bottom left in a paid run and abandons once confirmed', async () => {

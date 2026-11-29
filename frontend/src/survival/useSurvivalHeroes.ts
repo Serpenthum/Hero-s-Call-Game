@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import config from '../config';
 import type { Hero } from '../types';
 
-/** The heroes the player can take into Survival (the server's list for this player): [] until it loads; failed if it could not. */
-export function useSurvivalHeroes(userId: number | undefined): { heroes: Hero[]; failed: boolean } {
+/** The heroes the player can take into Survival (the server's list for this player): [] until it loads; failed if it could not.
+ *  A new `version` fetches the list again (a special pack may have given a new hero). */
+export function useSurvivalHeroes(userId: number | undefined, version = 0): { heroes: Hero[]; failed: boolean } {
   const [heroes, setHeroes] = useState<Hero[]>([]);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -24,6 +25,6 @@ export function useSurvivalHeroes(userId: number | undefined): { heroes: Hero[];
         if (live) setFailed(true);
       });
     return () => { live = false; };
-  }, [userId]);
+  }, [userId, version]);
   return { heroes, failed };
 }

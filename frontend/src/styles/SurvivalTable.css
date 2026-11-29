@@ -640,8 +640,9 @@
   --sv-cup: 36px;
 }
 
-/* Nothing under the banner can be tapped while it plays */
-.sv-result-veil { position: absolute; inset: 0; z-index: 14; }
+/* A win only: the band and the hand cannot be tapped while the team is stamped and flies off. The top bar and
+   the foot stay free (the way out, Filter and the main button always answer). */
+.sv-result-veil { position: absolute; inset: var(--sv-bar-h) 0 var(--sv-foot-h); z-index: 5; }
 
 .sv-result {
   position: absolute;
@@ -653,6 +654,10 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  /* As wide as its widest line (the XP row), whatever the room to its right */
+  width: max-content;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
   padding: 14px 38px 16px;
   pointer-events: none;
   border: 1px solid var(--brass);
@@ -680,6 +685,11 @@
   white-space: nowrap;
 }
 .sv-result--out { animation: sv-res-out 380ms var(--ease) both; }
+/* Animations off: the banner stands still, the bar already at its end, the level-up line already there */
+.sv-result--still,
+.sv-result--still .sv-res-xp-lvl--up { animation: none; }
+.sv-result--still .sv-res-xp-fill { animation: none; transform: scaleX(var(--to)); }
+.sv--focus .sv-result { padding: 10px 22px 12px; }
 @keyframes sv-res-in {
   from { opacity: 0; transform: translate(-50%, -50%) scale(0.7); }
   to { opacity: 1; transform: translate(-50%, -50%) scale(1); }

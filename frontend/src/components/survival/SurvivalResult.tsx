@@ -18,6 +18,9 @@ export const RESULT_MS = {
   done: 3900, // the table is in its end state: onDone
 } as const;
 
+/** With animations off or reduced motion the banner stands still this long (or until a tap), then onDone. */
+export const STILL_MS = 2000;
+
 export type ResultStep = 'banner' | 'mark' | 'stamp' | 'kept' | 'fly' | 'count' | 'out';
 
 const ORDER: ResultStep[] = ['banner', 'mark', 'stamp', 'kept', 'fly', 'count', 'out'];
@@ -33,9 +36,10 @@ export const stepReached = (now: ResultStep | null, step: ResultStep): boolean =
 
 interface SurvivalResultProps {
   result: Result;
-  /** The result has played to its end (at once, with animations off or reduced motion) */
+  /** The result has played to its end. With animations off or reduced motion: after STILL_MS, or a tap. */
   onDone(): void;
-  /** Each step of the timeline as it starts, for the table under the banner */
+  /** Each step of the timeline as it starts, for the table under the banner (never called with animations off:
+      the table then shows its end state at once) */
   onStep?(step: ResultStep): void;
 }
 
@@ -67,8 +71,21 @@ const SurvivalResult: React.FC<SurvivalResultProps> = ({ result, onDone, onStep 
 
   useEffect(() => {
     if (still) {
-      doneRef.current();
-      return;
+      // Nothing moves: the banner stands for a moment so the outcome is still seen, and a tap or a key ends it
+      let over = false;
+      const end = () => {
+        if (over) return;
+        over = true;
+        doneRef.current();
+      };
+      const timer = window.setTimeout(end, STILL_MS);
+      window.addEventListener('pointerdown', end);
+      window.addEventListener('keydown', end);
+      return () => {
+        window.clearTimeout(timer);
+        window.removeEventListener('pointerdown', end);
+        window.removeEventListener('keydown', end);
+      };
     }
     setOut(false);
     stepRef.current?.('banner');
@@ -80,15 +97,17 @@ const SurvivalResult: React.FC<SurvivalResultProps> = ({ result, onDone, onStep 
     return () => timers.forEach(timer => window.clearTimeout(timer));
   }, [result, still]);
 
-  if (still) return null;
-
   const { type, after, xp } = result;
   const lives = livesLeft(after.losses);
   return (
     <>
-      {/* Nothing on the table can be tapped while the result plays */}
-      <div className="sv-result-veil" />
-      <div className={`sv-result${type === 'win' ? '' : ` sv-result--${type}`}${out ? ' sv-result--out' : ''}`} role="status">
+      {/* A win: no card can be picked while the team is stamped and flies off. Only the band and the hand are
+          covered; the top bar (way out, Filter) and the foot always answer. A loss or a tie covers nothing. */}
+      {type === 'win' && !still && <div className="sv-result-veil" />}
+      <div
+        className={`sv-result${type === 'win' ? '' : ` sv-result--${type}`}${out && !still ? ' sv-result--out' : ''}${still ? ' sv-result--still' : ''}`}
+        role="status"
+      >
         <h3>{type === 'win' ? 'Victory' : type === 'loss' ? 'Defeat' : 'Tie'}</h3>
         {type === 'win' && <p>Win {after.wins} of {MAX_WINS}</p>}
         {type === 'loss' && <p>{lives} {lifeWord(lives)} left</p>}

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config', () => ({ default: { IMAGE_BASE_URL: 'http://img.test', API_BASE_URL: '', SOCKET_URL: '' } }));
@@ -129,6 +130,20 @@ describe('Survival pop-ups', () => {
     expect(text(root.querySelector('.pack-opening__shards'))).toBe('+200 shards');
     click(buttonByText(root, 'Done'));
     expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('the same cards arriving again (a reconnect) do not start the opening again', () => {
+    let again: () => void = () => {};
+    const Wrap = () => {
+      const [cards, setCards] = useState([holo('Monk')]);
+      again = () => setCards([holo('Monk')]);
+      return <SurvivalPrizePacks cards={cards} onDone={noop} />;
+    };
+    const root = render(<Wrap />);
+    click(root.querySelector('.pack-opening__pack'));
+    expect(root.querySelector('[data-stage]')?.getAttribute('data-stage')).toBe('cards');
+    act(() => again());
+    expect(root.querySelector('[data-stage]')?.getAttribute('data-stage')).toBe('cards');
   });
 
   it('a prize of shards only shows the shards line and Done, with no card', () => {

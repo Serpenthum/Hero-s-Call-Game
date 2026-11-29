@@ -9,6 +9,7 @@ import { useSurvivalHeroes } from '../../survival/useSurvivalHeroes';
 import { READABLE_CARD_MIN_WIDTH, READ_TEXT_MIN_PX } from '../../draft/draftRules';
 import { NOT_ENOUGH_COINS, NOT_ENOUGH_MS } from '../shop/shopRules';
 import { isHolo } from '../../holoSetting';
+import { cardMotionOff } from '../../cards/cardMotion';
 import HeroCard from '../HeroCard';
 import SurvivalTopBar from './SurvivalTopBar';
 import SurvivalFilter, { DEFAULT_VIEW, type HandView } from './SurvivalFilter';
@@ -33,9 +34,11 @@ export interface SurvivalTableProps {
   onFindBattle(team: Hero[]): void;
   onCancelSearch(): void;
   onReturnToLobby(): void;
+  /** Special packs were just opened here: the player (holographics, heroes, shards) should be fetched again */
+  onPacksOpened?(): void;
 }
 
-const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onFindBattle, onCancelSearch, onReturnToLobby }) => {
+const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onFindBattle, onCancelSearch, onReturnToLobby, onPacksOpened }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const sizes = useSurvivalLayout(rootRef);
   const { layout } = sizes;
@@ -44,14 +47,16 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
   // forward step by step (the mark, the Used stamps, the flight, the counts), and at its end the table takes the
   // run as it is now (run.ackResult)
   const pending = run.pending;
-  const shown = pending ? pending.before : run.state;
+  // With animations off nothing plays: the table shows the run as it is now, under a banner that stands still
+  const playing = pending && !cardMotionOff() ? pending : null;
+  const shown = playing ? playing.before : run.state;
   const paid = !!shown?.paid;
   const usedHeroes = shown?.usedHeroes ?? [];
   const [play, setPlay] = useState<{ result: BattleResult; step: ResultStep } | null>(null);
-  const step = pending && play?.result === pending ? play.step : null;
-  const won = pending?.type === 'win';
-  const lost = pending?.type === 'loss';
-  const marked = !!pending && stepReached(step, 'mark');
+  const step = playing && play?.result === playing ? play.step : null;
+  const won = playing?.type === 'win';
+  const lost = playing?.type === 'loss';
+  const marked = !!playing && stepReached(step, 'mark');
   const counted = won && stepReached(step, 'count');
   const flying = won && stepReached(step, 'fly');
 
@@ -61,7 +66,8 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
   if (ended && !pending && run.state?.paid) setEnded(null);
   if (asking && (!paid || pending)) setAsking(false);
 
-  const { heroes: fetched, failed: heroesFailed } = useSurvivalHeroes(user.id);
+  const [heroesVersion, setHeroesVersion] = useState(0);
+  const { heroes: fetched, failed: heroesFailed } = useSurvivalHeroes(user.id, heroesVersion);
   // Holographic owned heroes show holographic; the team sent to the server is the server's own hero objects
   const heroes = useMemo(() => fetched.map(h => (isHolo(user, h.name) ? { ...h, holo: true } : h)), [fetched, user]);
   const favourites = useMemo(() => new Set(user.favorite_heroes ?? []), [user.favorite_heroes]);
@@ -81,8 +87,9 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
     setTeam([]);
   }
   // A win: the heroes that fought are the ones the win used up; they show in the team spots while it plays
-  const fought = pending && won ? pending.after.usedHeroes.filter(n => !pending.before.usedHeroes.includes(n)) : [];
-  const shownTeam = fought.length > 0 ? fought : team;
+  const fought = playing && won ? playing.after.usedHeroes.filter(n => !playing.before.usedHeroes.includes(n)) : [];
+  // (a win shown standing still has its team spots empty already)
+  const shownTeam = pending?.type === 'win' && !playing ? [] : fought.length > 0 ? fought : team;
   const teamHeroes = shownTeam.map(n => heroes.find(h => h.name === n)).filter((h): h is Hero => !!h);
 
   // The flight: from each team spot to the "used this run" count, measured as it starts
@@ -151,8 +158,18 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
   };
 
   const find = () => {
+    // Straight after a loss or a tie, before its banner has gone: the result counts as played
+    if (pending) {
+      finishResult();
+      if (pending.runEnded) return;
+    }
     const picked = team.map(n => fetched.find(h => h.name === n)).filter((h): h is Hero => !!h);
     if (picked.length === 3) onFindBattle(picked);
+  };
+  const packsDone = () => {
+    run.ackPacks();
+    setHeroesVersion(v => v + 1);
+    onPacksOpened?.();
   };
   // No "Run over" pop-up after an abandon: the table goes back to the prize ladder (a pack won at 6 wins opens)
   const abandon = () => {
@@ -161,7 +178,7 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
     run.abandon();
   };
 
-  const countedUsed = pending && counted ? pending.after.usedHeroes : usedHeroes;
+  const countedUsed = playing && counted ? playing.after.usedHeroes : usedHeroes;
   const used = countedUsed.length;
   const left = heroes.filter(h => !h.disabled && !countedUsed.includes(h.name)).length;
   const tiny = layout === 'focus' && sizes.handCard < READABLE_CARD_MIN_WIDTH;
@@ -184,8 +201,8 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
   const bar = (
     <SurvivalTopBar
       layout={layout}
-      wins={(pending && won && marked ? pending.after : shown)?.wins ?? 0}
-      losses={(pending && lost && marked ? pending.after : shown)?.losses ?? 0}
+      wins={(playing && won && marked ? playing.after : shown)?.wins ?? 0}
+      losses={(playing && lost && marked ? playing.after : shown)?.losses ?? 0}
       fx={marked ? (won ? 'pop' : lost ? 'crack' : null) : null}
       filter={<SurvivalFilter view={view} onChange={changeView} labelled={layout === 'table'} />}
       onLeave={onReturnToLobby}
@@ -193,7 +210,7 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
   );
   const band = (
     <SurvivalBand layout={layout} loading={!shown} paid={paid} team={teamHeroes} favourites={favourites} left={left} used={used} onRemove={remove}
-      fx={pending ? {
+      fx={playing ? {
         spent: won && stepReached(step, 'stamp'),
         fly: flying ? fly : null,
         kept: lost && stepReached(step, 'kept'),
@@ -282,7 +299,7 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({ user, run, searching, onF
     {/* Special packs won and not opened yet (just now, or before this visit): the prize opening, once. It covers
         the whole screen, so it sits beside the table, not in it. */}
     {!pending && !endedRun && run.packReveal.length > 0 && (
-      <SurvivalPrizePacks cards={run.packReveal} onDone={run.ackPacks} />
+      <SurvivalPrizePacks cards={run.packReveal} onDone={packsDone} />
     )}
     </>
   );
