@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // "Battle animations" setting: 'off' is the still version (it also follows reduced motion)
@@ -261,5 +261,66 @@ describe('RewardsDisplay coin lines motion', () => {
     expect(linesIn(root)).toEqual([true, true, true, true]);
     expect(gain(root)).toBe('+31');
     expect(total(root)).toBe('166');
+  });
+});
+
+describe('RewardsDisplay: coin lines that arrive late', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    stubBrowserApis();
+    // The single amount counts by animation frames: here they come every 16 ms of the fake clock
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => setTimeout(() => frame(Date.now()), 16));
+  });
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  type Props = ReturnType<typeof rewards> & { coinLines?: CoinLine[] };
+  let setProps: (props: Props) => void = () => undefined;
+  const Host = ({ first }: { first: Props }) => {
+    const [props, set] = useState(first);
+    setProps = set;
+    return <RewardsDisplay {...props} />;
+  };
+
+  it('the total and the "+N" carry on upward from what is showing, to the right final values', () => {
+    // A Survival run ends with a level up (20 coins): the box shows the single amount and starts to count
+    const root = render(<Host first={{ ...rewards(273, 20), leveledUp: true }} />);
+    const seen: { total: number; gain: number }[] = [];
+    const look = () => seen.push({
+      total: Number(root.querySelector('.vp-number')?.textContent),
+      gain: Number(root.querySelector('.vp-gain')?.textContent?.trim().replace('+', '')),
+    });
+    const run = (ms: number) => {
+      for (let t = 0; t < ms; t += 50) {
+        act(() => { vi.advanceTimersByTime(50); });
+        look();
+      }
+    };
+    act(() => { vi.advanceTimersByTime(1000); }); // the content appears
+    look();
+    expect(seen[0]).toEqual({ total: 273, gain: 20 });
+    run(1500);
+    // The single amount is well on its way (not there yet)
+    const before = seen[seen.length - 1];
+    expect(before.total).toBeGreaterThan(280);
+    expect(before.total).toBeLessThan(293);
+    expect(before.gain).toBe(20);
+
+    // The match's bonus lines arrive late: 7 more coins, 27 in all, the balance 300
+    act(() => setProps({ ...rewards(273, 27), leveledUp: true, coinLines: WIN_LINES.slice(1) }));
+    look();
+    expect(seen[seen.length - 1]).toEqual(before); // nothing steps back as the lines join
+    expect(root.querySelectorAll('li.reward-line')).toHaveLength(3);
+    expect(root.querySelectorAll('li.reward-line--waiting')).toHaveLength(3);
+    run(4000);
+
+    // No number shown was ever lower than one shown before it
+    for (let i = 1; i < seen.length; i++) {
+      expect(seen[i].total).toBeGreaterThanOrEqual(seen[i - 1].total);
+      expect(seen[i].gain).toBeGreaterThanOrEqual(seen[i - 1].gain);
+    }
+    // And the end is right: every line in, +27, 300
+    expect(root.querySelectorAll('li.reward-line--waiting')).toHaveLength(0);
+    expect(shownLines(root).map(line => line.label)).toEqual(['First win of the day', '3 wins in a row', 'Level up']);
+    expect(seen[seen.length - 1]).toEqual({ total: 300, gain: 27 });
   });
 });

@@ -65,6 +65,13 @@ const RewardsDisplay: React.FC<RewardsDisplayProps> = ({
   const [shown, setShown] = useState(0);   // how many lines have come in
   const [landed, setLanded] = useState(0); // how many lines the total has finished counting
   const shownRef = useRef(0);
+  // The highest total and "+N" this box has had on screen. Coin numbers only ever climb: lines that arrive after
+  // the single amount has started counting (a Survival bonus on a slow day) carry on from what is showing.
+  // A box with another starting balance is another battle's, and starts afresh.
+  const floor = useRef({ from: oldVictoryPoints, coins: oldVictoryPoints, gain: 0 });
+  if (floor.current.from !== oldVictoryPoints) {
+    floor.current = { from: oldVictoryPoints, coins: oldVictoryPoints, gain: 0 };
+  }
 
   // Delay showing content by 1 second
   useEffect(() => {
@@ -79,6 +86,7 @@ const RewardsDisplay: React.FC<RewardsDisplayProps> = ({
   // (a Survival bonus joining its battle's box) carry on from the lines already in.
   useEffect(() => {
     if (!lines || !showContent || atEnd) return;
+    setIsVPAnimating(false);
     const from = Math.min(shownRef.current, lines.length);
     if (from === lines.length) {
       setDisplayVP(newVictoryPoints);
@@ -104,7 +112,8 @@ const RewardsDisplay: React.FC<RewardsDisplayProps> = ({
         }, at + LINE_COUNT_MS * step / steps));
       }
       at += LINE_COUNT_MS;
-      timers.push(setTimeout(() => setLanded(i + 1), at));
+      // The total swells as its count lands (not when the screen already showed more than this)
+      if (end > floor.current.coins) timers.push(setTimeout(() => setLanded(i + 1), at));
       have = end;
     }
     return () => timers.forEach(clearTimeout);
@@ -153,8 +162,14 @@ const RewardsDisplay: React.FC<RewardsDisplayProps> = ({
   };
 
   const linesIn = lines ? (atEnd ? lines.length : Math.min(shown, lines.length)) : 0;
-  const gainShown = lines ? sumCoins(lines.slice(0, linesIn)) : coinsGained;
-  const coinsShown = atEnd ? newVictoryPoints : displayVP;
+  // At the end the true values show; on the way there, never less than the box has already shown
+  const gainOfLines = lines ? sumCoins(lines.slice(0, linesIn)) : coinsGained;
+  const gainShown = atEnd ? coinsGained : Math.max(gainOfLines, floor.current.gain);
+  const coinsShown = atEnd ? newVictoryPoints : Math.max(displayVP, floor.current.coins);
+  if (showContent) {
+    floor.current.coins = coinsShown;
+    floor.current.gain = gainShown;
+  }
 
   return (
     <div className={`rewards-display${atEnd ? ' rewards-display--still' : ''}`} onClick={skip}>
@@ -192,8 +207,8 @@ const RewardsDisplay: React.FC<RewardsDisplayProps> = ({
               {lines && <span className="label-text">Coins</span>}
               {coinsGained > 0 && (
                 <span
-                  key={atEnd ? 'end' : linesIn}
-                  className={`reward-gain vp-gain${!atEnd && linesIn > 0 ? ' vp-gain--bump' : ''}`}
+                  key={atEnd ? 'end' : gainShown}
+                  className={`reward-gain vp-gain${!atEnd && linesIn > 0 && gainOfLines >= gainShown ? ' vp-gain--bump' : ''}`}
                 >
                   +{gainShown}{lines && <Coin />}
                 </span>
