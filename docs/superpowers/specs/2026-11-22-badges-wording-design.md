@@ -234,6 +234,12 @@ Strike, Swordsman Critical Strikes, Pyromancer Endless Burn.
 | Medic | Emergency Heal | At the end of Medic's turn, heal the lowest-HP ally for 1D4 per Med Bot. |
 | Hoarder | Offer Bribe | Deal 1D4 damage. The target can't use its ability on Hoarder until Hoarder's next turn. |
 | Hoarder | Collect Weapons | When any hero is defeated, Hoarder adds its basic attack dice to its own. |
+| Hacker | Hack | Take control of the enemy hero. It can't attack itself. |
+| Hacker | System Failure | When Hacker dies, its killer loses its special. |
+
+Hacker joined this table on 29 November 2026 (owner's Hack text; design
+`2026-11-29-hacker-design.md`). Its System Failure text is unchanged from the switched-off list. Hacker stays
+`disabled` in `heros.json` until its rules are built, then is switched on.
 
 ### Switched-off heroes
 
@@ -254,8 +260,6 @@ do). They are not checked in play; that happens when each hero comes back.
 | Venom | System Failure | At the start of Venom's turn, give a random enemy 1D4 Poison stacks per Poisonous Plant. |
 | Knight | Iron Will | Deal 1D6 damage. If all of Knight's allies have fallen, deal an extra 1D6 damage. |
 | Knight | Tank Buster | Knight's attacks have advantage against enemies with more Defense than Knight. |
-| Hacker | Hack | Choose an enemy and take an extra turn as that enemy. It can't attack itself. |
-| Hacker | System Failure | When Hacker dies, its killer loses its special. |
 | Shadow | Surprise Attack | Deal 1D4 damage. If Shadow has never hit this target, deal an extra 1D4 damage. |
 | Shadow | Shadow Form | Enemies Shadow hasn't damaged have disadvantage on attacks and abilities against Shadow. |
 | Guardian | Revenge | Deal 1D4 damage. If the target attacked Guardian this round, deal an extra 1D6 damage. |

@@ -7,7 +7,7 @@ const path = require('node:path');
 const HEROES = require('../heros.json');
 const { makeManager, startBattle, hero, setD20, setRandom, resetDice } = require('./support/battle');
 
-// Spec "New texts, heroes in play" (64)
+// Spec "New texts, heroes in play" (66: Hacker joined on 29 November)
 const IN_PLAY = [
   ["Barbarian", "Reckless Swing", "Deal 2D6 damage. Barbarian takes 2D4 damage."],
   ["Barbarian", "Break the Line", "Barbarian's attacks and abilities ignore Taunt and deflections."],
@@ -73,9 +73,11 @@ const IN_PLAY = [
   ["Medic", "Emergency Heal", "At the end of Medic's turn, heal the lowest-HP ally for 1D4 per Med Bot."],
   ["Hoarder", "Offer Bribe", "Deal 1D4 damage. The target can't use its ability on Hoarder until Hoarder's next turn."],
   ["Hoarder", "Collect Weapons", "When any hero is defeated, Hoarder adds its basic attack dice to its own."],
+  ["Hacker", "Hack", "Take control of the enemy hero. It can't attack itself."],
+  ["Hacker", "System Failure", "When Hacker dies, its killer loses its special."],
 ];
 
-// Spec "Switched-off heroes" (33)
+// Spec "Switched-off heroes" (31)
 const SWITCHED_OFF = [
   ["Bard", "Song of Valor", "Deal 1D4 damage. The ally to Bard's right has advantage on its next ability."],
   ["Bard", "Encore", "Once per round, when an ally misses with an attack or ability, it rerolls."],
@@ -88,8 +90,6 @@ const SWITCHED_OFF = [
   ["Venom", "System Failure", "At the start of Venom's turn, give a random enemy 1D4 Poison stacks per Poisonous Plant."],
   ["Knight", "Iron Will", "Deal 1D6 damage. If all of Knight's allies have fallen, deal an extra 1D6 damage."],
   ["Knight", "Tank Buster", "Knight's attacks have advantage against enemies with more Defense than Knight."],
-  ["Hacker", "Hack", "Choose an enemy and take an extra turn as that enemy. It can't attack itself."],
-  ["Hacker", "System Failure", "When Hacker dies, its killer loses its special."],
   ["Shadow", "Surprise Attack", "Deal 1D4 damage. If Shadow has never hit this target, deal an extra 1D4 damage."],
   ["Shadow", "Shadow Form", "Enemies Shadow hasn't damaged have disadvantage on attacks and abilities against Shadow."],
   ["Guardian", "Revenge", "Deal 1D4 damage. If the target attacked Guardian this round, deal an extra 1D6 damage."],
@@ -141,8 +141,8 @@ const allCards = () => HEROES.flatMap(h => cardsOf(h).map(card => ({ hero: h.nam
 describe('card texts', () => {
   test('every card text in the spec matches heros.json', () => {
     const rows = [...IN_PLAY, ...SWITCHED_OFF, ...UNCHANGED];
-    assert.equal(IN_PLAY.length, 64);
-    assert.equal(SWITCHED_OFF.length, 33);
+    assert.equal(IN_PLAY.length, 66);
+    assert.equal(SWITCHED_OFF.length, 31);
     assert.equal(UNCHANGED.length, 19);
     for (const [heroName, cardName, text] of rows) {
       const h = HEROES.find(x => x.name === heroName);

@@ -1676,15 +1676,15 @@
   },
   {
     "name": "Hacker",
-    "HP": 13,
+    "HP": 14,
     "Defense": 4,
-    "Accuracy": "+0",
+    "Accuracy": "+3",
     "BasicAttack": "1D4",
     "Ability": [
       {
-        "category": "utility",
+        "category": "control",
         "name": "Hack",
-        "description": "Choose an enemy and take an extra turn as that enemy. It can't attack itself.",
+        "description": "Take control of the enemy hero. It can't attack itself.",
         "target_type": "single_target",
         "primary_effects": [
           {
