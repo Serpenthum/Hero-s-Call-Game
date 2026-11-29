@@ -7081,68 +7081,38 @@ class GameManager {
     return filteredResults;
   }
 
+  // Chrono Shift: Timekeeper does not roll. The chosen ally uses its ability on the focus and makes
+  // every roll itself, with its own accuracy, exactly as if it had used the ability on its own turn.
   processTimekeeperAbility(ability, caster, primaryTarget, casterPlayer, opponent, game, allyTarget) {
     const results = [];
-    console.log(`🕐 Processing Timekeeper ability: ${ability.name}, allyTarget: ${allyTarget || 'none'}`);
-    
-    // Step 1: Timekeeper must first hit with Chrono Shift before commanding an ally
-    // Use Timekeeper's modified accuracy to include the +2 accuracy bonus
-    const advantageDisadvantageForAbility = this.hasAdvantageDisadvantage(caster, primaryTarget, true, game);
-    const chronoShiftAttackRoll = calculateAttackRoll(caster.modifiedAccuracy, advantageDisadvantageForAbility.advantage, advantageDisadvantageForAbility.disadvantage, caster);
-    const abilityHit = chronoShiftAttackRoll.total >= calculateEffectiveDefense(primaryTarget);
-    
-    const rollText = chronoShiftAttackRoll.advantageInfo 
-      ? `${chronoShiftAttackRoll.advantageInfo.roll1} and ${chronoShiftAttackRoll.advantageInfo.roll2} (${chronoShiftAttackRoll.advantageInfo.type}, chose ${chronoShiftAttackRoll.advantageInfo.chosen})`
-      : chronoShiftAttackRoll.roll;
-    debugLog(` Timekeeper Chrono Shift attack roll: ${rollText}+${caster.modifiedAccuracy} = ${chronoShiftAttackRoll.total} vs Defense ${calculateEffectiveDefense(primaryTarget)} → ${abilityHit ? 'HIT' : 'MISS'}`);
-    
-    // Create a single comprehensive log entry for Chrono Shift
-    const chronoShiftLogEntry = this.createSpecialLogEntry(
-      caster,
-      ability.name,
-      { target: primaryTarget.name, initialRoll: true },
-      chronoShiftAttackRoll,
-      [] // No effects yet, just the initial roll
-    );
-    results.push(chronoShiftLogEntry);
-    
-    // Step 2: Only proceed with ally command if Chrono Shift hit the target
-    if (!abilityHit) {
-      // Chrono Shift missed - no command happens
-      return results;
-    }
-    
-    // If no ally target specified yet, this is the initial roll - ally selection happens in frontend
+
+    // No ally named yet: the ally is picked in the frontend
     if (!allyTarget) {
       results.push({
         type: 'chrono_shift_hit',
         caster: caster.name,
-        message: `${caster.name}'s ${ability.name} hit ${primaryTarget.name}! Now select an ally to command.`,
+        message: `${caster.name} used ${ability.name}! Now select an ally to command.`,
         target: primaryTarget.name,
         needsAllySelection: true
       });
       return results;
     }
-    
-    // Step 3: Execute ally's ability
-    // Find the ally to command
+
     const allyToCommand = this.findAllyHeroByName(game, caster, allyTarget);
-    
     if (!allyToCommand) {
-      results.push({
-        type: 'error',
-        message: 'Invalid ally selection for Chrono Shift'
-      });
+      results.push({ type: 'error', message: 'Invalid ally selection for Chrono Shift' });
       return results;
     }
-    
-    // Get the ally's abilities
+
     const allyAbilities = allyToCommand.Ability;
     if (!allyAbilities || allyAbilities.length === 0) {
-      results.push({
-        type: 'error',
-        message: `${allyToCommand.name} has no abilities to copy`
-      });
+      results.push({ type: 'error', message: `${allyToCommand.name} has no abilities to copy` });
+      return results;
+    }
+
+    // Prevent infinite recursion by blocking Timekeeper from commanding another Timekeeper
+    if (allyToCommand.name === 'Timekeeper') {
+      results.push({ type: 'error', message: 'Timekeeper cannot command another Timekeeper to avoid paradoxes!' });
       return results;
     }
 
@@ -7166,93 +7136,20 @@ class GameManager {
       return results;
     }
 
-    // Single ability - use existing logic
     const allyAbility = allyAbilities[0];
-    
-    // Execute the ally's ability 
-    // Check if the ally's ability is multi-target and handle accordingly
-    const isAOEAbility = allyAbility.target_type === 'all_enemies' || 
-                        (allyAbility.primary_effects && allyAbility.primary_effects.some(effect => effect.target === 'all_enemies'));
-    const isMultiTargetAbility = allyAbility.target_type === 'multi_target' || allyAbility.category === 'multi_target_damage';
-    
-    // The ally automatically succeeds and inherits crit status from Timekeeper's roll
-    const timekeeperCrit = chronoShiftAttackRoll.isCritical;
-    
-    // Prevent infinite recursion by blocking Timekeeper from commanding another Timekeeper
-    if (allyToCommand.name === 'Timekeeper') {
-      results.push({
-        type: 'error',
-        message: 'Timekeeper cannot command another Timekeeper to avoid paradoxes!'
-      });
+    const commandResults = this.runCommandedAbility(caster, allyToCommand, allyAbility, primaryTarget, casterPlayer, opponent, game);
+    if (!commandResults) {
+      results.push({ type: 'error', message: 'No valid targets for AOE ability' });
       return results;
     }
-    
-    // Create a special context for the commanded ability
-    const commandContext = {
-      isCommandedByTimekeeper: true,
-      timekeeperCrit: timekeeperCrit,
-      autoHit: true,
-      commandingHero: caster.name,
-      timekeeperAccuracy: caster.modifiedAccuracy, // Pass Timekeeper's current accuracy
-      preventRecursion: true // Prevent further command abilities
-    };
-    
-    let commandResults = [];
-    
-    if (isAOEAbility) {
-      // For AOE abilities like Wizard's Fireball, target all enemies
-      const allEnemyTargets = opponent.team.filter(h => h.currentHP > 0);
-      
-      if (allEnemyTargets.length === 0) {
-        results.push({
-          type: 'error',
-          message: 'No valid targets for AOE ability'
-        });
-        return results;
-      }
-      
-      debugLog(` ${allyToCommand.name} uses ${allyAbility.name} (commanded by ${caster.name}) against all enemies: ${allEnemyTargets.map(h => h.name).join(', ')}`);
-      
-      // Process the ability for each enemy target with Timekeeper's roll
-      for (const target of allEnemyTargets) {
-        const singleTargetResults = this.processAbilityEffects(allyAbility, allyToCommand, target, casterPlayer, opponent, game, null, null, caster, commandContext);
-        commandResults.push(...singleTargetResults);
-      }
-    } else if (isMultiTargetAbility) {
-      // For multi-target abilities like Fighter's Cleave, target primary + adjacent
-      const allTargets = [primaryTarget];
-      
-      // Check for adjacent targets based on the ability effects
-      for (const effect of allyAbility.primary_effects || []) {
-        if (effect.target === 'adjacent_enemy') {
-          const adjacentTarget = this.resolveEffectTarget(effect, primaryTarget, allyToCommand, casterPlayer, opponent, game, null);
-          if (adjacentTarget && !allTargets.includes(adjacentTarget)) {
-            allTargets.push(adjacentTarget);
-          }
-        }
-      }
-      
-      debugLog(` ${allyToCommand.name} uses ${allyAbility.name} (commanded by ${caster.name}) against: ${allTargets.map(h => h.name).join(', ')}`);
-      
-      // Process each target with Timekeeper's roll
-      for (const target of allTargets) {
-        const singleTargetResults = this.processAbilityEffects(allyAbility, allyToCommand, target, casterPlayer, opponent, game, target, null, caster, commandContext);
-        commandResults.push(...singleTargetResults);
-      }
-    } else {
-      // Single target ability - use existing logic
-      debugLog(` ${allyToCommand.name} uses ${allyAbility.name} (commanded by ${caster.name}) against ${primaryTarget.name}`);
-      commandResults = this.processAbilityEffects(allyAbility, allyToCommand, primaryTarget, casterPlayer, opponent, game, null, null, caster, commandContext);
-    }
-    
-    // Modify the results to show they came from the ally but were commanded by Timekeeper
+
+    // Mark the results as the ally's, made on Timekeeper's order
     commandResults.forEach(result => {
       if (result.caster === allyToCommand.name) {
-        // Update the message to show it was commanded
         if (result.message) {
           result.message = result.message.replace(
             `${allyToCommand.name} used ${allyAbility.name}`,
-            `${allyToCommand.name} used ${allyAbility.name} (Commanded by ${caster.name} - Auto-hit)`
+            `${allyToCommand.name} used ${allyAbility.name} (Commanded by ${caster.name})`
           );
         }
         result.commandedBy = caster.name;
@@ -7260,11 +7157,9 @@ class GameManager {
       }
     });
     noteSound(game, this.commandSoundNote(allyToCommand, casterPlayer, allyAbility, commandResults));
-    
-    results.push(...commandResults);
-    
-    // Return filtered results to avoid duplicates (comprehensive logging handled by main processAbilityEffects)  
-    const filteredResults = results.filter(result => 
+
+    // Keep the entries the log and the client read (comprehensive logging is done by processAbilityEffects)
+    return commandResults.filter(result =>
       result.type === 'ability_comprehensive' ||
       result.type === 'attack_roll' ||
       result.type === 'ability_activation' ||
@@ -7274,8 +7169,44 @@ class GameManager {
       result.type === 'miss' ||
       result.type === 'error'
     );
-    
-    return filteredResults;
+  }
+
+  // An ally uses its ability on Timekeeper's order: the same targets and the same separate rolls as on its
+  // own turn (one per enemy for hit-all abilities, one for the target and one for its neighbour for
+  // Cleave / Thunderclap / Charged Fist). Haste applies like on any ability. Null when there is no one to hit.
+  runCommandedAbility(caster, ally, allyAbility, primaryTarget, casterPlayer, opponent, game) {
+    const isAOEAbility = allyAbility.target_type === 'all_enemies' ||
+                        (allyAbility.primary_effects && allyAbility.primary_effects.some(effect => effect.target === 'all_enemies'));
+    const isMultiTargetAbility = allyAbility.target_type === 'multi_target' || allyAbility.category === 'multi_target_damage';
+    const commandContext = {
+      isCommandedByTimekeeper: true,
+      commandingHero: caster.name,
+      preventRecursion: true
+    };
+    const commandResults = [];
+
+    if (isAOEAbility) {
+      const allEnemyTargets = opponent.team.filter(h => h.currentHP > 0);
+      if (allEnemyTargets.length === 0) return null;
+      for (const target of allEnemyTargets) {
+        commandResults.push(...this.processAbilityEffects(allyAbility, ally, target, casterPlayer, opponent, game, null, null, null, commandContext));
+      }
+    } else if (isMultiTargetAbility) {
+      const allTargets = [primaryTarget];
+      for (const effect of allyAbility.primary_effects || []) {
+        if (effect.target === 'adjacent_enemy' || effect.target === 'adjacent_enemy_left' || effect.target === 'adjacent_enemy_right') {
+          const adjacentTarget = this.resolveEffectTarget(effect, primaryTarget, ally, casterPlayer, opponent, game, null);
+          if (adjacentTarget && !allTargets.includes(adjacentTarget)) allTargets.push(adjacentTarget);
+        }
+      }
+      for (const target of allTargets) {
+        commandResults.push(...this.processAbilityEffects(allyAbility, ally, target, casterPlayer, opponent, game, target, null, null, commandContext));
+      }
+    } else {
+      commandResults.push(...this.processAbilityEffects(allyAbility, ally, primaryTarget, casterPlayer, opponent, game, null, null, null, commandContext));
+    }
+    debugLog(` ${ally.name} uses ${allyAbility.name} (commanded by ${caster.name})`);
+    return commandResults;
   }
 
   // Sound note for an ally commanded to use an ability: hit and crit come from the ally's own results
@@ -7290,92 +7221,17 @@ class GameManager {
   }
 
   processTimekeeperSelectedAbility(ability, caster, primaryTarget, casterPlayer, opponent, game, allyToCommand, selectedAbilityIndex) {
-    const results = [];
-    console.log(`🕐 Processing Timekeeper selected ability: ${ability.name}, ally: ${allyToCommand.name}, selected ability index: ${selectedAbilityIndex}`);
-    
-    // Get the selected ability
     const selectedAbility = allyToCommand.Ability[selectedAbilityIndex];
-    
-    // Add the initial Timekeeper ability use message
-    results.push({
-      type: 'ability_use',
-      message: `${caster.name} used Chrono Shift, causing ${allyToCommand.name} to use ${selectedAbility.name}!`,
-      caster: caster.name,
-      ally: allyToCommand.name,
-      abilityName: selectedAbility.name
-    });
-    
-    console.log(`🕐 ${caster.name} activates ${allyToCommand.name}'s ${selectedAbility.name} (ally will roll with their own accuracy)`);
-    
-    // Execute the selected ability - the ally uses their own accuracy and rolls normally
-    const isAOEAbility = selectedAbility.target_type === 'all_enemies' || 
-                        (selectedAbility.primary_effects && selectedAbility.primary_effects.some(effect => effect.target === 'all_enemies'));
-    const isMultiTargetAbility = selectedAbility.target_type === 'multi_target' || selectedAbility.category === 'multi_target_damage';
-    
-    // Create a special context for the commanded ability
-    // The ally uses their own stats and rolls normally
-    const commandContext = {
-      isCommandedByTimekeeper: true,
-      commandingHero: caster.name,
-      preventRecursion: true
-    };
-    
-    let commandResults = [];
-    
-    if (isAOEAbility) {
-      // For AOE abilities like Wizard's Fireball, target all enemies
-      const allEnemyTargets = opponent.team.filter(h => h.currentHP > 0);
-      
-      if (allEnemyTargets.length === 0) {
-        results.push({
-          type: 'error',
-          message: 'No valid targets for AOE ability'
-        });
-        return results;
-      }
-      
-      debugLog(` ${allyToCommand.name} uses ${selectedAbility.name} (commanded by ${caster.name}) against all enemies: ${allEnemyTargets.map(h => h.name).join(', ')}`);
-      
-      // Process the ability for each enemy target with Timekeeper's roll
-      for (const target of allEnemyTargets) {
-        const singleTargetResults = this.processAbilityEffects(selectedAbility, allyToCommand, target, casterPlayer, opponent, game, null, null, caster, commandContext);
-        commandResults.push(...singleTargetResults);
-      }
-    } else if (isMultiTargetAbility) {
-      // For multi-target abilities like Fighter's Cleave, target primary + adjacent
-      const allTargets = [primaryTarget];
-      
-      // Check for adjacent targets based on the ability effects
-      for (const effect of selectedAbility.primary_effects || []) {
-        if (effect.target === 'adjacent_enemy') {
-          const adjacentTarget = this.resolveEffectTarget(effect, primaryTarget, allyToCommand, casterPlayer, opponent, game, null);
-          if (adjacentTarget && !allTargets.includes(adjacentTarget)) {
-            allTargets.push(adjacentTarget);
-          }
-        }
-      }
-      
-      debugLog(` ${allyToCommand.name} uses ${selectedAbility.name} (commanded by ${caster.name}) against: ${allTargets.map(h => h.name).join(', ')}`);
-      
-      // Process each target with Timekeeper's roll
-      for (const target of allTargets) {
-        const singleTargetResults = this.processAbilityEffects(selectedAbility, allyToCommand, target, casterPlayer, opponent, game, target, null, caster, commandContext);
-        commandResults.push(...singleTargetResults);
-      }
-    } else {
-      // Single target ability - use existing logic
-      debugLog(` ${allyToCommand.name} uses ${selectedAbility.name} (commanded by ${caster.name}) against ${primaryTarget.name}`);
-      commandResults = this.processAbilityEffects(selectedAbility, allyToCommand, primaryTarget, casterPlayer, opponent, game, null, null, null, commandContext);
+
+    // The ally uses its own accuracy and makes its own rolls
+    const commandResults = this.runCommandedAbility(caster, allyToCommand, selectedAbility, primaryTarget, casterPlayer, opponent, game);
+    if (!commandResults) {
+      return [{ type: 'error', message: 'No valid targets for AOE ability' }];
     }
-    
+
     noteSound(game, this.commandSoundNote(allyToCommand, casterPlayer, selectedAbility, commandResults));
 
-    // Filter command results to get comprehensive entries for the ally's ability
-    const commandComprehensiveEntries = commandResults.filter(result => 
-      result.type === 'ability_comprehensive'
-    );
-    
-    // Create a comprehensive log entry for Timekeeper using Chrono Shift
+    // Timekeeper's own entry first, then the ally's ability results
     const chronoShiftEntry = {
       type: 'ability_comprehensive',
       caster: caster.name,
@@ -7385,11 +7241,7 @@ class GameManager {
       hit: true, // Chrono Shift always succeeds
       isCritical: false
     };
-    
-    // Return Timekeeper's log first, then the ally's ability results
-    const finalResults = [chronoShiftEntry, ...commandComprehensiveEntries];
-    
-    return finalResults;
+    return [chronoShiftEntry, ...commandResults.filter(result => result.type === 'ability_comprehensive')];
   }
 
   processEngineerAbility(ability, caster, primaryTarget, casterPlayer, opponent, game) {

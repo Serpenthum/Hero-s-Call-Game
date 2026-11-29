@@ -127,7 +127,6 @@ function rollOf(piece, vs, roller = null) {
     reasons: info && Array.isArray(info.reasons) ? info.reasons.slice() : [],
     accBonuses: roller && Array.isArray(roller.accBuffs) ? roller.accBuffs.map(b => ({ source: b.source, value: b.value })) : []
   };
-  if (piece.isTimekeeperCommand) roll.auto = 'Auto-hit';
   return roll;
 }
 

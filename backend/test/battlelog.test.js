@@ -129,7 +129,44 @@ describe('abilities', () => {
     assert.equal(order.action, 'Chrono Shift');
     assert.equal(act.actor.name, 'Fighter');
     assert.equal(act.note, 'ordered by Timekeeper');
-    assert.equal(act.rows[0].roll.auto, 'Auto-hit');
+    assert.equal(act.rows[0].roll.auto, null, 'the ally really rolls: no Auto-hit label');
+    assert.equal(act.rows[0].roll.vs, 8, 'the roll shows the defense it had to beat');
+  });
+
+  test('Timekeeper never rolls for Chrono Shift: only the ordered ally does', () => {
+    const { rig } = require('../utils');
+    const game = startBattle(gm, ['Timekeeper', 'Cleric', 'Wizard'], FOES);
+    setD20(2); // a roll Timekeeper used to miss with
+    const before = rig.rolls;
+    ability('p0', 'Swordsman', 0, 'Wizard');
+    assert.equal(rig.rolls - before, 3, 'Fireball rolls once per enemy and nothing else rolls');
+    const [order, act] = game.log;
+    assert.equal(order.action, 'Chrono Shift');
+    assert.ok(order.rows.every(r => !r.roll), 'no roll on Timekeeper');
+    assert.equal(act.actor.name, 'Wizard');
+    assert.equal(act.rows.length, 3);
+    assert.ok(act.rows.every(r => r.outcome === 'miss' && r.roll.d20 === 2));
+  });
+
+  test('ordered Cleave, Thunderclap and Charged Fist also roll against the neighbour', () => {
+    for (const [ally, neighbour] of [['Fighter', 'Fighter'], ['Elementalist', 'Brawler'], ['Mech', 'Fighter']]) {
+      const game = startBattle(gm, ['Timekeeper', 'Cleric', ally], FOES);
+      ability('p0', 'Swordsman', 0, ally);
+      const act = game.log[1];
+      assert.equal(act.actor.name, ally);
+      assert.deepEqual(act.rows.map(r => r.target.name), ['Swordsman', neighbour], ally);
+      assert.ok(act.rows.every(r => r.roll && r.outcome === 'hit'), ally);
+    }
+  });
+
+  test('Haste gives an ordered ally next to Timekeeper advantage, with one ability or several', () => {
+    for (const ally of ['Fighter', 'Blood Hunter']) {
+      const game = startBattle(gm, ['Timekeeper', ally, 'Cleric'], FOES);
+      ability('p0', 'Swordsman', 0, ally);
+      if (game.players[0].pendingChronoPick) gm.useTimekeeperSelectedAbility('p0', 'Swordsman', ally, 0);
+      const act = game.log.find(e => e.actor.name === ally);
+      assert.equal(act.rows[0].roll.adv, 'advantage', ally);
+    }
   });
 });
 

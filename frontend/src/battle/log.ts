@@ -14,7 +14,7 @@ export interface LogRoll {
   adv: 'advantage' | 'disadvantage' | null;
   rolls: [number, number] | null;
   why: string | null; // the special that gave advantage or widened the crit range
-  auto: string | null; // 'Auto-hit', 'Ace Up The Sleeve'
+  auto: string | null; // 'Ace Up The Sleeve'
 }
 
 export type LogTone = 'poison' | 'bad' | 'good' | 'buff' | 'defense';
