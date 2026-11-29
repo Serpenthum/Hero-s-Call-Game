@@ -114,9 +114,8 @@ function calculateAttackRoll(accuracy, advantage = false, disadvantage = false, 
   
   // Check for modified crit range (like Swordsman's Critical Strikes)
   let critThreshold = 20;
-  if (caster && caster.Special) {
-    const specials = Array.isArray(caster.Special) ? caster.Special : [caster.Special];
-    for (const special of specials) {
+  if (caster) {
+    for (const special of specialsOf(caster)) {
       if (special.effects) {
         for (const effect of special.effects) {
           if (effect.type === 'modify_crit_range' && effect.min_roll) {
@@ -457,13 +456,24 @@ function canUseBasicAttack(hero) {
   return hero.BasicAttack !== '—' && hero.BasicAttack !== '';
 }
 
+// The one gate for specials. Every read of a hero's Special (in gameManager.js and here) goes through
+// specialsOf, so a special lost to Hacker's System Failure (hero.specialLost, set by loseSpecial) is off
+// everywhere at once. Returns the specials as an array, [] when the hero has none or has lost it.
+// includeLost: only for an effect David ruled keeps working after the loss (Arcane Archer's existing marks
+// keep their bonus); never use it to decide whether a special triggers.
+function specialsOf(hero, { includeLost = false } = {}) {
+  if (!hero || !hero.Special) return [];
+  if (hero.specialLost && !includeLost) return [];
+  return (Array.isArray(hero.Special) ? hero.Special : [hero.Special]).filter(Boolean);
+}
+
+// True when the hero has a special and has not lost it
+function isSpecialOn(hero) {
+  return specialsOf(hero).length > 0;
+}
+
 function hasSpecialEffect(hero, effectName) {
-  if (!hero.Special) return false;
-  
-  // Handle both array and object formats
-  const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
-  
-  return specials.some(special => 
+  return specialsOf(hero).some(special => 
     special.effects?.some(effect => 
       effect.effect === effectName || effect.type === effectName
     )
@@ -509,5 +519,7 @@ module.exports = {
   getTargetableEnemies,
   canUseBasicAttack,
   hasSpecialEffect,
+  specialsOf,
+  isSpecialOn,
   calculateEffectiveDefense
 };

@@ -19,6 +19,8 @@ const {
   rollDiceString,
   applyStatusEffect,
   hasSpecialEffect,
+  specialsOf,
+  isSpecialOn,
   processEndOfTurn,
   calculateEffectiveDefense,
   rollNote
@@ -1324,7 +1326,7 @@ class GameManager {
         if (sourceHero.currentHP <= 0) return; // Dead heroes don't provide buffs (except permanent ones)
         
         // Handle Special being either an array or a single object
-        const specials = Array.isArray(sourceHero.Special) ? sourceHero.Special : [sourceHero.Special];
+        const specials = specialsOf(sourceHero);
         
         specials.forEach(special => {
           if (!special || !special.effects) return; // Skip if no special or no effects
@@ -1361,7 +1363,7 @@ class GameManager {
       player.team.forEach(sourceHero => {
         if (sourceHero.currentHP <= 0) return; // Dead heroes don't provide buffs
         
-        const specials = Array.isArray(sourceHero.Special) ? sourceHero.Special : [sourceHero.Special];
+        const specials = specialsOf(sourceHero);
         
         specials.forEach(special => {
           if (!special || !special.effects) return;
@@ -1823,29 +1825,6 @@ class GameManager {
     }
   }
 
-  // Helper method to check if a hero has a specific special effect
-  hasSpecialEffect(hero, effectName) {
-    if (!hero.Special) return false;
-    
-    const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
-    
-    return specials.some(special => {
-      if (!special.effects) return false;
-      return special.effects.some(effect => {
-        switch (effectName) {
-          case 'disable_basic_attack':
-            return effect.type === 'disable_basic_attack';
-          case 'use_twice_per_turn':
-            return effect.type === 'modify_ability_usage' && effect.effect === 'use_twice_per_turn';
-          case 'attack_twice':
-            return effect.type === 'modify_attack_frequency' && effect.effect === 'attack_twice';
-          default:
-            return false;
-        }
-      });
-    });
-  }
-
   // Check if an attack should have advantage/disadvantage based on hero abilities and status effects
   hasAdvantageDisadvantage(attacker, target = null, isAbility = false, game = null, excludeAdvantageFrom = null) {
     let advantageCount = 0;
@@ -1854,7 +1833,7 @@ class GameManager {
     const disadvantageReasons = [];
 
     // Handle Special being either an array or a single object
-    const specials = Array.isArray(attacker.Special) ? attacker.Special : [attacker.Special];
+    const specials = specialsOf(attacker);
     
     specials.forEach(special => {
       if (!special || !special.effects) return;
@@ -1973,7 +1952,7 @@ class GameManager {
       debugLog(` Same player? ${silencerPlayer === attackerPlayer}`);
       
       if (silencerPlayer && attackerPlayer && silencerPlayer !== attackerPlayer) {
-        const silencerSpecial = Array.isArray(target.Special) ? target.Special : [target.Special];
+        const silencerSpecial = specialsOf(target);
         for (const special of silencerSpecial) {
           if (special && special.name === 'Anti-Magic Field') {
             debugLog(` Anti-Magic Field activated: ${attacker.name} has disadvantage against ${target.name}`);
@@ -2005,7 +1984,7 @@ class GameManager {
               }
               
               // Check if adjacent ally has team aura that grants advantage
-              const allySpecials = Array.isArray(adjacentAlly.Special) ? adjacentAlly.Special : [adjacentAlly.Special];
+              const allySpecials = specialsOf(adjacentAlly);
               allySpecials.forEach(special => {
                 if (special && special.category === 'team_aura' && special.effects) {
                   special.effects.forEach(effect => {
@@ -2139,8 +2118,8 @@ class GameManager {
     }
     
     // Check for death trigger effects (like Bomber's Self Destruct)
-    if (deadHero.Special && killer && deathCause !== 'poison') {
-      const specials = Array.isArray(deadHero.Special) ? deadHero.Special : [deadHero.Special];
+    if (isSpecialOn(deadHero) && killer && deathCause !== 'poison') {
+      const specials = specialsOf(deadHero);
       
       for (const special of specials) {
         if (special.trigger === 'on_death') {
@@ -2207,8 +2186,8 @@ class GameManager {
     if (deadHeroTeam) {
       // Check for Champion's Last Stand scaling
       deadHeroTeam.forEach(hero => {
-        if (hero.currentHP > 0 && hero.Special && hero.name !== deadHero.name) {
-          const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
+        if (hero.currentHP > 0 && isSpecialOn(hero) && hero.name !== deadHero.name) {
+          const specials = specialsOf(hero);
           const lastStandSpecial = specials.find(special => 
             special.name === 'Last Stand' && special.scale_with === 'fallen_allies'
           );
@@ -2247,8 +2226,8 @@ class GameManager {
       debugLog(` Checking for Hoarder in same team as ${deadHero.name}...`);
       deadHeroTeam.forEach(hero => {
         console.log(`  🔍 Checking ${hero.name}: alive=${hero.currentHP > 0}, isHoarder=${hero.name === 'Hoarder'}`);
-        if (hero.currentHP > 0 && hero.name === 'Hoarder' && hero.Special) {
-          const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
+        if (hero.currentHP > 0 && hero.name === 'Hoarder' && isSpecialOn(hero)) {
+          const specials = specialsOf(hero);
           const collectWeaponsSpecial = specials.find(special => 
             special.name === 'Collect Weapons' && special.trigger === 'on_any_death'
           );
@@ -2309,8 +2288,8 @@ class GameManager {
           console.log(`    - Hoarder !== deadHero: ${hero !== deadHero}`);
           console.log(`    - Not in same team: ${!deadHeroTeam.includes(hero)}`);
         }
-        if (hero.currentHP > 0 && hero.name === 'Hoarder' && hero.Special) {
-          const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
+        if (hero.currentHP > 0 && hero.name === 'Hoarder' && isSpecialOn(hero)) {
+          const specials = specialsOf(hero);
           const collectWeaponsSpecial = specials.find(special => 
             special.name === 'Collect Weapons' && special.trigger === 'on_any_death'
           );
@@ -3986,8 +3965,8 @@ class GameManager {
     }
     
     // Check for Twin Spell (Sorcerer's special ability)
-    const specials = Array.isArray(caster.Special) ? caster.Special : [caster.Special];
-    const hasTwinSpell = caster.Special && specials.some(special => 
+    const specials = specialsOf(caster);
+    const hasTwinSpell = specials.some(special => 
       special && special.name === 'Twin Spell' && 
       special.trigger === 'on_ability_hit' &&
       special.effects && special.effects.some(effect => effect.type === 'conditional_repeat_cast')
@@ -4319,9 +4298,9 @@ class GameManager {
   
   processHitConfirmedTriggers(game, caster, target, actionType) {
     // Process triggers that activate when the caster successfully hits with an attack or ability
-    if (!caster.Special) return;
+    if (!isSpecialOn(caster)) return;
     
-    const specials = Array.isArray(caster.Special) ? caster.Special : [caster.Special];
+    const specials = specialsOf(caster);
     
     for (const special of specials) {
       if (special.trigger === 'on_self_hit_confirmed' && special.effects) {
@@ -4449,9 +4428,9 @@ class GameManager {
 
   // Check if a hero has a conditional effect that's currently active
   hasConditionalEffect(hero, effectType) {
-    if (!hero || !hero.Special || !hero.conditionalEffects) return false;
+    if (!hero || !isSpecialOn(hero) || !hero.conditionalEffects) return false;
 
-    const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
+    const specials = specialsOf(hero);
     
     for (const special of specials) {
       // Check if this special is currently active
@@ -4468,9 +4447,9 @@ class GameManager {
 
   // Check if a hero has a passive modifier (like ignore_taunt)
   hasPassiveModifier(hero, modifierType) {
-    if (!hero || !hero.Special) return false;
+    if (!hero || !isSpecialOn(hero)) return false;
 
-    const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
+    const specials = specialsOf(hero);
     
     for (const special of specials) {
       if (special.effects) {
@@ -4484,25 +4463,10 @@ class GameManager {
     return false;
   }
 
-  // Check if hero has a specific special effect
-  hasSpecialEffect(hero, effectName) {
-    if (!hero.Special) return false;
-    
-    // Handle both array and object formats
-    const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
-    
-    return specials.some(special => 
-      special.effects?.some(effect => 
-        effect.effect === effectName || effect.type === effectName
-      )
-    );
-  }
-
-  // Helper method to check if hero has a special effect
+  // Helper method to check if hero has a special effect (the only copy: two dead ones with the same name, which
+  // this later method overrode, were removed)
   hasSpecialEffect(hero, effectType) {
-    if (!hero.Special) return false;
-    
-    const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
+    const specials = specialsOf(hero);
     
     return specials.some(special => {
       if (!special.effects) return false;
@@ -4531,9 +4495,9 @@ class GameManager {
       });
     }
     
-    if (!hero || !hero.Special) return;
+    if (!hero || !isSpecialOn(hero)) return;
     
-    const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
+    const specials = specialsOf(hero);
     
     for (const special of specials) {
       if (special.trigger === 'owner_turn_start') {
@@ -4599,9 +4563,9 @@ class GameManager {
 
   // Function to check and update HP-based conditional abilities
   checkHPConditions(game, hero) {
-    if (!hero || !hero.Special || hero.currentHP <= 0) return;
+    if (!hero || !isSpecialOn(hero) || hero.currentHP <= 0) return;
 
-    const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
+    const specials = specialsOf(hero);
     let conditionsChanged = false;
 
     for (const special of specials) {
@@ -4976,7 +4940,7 @@ class GameManager {
     const paladins = defendingPlayer.team.filter(hero => {
       if (hero.name !== 'Paladin' || hero.currentHP <= 0) return false;
       
-      const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
+      const specials = specialsOf(hero);
       return specials.some(special => special.name === 'Shield of Faith');
     });
     
@@ -5071,14 +5035,15 @@ class GameManager {
     const player = currentTurnInfo.player;
     const currentHero = currentTurnInfo.hero;
     
-    if (!currentHero || !currentHero.Special) {
+    if (currentHero?.specialLost) {
+      return { success: false, error: `${currentHero.name} lost its special to System Failure` };
+    }
+    if (!currentHero || !isSpecialOn(currentHero)) {
       return { success: false, error: 'Hero has no special ability' };
     }
 
     // Check if the special is an activated type
-    const special = Array.isArray(currentHero.Special) 
-      ? currentHero.Special.find(s => s.category === 'activated_aoe' || s.category === 'activated_aoe_heal')
-      : (currentHero.Special.category === 'activated_aoe' || currentHero.Special.category === 'activated_aoe_heal' ? currentHero.Special : null);
+    const special = specialsOf(currentHero).find(s => s.category === 'activated_aoe' || s.category === 'activated_aoe_heal') || null;
     
     if (!special) {
       return { success: false, error: 'Special ability is not manually activatable' };
@@ -5395,8 +5360,8 @@ class GameManager {
   }
 
   canHeroActivateSpecial(hero) {
-    if (!hero.Special || hero.permanentDisables?.special) return false;
-    const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
+    if (!isSpecialOn(hero) || hero.permanentDisables?.special) return false;
+    const specials = specialsOf(hero);
     return specials.some(s => s.category === 'activated_aoe' || s.category === 'activated_aoe_heal');
   }
 
@@ -5433,9 +5398,7 @@ class GameManager {
       
       // Druid Healing Word special: Heal lowest health ally at end of turn
       if (currentTurnInfo.hero.name === 'Druid' && currentTurnInfo.hero.currentHP > 0) {
-        const druidSpecial = Array.isArray(currentTurnInfo.hero.Special) 
-          ? currentTurnInfo.hero.Special.find(s => s.name === 'Healing Word' && s.trigger === 'end_of_turn')
-          : (currentTurnInfo.hero.Special?.name === 'Healing Word' && currentTurnInfo.hero.Special?.trigger === 'end_of_turn' ? currentTurnInfo.hero.Special : null);
+        const druidSpecial = specialsOf(currentTurnInfo.hero).find(s => s.name === 'Healing Word' && s.trigger === 'end_of_turn') || null;
         
         if (druidSpecial) {
           // Debug logging
@@ -5574,8 +5537,8 @@ class GameManager {
 
       // Pyromancer Endless Burn: Pyromancer and all enemies take one shared damage roll at end of its turn
       const endTurnHero = currentTurnInfo.hero;
-      if (endTurnHero.currentHP > 0 && !endTurnHero.permanentDisables?.special && endTurnHero.Special) {
-        const endTurnSpecials = Array.isArray(endTurnHero.Special) ? endTurnHero.Special : [endTurnHero.Special];
+      if (endTurnHero.currentHP > 0 && !endTurnHero.permanentDisables?.special && isSpecialOn(endTurnHero)) {
+        const endTurnSpecials = specialsOf(endTurnHero);
         const burnSpecial = endTurnSpecials.find(s => s.trigger === 'owner_turn_end' &&
           s.effects?.some(e => e.type === 'damage' && e.target === 'all_enemies'));
         
@@ -6411,9 +6374,9 @@ class GameManager {
     const results = [];
     
     // Check if the defender has any counter-attack abilities
-    if (!defender.Special || defender.currentHP <= 0) return results;
+    if (!isSpecialOn(defender) || defender.currentHP <= 0) return results;
 
-    const specials = Array.isArray(defender.Special) ? defender.Special : [defender.Special];
+    const specials = specialsOf(defender);
     
     for (const special of specials) {
       if (special.trigger === trigger) {
@@ -6468,11 +6431,11 @@ class GameManager {
 
   processDamageReductionSpecials(game, target, attacker, damage) {
     // Check if target has any damage reduction/negation effects (like Wizard's Arcane Shield)
-    if (!target.Special || target.currentHP <= 0 || damage <= 0) {
+    if (!isSpecialOn(target) || target.currentHP <= 0 || damage <= 0) {
       return { finalDamage: damage, specialEffects: [] };
     }
 
-    const specials = Array.isArray(target.Special) ? target.Special : [target.Special];
+    const specials = specialsOf(target);
     const specialLogEntries = [];
     let finalDamage = damage;
     
@@ -6559,9 +6522,9 @@ class GameManager {
 
   processAfterDamageEffects(game, target, attacker, damage) {
     // Check if target has any after-damage effects (like Ninja's Vanish)
-    if (!target.Special || target.currentHP <= 0 || damage <= 0) return [];
+    if (!isSpecialOn(target) || target.currentHP <= 0 || damage <= 0) return [];
 
-    const specials = Array.isArray(target.Special) ? target.Special : [target.Special];
+    const specials = specialsOf(target);
     const specialLogEntries = [];
     
     for (const special of specials) {
@@ -6627,9 +6590,9 @@ class GameManager {
 
   processOnTakeDamageEffects(game, target, attacker, damage) {
     // Process on_take_damage triggers (like Shroomguard's Poison Aura)
-    if (!target.Special || target.currentHP <= 0 || damage <= 0) return [];
+    if (!isSpecialOn(target) || target.currentHP <= 0 || damage <= 0) return [];
 
-    const specials = Array.isArray(target.Special) ? target.Special : [target.Special];
+    const specials = specialsOf(target);
     const specialLogEntries = [];
     
     for (const special of specials) {
@@ -6700,15 +6663,16 @@ class GameManager {
     return specialLogEntries;
   }
 
-  // Arcane Archer's Arcane Arrows: bonus damage against enemies the owner has already damaged
-  getArcaneArrowsSpecial(hero) {
-    if (!hero || !hero.Special) return null;
-    const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
-    return specials.find(s => s && s.condition === 'target_previously_damaged_by_owner') || null;
+  // Arcane Archer's Arcane Arrows: bonus damage against enemies the owner has already damaged.
+  // includeLost: David ruled that marks made before the special was lost stay and keep their bonus (like
+  // Cavalier's Ride Down marks), so the bonus roll reads the special even when lost; recording new marks does not.
+  getArcaneArrowsSpecial(hero, { includeLost = false } = {}) {
+    if (!hero) return null;
+    return specialsOf(hero, { includeLost }).find(s => s && s.condition === 'target_previously_damaged_by_owner') || null;
   }
 
   rollArcaneArrowsBonus(attacker, target, isCritical = false) {
-    const special = this.getArcaneArrowsSpecial(attacker);
+    const special = this.getArcaneArrowsSpecial(attacker, { includeLost: true });
     const effect = special?.effects?.find(e => e.type === 'damage_modifier');
     if (!effect || !target || !attacker.damagedEnemies?.includes(target.name)) return 0;
     
@@ -7026,7 +6990,7 @@ class GameManager {
 
     debugLog(` Angel found! Resurrecting ${dyingHero.name}...`);
 
-    noteSound(game, { type: 'trigger', hero: angelHero, playerId: angelOwner.id, special: (angelHero.Special && angelHero.Special.name) || 'Resurrect' });
+    noteSound(game, { type: 'trigger', hero: angelHero, playerId: angelOwner.id, special: specialsOf(angelHero)[0]?.name || 'Resurrect' });
 
     // Mark Angel's resurrect as used
     if (!angelHero.statusEffects) angelHero.statusEffects = {};
@@ -9588,7 +9552,7 @@ Object.keys(LOGGED).forEach(method => {
         before = battleLog.snapshot(game);
         const kind = LOGGED[method];
         const slot = turn.player.team.indexOf(turn.hero);
-        const specials = Array.isArray(turn.hero.Special) ? turn.hero.Special : [turn.hero.Special];
+        const specials = specialsOf(turn.hero);
         const activated = specials.find(sp => sp && String(sp.category || '').startsWith('activated'));
         meta = {
           kind,
