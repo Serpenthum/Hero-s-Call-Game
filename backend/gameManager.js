@@ -5483,9 +5483,11 @@ class GameManager {
         const turretCount = currentTurnInfo.hero.statusEffects.turret_count;
         console.log(`🔧 ${currentTurnInfo.hero.name}'s ${turretCount} turret(s) activate at end of turn`);
         
-        // Get all alive enemies
+        // Get all alive enemies; a Bribed Engineer's Turrets never shoot the Hoarder that bribed it
+        // (with only that Hoarder left, the Turrets don't fire)
         const opponent = game.players.find(p => p.id !== currentTurnInfo.player.id);
-        const aliveEnemies = opponent.team.filter(hero => hero.currentHP > 0);
+        const aliveEnemies = opponent.team.filter(hero => hero.currentHP > 0 &&
+          !this.isBribeProtected(currentTurnInfo.hero, hero));
         
         if (aliveEnemies.length > 0) {
           // Each turret deals 1D4 damage to a random enemy

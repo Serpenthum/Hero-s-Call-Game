@@ -528,3 +528,35 @@ describe('blocked reactions', () => {
     assert.equal(shot.rows[0].taken, -3);
   });
 });
+
+describe('a Bribed Engineer', () => {
+  // The enemy Hoarder has bribed the Engineer (p0's first hero), which has one Turret
+  function bribedEngineer() {
+    const game = startBattle(gm, ['Engineer', 'Fighter', 'Swordsman'], ['Fighter', 'Hoarder', 'Brawler']);
+    const engineer = hero(game, 0, 'Engineer');
+    const hoarder = hero(game, 1, 'Hoarder');
+    engineer.statusEffects.turret_count = 1;
+    engineer.statusEffects.cannotTargetWithAbility = { owner: 'Hoarder', ownerId: hoarder.id, duration: 1, source: 'Hoarder' };
+    return { game, hoarder };
+  }
+
+  test('its Turrets shoot another enemy, never the Hoarder that bribed it', () => {
+    const { game, hoarder } = bribedEngineer();
+    const before = hoarder.currentHP;
+    gm.endTurn('p0'); // random 0.5 would pick the middle enemy, the Hoarder; it picks among the others
+    assert.equal(hoarder.currentHP, before);
+    const shot = game.log.find(e => e.action === 'Turret');
+    assert.ok(shot, 'the Turret fired');
+    assert.ok(shot.rows.every(r => !(r.target.side === 1 && r.target.slot === 1)), 'not at the Hoarder');
+  });
+
+  test('with only the Hoarder left its Turrets do not fire', () => {
+    const { game, hoarder } = bribedEngineer();
+    hero(game, 1, 'Fighter').currentHP = 0;
+    hero(game, 1, 'Brawler').currentHP = 0;
+    const before = hoarder.currentHP;
+    gm.endTurn('p0');
+    assert.equal(hoarder.currentHP, before);
+    assert.ok(!game.log.some(e => e.action === 'Turret'), 'no Turret row');
+  });
+});
