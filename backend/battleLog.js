@@ -24,6 +24,9 @@
 // entry { actionId: number | null (shared by the entries of one attack, ability or special; null on turn changes),
 // standing: [side 0, side 1] heroes above 0 HP after the action },
 // reaction row (Turret, Retaliation, Healing Word...) { taken: HP it really moved, signed }
+// Snapshot hero { specialOn: false once System Failure took its special (or it has none) }
+
+const { isSpecialOn } = require('./utils');
 
 const SUMMONS = {
   totem_count: { label: 'Totems', max: 3 },
@@ -44,6 +47,7 @@ function snapshot(game) {
         name: hero.name, side, slot,
         hp: hero.currentHP,
         maxHp: hero.HP,
+        specialOn: isSpecialOn(hero),
         def: hero.modifiedDefense !== undefined ? hero.modifiedDefense : (hero.Defense !== undefined ? hero.Defense : hero.AC),
         se: clone(hero.statusEffects) || {},
         scaling: clone(hero.scalingBuffs) || {},
@@ -232,7 +236,7 @@ function build(game, kind, before, result, meta) {
     const row = makeRow(k, { roll: rollOf(piece, B[k].def, roller) });
     const reported = piece.damage || 0;
     const healed = piece.healing || 0;
-    if (row.roll && actorBefore && actorBefore.name === 'Ace' && row.roll.d20 === 1 && piece.isCritical) {
+    if (row.roll && actorBefore && actorBefore.name === 'Ace' && actorBefore.specialOn !== false && row.roll.d20 === 1 && piece.isCritical) {
       row.roll.auto = 'Ace Up The Sleeve';
       row.roll.total = null;
     }

@@ -80,6 +80,26 @@ test('no .Special read outside specialsOf', () => {
   assert.deepEqual(offenders, [], `Read specials through specialsOf / isSpecialOn:\n${offenders.join('\n')}`);
 });
 
+test('name-keyed special sites check isSpecialOn', () => {
+  // Specials found by the hero's name rather than its data must ask the gate themselves
+  const src = stripComments(fs.readFileSync(path.join(__dirname, '..', 'gameManager.js'), 'utf8').replace(/\r\n/g, '\n'));
+  const NAME_KEYED = ['  tryMonkDeflect(', '  processAngelResurrection(', '  checkPaladinShieldOfFaith('];
+  for (const header of NAME_KEYED) {
+    const range = bodyRange(src, header);
+    assert.ok(range, `${header.trim()} exists`);
+    assert.ok(src.slice(...range).includes('isSpecialOn('), `${header.trim()} must call isSpecialOn`);
+  }
+  // Inline checks: each name test that switches a special on also asks isSpecialOn on the same line
+  const INLINE = [
+    /name === 'Ace' && isSpecialOn\(/g,
+    /name === 'Cavalier' && isSpecialOn\(/g,
+    /name === 'Sorcerer' && isSpecialOn\(/g,
+  ];
+  const bare = [/name === 'Ace' && attackRoll/, /name === 'Cavalier' && damage/, /name === 'Sorcerer' && player\.twinSpellActive/];
+  for (const re of bare) assert.ok(!re.test(src), `a name check without isSpecialOn: ${re}`);
+  for (const re of INLINE) assert.ok((src.match(re) || []).length > 0, `expected ${re}`);
+});
+
 test('Swordsman crits only on 20 once its special is lost', () => {
   const gm = makeManager();
   const swordsman = fresh(gm, 'Swordsman');

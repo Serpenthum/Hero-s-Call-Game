@@ -87,6 +87,9 @@ export interface Hero {
   resurrected?: boolean; // Flag for resurrection animation
   conditionalEffects?: { [specialName: string]: boolean }; // Low-HP specials now on (Frenzy, Desperate Blows)
   damagedEnemies?: string[]; // Arcane Archer: names of the enemies it has damaged
+  // Set by Hacker's System Failure: the special is off for the rest of the battle (by = Hacker's id). Read it
+  // through cards/specials.ts, never directly.
+  specialLost?: { by: string; special: string };
 }
 
 export interface StatusEffects {

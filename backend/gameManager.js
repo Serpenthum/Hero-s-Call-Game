@@ -1445,7 +1445,7 @@ class GameManager {
         }
         
         // Add Arcane Shield available status for Wizard
-        if (hero.name === 'Wizard' && hero.currentHP > 0) {
+        if (hero.name === 'Wizard' && hero.currentHP > 0 && isSpecialOn(hero)) {
           // Initialize Arcane Shield status if not already set
           if (!hero.statusEffects) hero.statusEffects = {};
           if (!hero.statusEffects.arcaneShieldUsed) {
@@ -1929,7 +1929,7 @@ class GameManager {
     });
 
     // Beast Tamer's Pack Tactics: Basic attacks (not abilities) have advantage while the beast is summoned
-    if (!isAbility && attacker.name === 'Beast Tamer' && attacker.statusEffects && attacker.statusEffects.beast_active) {
+    if (!isAbility && attacker.name === 'Beast Tamer' && isSpecialOn(attacker) && attacker.statusEffects && attacker.statusEffects.beast_active) {
       advantageCount++;
       advantageReasons.push('Pack Tactics (beast active)');
     }
@@ -1941,7 +1941,7 @@ class GameManager {
     }
 
     // Silencer's Anti-Magic Field: Enemies attacking Silencer have disadvantage on their ability rolls
-    if (isAbility && target && target.name === 'Silencer' && target.currentHP > 0 && game) {
+    if (isAbility && target && target.name === 'Silencer' && target.currentHP > 0 && isSpecialOn(target) && game) {
       // Check if attacker is an enemy of this Silencer (compare the heroes' actual owners, not names:
       // both players may have a Silencer)
       const silencerPlayer = this.getOwner(game, target);
@@ -2440,7 +2440,8 @@ class GameManager {
     const defendingPlayer = this.getOwner(game, target);
     if (!defendingPlayer || defendingPlayer.monkDeflectUsed) return null;
 
-    const monk = defendingPlayer.team.find(h => h.name === 'Monk' && h.currentHP > 0);
+    // A Monk that lost Deflect to System Failure can't deflect; with two Monks, the one whose special is on does
+    const monk = defendingPlayer.team.find(h => h.name === 'Monk' && h.currentHP > 0 && isSpecialOn(h));
     if (!monk || monk === attacker) return null;
     // Attackers like Barbarian's Break the Line ignore deflection
     if (this.hasPassiveModifier(attacker, 'ignore_deflect')) return null;
@@ -2556,7 +2557,7 @@ class GameManager {
     const attackRoll = calculateAttackRoll(currentHero.modifiedAccuracy, advantageDisadvantage.advantage, advantageDisadvantage.disadvantage, currentHero);
     
     // Check for Ace's "Ace Up The Sleeve" - convert roll of 1 to auto-hit crit
-    if (currentHero.name === 'Ace' && attackRoll.roll === 1) {
+    if (currentHero.name === 'Ace' && isSpecialOn(currentHero) && attackRoll.roll === 1) {
       console.log(`🃏 ${currentHero.name}'s Ace Up The Sleeve activated! Auto-hit critical!`);
       attackRoll.total = 999; // Guarantee hit
       attackRoll.displayTotal = 20; // Show as natural 20 for display purposes
@@ -2606,7 +2607,7 @@ class GameManager {
       
       // Cavalier's Ride Down: Apply debuff to enemies hit by Cavalier (basic attacks and abilities).
       // A hero Angel revived from this hit starts clean, so it gets none.
-      if (currentHero.name === 'Cavalier' && damage > 0 && !dealt.revived) {
+      if (currentHero.name === 'Cavalier' && isSpecialOn(currentHero) && damage > 0 && !dealt.revived) {
         if (!target.statusEffects) target.statusEffects = {};
         target.statusEffects.rideDownDebuff = {
           source: currentHero.name,
@@ -2791,7 +2792,7 @@ class GameManager {
     // Check if already used ability (unless hero can use multiple)
     const canUseTwice = hasSpecialEffect(currentHero, 'use_ability_twice') || 
                        hasSpecialEffect(currentHero, 'use_twice_per_turn') ||
-                       (currentHero.name === 'Sorcerer' && player.twinSpellActive);
+                       (currentHero.name === 'Sorcerer' && isSpecialOn(currentHero) && player.twinSpellActive);
     
     // For heroes that can use abilities multiple times, track individual usage
     if (canUseTwice) {
@@ -2808,7 +2809,7 @@ class GameManager {
       } else {
         // Heroes with single ability (like Assassin or Twin Spell Sorcerer) - same ability twice
         const usageCount = player.usedAbilities.filter(name => name === ability.name).length;
-        const maxUses = (currentHero.name === 'Sorcerer' && player.twinSpellActive) ? 2 : 2;
+        const maxUses = (currentHero.name === 'Sorcerer' && isSpecialOn(currentHero) && player.twinSpellActive) ? 2 : 2;
         if (usageCount >= maxUses) {
           return { success: false, error: `${ability.name} already used ${maxUses === 2 ? 'twice' : 'maximum times'} this turn` };
         }
@@ -2931,7 +2932,7 @@ class GameManager {
     // For heroes that can use abilities multiple times, track specific ability usage
     const hasMultipleAbilityUse = hasSpecialEffect(currentHero, 'use_ability_twice') || 
                                  hasSpecialEffect(currentHero, 'use_twice_per_turn') ||
-                                 (currentHero.name === 'Sorcerer' && player.twinSpellActive);
+                                 (currentHero.name === 'Sorcerer' && isSpecialOn(currentHero) && player.twinSpellActive);
     if (hasMultipleAbilityUse) {
       // Initialize usedAbilities if it doesn't exist (for backward compatibility)
       if (!player.usedAbilities) {
@@ -2948,7 +2949,7 @@ class GameManager {
         }
         
         // Special handling for Sorcerer Twin Spell
-        if (currentHero.name === 'Sorcerer' && player.twinSpellActive && usageCount >= 2) {
+        if (currentHero.name === 'Sorcerer' && isSpecialOn(currentHero) && player.twinSpellActive && usageCount >= 2) {
           player.twinSpellActive = false; // Clear the flag after second use
         }
       }
@@ -3381,7 +3382,7 @@ class GameManager {
         attackRoll.commandingHero = commandContext.commandingHero;
         
         // Check for Ace's "Ace Up The Sleeve" - convert roll of 1 to auto-hit crit
-        if (caster.name === 'Ace' && attackRoll.roll === 1) {
+        if (caster.name === 'Ace' && isSpecialOn(caster) && attackRoll.roll === 1) {
           console.log(`🃏 ${caster.name}'s Ace Up The Sleeve activated on ${ability.name} (commanded by ${commandContext.commandingHero})! Auto-hit critical!`);
           attackRoll.total = 999; // Guarantee hit
           attackRoll.displayTotal = 20; // Show as natural 20 for display purposes
@@ -3401,7 +3402,7 @@ class GameManager {
         attackRoll = calculateAttackRoll(caster.modifiedAccuracy, advantageDisadvantageForAbility.advantage, advantageDisadvantageForAbility.disadvantage, caster);
         
         // Check for Ace's "Ace Up The Sleeve" - convert roll of 1 to auto-hit crit
-        if (caster.name === 'Ace' && attackRoll.roll === 1) {
+        if (caster.name === 'Ace' && isSpecialOn(caster) && attackRoll.roll === 1) {
           console.log(`🃏 ${caster.name}'s Ace Up The Sleeve activated on ${ability.name}! Auto-hit critical!`);
           attackRoll.total = 999; // Guarantee hit
           attackRoll.displayTotal = 20; // Show as natural 20 for display purposes
@@ -3501,7 +3502,7 @@ class GameManager {
             this.recordArcaneArrowsTarget(caster, target, damage);
             
             // Cavalier's Ride Down: Apply debuff to enemies hit by Cavalier (none if Angel revived them from this hit)
-            if (caster.name === 'Cavalier' && damage > 0 && !dealt.revived) {
+            if (caster.name === 'Cavalier' && isSpecialOn(caster) && damage > 0 && !dealt.revived) {
               if (!target.statusEffects) target.statusEffects = {};
               target.statusEffects.rideDownDebuff = {
                 source: caster.name,
@@ -4938,7 +4939,7 @@ class GameManager {
     
     // Find living Paladins with Shield of Faith on the damaged ally's team
     const paladins = defendingPlayer.team.filter(hero => {
-      if (hero.name !== 'Paladin' || hero.currentHP <= 0) return false;
+      if (hero.name !== 'Paladin' || hero.currentHP <= 0 || !isSpecialOn(hero)) return false;
       
       const specials = specialsOf(hero);
       return specials.some(special => special.name === 'Shield of Faith');
@@ -5351,7 +5352,7 @@ class GameManager {
 
     const canUseTwice = hasSpecialEffect(hero, 'use_ability_twice') ||
       hasSpecialEffect(hero, 'use_twice_per_turn') ||
-      (hero.name === 'Sorcerer' && player.twinSpellActive);
+      (hero.name === 'Sorcerer' && isSpecialOn(hero) && player.twinSpellActive);
     if (!canUseTwice) return !player.hasUsedAbility;
 
     const used = player.usedAbilities || [];
@@ -5397,7 +5398,7 @@ class GameManager {
       }
       
       // Druid Healing Word special: Heal lowest health ally at end of turn
-      if (currentTurnInfo.hero.name === 'Druid' && currentTurnInfo.hero.currentHP > 0) {
+      if (currentTurnInfo.hero.name === 'Druid' && currentTurnInfo.hero.currentHP > 0 && isSpecialOn(currentTurnInfo.hero)) {
         const druidSpecial = specialsOf(currentTurnInfo.hero).find(s => s.name === 'Healing Word' && s.trigger === 'end_of_turn') || null;
         
         if (druidSpecial) {
@@ -5487,7 +5488,7 @@ class GameManager {
       }
 
       // Medic Emergency Heal: Heal lowest health ally for 1D4 per med bot at end of turn
-      if (currentTurnInfo.hero.name === 'Medic' && currentTurnInfo.hero.currentHP > 0 && 
+      if (currentTurnInfo.hero.name === 'Medic' && currentTurnInfo.hero.currentHP > 0 && isSpecialOn(currentTurnInfo.hero) &&
           currentTurnInfo.hero.statusEffects && currentTurnInfo.hero.statusEffects.med_bot_count > 0) {
         
         const medBotCount = currentTurnInfo.hero.statusEffects.med_bot_count;
@@ -6974,6 +6975,7 @@ class GameManager {
         // Check if this is Angel, is alive, on same team as dying hero, and hasn't used resurrect yet
         if (hero.name === 'Angel' && 
             hero.currentHP > 0 && 
+            isSpecialOn(hero) &&
             hero !== dyingHero &&
             player.team.includes(dyingHero) &&
             !hero.statusEffects?.resurrectUsed) {
@@ -7723,7 +7725,7 @@ class GameManager {
         debugLog(` ${ally.name} deals ${damage} damage to ${primaryTarget.name} (${oldHP} → ${primaryTarget.currentHP})`);
         
         // Check for on-attack special triggers (like Cavalier's Ride Down; none if Angel revived the target from this hit)
-        if (ally.name === 'Cavalier' && damage > 0 && !dealt.revived) {
+        if (ally.name === 'Cavalier' && isSpecialOn(ally) && damage > 0 && !dealt.revived) {
           if (!primaryTarget.statusEffects) primaryTarget.statusEffects = {};
           primaryTarget.statusEffects.rideDownDebuff = {
             source: ally.name,
@@ -7796,7 +7798,7 @@ class GameManager {
         // Check for Retaliation if attack missed by AC
         const targetPlayer = this.getOwner(game, primaryTarget);
         if (targetPlayer) {
-          const warden = targetPlayer.team.find(h => h.name === 'Warden' && h.currentHP > 0);
+          const warden = targetPlayer.team.find(h => h.name === 'Warden' && h.currentHP > 0 && isSpecialOn(h));
           if (warden && primaryTarget === warden && attackRoll.total < calculateEffectiveDefense(warden)) {
             // Warden's Retaliation counter
             const counterDamageRoll = calculateDamage('1D6', false, false, warden);
