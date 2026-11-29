@@ -16,6 +16,8 @@ export interface BinderData {
   shards: number;
   craft: (name: string) => Promise<CraftResult>;
   craftHolo: (name: string) => Promise<CraftResult>;
+  // Reads the account again (owned, holo, shards); a failed read keeps what is on screen
+  refreshAccount: () => Promise<void>;
 }
 
 export type CraftResult = { ok: true } | { ok: false; message: string };
@@ -197,12 +199,12 @@ export default function useBinderData(
     if (typeof data.shards === 'number') setShards(data.shards);
   }), [sendCraft]);
 
-  // The holographic of a hero already owned. The reply's shards leave out any achievement shards this craft just
-  // paid; those come with the reveal, and the next account load shows them here.
+  // The holographic of a hero already owned. The reply's shards (as a hero craft's) leave out any achievement shards
+  // this craft just paid; the binder reads the account again once the craft has landed (refreshAccount).
   const craftHolo = useCallback((heroName: string) => sendCraft('/api/shop/craft-holo', heroName, [ALREADY_HOLO, HOLO_NOT_OWNED], data => {
     if (Array.isArray(data.holo_heroes)) setHolo(data.holo_heroes);
     if (typeof data.shards === 'number') setShards(data.shards);
   }), [sendCraft]);
 
-  return { heroes, collection: { owned, favourites, holo }, loading, error, retry, toggleFavourite, shards, craft, craftHolo };
+  return { heroes, collection: { owned, favourites, holo }, loading, error, retry, toggleFavourite, shards, craft, craftHolo, refreshAccount };
 }

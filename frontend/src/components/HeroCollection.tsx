@@ -51,7 +51,7 @@ const HeroCollection: React.FC<HeroCollectionProps> = ({
   onClose, userId, onFavoritesChange, onPurchaseComplete, initialHero, initialView, initialSide, initialTab,
 }) => {
   const {
-    heroes, collection: loaded, loading, error, retry, toggleFavourite, shards, craft, craftHolo,
+    heroes, collection: loaded, loading, error, retry, toggleFavourite, shards, craft, craftHolo, refreshAccount,
   } = useBinderData(userId, onFavoritesChange, onPurchaseComplete);
   const signedIn = !!userId;
 
@@ -182,17 +182,24 @@ const HeroCollection: React.FC<HeroCollectionProps> = ({
     }
     // The one place a craft of `name` is known to have worked (result.ok). A refused or failed craft plays nothing.
     if (result.ok) {
-      // With animations off the card is simply owned (or holographic) in its pocket
-      if (cardMotionOff()) closeToPocket(name);
-      else setForge({ name, holo, phase: 'shell', shown: before });
+      // The craft may have reached achievement steps: the book loads again the next time its side opens
+      setAchievementsOpened(false);
+      // With animations off the card is simply owned (or holographic) in its pocket, and the account is read again
+      // at once: the reply's shards leave out the step shards the craft paid (the forge reads it when it lands)
+      if (cardMotionOff()) {
+        closeToPocket(name);
+        void refreshAccount();
+      } else setForge({ name, holo, phase: 'shell', shown: before });
     }
     return result;
-  }, [craft, craftHolo, closeToPocket]);
+  }, [craft, craftHolo, closeToPocket, refreshAccount]);
   const craftHero = useCallback((name: string) => runCraft(name, false), [runCraft]);
   const craftHeroHolo = useCallback((name: string) => runCraft(name, true), [runCraft]);
 
   // The forge plays once per craft, over this binder's own elements
   const rootEl = useRef<HTMLDivElement>(null);
+  const refreshAccountRef = useRef(refreshAccount);
+  refreshAccountRef.current = refreshAccount;
   const forgeNow = useRef(forge);
   forgeNow.current = forge;
   const forging = forge?.name;
@@ -208,9 +215,10 @@ const HeroCollection: React.FC<HeroCollectionProps> = ({
       onPhase: phase => {
         setForge(f => f && { ...f, phase });
         if (phase !== 'landed') return;
-        // Home: the large view goes and the pocket lights
+        // Home: the large view goes and the pocket lights. The balance becomes the account's, step shards included.
         closeToPocket(forging);
         setSpotlight(forging);
+        void refreshAccountRef.current();
       },
       onEnd: () => {
         setSpotlight(null);

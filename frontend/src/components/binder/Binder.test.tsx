@@ -28,6 +28,8 @@ const FAVOURITES = ['H03', 'H25'];
 const reply = (body: unknown, ok = true, status = ok ? 200 : 500) =>
   Promise.resolve({ ok, status, json: () => Promise.resolve(body) } as Response);
 
+type CraftReplyBody = { success?: boolean; available_heroes?: string[]; holo_heroes?: string[]; shards?: number };
+
 // shards: the player's balance (140), or null for an old server that sends none.
 // craft / craftHolo: answers the craft (or holographic craft) request instead of the server's success.
 function stubFetch(opts: {
@@ -39,6 +41,16 @@ function stubFetch(opts: {
   let holo = [...HOLO];
   let shards = opts.shards === undefined ? 140 : opts.shards;
   let failHeroes = !!opts.failHeroes;
+  // A craft answered by the test changes the account as its yes says, so reading the account again shows it
+  const asAnswered = (answer: Promise<Response>) => answer.then(response => {
+    void response.json().then((body: CraftReplyBody | null) => {
+      if (!body?.success) return;
+      if (Array.isArray(body.available_heroes)) owned = body.available_heroes;
+      if (Array.isArray(body.holo_heroes)) holo = body.holo_heroes;
+      if (typeof body.shards === 'number') shards = body.shards;
+    }, () => undefined);
+    return response;
+  });
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url.startsWith(`${API}/api/heroes`)) {
       if (failHeroes) { failHeroes = false; return reply({}, false); }
@@ -50,14 +62,14 @@ function stubFetch(opts: {
     }
     if (url === `${API}/api/shop/craft-holo` && init?.method === 'POST') {
       const { heroName } = JSON.parse(String(init.body)) as { heroName: string };
-      if (opts.craftHolo) return opts.craftHolo(heroName);
+      if (opts.craftHolo) return asAnswered(opts.craftHolo(heroName));
       holo = [...holo, heroName];
       shards = (shards ?? 0) - 200;
       return reply({ success: true, heroName, hero: HEROES.find(h => h.name === heroName), shards, holo_heroes: holo, available_heroes: owned });
     }
     if (url === `${API}/api/shop/craft` && init?.method === 'POST') {
       const { heroName } = JSON.parse(String(init.body)) as { heroName: string };
-      if (opts.craft) return opts.craft(heroName);
+      if (opts.craft) return asAnswered(opts.craft(heroName));
       owned = [...owned, heroName];
       shards = (shards ?? 0) - 100;
       return reply({ success: true, heroName, hero: HEROES.find(h => h.name === heroName), shards, available_heroes: owned, heroCount: owned.length });
@@ -877,6 +889,47 @@ describe('the binder', () => {
         click(pocket(root, 'H04'));
         expect(holoButton(root)).toBeNull();
         expect(large(root)!.querySelector('.binder-owned .binder-craft-state')!.textContent!.trim()).toBe('Owned, holographic.');
+      });
+
+      it('after a craft the balance and the next craft follow the account, step shards the reply left out included', async () => {
+        vi.useFakeTimers();
+        const server = stubFetch({ shards: 380 });
+        let crafted = false;
+        const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+          if (url === `${API}/api/shop/craft-holo` && init?.method === 'POST') {
+            crafted = true;
+            // 380 - 200: the reply leaves out the 20 step shards this craft paid (Craft cards, Own holographics)
+            return reply({ success: true, heroName: 'H04', shards: 180, holo_heroes: [...HOLO, 'H04'], available_heroes: OWNED });
+          }
+          if (url === `${API}/api/user/7` && crafted) {
+            return reply({ success: true, user: { available_heroes: OWNED, holo_heroes: [...HOLO, 'H04'], shards: 200 } });
+          }
+          return server(url, init);
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        const userLoads = () => fetchMock.mock.calls.filter(([url]) => url === `${API}/api/user/7`).length;
+        const root = await openBinder();
+        expect(userLoads()).toBe(1);
+        startHolo(root);
+        await settle();
+        expect(said(root)).toBe('180 shards');
+        expect(userLoads()).toBe(1);
+        advance(FORGE_HIT_MS);
+        advance(FORGE_DONE_MS - FORGE_HIT_MS);
+        advance(FORGE_LAND_MS - FORGE_DONE_MS);
+        // Home: the account is read again, and its balance shows
+        expect(large(root)).toBeNull();
+        expect(userLoads()).toBe(2);
+        await settle();
+        expect(said(root)).toBe('200 shards');
+        advance(FORGE_END_MS - FORGE_LAND_MS);
+        expect(shown(root)).toBe(200);
+        // A second card's holographic is affordable: not grey, no shortfall
+        click(pocket(root, 'H05'));
+        const button = holoButton(root)!;
+        expect(button.getAttribute('aria-disabled')).toBeNull();
+        expect(button.className).toBe('binder-craft-btn binder-craft-btn--holo');
+        expect(large(root)!.textContent).not.toContain('more shards needed');
       });
 
       it('a holographic craft\'s forge ends on the holographic finish', async () => {

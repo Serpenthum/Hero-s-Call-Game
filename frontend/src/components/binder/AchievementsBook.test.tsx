@@ -7,6 +7,7 @@ import type { AchievementView, AchievementsView } from '../../types';
 import { buttonByText, cleanup, click, render, settle, stubBrowserApis } from '../../testing/dom';
 import { setAuthToken } from '../../authSession';
 import config from '../../config';
+import { ACHIEVEMENTS_FAILED, ACHIEVEMENTS_TIMEOUT_MS } from './useAchievements';
 
 const API = config.API_BASE_URL;
 
@@ -258,6 +259,34 @@ describe('the achievements book', () => {
     // The Cards are still there
     click(buttonByText(root, 'Cards'));
     expect(root.querySelectorAll('.binder-pocket')).toHaveLength(12);
+  });
+
+  it('a request with no answer gives up after 15 s and offers Try again', async () => {
+    expect(ACHIEVEMENTS_TIMEOUT_MS).toBe(15000);
+    vi.useFakeTimers();
+    const server = stubFetch();
+    // The book's request never answers; it fails only when the site gives up on it
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url !== `${API}/api/achievements`) return server(url, init);
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      });
+    }));
+    try {
+      const root = await openBinder();
+      await openAchievements(root);
+      expect(text(root.querySelector('.binder-loading'))).toBe('Loading achievements');
+      act(() => { vi.advanceTimersByTime(ACHIEVEMENTS_TIMEOUT_MS - 1); });
+      await settle();
+      expect(text(root.querySelector('.binder-loading'))).toBe('Loading achievements');
+      act(() => { vi.advanceTimersByTime(1); });
+      await settle();
+      expect(root.querySelector('.binder-loading')).toBeNull();
+      expect(text(root.querySelector('.binder-error p'))).toBe(ACHIEVEMENTS_FAILED);
+      expect(buttonByText(root, 'Try again')).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('signed out, there is no Achievements button', async () => {
