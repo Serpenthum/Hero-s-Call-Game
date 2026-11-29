@@ -228,6 +228,14 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
     return currentHero?.name === 'Timekeeper' && ability?.name === 'Chrono Shift';
   };
 
+  // Chrono Shift can't order a silenced or stunned ally (the server refuses it too): the word shown, or null
+  const chronoShiftBlock = (hero: Hero): 'Stunned' | 'Silenced' | null => {
+    const se = hero.statusEffects;
+    if (se?.stun?.active) return 'Stunned';
+    if (se?.silenced === true || (typeof se?.silenced === 'object' && se.silenced?.active)) return 'Silenced';
+    return null;
+  };
+
   // Helper function to handle ally selection for abilities
   const handleAllyClick = (targetId: string) => {
     if (selectingAllyForAbility) {
@@ -443,7 +451,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
     // An open badge text closes when the turn passes or the active hero changes
     const badgeResetKey = `${gameState.currentTurn}:${activeHeroPlayerIndex}:${activeHeroIndex}`;
     const isAllySelectable = (hero: Hero) => !!selectingAllyForAbility && (hero.currentHP ?? 0) > 0 && (
-      !isTimekeeperChronoShift() || (hero.name !== 'Timekeeper' && !!hero.Ability && hero.Ability.length > 0)
+      !isTimekeeperChronoShift() ||
+      (hero.name !== 'Timekeeper' && !!hero.Ability && hero.Ability.length > 0 && !chronoShiftBlock(hero))
     );
 
     return (
@@ -524,6 +533,12 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                         // Prevent targeting heroes with no abilities
                         if (!hero.Ability || hero.Ability.length === 0) {
                           alert(`${hero.name} has no abilities to copy with Chrono Shift!`);
+                          return;
+                        }
+                        // A silenced or stunned ally can't be ordered
+                        const block = chronoShiftBlock(hero);
+                        if (block) {
+                          alert(`${hero.name} is ${block.toLowerCase()} and cannot be ordered!`);
                           return;
                         }
                       }
@@ -642,6 +657,11 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
               return (
                 <div className="action-prompt">
                   <div>Select an ally who's ability you want to trigger with {abilityName}!</div>
+                  {isTimekeeperChronoShift() && currentPlayer.team
+                    .filter(h => (h.currentHP ?? 0) > 0 && h.name !== 'Timekeeper' && chronoShiftBlock(h))
+                    .map(h => (
+                      <div key={h.name} className="ui-hint chrono-blocked">{h.name}: {chronoShiftBlock(h)}, can't be ordered</div>
+                    ))}
                   <button 
                     className="action-button"
                     onClick={() => setSelectingAllyForAbility(null)}

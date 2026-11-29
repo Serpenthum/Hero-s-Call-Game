@@ -202,12 +202,12 @@ describe('the battle log credits the side that reacted', () => {
     assert.equal(deflect.actor.side, 1);
   });
 
-  test('in a Warden mirror, Shield Bash belongs to the defending Warden', () => {
+  test('in a Warden mirror, Retaliation belongs to the defending Warden', () => {
     const game = startBattle(gm, ['Warden', 'Fighter', 'Cleric'], ['Warden', 'Wizard', 'Cleric']);
     setD20(2); // a miss against Defense 11
     select(gm, 'p0', 'Warden');
     gm.basicAttack('p0', 'Warden');
-    const bash = reaction(last(game), 'Shield Bash');
+    const bash = reaction(last(game), 'Retaliation');
     assert.ok(bash, 'precondition: the enemy Warden bashed');
     assert.equal(bash.actor.side, 1);
   });

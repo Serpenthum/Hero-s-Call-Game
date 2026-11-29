@@ -47,11 +47,11 @@ describe('counts', () => {
   test('a defeat counts for the side that dealt the falling blow', () => {
     const blow = attack(A, [row(X, 'hit', -5, killed)], { actionId: 1 });
     const bash = attack(A, [row(Y, 'miss', null)], {
-      actionId: 2, reactions: [reaction(hero(1, 1, 'Warden'), 'Shield Bash', [row(A, 'hit', -4, killed)])]
+      actionId: 2, reactions: [reaction(hero(1, 1, 'Warden'), 'Retaliation', [row(A, 'hit', -4, killed)])]
     });
     const [mine, theirs] = tally([blow, bash]);
     assert.equal(mine.counters.defeats, 1);
-    assert.equal(theirs.counters.defeats, 1, 'Shield Bash defeated the attacker');
+    assert.equal(theirs.counters.defeats, 1, 'Retaliation defeated the attacker');
   });
 
   test('a Poison defeat counts for the poisoned hero\'s enemy', () => {

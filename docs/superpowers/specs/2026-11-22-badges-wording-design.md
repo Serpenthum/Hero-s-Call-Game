@@ -154,7 +154,7 @@ None of these change the approved text:
 - Monk's Deflect: protects Monk too ("ally" includes Monk itself), once per round per team.
 - Left and right (Fighter, Elementalist, Dual Defender): as the cards are shown on screen. Both players see both rows
   in the same order. Fighter's and Elementalist's splash skips fallen heroes.
-- Warden's Shield Bash: only a missed basic attack triggers it, which is what "attack" means.
+- Warden's Retaliation (was Shield Bash): only a missed basic attack triggers it, which is what "attack" means.
 - Elementalist's Wind Wall: it stacks, +1 per hit, until its next turn. "Each time" is right. The badge shows the total.
 - Shroomguard's Poison Aura: "all heroes" includes Shroomguard.
 - Hoarder's Offer Bribe: the target can't use an ability while Focused on Hoarder. An area ability Focused on someone
@@ -194,7 +194,7 @@ Strike, Swordsman Critical Strikes, Pyromancer Endless Burn.
 | Warlock | Vitality Drain | Deal 1D6 damage and heal Warlock for that amount. |
 | Warlock | Dark Pact | Adjacent allies permanently deal +1 damage with attacks and abilities. |
 | Warden | Compel Duel | Deal 1D4 damage and Taunt the target: it must Focus Warden on its next turn. |
-| Warden | Shield Bash | When an attack misses Warden, the attacker takes 1D6 damage. |
+| Warden | Retaliation | When an attack misses Warden, the attacker takes 1D6 damage. |
 | Champion | Inspiring Crowd | Heal Champion for 1D4 (1D6 if below 11 HP). |
 | Champion | Last Stand | For each defeated ally, Champion gains +1 Defense and deals an extra 1D6 damage. |
 | Ranger | Piercing Shot | Deal 1D6 damage. The target has -1 Defense until Ranger's next turn. |
@@ -213,7 +213,7 @@ Strike, Swordsman Critical Strikes, Pyromancer Endless Burn.
 | Reaper | Soul Harvest | Deal 1D8 damage. If this defeats the target, heal Reaper to full HP. |
 | Reaper | Aura of Dread | While Reaper is alive, all enemies have -1 Defense. |
 | Plague Spreader | Poison Touch | Deal 1D4 damage and give the target that many Poison stacks. |
-| Dual Defender | Shield Bash | Deal 1D4 damage and Disarm the target through its next turn. (Was "Stun"; renamed 29 November.) |
+| Dual Defender | Shield Bash | Deal 1D4 damage and Disarm the target on its next turn. (Was "Stun"; renamed 29 November.) |
 | Dual Defender | Defend | While Dual Defender is alive, the ally to its right uses Dual Defender's Defense. |
 | Ace | Stacked Deck | Deal 2D4 damage. On a crit, deal an extra 1D4 damage. |
 | Ace | Ace Up The Sleeve | When Ace rolls a 1 on an attack or ability, it automatically hits and crits. |

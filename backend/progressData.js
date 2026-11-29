@@ -112,7 +112,7 @@ const HEROES = [
   career('Sorcerer', 'Cast again with Twin Spell', [5, 25, 100]),
   career('Swordsman', 'Land critical hits', [5, 25, 100]),
   career('Timekeeper', 'Defeat heroes with Chrono Shift', [3, 15, 60]),
-  career('Warden', 'Shield Bash attackers', [10, 40, 150]),
+  career('Warden', 'Retaliate against attackers', [10, 40, 150]),
   career('Warlock', 'Heal HP with Vitality Drain', [25, 120, 500]),
   feat('Wizard', 'Defeat 2 heroes with one Fireball', 'hard'),
 ];

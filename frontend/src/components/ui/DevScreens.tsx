@@ -171,7 +171,7 @@ function devAchievementBook(): AchievementsView {
     ['Sorcerer', 'Cast again with Twin Spell', [5, 25, 100]],
     ['Swordsman', 'Land critical hits', [5, 25, 100]],
     ['Timekeeper', 'Defeat heroes with Chrono Shift', [3, 15, 60]],
-    ['Warden', 'Shield Bash attackers', [10, 40, 150]],
+    ['Warden', 'Retaliate against attackers', [10, 40, 150]],
     ['Warlock', 'Heal HP with Vitality Drain', [25, 120, 500]],
     ['Wizard', 'Defeat 2 heroes with one Fireball', 'hard'],
   ] as [string, string, number[] | 'hard' | 'very_hard'][]).map(([hero, text, steps], i) => devHero(hero, text, steps, i));

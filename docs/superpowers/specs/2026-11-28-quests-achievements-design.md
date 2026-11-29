@@ -287,7 +287,7 @@ Notes:
 | Sorcerer | Cast again with Twin Spell | Career | 5 / 25 / 100 |
 | Swordsman | Land critical hits | Career | 5 / 25 / 100 |
 | Timekeeper | Defeat heroes with Chrono Shift | Career | 3 / 15 / 60 |
-| Warden | Shield Bash attackers | Career | 10 / 40 / 150 |
+| Warden | Retaliate against attackers (was "Shield Bash attackers"; id h_warden unchanged) | Career | 10 / 40 / 150 |
 | Warlock | Heal HP with Vitality Drain | Career | 25 / 120 / 500 |
 | Wizard | Defeat 2 heroes with one Fireball | Hard feat | 60 |
 
@@ -400,7 +400,7 @@ None of these changes what players see in the log. Hero by hero:
 | Sorcerer | `Twin Spell` reactions | Ready |
 | Swordsman | Swordsman's `crit` rows | Ready |
 | Timekeeper | ordered entries with `killed` rows | Needs L5 |
-| Warden | `Shield Bash` reactions | Needs L6 |
+| Warden | `Retaliation` reactions (or old `Shield Bash` reactions) | Needs L6 |
 | Warlock | Vitality Drain self heal row | Ready |
 | Wizard | Fireball entry with 2 `killed` enemy rows | Ready |
 

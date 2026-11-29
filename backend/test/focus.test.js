@@ -356,3 +356,37 @@ test('a bribed hero that kills the Hoarder can still use an area ability', () =>
   const result = gm.useAbility('p0', 0, 'Hoarder');
   assert.equal(result.success, true, result.error);
 });
+
+test('Chrono Shift cannot order a silenced or stunned ally, and nothing is spent', () => {
+  const game = startBattle(gm, ['Timekeeper', 'Fighter', 'Cleric'], ENEMIES);
+  const warlock = hero(game, 1, 'Warlock');
+  warlock.HP = 200;
+  warlock.currentHP = 200;
+  select(gm, 'p0', 'Warlock');
+  hero(game, 0, 'Fighter').statusEffects.silenced = { active: true, duration: 1 };
+  hero(game, 0, 'Cleric').statusEffects.stun = { active: true, duration: 1 };
+  assert.deepEqual(pick(gm.useAbility('p0', 0, 'Warlock', 'Fighter')),
+    { success: false, error: 'Fighter is silenced and cannot be ordered' });
+  assert.deepEqual(pick(gm.useAbility('p0', 0, 'Warlock', 'Cleric')),
+    { success: false, error: 'Cleric is stunned and cannot be ordered' });
+  assert.equal(game.players[0].hasUsedAbility, false, 'Chrono Shift is not used up');
+  assert.equal(warlock.currentHP, 200);
+
+  hero(game, 0, 'Fighter').statusEffects.silenced = false;
+  setD20(20);
+  const shift = gm.useAbility('p0', 0, 'Warlock', 'Fighter');
+  assert.equal(shift.success, true, shift.error);
+});
+
+test('a Chrono Shift pick is refused if the ally is silenced', () => {
+  const game = startBattle(gm, ['Timekeeper', 'Blood Hunter', 'Cleric'], ENEMIES);
+  const warlock = hero(game, 1, 'Warlock');
+  warlock.HP = 200;
+  warlock.currentHP = 200;
+  select(gm, 'p0', 'Warlock');
+  setD20(20);
+  assert.equal(gm.useAbility('p0', 0, 'Warlock', 'Blood Hunter').success, true);
+  hero(game, 0, 'Blood Hunter').statusEffects.silenced = true;
+  assert.deepEqual(pick(gm.useTimekeeperSelectedAbility('p0', 'Warlock', 'Blood Hunter', 0)),
+    { success: false, error: 'Blood Hunter is silenced and cannot be ordered' });
+});

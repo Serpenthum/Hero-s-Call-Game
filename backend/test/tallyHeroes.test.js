@@ -209,6 +209,13 @@ describe('hero achievements', () => {
     assert.equal(count(theirs), 0);
   });
 
+  test('Dual Defender: a Retaliation under its old name Shield Bash is not counted', () => {
+    const { M, F1, run, count } = cast('Dual Defender');
+    const [mine] = run([attack(F1, [row(M, 'miss', null)], { actionId: 1,
+      reactions: [reaction(M, 'Shield Bash', [row(F1, 'hit', -4, { chips: [{ text: 'Disarmed', tone: 'bad' }] })])] })]);
+    assert.equal(count(mine), 0);
+  });
+
   test('Dual Defender: a game started before the rename still names the ability Stun', () => {
     const { M, F1, run, count } = cast('Dual Defender');
     const [mine] = run([ability(M, 'Stun', [row(F1, 'hit', -2, { chips: [{ text: 'Disarmed', tone: 'bad' }] })], { actionId: 1 })]);
@@ -408,11 +415,23 @@ describe('hero achievements', () => {
     assert.equal(count(theirs), 0);
   });
 
-  test('Warden: Shield Bash attackers', () => {
+  test('Warden: Retaliate against attackers', () => {
     const { M, F1, run, count } = cast('Warden');
-    const [mine, theirs] = run([attack(F1, [row(M, 'miss', null)], { actionId: 1, reactions: [reaction(M, 'Shield Bash', [row(F1, 'hit', -4)])] })]);
+    const [mine, theirs] = run([attack(F1, [row(M, 'miss', null)], { actionId: 1, reactions: [reaction(M, 'Retaliation', [row(F1, 'hit', -4)])] })]);
     assert.equal(count(mine), 1);
     assert.equal(count(theirs), 0);
+  });
+
+  test('Warden: a game started before the rename still names Retaliation Shield Bash', () => {
+    const { M, F1, run, count } = cast('Warden');
+    const [mine] = run([attack(F1, [row(M, 'miss', null)], { actionId: 1, reactions: [reaction(M, 'Shield Bash', [row(F1, 'hit', -4)])] })]);
+    assert.equal(count(mine), 1);
+  });
+
+  test('Warden: an action entry named Shield Bash (the Dual Defender ability) is not a Retaliation', () => {
+    const { M, F1, run, count } = cast('Warden');
+    const [mine] = run([ability(M, 'Shield Bash', [row(F1, 'hit', -2)], { actionId: 1 })]);
+    assert.equal(count(mine), 0);
   });
 
   test('Warlock: Heal HP with Vitality Drain', () => {

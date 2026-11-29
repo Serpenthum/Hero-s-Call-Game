@@ -186,7 +186,10 @@ const HERO_RULES = {
   Swordsman: career((ctx, p) => sum(by(ctx, p), ({ holder }) => rowsOf(holder).filter(row => onEnemy(row, p) && row.outcome === 'crit').length)),
   // Defeats by allies acting on this Timekeeper's Chrono Shift
   Timekeeper: career((ctx, p) => sum(ctx.log.filter(e => e && at(e.orderedBy, p)), e => defeatedBy(rowsOf(e), p))),
-  Warden: career((ctx, p) => countOf(ctx, p, 'Shield Bash')),
+  // Retaliation was called Shield Bash before 2026-11-29. The old name counts only as a reaction (never an action
+  // entry) on the Warden's own seat, so Dual Defender's Shield Bash ability can't count here.
+  Warden: career((ctx, p) => countOf(ctx, p, 'Retaliation') +
+    by(ctx, p, 'Shield Bash').filter(({ entry, holder }) => holder !== entry).length),
   Warlock: career((ctx, p) => sum(entriesBy(ctx, p, 'Vitality Drain'), e => healsOn(rowsOf(e), row => at(row.target, p)))),
   Wizard: feat((ctx, p) => entriesBy(ctx, p, 'Fireball').some(e => defeatedBy(rowsOf(e), p) >= 2))
 };

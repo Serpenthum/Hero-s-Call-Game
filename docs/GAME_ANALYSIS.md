@@ -108,7 +108,7 @@ It returns `{ dealt, final, negated, died, effects }` (HP actually lost, amount 
 
 Options: `source` (label), `reducible: false` (poison ticks, self recoil, Health Link reflection), `isAttack: true` (basic attacks, abilities, Beast, Totems, splash: only these can trigger Shield of Faith), `reflect: false`, `killer` (who gets credit; `null` for aura/explosion kills so a Bomber can't chain), `cause`.
 
-Paths now using it: basic attack, ability damage, lifesteal, recoil, Pyromancer splash and burn, Plague Spreader aura, Mech Self Destruct, Warden Shield Bash, Bomber explosion, Engineer turrets, Beast Tamer command, Shaman totems, Diplomat's commanded attacks, Monk Deflect counters, Health Link reflection, and poison ticks (`utils.processEndOfTurn` takes a callback).
+Paths now using it: basic attack, ability damage, lifesteal, recoil, Pyromancer splash and burn, Plague Spreader aura, Mech Self Destruct, Warden Retaliation, Bomber explosion, Engineer turrets, Beast Tamer command, Shaman totems, Diplomat's commanded attacks, Monk Deflect counters, Health Link reflection, and poison ticks (`utils.processEndOfTurn` takes a callback).
 
 The only remaining direct HP write is Mech's self-sacrifice (`currentHP = 0`), which is a cost, not damage.
 
@@ -116,7 +116,7 @@ The only remaining direct HP write is Mech's self-sacrifice (`currentHP = 0`), w
 
 Behaviour changes that came with this (worth knowing when tuning):
 - Beast Tamer and Shaman now roll with `modifiedAccuracy` (Cleric's Bless helps them), roll damage once (no more best-of-two on advantage, no more triple roll), and can be negated, deflected, reflected and punished like any other attack.
-- A Warden's Shield Bash no longer fires when its attacker was *deflected* by a Monk (a deflected hit isn't a miss).
+- A Warden's Retaliation (was Shield Bash) no longer fires when its attacker was *deflected* by a Monk (a deflected hit isn't a miss).
 - Turrets, burn, auras and counters can now trigger Vanish and Poison Aura consistently; they never trigger Paladin's taunt.
 
 **Hero identity.** Both players can field the same hero, so nothing is looked up by name across teams any more. `getTeamIndex` / `getOwner` compare the hero objects; `findEnemyHeroByName` / `findAllyHeroByName` search one side only. Effects that must remember their source store a hero id (`sourceHeroId` on aura buffs, `ownerId` on Bribe, `sourceId` on Health Link, `statModifierCasterIds` on timed stat modifiers). Ids are `"<playerIndex>-<heroIndex>"`, assigned by `ensureHeroIds`. There is deliberately no `findHeroByName`.
@@ -144,7 +144,7 @@ Stats are HP / AC / Accuracy / Basic attack. "Impl" notes how the code actually 
 | Wizard | 15 | 5 | +3 | 2D4 | Fireball 1D4 to all enemies | First instance of > 5 damage → 0 | Lowest AC in the game; Fireball rolls separately per target. |
 | Fighter | 18 | 8 | +2 | 1D6 | Cleave 1D6 target + 1D6 left neighbour | < 10 HP: attacks have advantage | Separate roll per target. |
 | Warlock | 16 | 6 | +2 | 1D4 | Lifesteal 1D6 | Adjacent allies +1 damage | Dark Pact adds to every damage roll, including per-target AOE rolls. |
-| Warden | 21 | 11 | +1 | 1D4 | Compel Duel 1D4 + taunt | Basic attack misses on Warden → attacker takes 1D6 | Highest AC. Shield Bash also fires when a Monk deflects an attack aimed at the Warden. |
+| Warden | 21 | 11 | +1 | 1D4 | Compel Duel 1D4 + taunt | Basic attack misses on Warden → attacker takes 1D6 | Highest AC. Retaliation also fires when a Monk deflects an attack aimed at the Warden. |
 | Champion | 18 | 8 | +2 | 1D6 | Heal self 1D4 (1D6 below 11 HP) | Per fallen ally: +1 AC, +1D6 dmg | Scales into the late game; pairs with the action-economy property in §2.4. |
 | Ranger | 18 | 7 | +3 | 1D8 | Piercing Shot 1D6, −1 AC until Ranger's next turn | Advantage on everything | Permanent advantage + top accuracy; ~98% hit rate vs AC 7. |
 | Blood Hunter | 18 | 6 | +2 | — | Crimson Rite 3D4 (take 2D4) / Sanguine Renewal 1D4 lifesteal | Both abilities each turn | |

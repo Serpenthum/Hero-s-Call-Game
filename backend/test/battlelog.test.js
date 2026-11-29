@@ -179,7 +179,7 @@ describe('reactions', () => {
     game = startBattle(gm, ['Warden', 'Fighter', 'Swordsman'], FOES, { firstPlayer: 1 });
     setD20(2);
     attack('p1', 'Warden');
-    assert.equal(reaction(last(game), 'Shield Bash').rows[0].amount, -4);
+    assert.equal(reaction(last(game), 'Retaliation').rows[0].amount, -4);
   });
 
   test('a blocked hit reads as blocked', () => {
@@ -454,11 +454,11 @@ describe('actions, heroes standing and turns', () => {
   test('all entries of one action share an actionId', () => {
     const game = startBattle(gm, ['Fighter', 'Swordsman', 'Brawler'], ['Warden', 'Swordsman', 'Brawler']);
     hero(game, 0, 'Fighter').currentHP = 1;
-    setD20(2); // a miss against Defense 11: Shield Bash answers and defeats the Fighter
+    setD20(2); // a miss against Defense 11: Retaliation answers and defeats the Fighter
     attack('p0', 'Warden');
     const act = game.log.filter(e => e.when === null);
     const entry = act.find(e => e.action === 'Attack');
-    assert.ok(reaction(entry, 'Shield Bash'), 'precondition: Shield Bash answered');
+    assert.ok(reaction(entry, 'Retaliation'), 'precondition: Retaliation answered');
     assert.deepEqual(entry.falls.map(f => f.name), ['Fighter'], 'precondition: the Fighter was defeated');
     assert.equal(typeof entry.actionId, 'number');
     assert.ok(act.every(e => e.actionId === entry.actionId), 'one id for the whole action');

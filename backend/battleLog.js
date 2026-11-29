@@ -23,7 +23,7 @@
 // Poison Aura reaction (or entry) { poisonGiven: [{ side, slot, gained }] },
 // entry { actionId: number | null (shared by the entries of one attack, ability or special; null on turn changes),
 // standing: [side 0, side 1] heroes above 0 HP after the action },
-// reaction row (Turret, Shield Bash, Healing Word...) { taken: HP it really moved, signed }
+// reaction row (Turret, Retaliation, Healing Word...) { taken: HP it really moved, signed }
 
 const SUMMONS = {
   totem_count: { label: 'Totems', max: 3 },
@@ -367,7 +367,8 @@ function build(game, kind, before, result, meta) {
   const sofTaunted = Object.keys(A).find(k => B[k] && A[k].se.taunt && A[k].se.taunt.source === 'Shield of Faith' && !(B[k].se.taunt && B[k].se.taunt.source === 'Shield of Faith'));
   // Both teams can field the named hero: the side whose copy of it reacted (null: no preference)
   const TURN_EFFECTS = new Set(['Turret', 'Emergency Heal', 'Healing Word', 'Aura of Death', 'Endless Burn']);
-  const DEFENDS = new Set(['Deflect', 'Shield Bash', 'Shield of Faith', 'Protective Gear', 'Arcane Shield', 'Vanish', 'Poison Aura', 'Anti-Magic Field']);
+  // 'Shield Bash' is Warden's Retaliation under its old name (a game started before 2026-11-29)
+  const DEFENDS = new Set(['Deflect', 'Retaliation', 'Shield Bash', 'Shield of Faith', 'Protective Gear', 'Arcane Shield', 'Vanish', 'Poison Aura', 'Anti-Magic Field']);
   const OWN = new Set(['Twin Spell', 'Ace Up The Sleeve']);
   const sideOf = t => (t && typeof t.side === 'number' ? t.side : null);
   const casterSideFor = (name, action, when) => {
@@ -405,7 +406,7 @@ function build(game, kind, before, result, meta) {
     if (p.type === 'turret_attack') action = 'Turret';
     if (p.type === 'healing_word' || p.type === 'druid_healing') action = 'Healing Word';
     if (p.type === 'emergency_heal') action = 'Emergency Heal';
-    if (p.type === 'counter_attack') action = 'Shield Bash';
+    if (p.type === 'counter_attack') action = 'Retaliation';
     if (p.type === 'protective_gear') action = 'Protective Gear';
     if (p.type === 'monk_deflect' || p.type === 'monk_deflect_counter') action = 'Deflect';
     if (!action) return;

@@ -683,7 +683,7 @@
     ],
     "Special": {
       "category": "counter_attack",
-      "name": "Shield Bash",
+      "name": "Retaliation",
       "description": "When an attack misses Warden, the attacker takes 1D6 damage.",
       "trigger": "on_miss_by_ac",
       "effects": [
@@ -1233,7 +1233,7 @@
       {
         "category": "single_target_damage",
         "name": "Shield Bash",
-        "description": "Deal 1D4 damage and Disarm the target through its next turn.",
+        "description": "Deal 1D4 damage and Disarm the target on its next turn.",
         "target_type": "single_target",
         "primary_effects": [
           {

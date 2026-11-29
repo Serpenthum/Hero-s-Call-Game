@@ -2643,7 +2643,7 @@ class GameManager {
         statusEffects.push({ type: 'death', target: target.name });
       }
     } else if (!hit) {
-      // Attack missed - check for counter-attack abilities like Warden's Shield Bash
+      // Attack missed - check for counter-attack abilities like Warden's Retaliation
       const counterAttackResults = this.processCounterAttacks(game, target, currentHero, 'on_miss_by_ac');
       if (counterAttackResults.length > 0) {
         statusEffects.push(...counterAttackResults);
@@ -2841,6 +2841,12 @@ class GameManager {
       }
     } else if (player.hasUsedAbility) {
       return { success: false, error: 'Already used ability this turn' };
+    }
+
+    // Chrono Shift can't order a silenced or stunned ally (refused before anything is spent)
+    if (currentHero.name === 'Timekeeper' && ability.name === 'Chrono Shift' && allyTargetId) {
+      const refusal = this.chronoShiftRefusal(this.findAllyHeroByName(game, currentHero, allyTargetId));
+      if (refusal) return { success: false, error: refusal };
     }
 
     const opponent = game.players[1 - currentTurnInfo.playerIndex];
@@ -3059,6 +3065,9 @@ class GameManager {
     if (!allyToCommand.Ability || !allyToCommand.Ability[selectedAbilityIndex]) {
       return { success: false, error: 'Invalid ability selection' };
     }
+
+    const refusal = this.chronoShiftRefusal(allyToCommand);
+    if (refusal) return { success: false, error: refusal };
 
     const opponent = game.players.find(p => p.id !== playerId);
     const chronoShiftAbility = timekeeper.Ability.find(a => a.name === 'Chrono Shift');
@@ -6728,6 +6737,18 @@ class GameManager {
   }
 
   // Hero with this name on the same side as `viewer`
+  // Why Chrono Shift can't order this ally, or null. Silenced (or Stunned, which includes Silenced) allies
+  // can't use abilities, so they can't be ordered to either.
+  chronoShiftRefusal(ally) {
+    if (!ally) return null;
+    if (ally.statusEffects?.stun?.active) return `${ally.name} is stunned and cannot be ordered`;
+    const silenced = ally.statusEffects?.silenced;
+    if (silenced === true || (silenced && typeof silenced === 'object' && silenced.active)) {
+      return `${ally.name} is silenced and cannot be ordered`;
+    }
+    return null;
+  }
+
   findAllyHeroByName(game, viewer, name) {
     const owner = this.getOwner(game, viewer);
     return owner ? owner.team.find(h => h.name === name) || null : null;
@@ -7721,22 +7742,22 @@ class GameManager {
           game.battleLog.push(allyMissLog);
         }
         
-        // Check for Shield Bash if attack missed by AC
+        // Check for Retaliation if attack missed by AC
         const targetPlayer = this.getOwner(game, primaryTarget);
         if (targetPlayer) {
           const warden = targetPlayer.team.find(h => h.name === 'Warden' && h.currentHP > 0);
           if (warden && primaryTarget === warden && attackRoll.total < calculateEffectiveDefense(warden)) {
-            // Warden's Shield Bash counter
+            // Warden's Retaliation counter
             const counterDamageRoll = calculateDamage('1D6', false, false, warden);
             const counterDamage = counterDamageRoll.total;
             
-            const onDamageTriggers = this.dealDamage(game, ally, counterDamage, warden, { source: 'Shield Bash', cause: 'counter_attack' }).effects;
+            const onDamageTriggers = this.dealDamage(game, ally, counterDamage, warden, { source: 'Retaliation', cause: 'counter_attack' }).effects;
             
-            debugLog(` ${warden.name}'s Shield Bash counters ${ally.name} for ${counterDamage} damage`);
+            debugLog(` ${warden.name}'s Retaliation counters ${ally.name} for ${counterDamage} damage`);
             
             const shieldBashEntry = this.createSpecialLogEntry(
               warden,
-              'Shield Bash',
+              'Retaliation',
               { target: ally.name },
               counterDamageRoll,
               [
