@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// "Battle animations" setting: 'off' is the still version (it also follows reduced motion)
+const motion = vi.hoisted(() => ({ speed: 'normal' as 'off' | 'fast' | 'normal' }));
+vi.mock('../battleAnimations', async importOriginal => ({
+  ...(await importOriginal<typeof import('../battleAnimations')>()),
+  getAnimSpeed: () => motion.speed,
+}));
+
 import RewardsDisplay from './RewardsDisplay';
 import { rewardsFromXPUpdate, withSurvivalBonus } from '../app/battleRewards';
 import type { CoinLine } from '../types';
-import { cleanup, render, stubBrowserApis } from '../testing/dom';
+import { cleanup, click, render, stubBrowserApis } from '../testing/dom';
 
 const rewards = (oldVictoryPoints: number, victoryPointsGained: number) => ({
   oldXP: 0, newXP: 30, xpGained: 30, oldLevel: 3, newLevel: 3,
@@ -15,6 +23,7 @@ const rewards = (oldVictoryPoints: number, victoryPointsGained: number) => ({
 function show(props: ReturnType<typeof rewards> & { coinLines?: CoinLine[] }): HTMLElement {
   const root = render(<RewardsDisplay {...props} />);
   act(() => { vi.advanceTimersByTime(1000); }); // the content appears after a second
+  act(() => { vi.advanceTimersByTime(6000); }); // and every coin line has come in
   return root;
 }
 
@@ -172,5 +181,85 @@ describe('Survival bonus boxes stay with their battle', () => {
     // ...or after g2's own rewards are in: they are left as they are
     const g2 = withSurvivalBonus(null, bonusFor('g2', WIN_LINES[2], 107), now, 'g2');
     expect(withSurvivalBonus(g2, bonusFor('g1', WIN_LINES[1], 112), now, 'g2')).toBe(g2);
+  });
+});
+
+describe('RewardsDisplay coin lines motion', () => {
+  beforeEach(() => { vi.useFakeTimers(); stubBrowserApis(); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); motion.speed = 'normal'; });
+
+  const linesIn = (root: HTMLElement) => Array.from(root.querySelectorAll('li.reward-line'))
+    .map(li => !li.classList.contains('reward-line--waiting'));
+  const gain = (root: HTMLElement) => root.querySelector('.vp-gain')?.textContent?.trim();
+  const total = (root: HTMLElement) => root.querySelector('.vp-number')?.textContent;
+  const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+
+  it('the coin lines come in one after another and the total climbs', () => {
+    const root = render(<RewardsDisplay {...rewards(135, 11)} coinLines={WIN_LINES} />);
+    tick(1000); // the content appears: every line has its place, none is in yet
+    expect(linesIn(root)).toEqual([false, false, false]);
+    expect(gain(root)).toBe('+0');
+    expect(total(root)).toBe('135');
+
+    tick(400 + 250 - 1); // the XP bar's moment, then the pause before a plain line
+    expect(linesIn(root)).toEqual([false, false, false]);
+    tick(1);
+    expect(linesIn(root)).toEqual([true, false, false]);
+    expect(root.querySelectorAll('li.reward-line--in')).toHaveLength(1);
+    expect(gain(root)).toBe('+4');
+    tick(300); // the total has climbed by the line's coins
+    expect(total(root)).toBe('139');
+
+    tick(520 - 1); // a bonus line waits longer
+    expect(linesIn(root)).toEqual([true, false, false]);
+    tick(1);
+    expect(linesIn(root)).toEqual([true, true, false]);
+    expect(gain(root)).toBe('+9');
+    tick(300);
+    expect(total(root)).toBe('144');
+
+    tick(520);
+    expect(linesIn(root)).toEqual([true, true, true]);
+    expect(gain(root)).toBe('+11');
+    tick(300);
+    expect(total(root)).toBe('146');
+  });
+
+  it('animations off: every line and the final total show at once', () => {
+    motion.speed = 'off';
+    const root = render(<RewardsDisplay {...rewards(135, 11)} coinLines={WIN_LINES} />);
+    // No clock step at all: the content is there from the first draw
+    expect(root.querySelector('.rewards-display')?.classList.contains('rewards-display--still')).toBe(true);
+    expect(linesIn(root)).toEqual([true, true, true]);
+    expect(root.querySelectorAll('li.reward-line--in')).toHaveLength(0);
+    expect(gain(root)).toBe('+11');
+    expect(total(root)).toBe('146');
+    tick(6000);
+    expect(gain(root)).toBe('+11');
+    expect(total(root)).toBe('146');
+  });
+
+  it('a tap ends the motion with every line in and the true total', () => {
+    const root = render(<RewardsDisplay {...rewards(135, 11)} coinLines={WIN_LINES} />);
+    tick(1000); // the content appears
+    tick(400 + 250); // the first line is in, the total has not moved yet
+    expect(linesIn(root)).toEqual([true, false, false]);
+    expect(total(root)).toBe('135');
+
+    click(root.querySelector('.rewards-display'));
+    expect(linesIn(root)).toEqual([true, true, true]);
+    expect(gain(root)).toBe('+11');
+    expect(total(root)).toBe('146');
+    tick(6000); // nothing is left running
+    expect(total(root)).toBe('146');
+  });
+
+  it('a tap before the content appears shows it at once, finished', () => {
+    const root = render(<RewardsDisplay {...rewards(135, 31)} leveledUp coinLines={WIN_LINES} />);
+    expect(root.querySelector('.rewards-content')).toBeNull();
+    click(root.querySelector('.rewards-display'));
+    expect(linesIn(root)).toEqual([true, true, true, true]);
+    expect(gain(root)).toBe('+31');
+    expect(total(root)).toBe('166');
   });
 });

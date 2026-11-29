@@ -453,6 +453,55 @@ const DevRevealLobby: React.FC<{ reveals: Reveal[]; slots?: DevQuestSlot[]; live
   );
 };
 
+// The end-of-battle box in its dialog, with sample rewards
+const DEV_WIN_LINES = [
+  { label: 'Win, 2 heroes alive', coins: 4, bonus: false },
+  { label: 'First win of the day', coins: 5, bonus: true },
+  { label: '3 wins in a row', coins: 2, bonus: true },
+];
+const DevBattleEnd: React.FC<{ query: string }> = ({ query }) => {
+  const params = new URLSearchParams(query);
+  const kind = params.get('case');
+  // survival-late: the run's level-up coins show first, and the Survival bonus joins the box 2.5 s in
+  const [late, setLate] = useState(kind === 'survival-late');
+  useEffect(() => {
+    if (kind !== 'survival-late') return;
+    const timer = setTimeout(() => setLate(false), 2500);
+    return () => clearTimeout(timer);
+  }, [kind]);
+  const noop = () => undefined;
+  const xp = { oldXP: 95, newXP: 120, xpGained: 25, oldLevel: 7, newLevel: 7, leveledUp: false };
+  const levelUp = { oldXP: 150, newXP: 5, xpGained: 30, oldLevel: 7, newLevel: 8, leveledUp: true };
+  let won = true;
+  let rewards: React.ComponentProps<typeof RewardsDisplay>;
+  if (kind === 'loss') {
+    won = false;
+    rewards = { ...xp, newXP: 105, xpGained: 10, oldVictoryPoints: 135, newVictoryPoints: 137, victoryPointsGained: 2,
+      coinLines: [{ label: 'Good fight', coins: 2, bonus: false }] };
+  } else if (kind === 'level') {
+    rewards = { ...levelUp, oldVictoryPoints: 135, newVictoryPoints: 166, victoryPointsGained: 31, coinLines: DEV_WIN_LINES };
+  } else if (kind === 'survival' || kind === 'survival-late') {
+    rewards = late
+      ? { ...levelUp, oldVictoryPoints: 273, newVictoryPoints: 293, victoryPointsGained: 20 }
+      : { ...levelUp, oldVictoryPoints: 273, newVictoryPoints: 300, victoryPointsGained: 27, coinLines: DEV_WIN_LINES.slice(1) };
+  } else {
+    rewards = { ...xp, oldVictoryPoints: 135, newVictoryPoints: 146, victoryPointsGained: 11,
+      coinLines: params.get('lines') === 'none' ? undefined : DEV_WIN_LINES };
+  }
+  return (
+    <div className="game-over-overlay">
+      <div className="game-over-modal">
+        <div className="game-over-content">
+          <h2 className={`game-over-title ${won ? 'winner' : 'loser'}`}>{won ? 'You win!' : 'You lose!'}</h2>
+          <p className="game-over-message">{won ? 'Congratulations! You have defeated your opponent!' : 'Better luck next time!'}</p>
+          <RewardsDisplay {...rewards} />
+          <button className="return-to-lobby-button" onClick={noop}>Return to Lobby</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 // Dev only: shows one rarely reached screen with sample data, e.g. /#screens/requirement
 const DevScreens: React.FC = () => {
   const [name, query = ''] = window.location.hash.replace('#screens/', '').split('?');
@@ -537,31 +586,11 @@ const DevScreens: React.FC = () => {
         : { id: 21, kind: 'summary', steps: lines.length, shards, lines, totalsBefore: { shards: 40 } };
       return <DevRevealLobby reveals={[reveal]} live={{ ...DEV_LIVE, xp: 60 }} />;
     }
-    // The end of a win with its coin lines (the mockup's battle-end): /#screens/battle-end, or ?lines=none for an
-    // old server's single amount
-    case 'battle-end': {
-      const coinLines = new URLSearchParams(query).get('lines') === 'none' ? undefined : [
-        { label: 'Win, 2 heroes alive', coins: 4, bonus: false },
-        { label: 'First win of the day', coins: 5, bonus: true },
-        { label: '3 wins in a row', coins: 2, bonus: true },
-      ];
-      return (
-        <div className="game-over-overlay">
-          <div className="game-over-modal">
-            <div className="game-over-content">
-              <h2 className="game-over-title winner">You win!</h2>
-              <p className="game-over-message">Congratulations! You have defeated your opponent!</p>
-              <RewardsDisplay
-                oldXP={95} newXP={120} xpGained={25} oldLevel={7} newLevel={7}
-                oldVictoryPoints={135} newVictoryPoints={146} victoryPointsGained={11} leveledUp={false}
-                coinLines={coinLines}
-              />
-              <button className="return-to-lobby-button" onClick={noop}>Return to Lobby</button>
-            </div>
-          </div>
-        </div>
-      );
-    }
+    // The end of a battle with its coin lines (the mockup's battle-end): /#screens/battle-end, with ?case=loss,
+    // level (a level up), survival (a Survival win with its bonus lines) or survival-late (the bonus arrives
+    // while the lines are coming in); ?lines=none for an old server's single amount
+    case 'battle-end':
+      return <DevBattleEnd query={query} />;
     case 'requirement':
       return <RequirementModal isOpen onClose={noop} message="You need at least 21 heroes to play Survival Mode." currentCount={12} requiredCount={21} type="heroes" />;
     case 'settings':
