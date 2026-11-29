@@ -5,7 +5,7 @@ const { ProgressService } = require('./progress');
 const { createAuth } = require('./auth');
 const { createShopRouter } = require('./shop');
 const { rollDice, shuffleArray, rig } = require('./utils');
-const { battleXP, TUTORIAL_REWARD_COINS } = require('./economy');
+const { battleXP, TUTORIAL_REWARD_COINS, SURVIVAL_ENTRY } = require('./economy');
 const heroes = require('./heros.json');
 
 // timing overrides the clocks for tests: { turnTimeMs, reconnectGraceMs }
@@ -504,9 +504,10 @@ router.get('/api/player-stats/:userId', async (req, res) => {
   try {
     const userId = parseInt(req.params.userId);
     const stats = await database.getPlayerStats(userId);
+    const counters = await database.getCounters(userId);
     res.json({ 
       success: true, 
-      stats
+      stats: { ...stats, perfect_runs: counters.perfect_runs || 0 }
     });
   } catch (error) {
     console.error('Get player stats error:', error);
@@ -1258,64 +1259,85 @@ function coinMessage(ending, coins) {
   }
 }
 
-// Helper function to check and handle survival game completion
-// Tells a player about the XP a finished Survival run just paid. The payout itself is made once by
-// gameManager.settleSurvivalRun when the run ends; this only reports it.
-function emitSurvivalSettlement(socketId, settlement, label) {
-  const xp = settlement && settlement.xpUpdate;
-  if (!xp || !settlement.xpGained) return;
-  io.to(socketId).emit('xp-update', {
-    xpGained: xp.xpGained,
-    newXP: xp.xp,
-    newLevel: xp.level,
-    leveledUp: xp.leveledUp,
-    levelsGained: xp.levelsGained,
-    vpGained: xp.vpGained,
-    message: xp.leveledUp ?
-      `Level up! You're now level ${xp.level}! (+${xp.xpGained} XP from ${label})` :
-      `+${xp.xpGained} XP from ${label}! (${xp.xp} total)`
-  });
-}
-
-// Survival pays its coins per run, but a match win's first-win and streak coins are paid at once (by the tally):
-// tell each player who got any, with their own coin lines. Never throws.
-async function emitSurvivalBonuses(progressSettled, players, gameId) {
+// Pays one Survival player their battle XP (economy.battleXP of their ending) and sends the usual 'xp-update',
+// so the lobby counters stay right. Resolves { xpGained, newXP, newLevel, leveledUp } for the
+// 'survival-state-update', or null for a player with no account. Never throws.
+async function paySurvivalBattleXP(player, ending) {
+  const userId = userIdOf(player.id);
+  if (!userId) return null;
   try {
-    const settled = (progressSettled && await progressSettled) || {};
-    for (const player of players) {
-      const bonus = player && settled[player.id];
-      if (!bonus || !(bonus.bonusCoins > 0)) continue;
-      const userId = userIdOf(player.id);
-      const user = userId ? await database.getUserById(userId) : null;
-      if (!user) continue;
-      const balance = user.victory_points;
-      io.to(player.id).emit('victory-points-update', {
-        type: 'survival_bonus',
-        gameId,
-        gameMode: 'survival',
-        pointsAwarded: 0,
-        victoryPointsGained: bonus.bonusCoins,
-        oldVictoryPoints: balance - bonus.bonusCoins,
-        newVictoryPoints: balance,
-        totalVictoryPoints: balance,
-        lines: bonus.lines || [],
-      });
+    const xpGain = battleXP(ending);
+    if (!(xpGain > 0)) {
+      const stats = await database.getPlayerStats(userId);
+      return { xpGained: 0, newXP: (stats && stats.xp) || 0, newLevel: (stats && stats.level) || 1, leveledUp: false };
     }
+    const xpUpdate = await database.updatePlayerXP(userId, xpGain);
+    const from = ending === 'tie' ? ' from tie' : '';
+    io.to(player.id).emit('xp-update', {
+      xpGained: xpUpdate.xpGained,
+      newXP: xpUpdate.xp,
+      newLevel: xpUpdate.level,
+      leveledUp: xpUpdate.leveledUp,
+      message: xpUpdate.leveledUp ?
+        `Level up! You're now level ${xpUpdate.level}! (+${xpUpdate.xpGained} XP${from})` :
+        `+${xpUpdate.xpGained} XP${from}! (${xpUpdate.xp} total)`
+    });
+    return { xpGained: xpUpdate.xpGained, newXP: xpUpdate.xp, newLevel: xpUpdate.level, leveledUp: xpUpdate.leveledUp };
   } catch (error) {
-    console.error('❌ Error sending Survival bonus coins:', error);
+    console.error(`❌ Error paying Survival battle XP to user ${userId}:`, error);
+    return null;
   }
 }
 
+// The Survival run as the site reads it: only the run's own fields (no runEnded, settlement or stale flags)
+function survivalStateView(state) {
+  const { wins = 0, losses = 0, usedHeroes = [], isActive = true, paid = false, run = 0 } = state || {};
+  return { wins, losses, usedHeroes, isActive, paid, run };
+}
+
+// Sends one player the result of their Survival battle or run change:
+// 'survival-state-update' { type, state, runEnded, settlement?, xp?, stale? }, and when the run ended and paid
+// coins, 'victory-points-update' { type: 'survival_prize', totalVictoryPoints, newVictoryPoints, pointsAwarded }.
+// A result that did not count (stale: an older run's seat) sends the saved run with runEnded false and
+// stale: true, so the site plays no banner for it.
+function emitSurvivalResult(socketId, type, result, xp) {
+  const runEnded = !result.stale && !!result.runEnded;
+  const update = { type, state: survivalStateView(result), runEnded };
+  if (result.stale) update.stale = true;
+  if (runEnded && result.settlement) update.settlement = result.settlement;
+  if (xp) update.xp = xp;
+  io.to(socketId).emit('survival-state-update', update);
+  const settlement = update.settlement;
+  if (settlement && settlement.coins > 0 && settlement.newBalance !== null && settlement.newBalance !== undefined) {
+    io.to(socketId).emit('victory-points-update', {
+      type: 'survival_prize',
+      gameMode: 'survival',
+      pointsAwarded: settlement.coins,
+      totalVictoryPoints: settlement.newBalance,
+      newVictoryPoints: settlement.newBalance,
+    });
+  }
+}
+
+// A finished Survival match: battle XP for both players (after the match's quest XP), then the run result
+// (a win or a loss; a tie changes neither run), then the quest lists. Survival pays no coins per match.
 async function checkSurvivalGameCompletion(result) {
+  const gs = result.gameState;
+  if (!result.success || !gs || !gs.winner || gs.mode !== 'survival') return;
   // A finished match changes the run (win/loss, bans, payout) exactly once, however often completion is reported
-  const finishedGame = result.success && result.gameState && result.gameState.winner ? gameManager.games.get(result.gameId) : null;
+  const finishedGame = gameManager.games.get(result.gameId) || null;
   if (finishedGame) {
     if (finishedGame.survivalSettled) return;
     finishedGame.survivalSettled = true;
   }
-  // The match's tally (with its first-win and streak coins), read now while the game is surely still there
+  // The run each player's match belongs to (stamped when the match was made), so a result only lands on that run
+  const runOf = player => {
+    const seat = finishedGame && finishedGame.players.find(p => p.id === player.id);
+    return seat ? seat.survivalRun : undefined;
+  };
+  // The match's tally (quests, achievements), read now while the game is surely still there
   const progressSettled = finishedGame ? gameManager.getProgressSettled(result.gameId) : null;
-  // The match's quest XP lands before the run's XP (the order Random and Draft use): updatePlayerXP reads and
+  // The match's quest XP lands before the battle XP (the order Random and Draft use): updatePlayerXP reads and
   // then writes, so two at once on one account could lose one gain. settleProgress never rejects.
   try {
     await progressSettled;
@@ -1323,193 +1345,49 @@ async function checkSurvivalGameCompletion(result) {
     console.error('❌ Error waiting for Survival match progress:', error);
   }
 
-  console.log('🔍 Checking survival game completion. Result success:', result.success);
-  console.log('🔍 Result gameState exists:', !!result.gameState);
-  console.log('🔍 Result gameState winner:', result.gameState?.winner);
-  console.log('🔍 Result gameState mode:', result.gameState?.mode);
-  
-  // Handle tie games in survival mode
-  if (result.success && result.gameState && result.gameState.winner === 'TIE' && result.gameState.mode === 'survival') {
-    console.log('🤝 Survival TIE game! Both players lost all heroes!');
-    
-    const player1 = result.gameState.players[0];
-    const player2 = result.gameState.players[1];
-    
-    // Get user IDs
-    const player1UserId = userIdOf(player1.id);
-    const player2UserId = userIdOf(player2.id);
-    
-    // For survival ties, both players get a loss (no heroes are banned, no wins incremented)
-    const player1State = await gameManager.updateSurvivalLoss(player1.id, player1.team);
-    const player2State = await gameManager.updateSurvivalLoss(player2.id, player2.team);
-    
-    // A tie can end a run (3rd loss), which pays out like any other run end
-    if (player1State.runEnded) emitSurvivalSettlement(player1.id, player1State.settlement, `your ${player1State.wins}-win survival run`);
-    if (player2State.runEnded) emitSurvivalSettlement(player2.id, player2State.settlement, `your ${player2State.wins}-win survival run`);
-    
-    console.log('🤝 Player 1 tie state:', player1State);
-    console.log('🤝 Player 2 tie state:', player2State);
-    
-    // Get updated user data
-    let player1VictoryPoints = null;
-    let player2VictoryPoints = null;
-    
-    if (player1UserId) {
-      const player1User = await database.getUserById(player1UserId);
-      player1VictoryPoints = player1User.victory_points;
-    }
-    
-    if (player2UserId) {
-      const player2User = await database.getUserById(player2UserId);
-      player2VictoryPoints = player2User.victory_points;
-    }
-    
-    // Emit tie state updates to both players
-    io.to(player1.id).emit('survival-state-update', {
-      type: 'tie',
-      state: player1State,
-      runEnded: player1State.runEnded || false,
-      victoryPoints: player1VictoryPoints,
-      message: player1State.runEnded ? 
-        `Run ended in a tie after ${player1State.wins} wins.` :
-        `Tie game! You now have ${player1State.wins} wins and ${player1State.losses} losses. No heroes banned.`
-    });
-    
-    io.to(player2.id).emit('survival-state-update', {
-      type: 'tie',
-      state: player2State,
-      runEnded: player2State.runEnded || false,
-      victoryPoints: player2VictoryPoints,
-      message: player2State.runEnded ? 
-        `Run ended in a tie after ${player2State.wins} wins.` :
-        `Tie game! You now have ${player2State.wins} wins and ${player2State.losses} losses. No heroes banned.`
-    });
-    
-    console.log('📡 Sent survival tie state updates to both players');
-    await emitSurvivalBonuses(progressSettled, [player1, player2], result.gameId);
-    await emitQuestLists(progressSettled, [player1, player2]);
+  const isTie = gs.winner === 'TIE';
+  const players = (gs.players || []).filter(p => p && !gs.spectators?.some(s => s.socketId === p.id));
+  const endings = (finishedGame && finishedGame.survivalEndings) || {};
+  const endingOf = player => endings[player.id] || (isTie ? 'tie' : player.id === gs.winner ? 'win' : 'loss');
+
+  if (!isTie && !(players.some(p => p.id === gs.winner) && players.some(p => p.id !== gs.winner))) {
+    console.log('❌ Could not find winner or loser player in game state');
     return;
   }
-  
-  if (result.success && result.gameState && result.gameState.winner && result.gameState.mode === 'survival') {
-    console.log('🏆 Survival game completed! Winner:', result.gameState.winner);
-    
-    // Find the winner and loser players
-    const winnerPlayer = result.gameState.players.find(p => p.id === result.gameState.winner);
-    const loserPlayer = result.gameState.players.find(p => p.id !== result.gameState.winner);
-    
-    console.log('🔍 Winner player found:', !!winnerPlayer, winnerPlayer?.name);
-    console.log('🔍 Loser player found:', !!loserPlayer, loserPlayer?.name);
-    
-    if (winnerPlayer && loserPlayer) {
-      // Update survival states (now async)
-      const winnerState = await gameManager.updateSurvivalWin(winnerPlayer.id, winnerPlayer.team);
-      const loserState = await gameManager.updateSurvivalLoss(loserPlayer.id, loserPlayer.team);
-      
-      console.log('🏆 Winner new state:', winnerState);
-      console.log('💀 Loser new state:', loserState);
-      
-      // Update player stats for both players
-      try {
-        const winnerUserId = userIdOf(winnerPlayer.id);
-        const loserUserId = userIdOf(loserPlayer.id);
-        
-        // Ensure these are actual players, not spectators
-        const winnerIsSpectator = result.gameState.spectators?.some(s => s.socketId === winnerPlayer.id);
-        const loserIsSpectator = result.gameState.spectators?.some(s => s.socketId === loserPlayer.id);
-        
-        // Track hero usage for both players
-        if (winnerUserId && !winnerIsSpectator) {
-          // Track hero usage
-          for (const hero of winnerPlayer.team) {
-            await database.updateHeroUsage(winnerUserId, hero.name);
-          }
-          
-          // The run payout (VP, XP, highest-run record) was already made when the run ended; just tell the player
-          if (winnerState.runEnded) {
-            emitSurvivalSettlement(winnerPlayer.id, winnerState.settlement, 'your perfect 7-win survival run');
-          }
-        }
-        
-        if (loserUserId && !loserIsSpectator) {
-          // A loss only pays when it ends the run (3rd loss), and gameManager already paid it; just tell the player
-          if (loserState.runEnded) {
-            emitSurvivalSettlement(loserPlayer.id, loserState.settlement, `your ${loserState.wins}-win survival run`);
-          }
-          
-          // Track hero usage for loser's team
-          for (const hero of loserPlayer.team) {
-            await database.updateHeroUsage(loserUserId, hero.name);
-          }
-        }
-        
-        // Get updated victory points for both players
-        let loserVictoryPoints = null;
-        let winnerVictoryPoints = null;
-        
-        if (loserUserId) {
-          const loserUser = await database.getUserById(loserUserId);
-          loserVictoryPoints = loserUser.victory_points;
-        }
-        
-        if (winnerUserId) {
-          const winnerUser = await database.getUserById(winnerUserId);
-          winnerVictoryPoints = winnerUser.victory_points;
-        }
-        
-        // Emit survival state updates to both players
-        io.to(winnerPlayer.id).emit('survival-state-update', {
-          type: 'win',
-          state: winnerState,
-          runEnded: winnerState.runEnded || false,
-          victoryPoints: winnerVictoryPoints,
-          message: winnerState.runEnded ? 
-            `Perfect run! 7 wins.` :
-            `Victory! You now have ${winnerState.wins} wins and ${winnerState.losses} losses.`
-        });
-        
-        io.to(loserPlayer.id).emit('survival-state-update', {
-          type: 'loss', 
-          state: loserState,
-          runEnded: loserState.runEnded || false,
-          victoryPoints: loserVictoryPoints,
-          message: loserState.runEnded ? 
-            `Run ended after ${loserState.wins} wins.` :
-            `Defeat! You now have ${loserState.wins} wins and ${loserState.losses} losses.`
-        });
-        
-        console.log('📡 Sent survival state updates to both players with victory points');
-      } catch (error) {
-        console.error('❌ Error getting updated victory points:', error);
-        
-        // Fall back to basic messages without victory points
-        io.to(winnerPlayer.id).emit('survival-state-update', {
-          type: 'win',
-          state: winnerState,
-          runEnded: winnerState.runEnded || false,
-          message: `Victory! You now have ${winnerState.wins} wins and ${winnerState.losses} losses.`
-        });
-        
-        io.to(loserPlayer.id).emit('survival-state-update', {
-          type: 'loss', 
-          state: loserState,
-          runEnded: loserState.runEnded || false,
-          message: loserState.runEnded ? 
-            `Run ended after ${loserState.wins} wins.` :
-            `Defeat! You now have ${loserState.wins} wins and ${loserState.losses} losses.`
-        });
+  console.log(isTie ? '🤝 Survival TIE game! Both players lost all heroes!' : `🏆 Survival game completed! Winner: ${gs.winner}`);
+
+  // Battle XP, one player after the other
+  const xpOf = {};
+  for (const player of players) xpOf[player.id] = await paySurvivalBattleXP(player, endingOf(player));
+
+  for (const player of players) {
+    try {
+      let state;
+      let type;
+      if (isTie) {
+        // A tie is no win and no loss: no hero used, the team stays picked
+        type = 'tie';
+        state = await gameManager.survivalTie(player.id);
+      } else if (player.id === gs.winner) {
+        type = 'win';
+        state = await gameManager.updateSurvivalWin(player.id, player.team, runOf(player));
+      } else {
+        type = 'loss';
+        state = await gameManager.updateSurvivalLoss(player.id, player.team, runOf(player));
       }
-      await emitSurvivalBonuses(progressSettled, [winnerPlayer, loserPlayer], result.gameId);
-      await emitQuestLists(progressSettled, [winnerPlayer, loserPlayer]);
-    } else {
-      console.log('❌ Could not find winner or loser player in game state');
+      if (state.stale) console.log(`⚠️ ${player.name}: Survival ${type} was for an older run; it did not count`);
+
+      const userId = userIdOf(player.id);
+      if (userId && !isTie) {
+        for (const hero of player.team || []) await database.updateHeroUsage(userId, hero.name);
+      }
+      emitSurvivalResult(player.id, type, state, xpOf[player.id]);
+      console.log(`📡 ${player.name}: Survival ${type}, ${state.wins}-${state.losses}${state.runEnded && !state.stale ? ', run ended' : ''}`);
+    } catch (error) {
+      console.error(`❌ Error settling the Survival ${isTie ? 'tie' : 'match'} for ${player.name}:`, error);
     }
-  } else {
-    if (!result.success) console.log('🔍 Result not successful');
-    if (!result.gameState) console.log('🔍 No gameState in result');
-    if (!result.gameState?.winner) console.log('🔍 No winner in gameState');
-    if (result.gameState?.mode !== 'survival') console.log('🔍 Game mode is not survival:', result.gameState?.mode);
   }
+  await emitQuestLists(progressSettled, players);
 }
 
 // Tells a player about a Gauntlet payout that gameManager.settleGauntletRun already applied
@@ -1856,7 +1734,7 @@ io.on('connection', (socket) => {
     // Drop queue entries whose sockets are gone so a live player is never paired with a ghost
     gameManager.survivalQueue = gameManager.survivalQueue.filter(p => io.sockets.sockets.has(p.playerId));
 
-    const result = gameManager.addSurvivalPlayer(socket.id, data.name, prepared.team, profileIcon);
+    const result = gameManager.addSurvivalPlayer(socket.id, data.name, prepared.team, profileIcon, prepared.runId);
     
     if (result.success) {
       if (result.waiting) {
@@ -2621,49 +2499,87 @@ io.on('connection', (socket) => {
       console.error('Failed to mark reveals seen:', err.message);
     }
   });
+  // The run, and the special-pack cards this account has not seen opened yet (kept until 'survival-packs-seen')
   socket.on('get-survival-state', async () => {
     const state = await gameManager.getSurvivalState(socket.id);
-    socket.emit('survival-state-response', { state });
-  });
-
-  socket.on('reset-survival-state', async () => {
-    const result = await gameManager.resetSurvivalState(socket.id);
-    const victoryPointsAwarded = result.victoryPointsAwarded || 0;
-    
-    // Create appropriate message based on whether victory points were awarded
-    let message = 'Survival run reset successfully!';
-    if (victoryPointsAwarded > 0) {
-      message = `Survival run abandoned. Rewards for your wins have been paid.`;
-      
-      // Also send a victory points update with the new total
-      const userId = userSessions.get(socket.id);
-      if (userId) {
-        try {
-          const user = await database.getUserById(userId);
-          socket.emit('victory-points-update', {
-            type: 'survival_abandon',
-            pointsAwarded: victoryPointsAwarded,
-            totalVictoryPoints: user.victory_points,
-            message: `Survival run abandoned. Rewards for your wins have been paid.`
-          });
-        } catch (error) {
-          console.error('❌ Error sending victory points update for survival abandon:', error);
-        }
+    let packReveal = [];
+    const userId = userSessions.get(socket.id);
+    if (userId) {
+      try {
+        const user = await database.getUserById(userId);
+        packReveal = (user && user.survival_pack_reveal) || [];
+      } catch (error) {
+        console.error('❌ Error reading the Survival pack reveal:', error);
       }
     }
-    
-    socket.emit('survival-state-update', {
-      type: 'reset',
-      state: result,
-      message,
-      victoryPoints: victoryPointsAwarded
-    });
+    socket.emit('survival-state-response', { state: survivalStateView(state), packReveal });
+  });
+
+  // The site has played the special-pack openings: clear them for every device. No reply.
+  socket.on('survival-packs-seen', async () => {
+    const userId = userSessions.get(socket.id);
+    if (!userId) return;
+    try {
+      await database.takeSurvivalPackReveal(userId);
+    } catch (error) {
+      console.error('❌ Error clearing the Survival pack reveal:', error);
+    }
+  });
+
+  // A queued Survival entry carries the run it was made for; a new or abandoned run makes it stale
+  const leaveSurvivalQueue = () => {
+    const before = gameManager.survivalQueue.length;
+    gameManager.survivalQueue = gameManager.survivalQueue.filter(p => p.playerId !== socket.id);
+    if (gameManager.survivalQueue.length !== before) socket.emit('survival-search-cancelled', { success: true });
+  };
+
+  // Starts a paid run: SURVIVAL_ENTRY coins, once
+  socket.on('start-survival-run', async () => {
+    const result = await gameManager.startSurvivalRun(socket.id);
+    if (!result.success) {
+      socket.emit('survival-start-failed', { message: result.message });
+      return;
+    }
+    leaveSurvivalQueue();
+    socket.emit('survival-state-update', { type: 'start', state: survivalStateView(result.state), runEnded: false });
+    const userId = userSessions.get(socket.id);
+    try {
+      const user = userId ? await database.getUserById(userId) : null;
+      if (user) {
+        socket.emit('victory-points-update', {
+          type: 'survival_entry',
+          gameMode: 'survival',
+          pointsAwarded: -SURVIVAL_ENTRY,
+          totalVictoryPoints: user.victory_points,
+          newVictoryPoints: user.victory_points,
+        });
+      }
+    } catch (error) {
+      console.error('❌ Error sending the balance after a Survival entry:', error);
+    }
+  });
+
+  // Abandons the run: it is settled for its wins (gameManager.resetSurvivalState)
+  socket.on('reset-survival-state', async () => {
+    leaveSurvivalQueue();
+    const result = await gameManager.resetSurvivalState(socket.id);
+    emitSurvivalResult(socket.id, 'reset', { ...result, runEnded: true });
   });
 
   socket.on('return-to-lobby', async () => {
     console.log('🏠 Player returning to lobby:', socket.id);
     gameManager.endTutorialGame(socket.id);
-    
+
+    // Leaving a Survival match that is still on forfeits it, through the same path as a surrender: the opponent
+    // gets the win, and both players get their battle XP and their run result once
+    const forfeit = gameManager.forfeitSurvivalMatch(socket.id);
+    if (forfeit) {
+      clearTurnTimer(forfeit.gameId);
+      clearAutoEndTimer(forfeit.gameId);
+      io.to(forfeit.gameId).emit('game-surrendered', forfeit);
+      await checkSurvivalGameCompletion(forfeit);
+    }
+
     // Remove player from any active game but preserve survival state
     const result = await gameManager.returnToLobby(socket.id);
     

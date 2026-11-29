@@ -197,6 +197,8 @@ describe('Survival', () => {
     const d = await account(['d_survival2', 'd_win1', 'd_crit2']);
     gm.setUserSession('p0', c);
     gm.setUserSession('p1', d);
+    // Survival matches neither advance nor end a streak
+    await database.setWinStreak(c, 2);
 
     const first = battle('survival');
     await winOnBoard(first);
@@ -210,7 +212,7 @@ describe('Survival', () => {
     const mine = await counters(c);
     assert.equal(mine.wins, 1);
     assert.equal(mine.survival_wins, 1);
-    assert.equal(await streakOf(c), 0, 'the tie ended the streak');
+    assert.equal(await streakOf(c), 2, 'the win and the tie left the streak alone');
     assert.equal((await counters(d)).wins || 0, 0);
     for (const userId of [c, d]) {
       const row = await dailyRow(userId, 'd_survival2');
@@ -222,6 +224,7 @@ describe('Survival', () => {
   test('a Survival run of 5 wins moves the weekly', async () => {
     const c = await account(DAILIES, 'w_survival5');
     gm.setUserSession('s0', c);
+    await database.setSurvivalPaid(c, true);
     await gm.settleSurvivalRun('s0', 5);
     const row = (await database.getQuestRows(c, weekKey(clock.current), 'weekly')).find(r => r.quest_id === 'w_survival5');
     assert.equal(row.progress, 1);

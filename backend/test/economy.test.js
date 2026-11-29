@@ -2,7 +2,7 @@
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  LEVEL_UP_COINS, TUTORIAL_REWARD_COINS, QUEST_COINS, SURVIVAL_PRIZE,
+  LEVEL_UP_COINS, TUTORIAL_REWARD_COINS, QUEST_COINS, SURVIVAL_PRIZE, SURVIVAL_ENTRY, SURVIVAL_PACKS,
   xpForNextLevel, applyXP, endingFor, battleCoins, battleLine, battleXP,
 } = require('../economy');
 
@@ -11,7 +11,12 @@ describe('amounts', () => {
     assert.equal(LEVEL_UP_COINS, 20);
     assert.equal(TUTORIAL_REWARD_COINS, 80);
     assert.equal(QUEST_COINS, 10);
-    assert.deepEqual(SURVIVAL_PRIZE, { 1: 2, 2: 4, 3: 7, 4: 10, 5: 15, 6: 20, 7: 27 });
+    assert.deepEqual(SURVIVAL_PRIZE, { 0: 0, 1: 5, 2: 10, 3: 20, 4: 30, 5: 45, 6: 60, 7: 80 });
+  });
+  test('Survival economy tables', () => {
+    assert.equal(SURVIVAL_ENTRY, 20);
+    assert.deepEqual(SURVIVAL_PRIZE, { 0: 0, 1: 5, 2: 10, 3: 20, 4: 30, 5: 45, 6: 60, 7: 80 });
+    assert.deepEqual(SURVIVAL_PACKS, { 6: 1, 7: 2 });
   });
 });
 

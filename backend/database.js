@@ -1,6 +1,16 @@
 const { hashPassword, verifyPassword, randomPasswordHash } = require('./passwords');
 const { applyXP, xpForNextLevel } = require('./economy');
 
+// The unseen Survival pack openings stored on a user row; anything unreadable counts as none.
+function parsePackReveal(text) {
+  try {
+    const cards = JSON.parse(text || '[]');
+    return Array.isArray(cards) ? cards : [];
+  } catch (e) {
+    return [];
+  }
+}
+
 class Database {
   constructor(db) {
     this.db = db;
@@ -177,6 +187,12 @@ class Database {
     addColumn('player_stats', 'win_streak', 'INTEGER DEFAULT 0');
     addColumn('player_stats', 'first_win_date', 'TEXT');
     addColumn('users', 'progress_backfilled', 'INTEGER DEFAULT 0');
+    // Survival redesign (2026-11-29): the run the player has paid for but not finished, and the
+    // pack openings they have not watched yet (a JSON list of PackCard { name, kind, holo, hero }).
+    addColumn('users', 'survival_paid', 'INTEGER DEFAULT 0');
+    // Which paid run this is: +1 each time a run is paid for (or an older run is marked paid)
+    addColumn('users', 'survival_run', 'INTEGER DEFAULT 0');
+    addColumn('users', 'survival_pack_reveal', "TEXT DEFAULT '[]'");
 
     const progressTables = {
       player_counters: `
@@ -300,7 +316,8 @@ class Database {
     return new Promise((resolve, reject) => {
       const query = `
         SELECT id, username, password_hash, victory_points, survival_wins, 
-               survival_losses, survival_used_heroes, available_heroes, holo_heroes, shards, tutorial_completed
+               survival_losses, survival_used_heroes, available_heroes, holo_heroes, shards, tutorial_completed,
+               survival_paid, survival_run, survival_pack_reveal
         FROM users 
         WHERE username = ?
       `;
@@ -331,6 +348,7 @@ class Database {
           let survivalUsedHeroes = [];
           let availableHeroes = [];
           let holoHeroes = [];
+          const survivalPackReveal = parsePackReveal(row.survival_pack_reveal);
           
           try {
             survivalUsedHeroes = JSON.parse(row.survival_used_heroes || '[]');
@@ -355,6 +373,9 @@ class Database {
               holo_heroes: holoHeroes,
               shards: row.shards || 0,
               tutorial_completed: row.tutorial_completed !== 0,
+              survival_paid: !!row.survival_paid,
+              survival_run: row.survival_run || 0,
+              survival_pack_reveal: survivalPackReveal,
               xp: playerStats.xp,
               level: playerStats.level
             });
@@ -372,6 +393,9 @@ class Database {
               holo_heroes: holoHeroes,
               shards: row.shards || 0,
               tutorial_completed: row.tutorial_completed !== 0,
+              survival_paid: !!row.survival_paid,
+              survival_run: row.survival_run || 0,
+              survival_pack_reveal: survivalPackReveal,
               xp: 0,
               level: 1
             });
@@ -388,6 +412,7 @@ class Database {
           u.id, u.username, u.victory_points, u.survival_wins, 
           u.survival_losses, u.survival_used_heroes, u.available_heroes, u.holo_heroes, u.shards,
           u.favorite_heroes, u.best_gauntlet_trial, u.player_id,
+          u.survival_paid, u.survival_run, u.survival_pack_reveal,
           ps.level, ps.xp
         FROM users u
         LEFT JOIN player_stats ps ON u.id = ps.user_id
@@ -434,7 +459,10 @@ class Database {
           xp: row.xp || 0,
           level: row.level || 1,
           best_gauntlet_trial: row.best_gauntlet_trial || 0,
-          player_id: row.player_id || null
+          player_id: row.player_id || null,
+          survival_paid: !!row.survival_paid,
+          survival_run: row.survival_run || 0,
+          survival_pack_reveal: parsePackReveal(row.survival_pack_reveal)
         });
       });
     });
@@ -1180,40 +1208,84 @@ class Database {
     });
   }
 
+  // Keeps the player's best Survival run. Runs give no XP of their own (Survival redesign 2026-11-29).
+  // Resolves { newHighest, highestUpdated }.
   async updateSurvivalStats(userId, wins) {
-    return new Promise((resolve, reject) => {
-      // Calculate XP based on survival wins
-      const survivalXP = {
-        1: 5, 2: 10, 3: 17, 4: 26, 5: 37, 6: 50, 7: 80
-      };
-      const xpGain = survivalXP[wins] || 0;
+    const stats = await this.getPlayerStats(userId);
+    const best = stats.highest_survival_run || 0;
+    const newHighest = Math.max(best, wins);
+    await this._run(
+      'UPDATE player_stats SET highest_survival_run = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?',
+      [newHighest, userId]);
+    return { newHighest, highestUpdated: newHighest > best };
+  }
 
-      // Get current highest survival run
-      this.getPlayerStats(userId)
-        .then(stats => {
-          const newHighest = Math.max(stats.highest_survival_run, wins);
-          
-          const query = `
-            UPDATE player_stats 
-            SET highest_survival_run = ?, updated_at = CURRENT_TIMESTAMP 
-            WHERE user_id = ?
-          `;
+  // Pays for a new Survival run in one guarded write: spends `cost` coins and marks the run paid, only if the
+  // player has no paid run and can afford it. Resolves true when it applied.
+  async payForSurvivalRun(userId, cost) {
+    const result = await this._run(
+      'UPDATE users SET victory_points = victory_points - ?, survival_paid = 1, survival_run = COALESCE(survival_run, 0) + 1 WHERE id = ? AND COALESCE(survival_paid, 0) = 0 AND victory_points >= ?',
+      [cost, userId, cost]);
+    return result.changes === 1;
+  }
 
-          this.db.run(query, [newHighest, userId], function(err) {
-            if (err) {
-              reject(err);
-              return;
-            }
+  // Marks a run from before paid runs (it has wins, losses or used heroes) as paid, as a new run id.
+  // Resolves true when it applied.
+  async markOlderSurvivalRunPaid(userId) {
+    const result = await this._run(
+      'UPDATE users SET survival_paid = 1, survival_run = COALESCE(survival_run, 0) + 1 WHERE id = ? AND COALESCE(survival_paid, 0) = 0',
+      [userId]);
+    return result.changes === 1;
+  }
 
-            resolve({ 
-              xpGain, 
-              newHighest,
-              highestUpdated: newHighest > stats.highest_survival_run 
-            });
-          });
-        })
-        .catch(reject);
-    });
+  // Claims a paid Survival run for its settlement, once: clears the paid flag and the run (wins, losses, used
+  // heroes) and adds its coin prize in one guarded write, so a crash can never claim the run without paying it.
+  // Resolves true only for the call that cleared it, so a run is never paid twice.
+  async claimSurvivalRun(userId, prize = 0) {
+    const result = await this._run(
+      "UPDATE users SET survival_paid = 0, survival_wins = 0, survival_losses = 0, survival_used_heroes = '[]', victory_points = victory_points + ? WHERE id = ? AND survival_paid = 1",
+      [prize, userId]);
+    return result.changes === 1;
+  }
+
+  // Marks whether the player has paid for a Survival run they have not finished.
+  async setSurvivalPaid(userId, paid) {
+    await this._run('UPDATE users SET survival_paid = ? WHERE id = ?', [paid ? 1 : 0, userId]);
+  }
+
+  // Stores the pack openings (PackCard { name, kind, holo, hero }[]) the player has not watched yet.
+  async setSurvivalPackReveal(userId, cards) {
+    await this._run('UPDATE users SET survival_pack_reveal = ? WHERE id = ?',
+      [JSON.stringify(cards || []), userId]);
+  }
+
+  // Adds pack openings after any the player has not watched yet. The write only lands if the stored value is
+  // still the one read, so a take (or another add) in between is never undone; it then reads again.
+  async addSurvivalPackReveal(userId, cards) {
+    if (!cards || !cards.length) return;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const row = await this._get('SELECT survival_pack_reveal FROM users WHERE id = ?', [userId]);
+      if (!row) return;
+      const next = JSON.stringify([...parsePackReveal(row.survival_pack_reveal), ...cards]);
+      const result = await this._run(
+        'UPDATE users SET survival_pack_reveal = ? WHERE id = ? AND survival_pack_reveal IS ?',
+        [next, userId, row.survival_pack_reveal]);
+      if (result.changes === 1) return;
+    }
+    const names = cards.map(card => card.name || card.kind).join(', ');
+    throw new Error(`Could not store the Survival pack openings (${names}) for user ${userId}`);
+  }
+
+  // Resolves the unseen pack openings and clears them, so each is shown once: the clear only lands if the
+  // stored value is still the one read, so two takes at the same time cannot both return the cards.
+  async takeSurvivalPackReveal(userId) {
+    const row = await this._get('SELECT survival_pack_reveal FROM users WHERE id = ?', [userId]);
+    const cards = parsePackReveal(row && row.survival_pack_reveal);
+    if (!cards.length) return [];
+    const result = await this._run(
+      "UPDATE users SET survival_pack_reveal = '[]' WHERE id = ? AND survival_pack_reveal = ?",
+      [userId, row.survival_pack_reveal]);
+    return result.changes === 1 ? cards : [];
   }
 
   // Saves an opened pack in one guarded statement: spends `cost` coins, adds `shards`, and adds the new

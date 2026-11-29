@@ -88,6 +88,23 @@ describe('PackOpening', () => {
     expect(root.querySelector('.pack-opening__result')).toBeNull();
   });
 
+  it('a prize pack has no "Buy another" and no price', () => {
+    const root = open({ cards: [card('Samurai', 'holo')], coinsBack: 0, shardsGained: 0, newVP: 30 }, { prize: true });
+    expect(root.querySelector('.pack-opening__pack-name')?.textContent).toBe('Special Pack');
+    tapPack(root);
+    expect(buttonByText(root, 'Buy another')).toBeUndefined();
+    expect(root.querySelector('.pack-opening__again')).toBeNull();
+    expect(root.querySelector('.pack-opening__actions .coin-icon')).toBeNull();
+    expect(buttonByText(root, 'Done')).toBeDefined();
+  });
+
+  it('a pack from the shop still has "Buy another"', () => {
+    const root = open({ cards: [card('Samurai', 'holo')], coinsBack: 0, shardsGained: 0, newVP: 30 });
+    expect(root.querySelector('.pack-opening__pack-name')?.textContent).toBe('Adventure Pack');
+    tapPack(root);
+    expect(buttonByText(root, 'Buy another')).toBeDefined();
+  });
+
   describe('one card', () => {
     const one = (kind: PackCardKind, extra: Partial<PackResult> = {}, holo?: boolean): PackResult => ({
       cards: [{ ...card('Ninja', kind), ...(holo === undefined ? null : { holo }) }],

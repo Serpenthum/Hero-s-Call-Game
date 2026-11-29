@@ -540,6 +540,12 @@
   filter: drop-shadow(0 2px 3px var(--card-black));
 }
 
+/* A prize of shards only: no card, the line and Done in the middle */
+.pack-opening__reveal--none .pack-opening__cards { display: none; }
+.pack-opening__reveal--none .pack-opening__panel { flex: none; align-items: center; text-align: center; }
+.pack-opening__reveal--none .pack-opening__result { --result-from: 50% 50%; align-items: center; min-height: 0; }
+.pack-opening__reveal--none .pack-opening__panel .pack-opening__actions { justify-content: center; }
+
 .pack-opening__sub {
   font-size: var(--text-md);
   line-height: 1.3;

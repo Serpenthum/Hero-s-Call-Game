@@ -2,7 +2,7 @@
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const packs = require('../packs');
-const { rollPack, PACK_PRICE, REPEAT_SHARDS, HOLO_CHANCE, CRAFT_PRICE } = packs;
+const { rollPack, rollSpecialPack, PACK_PRICE, REPEAT_SHARDS, HOLO_CHANCE, CRAFT_PRICE } = packs;
 
 // 40 enabled heroes H0..H39, plus one disabled hero
 const enabled = Array.from({ length: 40 }, (_, i) => `H${i}`);
@@ -83,5 +83,22 @@ describe('rollPack', () => {
       const { card } = rollPack({ heroes, owned: [], holo: [], random: Math.random });
       assert.ok(enabled.includes(card.name));
     }
+  });
+});
+
+describe('rollSpecialPack (Survival special pack)', () => {
+  test('special pack gives a holographic the player lacks', () => {
+    const heroes = [{ name: 'A' }, { name: 'B' }, { name: 'C', disabled: true }];
+    const r = rollSpecialPack({ heroes, owned: ['A'], holo: ['A'], random: () => 0 });
+    assert.deepEqual(r, { card: { name: 'B', kind: 'holo', holo: true }, shards: 0 });
+  });
+  test('special pack upgrades an owned hero', () => {
+    const r = rollSpecialPack({ heroes: [{ name: 'A' }], owned: ['A'], holo: [], random: () => 0 });
+    assert.equal(r.card.kind, 'holo_upgrade');
+  });
+  test('second pack skips the first pick; none left pays 200 shards', () => {
+    const heroes = [{ name: 'A' }, { name: 'B' }];
+    assert.equal(rollSpecialPack({ heroes, owned: [], holo: ['A'], exclude: ['B'], random: () => 0 }).card, null);
+    assert.equal(rollSpecialPack({ heroes, owned: [], holo: ['A'], exclude: ['B'], random: () => 0 }).shards, 200);
   });
 });

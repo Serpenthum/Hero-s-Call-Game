@@ -200,15 +200,41 @@ describe('bonuses', () => {
     assert.equal((await counters(userId)).best_streak, 2);
   });
 
-  test('Survival match wins pay the bonuses per match', async () => {
+  test('a Survival win pays no first-win or streak coins and leaves the streak alone', async () => {
     const userId = await newPlayer();
+    await service.recordBattle(credit(userId));
+    await service.recordBattle(credit(userId));
+    // Two Random wins today: the first win of the day is taken, the streak is 2 (the 3rd win pays streak coins)
     const coinsBefore = await coins(userId);
 
     const result = await service.recordBattle(credit(userId, { mode: 'survival' }));
 
-    assert.deepEqual(result, { bonusCoins: 5, lines: [{ label: 'First win of the day', coins: 5, bonus: true }] });
-    assert.equal(await coins(userId), coinsBefore + 5);
+    assert.deepEqual(result, { bonusCoins: 0, lines: [] });
+    assert.equal(await coins(userId), coinsBefore);
+    assert.equal(await streakOf(userId), 2, 'the streak does not advance');
     assert.equal((await counters(userId)).survival_wins, 1);
+    assert.equal((await counters(userId)).wins, 3, 'the win still counts');
+  });
+
+  test('a Survival win on a new day pays no first-win; a Random win afterwards still does', async () => {
+    const userId = await newPlayer();
+    const coinsBefore = await coins(userId);
+
+    const survival = await service.recordBattle(credit(userId, { mode: 'survival' }));
+    assert.deepEqual(survival, { bonusCoins: 0, lines: [] });
+    assert.equal(await coins(userId), coinsBefore);
+    assert.equal(await streakOf(userId), 0);
+
+    const random = await service.recordBattle(credit(userId));
+    assert.deepEqual(random.lines, [{ label: 'First win of the day', coins: 5, bonus: true }]);
+    assert.equal(await streakOf(userId), 1);
+  });
+
+  test('a Survival loss does not end the streak', async () => {
+    const userId = await newPlayer();
+    await service.recordBattle(credit(userId));
+    await service.recordBattle(credit(userId, { mode: 'survival', ending: 'loss' }));
+    assert.equal(await streakOf(userId), 1);
   });
 });
 

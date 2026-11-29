@@ -317,10 +317,13 @@ test('a login replaces a connection that went silent, so the player can get back
   await b.waitFor('player-reconnected');
 });
 
-test('a Survival forfeit counts as a win for one run and a loss for the other', async (t) => {
+test('a Survival forfeit on the last life still settles the run, and its pack waits for the player', async (t) => {
   const ctx = await setup(t, { reconnectGraceMs: 300 });
   const a = await ctx.login('Admin1');
   const b = await ctx.login('Admin2');
+  // A team is picked inside a paid run; A is on 6 wins and 2 losses, so this loss ends the run with one pack
+  for (const c of [a, b]) await ctx.gm.database.setSurvivalPaid(c.userId, true);
+  await ctx.gm.database.updateSurvivalState(a.userId, 6, 2, []);
   const team = (names) => names.map(name => ({ name }));
   a.send('join-survival-game', { name: 'Admin1', team: team(['Barbarian', 'Ranger', 'Assassin']) });
   await a.waitFor('join-result', r => r.waiting);
@@ -335,13 +338,29 @@ test('a Survival forfeit counts as a win for one run and a loss for the other', 
   const update = await b.waitFor('survival-state-update');
   assert.equal(update.type, 'win');
   assert.equal(update.state.wins, 1);
+  assert.equal(update.xp.xpGained, 10);
 
-  // The player who dropped out finds the loss on their run when they come back
+  // The player who dropped out finds the run settled when they come back, and its pack waiting to be opened
+  await eventually(async () => !(await ctx.gm.database.getUserById(a.userId)).survival_paid);
   const back = await ctx.login('Admin1');
   assert.equal(back.auth.activeGame, null);
   back.send('get-survival-state');
   const run = await back.waitFor('survival-state-response');
-  assert.equal(run.state.losses, 1);
+  assert.equal(run.state.wins, 0);
+  assert.equal(run.state.losses, 0);
+  assert.equal(run.state.paid, false);
+  assert.equal(run.packReveal.length, 1);
+  assert.equal(run.packReveal[0].holo, true);
+  assert.ok(run.packReveal[0].hero);
+  // Asking again does not clear it; only seeing the packs does
+  back.send('get-survival-state');
+  await eventually(() => back.all('survival-state-response').length === 2);
+  assert.equal(back.all('survival-state-response')[1].packReveal.length, 1);
+  back.send('survival-packs-seen');
+  await eventually(async () => (await ctx.gm.database.getUserById(a.userId)).survival_pack_reveal.length === 0);
+  back.send('get-survival-state');
+  await eventually(() => back.all('survival-state-response').length === 3);
+  assert.deepEqual(back.all('survival-state-response')[2].packReveal, []);
 });
 
 // Drops a client the way a network failure does: the server side closes it without a close frame

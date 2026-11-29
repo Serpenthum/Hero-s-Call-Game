@@ -26,57 +26,276 @@ const standing = async () => {
   const stats = await database.getPlayerStats(userId);
   return { vp: user.victory_points, xp: stats.xp, level: stats.level, best: stats.highest_survival_run };
 };
-const setRun = (wins, losses) => gm.survivalStates.set(SOCK, { wins, losses, usedHeroes: [], isActive: true });
+const setRun = async (wins, losses, paid = true) => {
+  gm.survivalStates.set(SOCK, { wins, losses, usedHeroes: [], isActive: true, paid });
+  await database.updateSurvivalState(userId, wins, losses, []);
+  await database.setSurvivalPaid(userId, paid);
+  // A new run id, as paying for a run gives; resolves it
+  await sql('UPDATE users SET survival_run = survival_run + 1 WHERE id = ?', [userId]);
+  const run = (await database.getUserById(userId)).survival_run;
+  gm.survivalStates.get(SOCK).run = run;
+  return run;
+};
 const team = [{ name: 'Fighter' }, { name: 'Cleric' }, { name: 'Monk' }];
+const ENABLED = heroList.filter(h => !h.disabled).map(h => h.name);
+const sql = (query, params) => new Promise((resolve, reject) => database.db.run(query, params, e => (e ? reject(e) : resolve())));
+const account = () => database.getUserById(userId);
+
+describe('Starting a Survival run', () => {
+  test('starting charges 20 coins once, even when two starts race', async () => {
+    await database.updateUserVictoryPoints(userId, 64);
+    const results = await Promise.all([gm.startSurvivalRun(SOCK), gm.startSurvivalRun(SOCK)]);
+    assert.equal(results.filter(r => r.success).length, 1);
+    assert.deepEqual(results.filter(r => !r.success).map(r => r.message), ['Already in a run.']);
+    assert.equal(results.find(r => r.success).state.paid, true);
+    const user = await account();
+    assert.equal(user.victory_points, 44);
+    assert.equal(user.survival_paid, true);
+  });
+
+  test('starting with 19 coins is refused and charges nothing', async () => {
+    await database.updateUserVictoryPoints(userId, 19);
+    assert.deepEqual(await gm.startSurvivalRun(SOCK), { success: false, message: 'Need 20 coins.' });
+    const user = await account();
+    assert.equal(user.victory_points, 19);
+    assert.equal(user.survival_paid, false);
+  });
+
+  test('starting needs a logged in player', async () => {
+    assert.deepEqual(await gm.startSurvivalRun('stranger'), { success: false, message: 'Log in to play Survival.' });
+  });
+
+  test('a run already under way from before paid runs counts as paid, with no charge', async () => {
+    await database.updateUserVictoryPoints(userId, 30);
+    await database.updateSurvivalState(userId, 2, 0, []);
+    const state = await gm.getSurvivalState(SOCK);
+    assert.equal(state.paid, true);
+    const user = await account();
+    assert.equal(user.survival_paid, true);
+    assert.equal(user.victory_points, 30);
+    assert.deepEqual(await gm.startSurvivalRun(SOCK), { success: false, message: 'Already in a run.' });
+  });
+});
 
 describe('Survival run payouts', () => {
-  test('a perfect 7-win Survival run pays 27', async () => {
-    setRun(6, 1);
+  test('a perfect 7-win run pays 80 coins and two different holographics, and no XP', async () => {
+    await setRun(6, 1);
     const state = await gm.updateSurvivalWin(SOCK, team);
     assert.equal(state.runEnded, true);
-    const s = await standing();
-    // 80 XP = two level-ups (25 + 50) which pay 20 coins each, on top of the 27-coin run prize
-    assert.deepEqual({ vp: s.vp, level: s.level, xp: s.xp, best: s.best }, { vp: 27 + 40, level: 3, xp: 5, best: 7 });
+    const s = state.settlement;
+    assert.equal(s.wins, 7);
+    assert.equal(s.coins, 80);
+    assert.equal(s.packs.length, 2);
+    assert.notEqual(s.packs[0].name, s.packs[1].name);
+    for (const card of s.packs) {
+      assert.equal(card.holo, true);
+      assert.ok(card.kind === 'holo' || card.kind === 'holo_upgrade');
+      assert.equal(card.hero.name, card.name);
+    }
+    assert.equal(s.shards, 0);
+    assert.equal(s.perfectRuns, 1);
+    assert.equal(s.bestRun, 7);
+    assert.equal(s.newBest, true);
+    const user = await account();
+    assert.equal(s.newBalance, 80);
+    assert.equal(user.victory_points, 80);
+    for (const card of s.packs) {
+      assert.ok(user.holo_heroes.includes(card.name));
+      assert.ok(user.available_heroes.includes(card.name));
+    }
+    assert.equal(user.survival_paid, false);
+    assert.equal((await gm.getSurvivalState(SOCK)).paid, false);
+    assert.deepEqual(user.survival_pack_reveal, s.packs);
+    assert.equal((await database.getCounters(userId)).perfect_runs, 1);
+    assert.deepEqual(await standing(), { vp: 80, xp: 0, level: 1, best: 7 });
   });
 
   test('a loss in the middle of a run pays nothing', async () => {
-    setRun(3, 0);
+    await setRun(3, 0);
     const state = await gm.updateSurvivalLoss(SOCK, team);
     assert.equal(state.runEnded, false);
     assert.equal(state.losses, 1);
+    assert.equal(state.paid, true);
     assert.deepEqual(await standing(), { vp: 0, xp: 0, level: 1, best: 0 });
   });
 
-  test('the loss that ends the run pays the XP and VP for the wins, once', async () => {
-    setRun(2, 2);
+  test('the 3rd loss at 6 wins pays 60 coins and one pack, once', async () => {
+    await setRun(6, 2);
     const state = await gm.updateSurvivalLoss(SOCK, team);
     assert.equal(state.runEnded, true);
-    assert.deepEqual(await standing(), { vp: 4, xp: 10, level: 1, best: 2 });
-    // The next run starts fresh, so a loss in it is not paid again
+    assert.equal(state.settlement.coins, 60);
+    assert.equal(state.settlement.packs.length, 1);
+    assert.equal(state.settlement.perfectRuns, 0);
+    const user = await account();
+    assert.equal(user.victory_points, 60);
+    assert.equal(user.holo_heroes.length, 1);
+    assert.equal(user.survival_paid, false);
+    // The next run is not paid for, so it pays nothing again
     await gm.updateSurvivalLoss(SOCK, team);
-    assert.deepEqual(await standing(), { vp: 4, xp: 10, level: 1, best: 2 });
+    assert.equal((await account()).victory_points, 60);
+  });
+
+  test('the 3rd loss at 3 wins pays 20 coins and no pack', async () => {
+    await setRun(3, 2);
+    const state = await gm.updateSurvivalLoss(SOCK, team);
+    assert.equal(state.runEnded, true);
+    assert.equal(state.settlement.coins, 20);
+    assert.deepEqual(state.settlement.packs, []);
+    assert.deepEqual(await standing(), { vp: 20, xp: 0, level: 1, best: 3 });
+    assert.deepEqual((await account()).holo_heroes, []);
   });
 
   test('a run that ends with no wins pays nothing', async () => {
-    setRun(0, 2);
+    await setRun(0, 2);
     const state = await gm.updateSurvivalLoss(SOCK, team);
     assert.equal(state.runEnded, true);
     assert.deepEqual(await standing(), { vp: 0, xp: 0, level: 1, best: 0 });
+    assert.equal((await account()).survival_paid, false);
   });
 
-  test('abandoning a run pays for its wins once', async () => {
-    setRun(3, 1);
-    await gm.resetSurvivalState(SOCK);
-    assert.deepEqual(await standing(), { vp: 7, xp: 17, level: 1, best: 3 });
-    await gm.resetSurvivalState(SOCK);
-    assert.deepEqual(await standing(), { vp: 7, xp: 17, level: 1, best: 3 });
+  test('abandoning at 0 wins pays nothing and ends the paid run', async () => {
+    await setRun(0, 1);
+    const result = await gm.resetSurvivalState(SOCK);
+    assert.equal(result.settlement.coins, 0);
+    assert.deepEqual(result.settlement.packs, []);
+    assert.equal(result.paid, false);
+    assert.equal((await account()).survival_paid, false);
+    assert.deepEqual(await standing(), { vp: 0, xp: 0, level: 1, best: 0 });
   });
 
-  test('the settlement is reported on the returned state for the client message', async () => {
-    setRun(1, 2);
-    const state = await gm.updateSurvivalLoss(SOCK, team);
-    assert.equal(state.settlement.xpGained, 5);
-    assert.equal(state.settlement.vpAwarded, 2);
+  test('abandoning at 6 wins pays 60 coins and one pack, once', async () => {
+    await setRun(6, 0);
+    const result = await gm.resetSurvivalState(SOCK);
+    assert.equal(result.settlement.coins, 60);
+    assert.equal(result.settlement.packs.length, 1);
+    await gm.resetSurvivalState(SOCK);
+    const user = await account();
+    assert.equal(user.victory_points, 60);
+    assert.equal(user.holo_heroes.length, 1);
+    assert.equal(user.survival_paid, false);
+  });
+
+  test('with every holographic owned, a perfect run pays two packs of 200 shards', async () => {
+    await sql('UPDATE users SET available_heroes = ?, holo_heroes = ? WHERE id = ?', [JSON.stringify(ENABLED), JSON.stringify(ENABLED), userId]);
+    const shardsBefore = (await account()).shards;
+    await setRun(6, 0);
+    const { settlement } = await gm.updateSurvivalWin(SOCK, team);
+    assert.deepEqual(settlement.packs, [
+      { name: null, kind: 'shards', holo: false, hero: null },
+      { name: null, kind: 'shards', holo: false, hero: null }
+    ]);
+    assert.equal(settlement.shards, 400);
+    assert.equal((await account()).shards, shardsBefore + 400);
+  });
+
+  test('new pack cards are added to openings the player has not watched yet', async () => {
+    const unseen = { name: 'Fighter', kind: 'holo_upgrade', holo: true, hero: { name: 'Fighter' } };
+    await database.setSurvivalPackReveal(userId, [unseen]);
+    await setRun(6, 2);
+    const { settlement } = await gm.updateSurvivalLoss(SOCK, team);
+    assert.deepEqual((await account()).survival_pack_reveal, [unseen, ...settlement.packs]);
+  });
+
+  test('the coin prize is paid in the same write that claims the run: the balance after settlement', async () => {
+    await database.updateUserVictoryPoints(userId, 15);
+    await setRun(6, 0);
+    // A separate coin write after the claim is never used (a crash between the two would lose the prize)
+    const add = database.updateUserVictoryPoints;
+    database.updateUserVictoryPoints = async () => { throw new Error('no separate prize write'); };
+    let result;
+    try {
+      result = await gm.resetSurvivalState(SOCK);
+    } finally {
+      database.updateUserVictoryPoints = add;
+    }
+    assert.equal(result.settlement.coins, 60);
+    assert.equal(result.settlement.newBalance, 75);
+    const user = await account();
+    assert.equal(user.victory_points, 75);
+    assert.equal(user.survival_paid, false);
+    // Claiming again pays nothing
+    assert.equal(await database.claimSurvivalRun(userId, 60), false);
+    assert.equal((await account()).victory_points, 75);
+  });
+
+  test('a stale copy of a run that was already settled pays nothing', async () => {
+    // The player dropped out of a match (old socket, cached run on 6 wins and 2 losses), came back on a new
+    // socket and abandoned: the run is settled. Then the old socket's forfeit gives its cached run a 3rd loss.
+    const oldRun = await setRun(6, 2);
+    gm.setUserSession('sock-new', userId);
+    const abandon = await gm.resetSurvivalState('sock-new');
+    assert.equal(abandon.settlement.coins, 60);
+    const stale = await gm.updateSurvivalLoss(SOCK, team, oldRun);
+    assert.equal(stale.stale, true);
+    assert.equal(stale.runEnded, false);
+    assert.equal(stale.settlement, undefined);
+    // A settlement called again for the claimed run pays nothing either
+    assert.equal((await gm.settleSurvivalRun(SOCK, 6)).coins, 0);
+    const user = await account();
+    assert.equal(user.victory_points, 60);
+    assert.equal(user.holo_heroes.length, 1);
+  });
+
+  test('a stale run end does not wipe a newer paid run', async () => {
+    const oldRun = await setRun(6, 2);
+    gm.setUserSession('sock-new', userId);
+    await gm.resetSurvivalState('sock-new');
+    await database.updateUserVictoryPoints(userId, 20);
+    const started = await gm.startSurvivalRun('sock-new');
+    assert.equal(started.success, true);
+    assert.equal(started.state.run, oldRun + 1, 'paying gives the run a new id');
+    await gm.updateSurvivalWin('sock-new', team, started.state.run);
+    const stale = await gm.updateSurvivalLoss(SOCK, team, oldRun);
+    assert.equal(stale.stale, true);
+    const user = await account();
+    assert.equal(user.survival_paid, true);
+    assert.equal(user.survival_wins, 1);
+    assert.equal(user.survival_losses, 0);
+    assert.equal(user.victory_points, 60, 'the stale run end paid nothing');
+  });
+
+  test("after a re-login, the old seat's forfeit and the new socket's next result both count", async () => {
+    // Network drop mid-match: the old socket has the run cached on 3-1, the player logs in on socket B (loads 3-1)
+    const run = await setRun(3, 1);
+    gm.setUserSession('sock-b', userId);
+    assert.equal((await gm.getSurvivalState('sock-b')).losses, 1);
+    // The old seat's grace runs out: its forfeit is a loss on the same run
+    const forfeit = await gm.updateSurvivalLoss(SOCK, team, run);
+    assert.equal(forfeit.stale, undefined);
+    assert.deepEqual([forfeit.wins, forfeit.losses], [3, 2]);
+    // B's cache still says 3-1; its next real result lands on the saved 3-2
+    const next = await gm.updateSurvivalWin('sock-b', team, run);
+    assert.equal(next.stale, undefined);
+    assert.deepEqual([next.wins, next.losses], [4, 2]);
+    const user = await account();
+    assert.deepEqual([user.survival_wins, user.survival_losses], [4, 2]);
+  });
+
+  test('a result whose save failed does not make the next result stale', async () => {
+    const run = await setRun(3, 1);
+    const save = database.updateSurvivalState;
+    database.updateSurvivalState = async () => { throw new Error('database is down'); };
+    try {
+      await gm.updateSurvivalWin(SOCK, team, run); // the cache is now 4-1, the account still 3-1
+    } finally {
+      database.updateSurvivalState = save;
+    }
+    const next = await gm.updateSurvivalLoss(SOCK, team, run);
+    assert.equal(next.stale, undefined);
+    assert.deepEqual([next.wins, next.losses], [3, 2]);
+    assert.deepEqual([(await account()).survival_wins, (await account()).survival_losses], [3, 2]);
+  });
+
+  test('a 7th win and an abandon at the same time pay the run once', async () => {
+    await setRun(6, 0);
+    const [win, abandon] = await Promise.all([gm.updateSurvivalWin(SOCK, team), gm.resetSurvivalState(SOCK)]);
+    assert.equal(win.runEnded, true);
+    assert.equal(win.settlement.coins, 80);
+    assert.equal(abandon.settlement.coins, 0);
+    const user = await account();
+    assert.equal(user.victory_points, 80);
+    assert.equal(user.holo_heroes.length, 2);
+    assert.equal((await database.getCounters(userId)).perfect_runs, 1);
   });
 });
 

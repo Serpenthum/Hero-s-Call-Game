@@ -22,6 +22,8 @@ interface PackOpeningProps {
   onBuyAnother: () => void;
   onDone: () => void;
   onTurn?: (name: string) => void; // Called as each card turns face up (tests read the order)
+  /** A pack won, not bought (Survival's special packs): no "Buy another", no price; shards it gave show as a line. */
+  prize?: boolean;
 }
 
 // How long the pack takes to open, and the gaps between cards under "Turn all over" (motion on only).
@@ -69,7 +71,7 @@ const CardLabel: React.FC<{ card: PackCard }> = ({ card }) => {
 };
 
 /** What a one-card pack gave, beside the card once it is face up. */
-const OneCardResult: React.FC<{ card: PackCard; shardsGained: number; shards?: number }> = ({ card, shardsGained, shards }) => {
+const OneCardResult: React.FC<{ card: PackCard; shardsGained: number; shards?: number; prize?: boolean }> = ({ card, shardsGained, shards, prize }) => {
   const holo = isHoloCard(card);
   let kind: string;
   let tone: string;
@@ -88,18 +90,21 @@ const OneCardResult: React.FC<{ card: PackCard; shardsGained: number; shards?: n
       [kind, tone, line] = ['Upgraded to holographic!', 'holo', `You already had ${card.name}. Now it is holographic.`];
       break;
   }
-  const paid = card.kind === 'repeat' && shardsGained > 0;
-  if (paid) line = typeof shards === 'number' ? <>You now have <b>{shards}</b> shards.</> : null;
+  // A prize's shards came from another pack of the same prize, not from this card
+  const paid = shardsGained > 0 && (prize || card.kind === 'repeat');
+  if (paid && !prize) line = typeof shards === 'number' ? <>You now have <b>{shards}</b> shards.</> : null;
   return (
     <>
       <p className="pack-opening__kind" data-tone={tone}>{kind}</p>
-      {paid && <p className="pack-opening__shards"><Shard />+{shardsGained} shards</p>}
+      {paid && !prize && <p className="pack-opening__shards"><Shard />+{shardsGained} shards</p>}
       {line && <p className="pack-opening__sub">{line}</p>}
+      {/* A prize's shards are not this card's: they come after what the card says */}
+      {paid && prize && <p className="pack-opening__shards"><Shard />+{shardsGained} shards</p>}
     </>
   );
 };
 
-const PackOpening: React.FC<PackOpeningProps> = ({ result, price, canBuyAnother, buying, onBuyAnother, onDone, onTurn }) => {
+const PackOpening: React.FC<PackOpeningProps> = ({ result, price, canBuyAnother, buying, onBuyAnother, onDone, onTurn, prize = false }) => {
   const [shown, setShown] = useState(result);
   const [stage, setStage] = useState<PackStage>('pack');
   const [turned, setTurned] = useState<boolean[]>(() => result.cards.map(() => false));
@@ -155,6 +160,8 @@ const PackOpening: React.FC<PackOpeningProps> = ({ result, price, canBuyAnother,
   const { cards } = result;
   // Today's server sends one card; an older one sends three (or four with a bonus) and gets today's row.
   const single = cards.length === 1;
+  // A prize that was shards only: no card to turn
+  const none = cards.length === 0;
 
   const turn = (index: number) => {
     setTurned(prev => {
@@ -322,19 +329,21 @@ const PackOpening: React.FC<PackOpeningProps> = ({ result, price, canBuyAnother,
   const middle = (cards.length - 1) / 2;
   const actions = (
     <div className="pack-opening__actions">
-      {!single && (
+      {!single && !none && (
         <button type="button" className="ui-btn ui-btn--quiet pack-opening__turn-all" onClick={turnAll} disabled={allTurned}>
           Turn all over
         </button>
       )}
-      <button
-        type="button"
-        className="ui-btn pack-opening__again"
-        onClick={onBuyAnother}
-        disabled={!canBuyAnother || buying}
-      >
-        Buy another<Coin />{price}
-      </button>
+      {!prize && (
+        <button
+          type="button"
+          className="ui-btn pack-opening__again"
+          onClick={onBuyAnother}
+          disabled={!canBuyAnother || buying}
+        >
+          Buy another<Coin />{price}
+        </button>
+      )}
       <button type="button" className="ui-btn ui-btn--primary pack-opening__done" onClick={onDone} disabled={buying}>
         Done
       </button>
@@ -369,7 +378,7 @@ const PackOpening: React.FC<PackOpeningProps> = ({ result, price, canBuyAnother,
               <span className="pack-opening__wob">
                 <span className="pack-opening__pack-rest">
                   <img src="/pack1.png" alt="" className="pack-opening__pack-image" draggable={false} />
-                  <span className="pack-opening__pack-name" aria-hidden="true">Adventure Pack</span>
+                  <span className="pack-opening__pack-name" aria-hidden="true">{prize ? 'Special Pack' : 'Adventure Pack'}</span>
                 </span>
                 <span className="pack-opening__pack-top" aria-hidden="true">
                   <img src="/pack1.png" alt="" draggable={false} />
@@ -384,8 +393,8 @@ const PackOpening: React.FC<PackOpeningProps> = ({ result, price, canBuyAnother,
         </div>
       )}
       {stage === 'cards' && (
-        <div key="reveal" className={`pack-opening__reveal${single ? ' pack-opening__reveal--single' : ''}`}>
-          {!single && <h2 className="pack-opening__heading">Your heroes</h2>}
+        <div key="reveal" className={`pack-opening__reveal${single || none ? ' pack-opening__reveal--single' : ''}${none ? ' pack-opening__reveal--none' : ''}`}>
+          {!single && !none && <h2 className="pack-opening__heading">Your heroes</h2>}
           <div className="pack-opening__cards" ref={grid.ref} style={grid.style}>
             {cards.map((card, index) => {
               const inSpot = spot?.index === index;
@@ -433,8 +442,15 @@ const PackOpening: React.FC<PackOpeningProps> = ({ result, price, canBuyAnother,
             <div className="pack-opening__panel">
               <div className="pack-opening__result">
                 {turned[0]
-                  ? <OneCardResult card={cards[0]} shardsGained={result.shardsGained} shards={result.shards} />
+                  ? <OneCardResult card={cards[0]} shardsGained={result.shardsGained} shards={result.shards} prize={prize} />
                   : <p className="pack-opening__turn-hint">Tap the card to turn it over</p>}
+              </div>
+              {actions}
+            </div>
+          ) : none ? (
+            <div className="pack-opening__panel">
+              <div className="pack-opening__result">
+                {result.shardsGained > 0 && <p className="pack-opening__shards"><Shard />+{result.shardsGained} shards</p>}
               </div>
               {actions}
             </div>

@@ -506,8 +506,30 @@ describe('Survival team selection', () => {
     gm = makeManager(database);
     userId = await createUser(database, `survivor${++userCount}`, { heroes: owned });
     gm.setUserSession('sock', userId);
+    // A team is picked inside a paid run
+    await database.setSurvivalPaid(userId, true);
   });
   const names = list => list.map(name => ({ name }));
+
+  test('refuses a team before a run is paid for', async () => {
+    await database.setSurvivalPaid(userId, false);
+    const result = await gm.prepareSurvivalTeam('sock', names(['Fighter', 'Cleric', 'Monk']));
+    assert.equal(result.success, false);
+    assert.equal(result.message, 'Start a run first.');
+  });
+
+  test("gives the run id of the account's run for the match", async () => {
+    const result = await gm.prepareSurvivalTeam('sock', names(['Fighter', 'Cleric', 'Monk']));
+    assert.equal(result.success, true);
+    assert.equal(result.runId, (await database.getUserById(userId)).survival_run);
+  });
+
+  test('reads the paid run from the account, not from a cached run', async () => {
+    await database.setSurvivalPaid(userId, false);
+    gm.survivalStates.set('sock', { wins: 0, losses: 0, usedHeroes: [], isActive: true, paid: true });
+    const result = await gm.prepareSurvivalTeam('sock', names(['Fighter', 'Cleric', 'Monk']));
+    assert.equal(result.message, 'Start a run first.');
+  });
 
   test('accepts three owned heroes and rebuilds them from the hero list', async () => {
     const tampered = [{ name: 'Fighter', HP: 999, Defense: 99, BasicAttack: '9D20', currentHP: 999 }, { name: 'Cleric' }, { name: 'Monk' }];
@@ -547,7 +569,9 @@ describe('Survival team selection', () => {
   });
 
   test('rejects heroes already used by winning this run', async () => {
-    gm.survivalStates.set('sock', { wins: 1, losses: 0, usedHeroes: ['Fighter', 'Cleric', 'Monk'], isActive: true });
+    // Read from the account, not from a cache
+    await database.updateSurvivalState(userId, 1, 0, ['Fighter', 'Cleric', 'Monk']);
+    gm.survivalStates.set('sock', { wins: 0, losses: 0, usedHeroes: [], isActive: true, paid: true });
     const result = await gm.prepareSurvivalTeam('sock', names(['Fighter', 'Ranger', 'Wizard']));
     assert.equal(result.success, false);
     assert.match(result.error, /used/i);

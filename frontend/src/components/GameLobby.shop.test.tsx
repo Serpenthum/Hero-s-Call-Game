@@ -64,6 +64,27 @@ describe('GameLobby shop refresh', () => {
     expect(root.querySelector('.fake-shop')?.getAttribute('data-shards')).toBe('70');
   });
 
+  it('Survival special packs not opened yet open in the lobby; Done marks them seen and refreshes the player', async () => {
+    localStorage.setItem('heroscall.animSpeed', 'off');
+    const user = baseUser();
+    const seen = vi.fn();
+    const monk = { name: 'Monk', HP: 18, Defense: 8, Accuracy: '+2', BasicAttack: '1D6', Ability: [], Special: [] };
+    const root = render(
+      <GameLobby onStartGame={() => undefined} onStartSurvival={() => undefined} onStartGauntlet={() => undefined}
+        victoryPoints={45} user={user} onLogout={() => undefined}
+        prizePacks={[{ name: 'Monk', kind: 'holo', holo: true, hero: monk }]} onPrizePacksSeen={seen} />,
+    );
+    await settle();
+    expect(root.querySelector('.pack-opening')).not.toBeNull();
+    expect(root.querySelector('.pack-opening__again')).toBeNull();
+    click(root.querySelector('.pack-opening__pack'));
+    click(Array.from(root.querySelectorAll('button')).find(b => b.textContent === 'Done'));
+    await settle();
+    localStorage.clear();
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(user.available_heroes).toEqual(['Fighter', 'Monk']);
+  });
+
   it('a craft in the binder brings the owned heroes and shards up to date by the time it closes', async () => {
     const user = baseUser();
     const root = render(

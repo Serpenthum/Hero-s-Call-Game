@@ -29,7 +29,8 @@ const reasonList = reasons => (reasons || []).map(r => r.replace(/\s*\(.*\)$/, '
 const reasonName = reasons => reasonList(reasons).join(', ') || null;
 const { classifyAbility, lostWithFallenFocus } = require('./abilityTargeting');
 const { noteSound } = require('./battleEvents');
-const { endingFor, battleCoins, battleLine, SURVIVAL_PRIZE, SURVIVAL_UNLOCK_HEROES } = require('./economy');
+const { endingFor, battleCoins, battleLine, SURVIVAL_ENTRY, SURVIVAL_PRIZE, SURVIVAL_PACKS, SURVIVAL_UNLOCK_HEROES } = require('./economy');
+const { rollSpecialPack } = require('./packs');
 // Battles that pay coins (and XP) by how each player's battle ended; other modes keep their own payouts
 const BATTLE_COIN_MODES = new Set(['random', 'draft']);
 const { tallyBattle } = require('./tally');
@@ -68,7 +69,9 @@ class GameManager {
     this.heroes = heroes.filter(hero => !hero.disabled); // Only enabled heroes for gameplay
     this.games = new Map();
     this.playerGameMap = new Map(); // playerId -> gameId
-    this.survivalStates = new Map(); // playerId -> survivalState (wins, losses, usedHeroes)
+    this.survivalStates = new Map(); // playerId -> survivalState (wins, losses, usedHeroes, isActive, paid)
+    this.survivalLocks = new Map(); // account -> tail of its Survival tasks (see _survivalExclusive)
+    this.random = Math.random; // special pack rolls
     this.gauntletRuns = new Map(); // playerId -> gauntletRun state
     this.gauntletQueues = new Map(); // bracket -> array of players waiting
     this.draftQueue = []; // Array of players waiting for draft/random mode
@@ -526,7 +529,8 @@ class GameManager {
   }
 
   // Survival mode methods
-  addSurvivalPlayer(playerId, playerName, selectedTeam, profileIcon = 'Sorcerer') {
+  // survivalRun: the run id from prepareSurvivalTeam, kept on the player so the match result goes to that run.
+  addSurvivalPlayer(playerId, playerName, selectedTeam, profileIcon = 'Sorcerer', survivalRun = null) {
     debugLog(` Player ${playerName} joining survival queue...`);
     
     // Check if already in queue
@@ -570,6 +574,7 @@ class GameManager {
         oneTwoPunchAttacksRemaining: 0,
         monkDeflectUsed: false,
         isSurvivalPlayer: true,
+        survivalRun: opponent.survivalRun,
         profile_icon: opponent.profileIcon
       };
       
@@ -592,6 +597,7 @@ class GameManager {
         oneTwoPunchAttacksRemaining: 0,
         monkDeflectUsed: false,
         isSurvivalPlayer: true,
+        survivalRun,
         profile_icon: profileIcon
       };
       
@@ -613,7 +619,7 @@ class GameManager {
       };
     } else {
       // No one in queue, add this player to queue
-      this.survivalQueue.push({ playerId, playerName, selectedTeam, profileIcon });
+      this.survivalQueue.push({ playerId, playerName, selectedTeam, profileIcon, survivalRun });
       debugLog(` ${playerName} added to survival queue (waiting for opponent). Queue size: ${this.survivalQueue.length}`);
       
       return {
@@ -5816,6 +5822,32 @@ class GameManager {
     };
   }
 
+  // A Survival player leaves a match that is still on (return to lobby, in any phase before the end): the
+  // opponent wins as on a surrender, so the server settles it once with checkSurvivalGameCompletion.
+  // Returns the surrender-shaped result, or null when there is nothing to forfeit (no match, already over,
+  // or nobody left to win it).
+  forfeitSurvivalMatch(playerId) {
+    const game = this.games.get(this.playerGameMap.get(playerId));
+    if (!game || game.mode !== 'survival' || game.phase === 'ended' || game.winner) return null;
+    const index = game.players.findIndex(p => p && p.id === playerId);
+    const opponent = index === -1 ? null : game.players[1 - index];
+    if (!opponent) return null;
+
+    game.phase = 'ended';
+    game.winner = opponent.id;
+    console.log(`🏳️ Player ${playerId} left the Survival match; ${opponent.id} wins by forfeit.`);
+    this.handleGameCompletion(game.id, opponent.id, 'surrender').catch(error => {
+      console.error('Error settling a Survival match left for the lobby:', error);
+    });
+    return {
+      success: true,
+      gameId: game.id,
+      winner: opponent.id,
+      surrenderedBy: playerId,
+      gameState: this.getFullGameState(game)
+    };
+  }
+
   // The account a seat belongs to. Seats are keyed by socket id, which changes on every reconnect.
   userIdForPlayer(player) {
     if (!player) return null;
@@ -7876,246 +7908,291 @@ class GameManager {
   }
 
   // Survival State Management Methods
+  // A run: { wins, losses, usedHeroes, isActive, paid }. A run is paid for (20 coins) before its first match
+  // and settled once when it ends: 7th win, 3rd loss or abandon.
+
+  // Runs a task after every earlier Survival task of the same account, so a start, a match result and an
+  // abandon never interleave (two starts cannot both charge; a 7th win and an abandon cannot both pay).
+  _survivalExclusive(playerId, task) {
+    const userId = this.userSessions.get(playerId);
+    const key = userId !== undefined && userId !== null ? `u:${userId}` : `s:${playerId}`;
+    const previous = this.survivalLocks.get(key) || Promise.resolve();
+    const run = previous.then(task, task);
+    const tail = run.catch(() => {});
+    this.survivalLocks.set(key, tail);
+    tail.then(() => { if (this.survivalLocks.get(key) === tail) this.survivalLocks.delete(key); });
+    return run;
+  }
+
+  // A run with wins, losses or used heroes was started before runs were paid for: it counts as paid.
+  _survivalStarted(state) {
+    return state.wins > 0 || state.losses > 0 || state.usedHeroes.length > 0;
+  }
+
+  _survivalStateFromUser(user) {
+    return {
+      wins: user.survival_wins || 0,
+      losses: user.survival_losses || 0,
+      usedHeroes: user.survival_used_heroes || [],
+      isActive: true,
+      paid: !!user.survival_paid,
+      run: user.survival_run || 0
+    };
+  }
+
+  // The run saved on the account (the truth; a socket's cache can be behind). An older run with progress and
+  // no paid flag is marked paid, as a new run id. Resolves null when the account cannot be read.
+  async _loadSavedSurvivalRun(userId) {
+    let user = await this.database.getUserById(userId);
+    if (!user) return null;
+    if (!user.survival_paid && this._survivalStarted(this._survivalStateFromUser(user))) {
+      try {
+        await this.database.markOlderSurvivalRunPaid(userId);
+        user = await this.database.getUserById(userId);
+      } catch (error) {
+        console.error(`❌ Error saving the paid flag of an older survival run for user ${userId}:`, error);
+      }
+    }
+    return this._survivalStateFromUser(user);
+  }
+
   async getSurvivalState(playerId) {
     // Check if we have it in memory first
     if (this.survivalStates.has(playerId)) {
-      return this.survivalStates.get(playerId);
+      const state = this.survivalStates.get(playerId);
+      if (typeof state.paid !== 'boolean') state.paid = this._survivalStarted(state);
+      return state;
     }
 
     // If not in memory, try to load from database
     const userId = this.userSessions.get(playerId);
     if (userId && this.database) {
       try {
-        const user = await this.database.getUserById(userId);
-        const state = {
-          wins: user.survival_wins || 0,
-          losses: user.survival_losses || 0,
-          usedHeroes: user.survival_used_heroes || [],
-          isActive: true
-        };
-        
-        // Store in memory for future access
-        this.survivalStates.set(playerId, state);
-        console.log(`📥 Loaded survival state from database for player ${playerId}:`, state);
-        return state;
+        const state = await this._loadSavedSurvivalRun(userId);
+        if (state) {
+          // Another call may have loaded (and changed) it meanwhile: keep that one
+          if (this.survivalStates.has(playerId)) return this.survivalStates.get(playerId);
+          this.survivalStates.set(playerId, state);
+          return state;
+        }
       } catch (error) {
         console.error(`❌ Error loading survival state from database for player ${playerId}:`, error);
       }
     }
 
     // Fallback to default state if database load fails
-    const defaultState = {
-      wins: 0,
-      losses: 0,
-      usedHeroes: [],
-      isActive: true
-    };
+    const defaultState = { wins: 0, losses: 0, usedHeroes: [], isActive: true, paid: false, run: 0 };
     this.survivalStates.set(playerId, defaultState);
     return defaultState;
   }
 
-  async updateSurvivalWin(playerId, teamHeroes) {
-    const state = await this.getSurvivalState(playerId);
-    const heroNames = teamHeroes.map(h => h.name);
-    
-    state.wins += 1;
-    state.usedHeroes = [...new Set([...state.usedHeroes, ...heroNames])]; // Remove duplicates
-    
-    // Check if this win completes the perfect run (7 wins = victory)
-    const runEnded = state.wins >= 7;
-    
-    if (runEnded) {
-      // Pay out the perfect run (top VP tier + XP) before the state is reset
-      const settlement = await this.settleSurvivalRun(playerId, state.wins);
-      
-      console.log(`🏆 Perfect run achieved with 7 wins! Final: 7 wins, ${state.losses} losses`);
-      
-      // Reset the survival state for next run
-      const resetState = {
-        wins: 0,
-        losses: 0,
-        usedHeroes: [],
-        isActive: true
-      };
-      
-      // Update in memory
-      this.survivalStates.set(playerId, resetState);
-      
-      // Save reset state to database
+  /**
+   * Starts a paid Survival run: charges SURVIVAL_ENTRY coins once, marks the run paid and gives it a new run id,
+   * in one guarded write. Resolves { success: true, state } or { success: false, message }.
+   */
+  startSurvivalRun(playerId) {
+    return this._survivalExclusive(playerId, async () => {
       const userId = this.userSessions.get(playerId);
-      if (userId && this.database) {
-        try {
-          await this.database.updateSurvivalState(userId, 0, 0, []);
-          console.log(`💾 Survival state reset in database for user ${userId} after perfect run`);
-        } catch (error) {
-          console.error(`❌ Error resetting survival state in database:`, error);
-        }
+      if (!userId || !this.database) return { success: false, message: 'Log in to play Survival.' };
+
+      const saved = await this._loadSavedSurvivalRun(userId);
+      if (!saved) return { success: false, message: 'Log in to play Survival.' };
+      if (saved.paid) {
+        this.survivalStates.set(playerId, saved);
+        return { success: false, message: 'Already in a run.' };
       }
-      
-      // Return the final state with runEnded flag
-      return { wins: 7, losses: state.losses, usedHeroes: state.usedHeroes, isActive: true, runEnded: true, settlement };
-    }
-    
-    // Run continues - update state normally
-    // Update in memory
+      const paid = await this.database.payForSurvivalRun(userId, SURVIVAL_ENTRY);
+      if (!paid) {
+        const user = await this.database.getUserById(userId);
+        if (!user) return { success: false, message: 'Log in to play Survival.' };
+        return { success: false, message: user.survival_paid ? 'Already in a run.' : 'Need 20 coins.' };
+      }
+
+      await this.database.updateSurvivalState(userId, 0, 0, []);
+      const fresh = this._survivalStateFromUser(await this.database.getUserById(userId));
+      this.survivalStates.set(playerId, fresh);
+      return { success: true, state: { ...fresh } };
+    });
+  }
+
+  // Ends the run in memory after its settlement. The database row was cleared by the settlement's claim
+  // (claimSurvivalRun); a result that claimed nothing must not wipe a newer run saved there.
+  async _endSurvivalRun(playerId) {
+    this.survivalStates.set(playerId, { wins: 0, losses: 0, usedHeroes: [], isActive: true, paid: false, run: 0 });
+  }
+
+  async _saveSurvivalState(playerId, state) {
     this.survivalStates.set(playerId, state);
-    
-    // Save to database
     const userId = this.userSessions.get(playerId);
     if (userId && this.database) {
       try {
         await this.database.updateSurvivalState(userId, state.wins, state.losses, state.usedHeroes);
-        console.log(`💾 Survival win saved to database for user ${userId}`);
       } catch (error) {
-        console.error(`❌ Error saving survival win to database for user ${userId}:`, error);
+        console.error(`❌ Error saving survival state to database for user ${userId}:`, error);
       }
     }
-    
-    console.log(`🏆 Survival win recorded for player ${playerId}: ${state.wins} wins, used heroes: ${state.usedHeroes.join(', ')}`);
-    
-    // Return current state without runEnded flag
-    return { ...state, runEnded: false };
   }
 
-  async updateSurvivalLoss(playerId, teamHeroes) {
-    const state = await this.getSurvivalState(playerId);
-    // NOTE: Heroes are NOT banned when losing - only winners ban their heroes
-    
-    const finalWins = state.wins; // Capture wins before updating
-    
-    state.losses += 1;
-    // Do NOT add heroes to usedHeroes on loss - players can reuse heroes after losing
-    
-    // Check if this loss ends the run (3 or more losses = eliminated)
-    const runEnded = state.losses >= 3;
-    
-    if (runEnded) {
-      debugLog(` Run ended with 3 losses! Final: ${finalWins} wins, 3 losses`);
-      
-      // Pay out the run (VP, XP and the highest-run record) BEFORE resetting, exactly once
-      const settlement = await this.settleSurvivalRun(playerId, finalWins).catch(error => {
-        console.error('Error awarding survival victory points:', error);
-      });
-      
-      // Reset the survival state for next run
-      const resetState = {
-        wins: 0,
-        losses: 0,
-        usedHeroes: [],
-        isActive: true
-      };
-      
-      // Update in memory
-      this.survivalStates.set(playerId, resetState);
-      
-      // Save reset state to database
-      const userId = this.userSessions.get(playerId);
-      if (userId && this.database) {
-        try {
-          await this.database.updateSurvivalState(userId, 0, 0, []);
-          console.log(`💾 Survival state reset in database for user ${userId} after run ended`);
-        } catch (error) {
-          console.error(`❌ Error resetting survival state in database:`, error);
-        }
-      }
-      
-      // Return the final state with runEnded flag
-      return { wins: finalWins, losses: 3, usedHeroes: state.usedHeroes, isActive: true, runEnded: true, settlement };
-    }
-    
-    // Run continues - update state normally
-    // Update in memory
-    this.survivalStates.set(playerId, state);
-    
-    // Save to database
+  // Inside the Survival lock: the run a match result applies to. It is always the run SAVED on the account
+  // (a socket's cache can be behind it, e.g. after a reconnect). `runId` is the run the match was made in
+  // (stamped on the player by addSurvivalPlayer). A result for a run that is no longer the saved paid run
+  // (settled, or replaced by a newer run) is stale and must be ignored. Without a runId (or a database) it
+  // applies to the saved run, or the cached one.
+  async _survivalRunForResult(playerId, runId) {
     const userId = this.userSessions.get(playerId);
-    if (userId && this.database) {
-      try {
-        await this.database.updateSurvivalState(userId, state.wins, state.losses, state.usedHeroes);
-        console.log(`💾 Survival loss saved to database for user ${userId}`);
-      } catch (error) {
-        console.error(`❌ Error saving survival loss to database for user ${userId}:`, error);
-      }
+    if (!userId || !this.database) return { state: await this.getSurvivalState(playerId), stale: false };
+    let saved = null;
+    try {
+      saved = await this._loadSavedSurvivalRun(userId);
+    } catch (error) {
+      console.error(`❌ Error reading the saved survival run of user ${userId}:`, error);
     }
-    
-    debugLog(` Survival loss recorded for player ${playerId}: ${state.wins} wins, ${state.losses} losses, used heroes remain: ${state.usedHeroes.join(', ')}`);
-    
-    // Return current state without runEnded flag
-    return { ...state, runEnded: false };
+    if (!saved) return { state: await this.getSurvivalState(playerId), stale: false };
+    this.survivalStates.set(playerId, saved);
+    const otherRun = runId !== undefined && runId !== null && runId !== saved.run;
+    return { state: saved, stale: !saved.paid || otherRun };
   }
 
-  async resetSurvivalState(playerId) {
-    // Get current state to check for existing wins
-    const currentState = await this.getSurvivalState(playerId);
-    
-    // Abandoning ends the run: pay out its wins (VP, XP, highest-run record) once before resetting
-    let victoryPointsAwarded = 0;
-    let settlement = null;
-    
-    if (currentState.wins > 0) {
-      console.log(`🏆 Player ${playerId} abandoning survival run with ${currentState.wins} wins - paying out the run`);
-      settlement = await this.settleSurvivalRun(playerId, currentState.wins);
-      victoryPointsAwarded = settlement.vpAwarded;
-    }
-    
-    const state = {
-      wins: 0,
-      losses: 0,
-      usedHeroes: [],
-      isActive: true
-    };
-    
-    // Update in memory
-    this.survivalStates.set(playerId, state);
-    
-    // Reset in database
-    const userId = this.userSessions.get(playerId);
-    if (userId && this.database) {
-      try {
-        await this.database.resetSurvivalState(userId);
-        console.log(`💾 Survival state reset in database for user ${userId}`);
-      } catch (error) {
-        console.error(`❌ Error resetting survival state in database for user ${userId}:`, error);
+  // A Survival tie: no win, no loss, no hero used. Resolves the run saved on the account (read inside the lock,
+  // like a win or a loss) with runEnded false.
+  survivalTie(playerId) {
+    return this._survivalExclusive(playerId, async () => {
+      const { state } = await this._survivalRunForResult(playerId);
+      return { ...state, runEnded: false };
+    });
+  }
+
+  updateSurvivalWin(playerId, teamHeroes, runId) {
+    return this._survivalExclusive(playerId, async () => {
+      const { state, stale } = await this._survivalRunForResult(playerId, runId);
+      if (stale) return { ...state, runEnded: false, stale: true };
+      const heroNames = teamHeroes.map(h => h.name);
+      state.wins += 1;
+      state.usedHeroes = [...new Set([...state.usedHeroes, ...heroNames])];
+
+      // The 7th win completes a perfect run: settle it, then start fresh
+      if (state.wins >= 7) {
+        const settlement = await this.settleSurvivalRun(playerId, state.wins);
+        await this._endSurvivalRun(playerId);
+        return { wins: state.wins, losses: state.losses, usedHeroes: state.usedHeroes, isActive: true, paid: false, runEnded: true, settlement };
       }
-    }
-    
-    debugLog(` Survival state reset for player ${playerId}${victoryPointsAwarded > 0 ? ` (awarded ${victoryPointsAwarded} victory points)` : ''}`);
-    return { ...state, victoryPointsAwarded, settlement };
+
+      await this._saveSurvivalState(playerId, state);
+      return { ...state, runEnded: false };
+    });
+  }
+
+  updateSurvivalLoss(playerId, teamHeroes, runId) {
+    return this._survivalExclusive(playerId, async () => {
+      const { state, stale } = await this._survivalRunForResult(playerId, runId);
+      if (stale) return { ...state, runEnded: false, stale: true };
+      // Heroes are NOT banned when losing - only winners ban their heroes
+      state.losses += 1;
+
+      // The 3rd loss ends the run: settle it, then start fresh
+      if (state.losses >= 3) {
+        const settlement = await this.settleSurvivalRun(playerId, state.wins);
+        await this._endSurvivalRun(playerId);
+        return { wins: state.wins, losses: state.losses, usedHeroes: state.usedHeroes, isActive: true, paid: false, runEnded: true, settlement };
+      }
+
+      await this._saveSurvivalState(playerId, state);
+      return { ...state, runEnded: false };
+    });
+  }
+
+  // Abandoning ends the run: it is settled for its wins (0 wins pays nothing) and the paid flag is cleared.
+  resetSurvivalState(playerId) {
+    return this._survivalExclusive(playerId, async () => {
+      // The account's saved run is the one abandoned, whatever this socket had cached
+      const { state: current } = await this._survivalRunForResult(playerId);
+      const settlement = await this.settleSurvivalRun(playerId, current.wins);
+      await this._endSurvivalRun(playerId);
+      const state = this.survivalStates.get(playerId);
+      return { ...state, victoryPointsAwarded: settlement.coins, settlement };
+    });
   }
 
   /**
-   * Pays out a finished Survival run exactly once: Victory Points for its wins, the XP for its wins,
-   * and the highest-run record. Called when a run ends (3rd loss, 7th win) or is abandoned; a loss or
-   * win in the middle of a run pays nothing. Never throws: a payout problem must not break the run reset.
-   * Returns { wins, xpGained, vpAwarded, xpUpdate } so the server can tell the player.
+   * Settles a finished Survival run once: SURVIVAL_PRIZE[wins] coins, SURVIVAL_PACKS[wins] special packs (each a
+   * holographic the player lacks, the second never the first's hero, or 200 shards when none is left), the best
+   * run, the perfect-run counter, the run's progress, the unseen pack openings, and clears the paid flag.
+   * The caller holds the Survival lock. Never throws: a payout problem must not break the run reset.
+   * Resolves { wins, coins, packs, shards, newBalance, bestRun, perfectRuns, newBest }.
    */
   async settleSurvivalRun(playerId, wins) {
-    const settlement = { wins, xpGained: 0, vpAwarded: 0, xpUpdate: null };
-    if (!(wins > 0) || !this.database) return settlement;
-    
+    const settlement = { wins, coins: 0, packs: [], shards: 0, newBalance: null, bestRun: 0, perfectRuns: 0, newBest: false };
     const userId = this.userSessions.get(playerId);
-    if (!userId) return settlement;
-    
+    if (!userId || !this.database) return settlement;
+    const database = this.database;
+    // Claim the run in the database first: only the call that clears its paid flag pays it. A stale copy of
+    // the run (an old socket's cache, a retry after a crash) finds it already claimed and pays nothing.
+    // The coin prize is added by that same write, so a claimed run always has its coins.
+    const prize = SURVIVAL_PRIZE[wins] || 0;
+    let claimed = false;
     try {
-      const vp = await this.handleSurvivalRunEnd(playerId, wins);
-      settlement.vpAwarded = vp.pointsAwarded || 0;
-      
-      const stats = await this.database.updateSurvivalStats(userId, wins);
-      if (stats.xpGain > 0) {
-        settlement.xpUpdate = await this.database.updatePlayerXP(userId, stats.xpGain);
-        settlement.xpGained = stats.xpGain;
-      }
+      claimed = await database.claimSurvivalRun(userId, prize);
     } catch (error) {
-      console.error(`❌ Error settling survival run for user ${userId}:`, error);
+      console.error(`❌ Could not claim the survival run of user ${userId}:`, error);
     }
-    // "Best Survival run" and the weekly Survival quest, after the payout
-    if (this.progress) {
+    const cached = this.survivalStates.get(playerId);
+    if (cached) cached.paid = false;
+    if (!claimed) return settlement;
+    settlement.coins = prize;
+    const step = async (label, task) => {
       try {
-        await this.progress.recordSurvivalRun(userId, wins);
+        await task();
       } catch (error) {
-        console.error(`❌ Error recording survival run progress for user ${userId}:`, error);
+        console.error(`❌ Survival settlement (${label}) failed for user ${userId}:`, error);
       }
+    };
+
+    const packCount = SURVIVAL_PACKS[wins] || 0;
+    const exclude = [];
+    for (let i = 0; i < packCount; i++) {
+      await step('pack', async () => {
+        const user = await database.getUserById(userId);
+        const { card, shards } = rollSpecialPack({
+          heroes: this.heroes, owned: user.available_heroes, holo: user.holo_heroes, exclude, random: this.random
+        });
+        const addHolo = card ? [card.name] : [];
+        const addHeroes = card && card.kind === 'holo' ? [card.name] : [];
+        const saved = await database.savePack(userId, { cost: 0, shards, addHeroes, addHolo });
+        if (!saved.success) throw new Error(saved.error);
+        settlement.shards += shards;
+        if (card) {
+          exclude.push(card.name);
+          const hero = this.allHeroes.find(h => h.name === card.name) || null;
+          settlement.packs.push({ name: card.name, kind: card.kind, holo: true, hero });
+        } else {
+          settlement.packs.push({ name: null, kind: 'shards', holo: false, hero: null });
+        }
+      });
+      if (this.progress) await step('pack progress', () => this.progress.afterPack(userId));
     }
+    if (settlement.packs.length) await step('pack reveal', () => database.addSurvivalPackReveal(userId, settlement.packs));
+
+    if (wins > 0) {
+      await step('best run', async () => {
+        const stats = await database.updateSurvivalStats(userId, wins);
+        settlement.bestRun = stats.newHighest;
+        settlement.newBest = stats.highestUpdated;
+      });
+    } else {
+      await step('best run', async () => {
+        settlement.bestRun = (await database.getPlayerStats(userId)).highest_survival_run || 0;
+      });
+    }
+    if (wins >= 7) await step('perfect run', () => database.addCounters(userId, { perfect_runs: 1 }));
+    await step('perfect runs', async () => {
+      settlement.perfectRuns = (await database.getCounters(userId)).perfect_runs || 0;
+    });
+    // "Best Survival run" and the weekly Survival quest
+    if (wins > 0 && this.progress) await step('run progress', () => this.progress.recordSurvivalRun(userId, wins));
+
+    await step('balance', async () => {
+      settlement.newBalance = (await database.getUserById(userId)).victory_points;
+    });
     return settlement;
   }
 
@@ -8176,6 +8253,8 @@ class GameManager {
 
     // For survival mode, victory points are handled differently
     if (game.mode === 'survival') {
+      // Each player's ending, for the battle XP the server pays (Survival pays coins only when a run ends)
+      game.survivalEndings = this.battleEndings(game, winnerId, reason);
       console.log(`🏆 Survival mode detected - victory points will be handled when run ends, not per battle`);
       return { success: true, message: 'Survival mode - victory points handled on run end' };
     }
@@ -8318,6 +8397,16 @@ class GameManager {
     return (game && game.payout) || null;
   }
 
+  // { playerId: ending } for every player of a finished battle (economy.endingFor)
+  battleEndings(game, winnerId, reason) {
+    const endings = {};
+    for (const player of game.players.filter(Boolean)) {
+      const ownHeroesDown = (player.team || []).filter(h => h.currentHP <= 0).length;
+      endings[player.id] = endingFor({ reason, isWinner: player.id === winnerId, ownHeroesDown });
+    }
+    return endings;
+  }
+
   // Works out every player's ending at once (so the server can read it straight away), then pays the
   // coins. A friend room pays Random's amounts whatever its mode, and nothing to anyone when a friend
   // quit early. Per player: coins = battle + bonus coins (first win, streak; already paid by the progress
@@ -8325,11 +8414,7 @@ class GameManager {
   // be read), lines = the end screen's coin lines (the battle's first, then the bonuses).
   payBattle(game, winnerId, reason) {
     const players = game.players.filter(Boolean);
-    const endings = {};
-    for (const player of players) {
-      const ownHeroesDown = player.team.filter(h => h.currentHP <= 0).length;
-      endings[player.id] = endingFor({ reason, isWinner: player.id === winnerId, ownHeroesDown });
-    }
+    const endings = this.battleEndings(game, winnerId, reason);
     const friendQuitEarly = !!game.isFriendly && Object.values(endings).includes('quit_early');
     const coinMode = game.isFriendly ? 'random' : game.mode;
     const coins = (async () => {
@@ -8380,27 +8465,6 @@ class GameManager {
     }
   }
 
-  async handleSurvivalRunEnd(playerId, finalWins) {
-    if (finalWins <= 0) {
-      debugLog(` Player ${playerId} ended survival run with 0 wins - no victory points awarded`);
-      return { success: true, pointsAwarded: 0, totalVictoryPoints: 0, message: 'No wins in run' };
-    }
-
-    const pointsToAward = SURVIVAL_PRIZE[finalWins] || 0;
-    
-    console.log(`🏆 Player ${playerId} survival run ended with ${finalWins} wins - awarding ${pointsToAward} victory points`);
-    
-    const result = await this.awardVictoryPoints(playerId, pointsToAward, 'survival_run_completion');
-    
-    if (result.success) {
-      console.log(`🏆 Successfully awarded ${pointsToAward} victory points to player ${playerId} for survival run`);
-    } else {
-      console.error(`❌ Failed to award survival victory points to player ${playerId}:`, result.error);
-    }
-
-    return result;
-  }
-
   async returnToLobby(playerId) {
     console.log(`🏠 Processing return to lobby for player ${playerId}`);
     
@@ -8423,19 +8487,9 @@ class GameManager {
       };
     }
 
-    // Check if this is a survival mode game
+    // A Survival match still on was forfeited first by the server (forfeitSurvivalMatch), so its result,
+    // XP and run change came through the same path as a surrender
     const isSurvivalMode = game.mode === 'survival';
-    const player = game.players.find(p => p.id === playerId);
-    
-    if (isSurvivalMode && player) {
-      console.log(`🏆 Survival mode return to lobby - preserving state for ${playerId}`);
-      
-      // If game is ongoing and not ended, treat as forfeit/loss
-      if (game.phase !== 'ended' && game.winner === null) {
-        debugLog(` Player ${playerId} forfeiting ongoing survival battle - recording as loss`);
-        await this.updateSurvivalLoss(playerId, player.team);
-      }
-    }
 
     // Remove player from game (a game left with nobody connected is deleted)
     this.removePlayerFromGame(game, playerId);
@@ -8748,7 +8802,11 @@ class GameManager {
       return fail(`Survival unlocks when you own ${SURVIVAL_UNLOCK_HEROES} heroes`);
     }
     
-    const state = await this.getSurvivalState(playerId);
+    // The run is read from the account, never from this socket's cache (which can be behind it). A run with
+    // progress from before paid runs counts as paid (and is saved as paid, with a run id).
+    const state = await this._loadSavedSurvivalRun(userId);
+    if (!state || !state.paid) return { success: false, error: 'Start a run first.', message: 'Start a run first.' };
+    this.survivalStates.set(playerId, state);
     const templates = [];
     for (const name of names) {
       const template = this.heroes.find(h => h.name === name && !h.disabled);
@@ -8759,7 +8817,8 @@ class GameManager {
     }
     
     const team = templates.map(template => this.resetHeroToOriginalState(template));
-    return { success: true, team: stampHolo(team, user.holo_heroes) };
+    // runId: the run this team plays in, stamped on the match's player so its result lands on that run only
+    return { success: true, team: stampHolo(team, user.holo_heroes), runId: state.run };
   }
 
   /**

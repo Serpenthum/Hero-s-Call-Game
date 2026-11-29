@@ -10,7 +10,8 @@ import ModeCards, { ModeCardSpec } from './lobby/ModeCards';
 import Shop from './Shop';
 import RequirementModal from './RequirementModal';
 import HowToPlayModal from './HowToPlayModal';
-import { Hero, GameState, QuestView, Reveal } from '../types';
+import { Hero, GameState, QuestView, Reveal, SurvivalPackCard } from '../types';
+import { SurvivalPrizePacks } from './survival/SurvivalPopups';
 import { socketService } from '../socketService';
 import { useLobbyReveals } from '../lobby/useLobbyReveals';
 import { REVEALS_WAIT_MS } from '../lobby/revealTimings';
@@ -73,6 +74,10 @@ interface GameLobbyProps {
   friends?: LobbyFriendsProps;
   // The Shop covers the top bar, so App shows its floating Friends icons while it is open
   onShopStateChange?: (isOpen: boolean) => void;
+  // Special packs a Survival run won that the player has not opened yet: they open here (or on the Survival
+  // screen, whichever the player reaches first). Called when the opening is done.
+  prizePacks?: SurvivalPackCard[];
+  onPrizePacksSeen?: () => void;
 }
 
 const RANKED_MODES = ['draft', 'survival'] as const;
@@ -95,8 +100,9 @@ const NO_REVEALS: Reveal[] = [];
 // screen during a battle, so this is kept outside it.
 let questsLastShown: { daily: QuestView[]; weekly: QuestView | null; weeklyResetAt: string | null } | null = null;
 const NO_QUESTS: QuestView[] = [];
+const NO_PACKS: SurvivalPackCard[] = [];
 
-const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onStartGauntlet, victoryPoints, onVictoryPointsChange, user, onLogout, isSearching = false, searchMode = null, onCancelSearch, onCollectionStateChange, onFavoritesChange, daily = NO_QUESTS, weekly = null, weeklyResetAt = null, reveals = NO_REVEALS, onRevealsSeen, revealsHold = null, onRevealsWaitOver, friends, onShopStateChange }) => {
+const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onStartGauntlet, victoryPoints, onVictoryPointsChange, user, onLogout, isSearching = false, searchMode = null, onCancelSearch, onCollectionStateChange, onFavoritesChange, daily = NO_QUESTS, weekly = null, weeklyResetAt = null, reveals = NO_REVEALS, onRevealsSeen, revealsHold = null, onRevealsWaitOver, friends, onShopStateChange, prizePacks = NO_PACKS, onPrizePacksSeen }) => {
   // Refresh on entering the lobby so a new UTC day resets the list; and ask for the reveals not seen yet.
   useEffect(() => {
     socketService.getQuests();
@@ -162,7 +168,7 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
   // shows the totals from before them until their amounts land. The shards on show come from the reveal totals
   // (App), never from a pack or craft reply, which leaves out an achievement step that purchase paid.
   const lobbyReveals = useLobbyReveals({
-    reveals: showShop || showCollection || holding || waitForQuests ? NO_REVEALS : playable,
+    reveals: showShop || showCollection || holding || waitForQuests || prizePacks.length > 0 ? NO_REVEALS : playable,
     live: { coins: victoryPoints, level: user.level || 1, xp: user.xp || 0 },
     onSeen: ids => {
       socketService.markRevealsSeen(ids);
@@ -547,6 +553,17 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
           holoHeroes={user.holo_heroes}
           onPurchaseComplete={handlePurchaseComplete}
           onVictoryPointsChange={onVictoryPointsChange}
+        />
+      )}
+
+      {/* Survival's special packs, won and not opened yet; the heroes and shards they gave are fetched after */}
+      {prizePacks.length > 0 && (
+        <SurvivalPrizePacks
+          cards={prizePacks}
+          onDone={() => {
+            onPrizePacksSeen?.();
+            void handlePurchaseComplete();
+          }}
         />
       )}
 
