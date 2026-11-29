@@ -7,15 +7,8 @@
 // every piece at once, and the Binder answers there and then: the shards are in it either way.
 // Look: styles/AchievementReveal.css. Timings: revealTimings.ts (the approved mockup's).
 import type { AchievementStrength } from '../types';
+import { Run, burst, canAnimate, flight, layer, ring, rnd } from './fxPieces';
 import { ACHIEVEMENT_FX_MS, SHARD_FX_MS as S } from './revealTimings';
-
-const NEVER = new Promise<void>(() => undefined);
-
-// No Web Animations (an old browser, a test page) or reduced motion: nothing flies
-const canAnimate = () => typeof document !== 'undefined' && typeof Element.prototype.animate === 'function'
-  && !(typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-
-const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 const TIER: Record<AchievementStrength, number> = { normal: 1, hard: 2, very_hard: 3 };
 
@@ -27,76 +20,15 @@ const SHARDS: Record<AchievementStrength, { n: number; size: number; radius: num
   very_hard: { n: 12, size: 23, radius: 92, fan: false, spin: 360 },
 };
 
+const LAYER = 'shard-fx';
+
 // Every run still on the page, so leaving the lobby can take them all away
 const runs = new Set<Run>();
-
-// One plaque's pieces: its timers, animations and nodes, so a skip can end all of it at once
-class Run {
-  dead = false;
-  private timers = new Set<number>();
-  private anims = new Set<Animation>();
-  private nodes = new Set<Element>();
-
-  constructor() { runs.add(this); }
-
-  wait(ms: number): Promise<void> {
-    if (this.dead) return NEVER;
-    return new Promise(resolve => {
-      const timer = window.setTimeout(() => { this.timers.delete(timer); resolve(); }, ms);
-      this.timers.add(timer);
-    });
-  }
-
-  anim(el: Element, frames: Keyframe[], options: KeyframeAnimationOptions): Promise<void> {
-    if (this.dead) return NEVER;
-    const animation = el.animate(frames, { fill: 'backwards', easing: 'ease-out', ...options });
-    this.anims.add(animation);
-    return new Promise(resolve => {
-      const finished = () => { this.anims.delete(animation); if (!this.dead) resolve(); };
-      animation.finished.then(finished, finished);
-    });
-  }
-
-  // A piece on the overlay, centred on (x, y) in the window
-  put(className: string, x: number, y: number, vars?: Record<string, string>, child?: Node): HTMLElement {
-    const node = document.createElement('div');
-    node.className = className;
-    node.style.left = `${x}px`;
-    node.style.top = `${y}px`;
-    if (vars) for (const name in vars) node.style.setProperty(name, vars[name]);
-    if (child) node.appendChild(child);
-    layer().appendChild(node);
-    this.nodes.add(node);
-    return node;
-  }
-
-  drop(node: Element) {
-    this.nodes.delete(node);
-    node.remove();
-  }
-
-  kill() {
-    if (this.dead) return;
-    this.dead = true;
-    this.timers.forEach(timer => window.clearTimeout(timer));
-    this.anims.forEach(animation => animation.cancel());
-    this.nodes.forEach(node => node.remove());
-    this.timers.clear();
-    this.anims.clear();
-    this.nodes.clear();
-    runs.delete(this);
-  }
-}
-
-function layer(): HTMLElement {
-  let el = document.querySelector<HTMLElement>('.shard-fx');
-  if (!el) {
-    el = document.createElement('div');
-    el.className = 'shard-fx';
-    el.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(el);
-  }
-  return el;
+function shardRun(): Run {
+  const run = new Run(LAYER, 'shard-piece');
+  runs.add(run);
+  run.onKill(() => runs.delete(run));
+  return run;
 }
 
 interface Box { x: number; y: number; w: number; h: number; cx: number; cy: number }
@@ -111,72 +43,10 @@ function scaleOf(el: Element): number {
   return Number.isFinite(k) && k > 0 ? k : 1;
 }
 
-interface BurstOptions {
-  n: number; dist: number; size?: number; colors: string[]; dur: number; grav?: number; from?: number; arc?: number; delay?: number;
-}
-
-// Sparks thrown out from a point, falling a little
-function burst(r: Run, k: number, x: number, y: number, o: BurstOptions) {
-  for (let i = 0; i < o.n; i++) {
-    const angle = (o.from ?? 0) + (i / o.n) * (o.arc ?? Math.PI * 2) + rnd(-0.25, 0.25);
-    const dist = o.dist * k * rnd(0.55, 1);
-    const grav = (o.grav ?? 18) * k;
-    const node = r.put('shard-piece shard-piece--spark', x, y, { '--sz': `${(o.size ?? 4) * k * rnd(0.7, 1.3)}px`, '--c': o.colors[i % o.colors.length] });
-    const dx = Math.cos(angle) * dist;
-    const dy = Math.sin(angle) * dist;
-    r.anim(node, [
-      { transform: 'translate(0,0) scale(1)', opacity: 1 },
-      { transform: `translate(${dx * 0.7}px,${dy * 0.7 + grav * 0.2}px) scale(1)`, opacity: 1, offset: 0.45 },
-      { transform: `translate(${dx}px,${dy + grav}px) scale(.2)`, opacity: 0 },
-    ], { duration: o.dur * rnd(0.75, 1.15), delay: o.delay ?? 0, fill: 'both', easing: 'cubic-bezier(.1,.6,.3,1)' }).then(() => r.drop(node));
-  }
-}
-
-// A ring that opens and fades
-function ring(r: Run, k: number, x: number, y: number, o: { size: number; color: string; to: number; dur: number }) {
-  const node = r.put('shard-piece shard-piece--ring', x, y, { '--sz': `${o.size * k}px`, '--c': o.color });
-  r.anim(node, [{ transform: 'scale(.3)', opacity: 0.95 }, { transform: `scale(${o.to})`, opacity: 0 }], { duration: o.dur, fill: 'both' })
-    .then(() => r.drop(node));
-}
-
-interface FlightOptions { delay: number; out: number; hang: number; dur: number; bend: number; spin: number }
-type Point = { x: number; y: number };
-
-// A shard pops out of the plaque to its place, hangs a beat, then flies along a curve to the Binder, speeding up
-// and turning as it goes
-function flight(r: Run, node: Element, mid: Point, end: Point, o: FlightOptions): Promise<void> {
-  const total = o.out + o.hang + o.dur;
-  const steps = 14;
-  const frames: Keyframe[] = [
-    { transform: 'translate(0,0) scale(.2)', opacity: 0, offset: 0 },
-    { transform: `translate(${mid.x * 0.8}px,${mid.y * 0.8}px) scale(1.2)`, opacity: 1, offset: (o.out * 0.6) / total },
-    { transform: `translate(${mid.x}px,${mid.y}px) scale(1)`, opacity: 1, offset: o.out / total },
-    { transform: `translate(${mid.x * 1.05}px,${mid.y * 1.05 - 2}px) scale(1) rotate(${o.spin * 0.15}deg)`, opacity: 1, offset: (o.out + o.hang) / total },
-  ];
-  const vx = end.x - mid.x;
-  const vy = end.y - mid.y;
-  const len = Math.hypot(vx, vy) || 1;
-  const cx = (mid.x + end.x) / 2 - (vy / len) * o.bend;
-  const cy = (mid.y + end.y) / 2 + (vx / len) * o.bend;
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    const e = Math.pow(t, 2.1);
-    const u = 1 - e;
-    const x = u * u * mid.x * 1.05 + 2 * u * e * cx + e * e * end.x;
-    const y = u * u * (mid.y * 1.05 - 2) + 2 * u * e * cy + e * e * end.y;
-    frames.push({
-      transform: `translate(${x}px,${y}px) scale(${1 - 0.3 * e}) rotate(${o.spin * (0.15 + 0.85 * e)}deg)`,
-      opacity: 1,
-      offset: (o.out + o.hang + o.dur * t) / total,
-    });
-  }
-  return r.anim(node, frames, { duration: total, delay: o.delay, fill: 'both', easing: 'linear' }).then(() => r.drop(node));
-}
-
 // "+60" on its blue chip, centred over the Binder tile (and never off the screen)
 function amountChip(r: Run, k: number, tile: Element, shardIcon: Node | null, shards: number, big: boolean): HTMLElement {
   // One amount at a time over the tile: a newer one takes the place of one still rising
-  layer().querySelectorAll('.shard-gain').forEach(old => old.remove());
+  layer(LAYER).querySelectorAll('.shard-gain').forEach(old => old.remove());
   const chip = r.put(`shard-gain${big ? ' shard-gain--big' : ''}`, 0, 0);
   if (shardIcon) chip.appendChild(shardIcon.cloneNode(true));
   chip.append(`+${shards}`);
@@ -241,7 +111,7 @@ export function plaquePieces({ root, lobby, strength, shards }: PlaqueOptions): 
   const T = ACHIEVEMENT_FX_MS[strength];
   const tier = TIER[strength];
   const k = scaleOf(root);
-  const r = new Run();
+  const r = shardRun();
   const done = new Set<string>();
   const once = (step: string) => (done.has(step) ? false : (done.add(step), true));
   const plaque = root.querySelector('.ach-plaque');
@@ -249,7 +119,7 @@ export function plaquePieces({ root, lobby, strength, shards }: PlaqueOptions): 
   const reward = root.querySelector('.ach-plaque-shards');
   const shardIcon = reward?.querySelector('.shard-icon') ?? null;
   const tile = lobby.querySelector<HTMLElement>('.binder-tile');
-  layer().style.setProperty('--k', String(k));
+  layer(LAYER).style.setProperty('--k', String(k));
   // The Binder has answered: from here the pieces finish by themselves
   let answered = false;
 
@@ -305,14 +175,20 @@ export function plaquePieces({ root, lobby, strength, shards }: PlaqueOptions): 
       const glow = tile.querySelector('.lobby-tile-glow');
       // A step's three leave its shard; the bigger ones ring the whole amount
       const a = box(strength === 'very_hard' ? reward : shardIcon);
-      const b = box(icon);
+      // The tile can be off the screen (a small window that scrolls): the shards then fly to the nearest point on it
+      const to = box(icon);
+      const edge = 10 * k;
+      const b = {
+        cx: Math.max(edge, Math.min(window.innerWidth - edge, to.cx)),
+        cy: Math.max(edge, Math.min(window.innerHeight - edge, to.cy)),
+      };
       const jobs: Promise<void>[] = [];
       for (let i = 0; i < shape.n; i++) {
         const node = r.put('shard-piece shard-piece--shard', a.cx, a.cy, { '--sz': `${shape.size * k}px` }, shardIcon.cloneNode(true));
         const angle = shape.fan ? -Math.PI / 2 + (i - (shape.n - 1) / 2) * 0.7 : (i / shape.n) * Math.PI * 2 - Math.PI / 2;
         const radius = shape.radius * k * (shape.fan ? 1 : rnd(0.85, 1.1));
         jobs.push(flight(r, node, { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius * (shape.fan ? 1 : 0.62) }, { x: b.cx - a.cx, y: b.cy - a.cy }, {
-          delay: i * T.shardStagger, out: T.shardOut, hang: T.shardHang, dur: T.shardTravel, bend: (i % 2 ? 1 : -1) * rnd(25, 70) * k, spin: shape.spin,
+          delay: i * T.shardStagger, out: T.shardOut, hang: T.shardHang, dur: T.shardTravel, bend: (i % 2 ? 1 : -1) * rnd(25, 70) * k, s1: 0.7, spin: shape.spin,
         }).then(() => {
           // Each landing: the tile's icon bumps, its glow flashes, a few blue sparks; the bigger ones press it
           r.anim(icon, [{ transform: 'scale(1)' }, { transform: 'scale(1.32) rotate(-7deg)' }, { transform: 'scale(1)' }], { duration: S.tileBump });
@@ -331,7 +207,7 @@ export function plaquePieces({ root, lobby, strength, shards }: PlaqueOptions): 
       if (r.dead || answered) return;
       r.kill();
       // Cut short by a tap (the plaque is gone, the lobby is still there): the Binder answers at once
-      if (!root.isConnected && tile?.isConnected) answer(new Run(), k, tile, strength, shards, shardIcon);
+      if (!root.isConnected && tile?.isConnected) answer(shardRun(), k, tile, strength, shards, shardIcon);
     },
   };
 }
@@ -341,8 +217,8 @@ export function showShardAmount(root: HTMLElement, lobby: ParentNode, strength: 
   const tile = lobby.querySelector('.binder-tile');
   if (!tile) return () => undefined;
   const k = scaleOf(root);
-  const r = new Run();
-  layer().style.setProperty('--k', String(k));
+  const r = shardRun();
+  layer(LAYER).style.setProperty('--k', String(k));
   amountChip(r, k, tile, root.querySelector('.ach-plaque-shards .shard-icon'), shards, strength === 'very_hard');
   return () => r.kill();
 }
@@ -350,5 +226,5 @@ export function showShardAmount(root: HTMLElement, lobby: ParentNode, strength: 
 /** Takes every piece away (the lobby is left). */
 export function clearShardFx(): void {
   [...runs].forEach(run => run.kill());
-  document.querySelector('.shard-fx')?.remove();
+  document.querySelector(`.${LAYER}`)?.remove();
 }

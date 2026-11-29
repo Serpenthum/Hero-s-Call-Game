@@ -134,6 +134,8 @@
   filter: drop-shadow(0 3px 4px var(--shade));
 }
 .ach-medal svg { display: block; width: 100%; height: 100%; }
+/* The medals' two paints: an empty drawing that takes no room */
+.ach-paints { position: absolute; }
 .ach-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ach-line { display: block; }
 .ach-plaque-kicker { font: italic 400 calc(14px * var(--k)) / 1.1 var(--font-label); color: var(--brass-hi); }
