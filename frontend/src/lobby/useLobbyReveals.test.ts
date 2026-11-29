@@ -17,7 +17,7 @@ vi.mock('../config', () => ({ default: { IMAGE_BASE_URL: 'http://img.test', API_
 import { useLobbyReveals, type LobbyReveals } from './useLobbyReveals';
 import { ACHIEVEMENT_MS, QUEST_MS, REVEALS_WAIT_MS, STILL_PLAQUE_MS } from './revealTimings';
 import GameLobby from '../components/GameLobby';
-import type { AchievementStrength, Reveal } from '../types';
+import type { AchievementStrength, QuestRevealData, QuestView, Reveal } from '../types';
 import { cleanup, click, render, settle, stubBrowserApis } from '../testing/dom';
 
 type Totals = { coins: number; level: number; xp: number };
@@ -58,7 +58,9 @@ const play = (ms: number) => {
   for (let t = 0; t < ms; t += 10) advance(Math.min(10, ms - t));
 };
 const playing = () => hook.current && { id: hook.current.reveal.id, phase: hook.current.phase };
-const DONE_MS = QUEST_MS.glow + QUEST_MS.fill + QUEST_MS.stamp + QUEST_MS.hold + QUEST_MS.fly;
+// questDone crosses a level, so its flight is the longer one (the bar bursts and the level's coins fly too)
+const FLY_MS = QUEST_MS.fly + QUEST_MS.levelUp;
+const DONE_MS = QUEST_MS.glow + QUEST_MS.fill + QUEST_MS.stamp + QUEST_MS.hold + FLY_MS;
 
 describe('useLobbyReveals', () => {
   beforeEach(() => {
@@ -82,7 +84,7 @@ describe('useLobbyReveals', () => {
     expect(onSeen.mock.calls).toEqual([[[1]]]);
     expect(playing()).toEqual({ id: 2, phase: 'glow' });
 
-    for (const ms of [QUEST_MS.glow, QUEST_MS.fill, QUEST_MS.stamp, QUEST_MS.hold, QUEST_MS.fly]) advance(ms);
+    for (const ms of [QUEST_MS.glow, QUEST_MS.fill, QUEST_MS.stamp, QUEST_MS.hold, FLY_MS]) advance(ms);
     expect(onSeen.mock.calls).toEqual([[[1]], [[2]]]);
     expect(playing()).toEqual({ id: 3, phase: 'drop' });
 
@@ -134,10 +136,35 @@ describe('useLobbyReveals', () => {
     advance(QUEST_MS.hold);
     expect(playing()).toEqual({ id: 1, phase: 'fly' });
     expect(hook.display).toEqual(LIVE);
-    advance(QUEST_MS.fly);
+    advance(FLY_MS);
     expect(playing()).toBeNull();
     expect(hook.display).toEqual(LIVE);
     expect(hook.shownProgress).toEqual({});
+  });
+
+  it('a finished quest flies for QUEST_MS.fly; a level up holds the flight longer', () => {
+    // The same quest from level 2 with no XP: its 15 XP crosses no level
+    const plain: Reveal = { ...(questDone(1) as QuestRevealData), totalsBefore: { coins: 90, level: 2, xp: 0 } };
+    const onSeen = mount([plain]);
+    for (const ms of [QUEST_MS.glow, QUEST_MS.fill, QUEST_MS.stamp, QUEST_MS.hold]) advance(ms);
+    expect(playing()).toEqual({ id: 1, phase: 'fly' });
+    advance(QUEST_MS.fly - 1);
+    expect(playing()).toEqual({ id: 1, phase: 'fly' });
+    advance(1);
+    expect(playing()).toBeNull();
+    expect(onSeen.mock.calls).toEqual([[[1]]]);
+    cleanup();
+
+    // From level 1 with 20 of 25 XP the 15 XP cross a level: the bar bursts and the level's 20 coins fly too
+    const onLevelSeen = mount([questDone(2)]);
+    for (const ms of [QUEST_MS.glow, QUEST_MS.fill, QUEST_MS.stamp, QUEST_MS.hold]) advance(ms);
+    advance(QUEST_MS.fly);
+    expect(playing()).toEqual({ id: 2, phase: 'fly' });
+    advance(QUEST_MS.levelUp - 1);
+    expect(playing()).toEqual({ id: 2, phase: 'fly' });
+    advance(1);
+    expect(playing()).toBeNull();
+    expect(onLevelSeen.mock.calls).toEqual([[[2]]]);
   });
 
   it('amounts wait 1.46 s before they fly', () => {
@@ -202,7 +229,7 @@ describe('useLobbyReveals', () => {
     advance(QUEST_MS.stamp);
     advance(QUEST_MS.hold); // the coins and XP land
     expect(sound.playSound.mock.calls).toEqual([['quest'], ['coin'], ['levelup']]);
-    advance(QUEST_MS.fly);
+    advance(FLY_MS);
     expect(sound.playSound).toHaveBeenCalledTimes(3);
   });
 
@@ -231,12 +258,12 @@ describe('the lobby plays reveals', () => {
   // The lobby just after a battle, as App holds it: the reveals not here yet, the top bar held at the totals from
   // before the battle. `answer` delivers the server's list (App clears the hold in the same update).
   let answer: (reveals: Reveal[]) => void;
-  const AfterBattle = () => {
+  const AfterBattle = ({ daily }: { daily?: QuestView[] }) => {
     const [app, setApp] = useState<{ reveals: Reveal[]; hold: Totals | null }>({ reveals: [], hold: BEFORE });
     answer = reveals => setApp({ reveals, hold: null });
     return createElement(GameLobby, {
       onStartGame: () => undefined, onStartSurvival: () => undefined, onStartGauntlet: () => undefined, onLogout: () => undefined,
-      victoryPoints: LIVE.coins, user, reveals: app.reveals, revealsHold: app.hold,
+      victoryPoints: LIVE.coins, user, daily, reveals: app.reveals, revealsHold: app.hold,
       onRevealsWaitOver: () => setApp(prev => ({ ...prev, hold: null })),
     });
   };
@@ -269,7 +296,7 @@ describe('the lobby plays reveals', () => {
     expect(root.querySelector('.quest-reward-modal')).toBeNull();
 
     // Through the quest to the plaque: still nothing to press
-    for (const ms of [QUEST_MS.glow, QUEST_MS.fill, QUEST_MS.stamp, QUEST_MS.hold, QUEST_MS.fly]) advance(ms);
+    for (const ms of [QUEST_MS.glow, QUEST_MS.fill, QUEST_MS.stamp, QUEST_MS.hold, FLY_MS]) advance(ms);
     expect(root.querySelector('.ach-plaque--hard')).not.toBeNull();
     expect(okButton()).toBeNull();
   });
@@ -309,6 +336,38 @@ describe('the lobby plays reveals', () => {
     advance(QUEST_MS.hold); // the amounts fly
     expect(coinsShown(root)).toBe('100');
     expect(levelShown(root)).toContain('Level 2 ');
+  });
+
+  it('a quest finished in the battle does not look done while the lobby waits for the reveals', async () => {
+    const win2 = (progress: number): QuestView => ({
+      id: 'd_win2', scope: 'daily', text: 'Win 2 battles', progress, target: 2, completed: progress >= 2, reward: { coins: 10, xp: 15 },
+    });
+    const winRow = (root: HTMLElement) => root.querySelector<HTMLElement>('li.lobby-quest[data-quest="daily:d_win2"]')!;
+    const progressShown = (root: HTMLElement) => winRow(root).querySelector('.lobby-quest-progress')?.textContent;
+
+    // The lobby before the battle: 1 of 2. Then the battle, during which the lobby is not on screen.
+    render(createElement(GameLobby, {
+      onStartGame: () => undefined, onStartSurvival: () => undefined, onStartGauntlet: () => undefined, onLogout: () => undefined,
+      victoryPoints: BEFORE.coins, user, daily: [win2(1)],
+    }));
+    await settle();
+    cleanup();
+
+    // Back in the lobby: the server's list already has the quest finished and paid, its reveal is not here yet
+    const root = render(createElement(AfterBattle, { daily: [win2(2)] }));
+    await settle();
+    expect(winRow(root).classList.contains('completed')).toBe(false);
+    expect(progressShown(root)).toBe('1/2');
+
+    // The reveals arrive: still as before the battle, until the reveal fills the bar and stamps the quest done
+    act(() => answer([questDone(1)]));
+    expect(winRow(root).classList.contains('completed')).toBe(false);
+    expect(progressShown(root)).toBe('1/2');
+    advance(QUEST_MS.glow);
+    expect(progressShown(root)).toBe('2/2');
+    expect(winRow(root).classList.contains('completed')).toBe(false);
+    advance(QUEST_MS.fill);
+    expect(winRow(root).classList.contains('completed')).toBe(true);
   });
 
   it('an old server never answers: the live totals show after the wait', async () => {

@@ -14,7 +14,7 @@ import config from '../../config';
 import BadgeSprite from '../badges/BadgeSprite';
 import BadgeToken from '../badges/BadgeToken';
 import type { Badge } from '../../battle/badges';
-import type { AchievementStrength, AchievementView, AchievementsView, Reveal } from '../../types';
+import type { AchievementStrength, AchievementView, AchievementsView, QuestView, Reveal } from '../../types';
 import type { AchievementsTab } from '../binder/AchievementsBook';
 import '../../styles/HeroCard.css';
 
@@ -374,22 +374,61 @@ const DEV_ACHIEVEMENTS: Record<AchievementStrength, Reveal> = {
   very_hard: { id: 13, kind: 'achievement', achievementId: 'r_three_one_action', tab: 'rare', text: 'Defeat all 3 enemies with one action',
     strength: 'very_hard', step: null, stepTarget: null, shards: 120, totalsBefore: { shards: 130 } },
 };
-const devQuestReveal = (kind: string | null): Reveal[] => {
+// The quest box behind those reveals: three dailies and the weekly, as they stood before the battle. `texts=long`
+// in the address swaps in the longest quest texts (a Survival player's), to check that the rows still fit.
+type DevQuestSlot = { id: string; text: string; target: number; at: number };
+const DEV_QUESTS: Record<'short' | 'long', DevQuestSlot[]> = {
+  short: [
+    { id: 'd_play3', text: 'Play 3 battles', target: 3, at: 1 },
+    { id: 'd_win2', text: 'Win 2 battles', target: 2, at: 1 },
+    { id: 'd_damage40', text: 'Deal 40 damage', target: 40, at: 26 },
+    { id: 'w_win10', text: 'Win 10 battles', target: 10, at: 4 },
+  ],
+  long: [
+    { id: 'd_survival2', text: 'Play 2 Survival matches', target: 2, at: 0 },
+    { id: 'd_defeat4', text: 'Defeat 4 enemy heroes', target: 4, at: 3 },
+    { id: 'd_crit2', text: 'Land 2 critical hits', target: 2, at: 1 },
+    { id: 'w_survival5', text: 'Finish a Survival run with 5 or more wins', target: 1, at: 0 },
+  ],
+};
+const devQuestSet = (query: string) => DEV_QUESTS[new URLSearchParams(query).get('texts') === 'long' ? 'long' : 'short'];
+// The reveal that takes the quest in a slot (0 to 2 the dailies, 3 the weekly) from `from` to `to`
+const devSlotReveal = (id: number, slots: DevQuestSlot[], slot: number, from: number, to: number,
+  totalsBefore?: { coins: number; level: number; xp: number }): Reveal => {
+  const quest = slots[slot];
+  return slot === 3
+    ? devQuest(id, quest.id, quest.text, quest.target, from, to, { coins: 50, xp: 50 }, 'weekly', totalsBefore)
+    : devQuest(id, quest.id, quest.text, quest.target, from, to, undefined, 'daily', totalsBefore);
+};
+const devQuestReveal = (kind: string | null, slots: DevQuestSlot[]): Reveal[] => {
   switch (kind) {
-    case 'done': return [devQuest(1, 'd_win2', 'Win 2 battles', 2, 1, 2)];
-    case 'level': return [devQuest(1, 'd_damage40', 'Deal 40 damage', 40, 22, 40, { coins: 10, xp: 15 }, 'daily', { coins: 90, level: 4, xp: 90 })];
-    case 'weekly': return [devQuest(1, 'w_play20', 'Play 20 battles', 20, 19, 20, { coins: 50, xp: 50 }, 'weekly', { coins: 70, level: 5, xp: 10 })];
-    default: return [devQuest(1, 'd_play3', 'Play 3 battles', 3, 1, 2)];
+    case 'done': return [devSlotReveal(1, slots, 1, slots[1].at, slots[1].target)];
+    case 'level': return [devSlotReveal(1, slots, 2, slots[2].at, slots[2].target, { coins: 90, level: 4, xp: 90 })];
+    case 'weekly': return [devSlotReveal(1, slots, 3, slots[3].target - 1, slots[3].target, { coins: 70, level: 5, xp: 10 })];
+    default: return [devSlotReveal(1, slots, 0, slots[0].at, slots[0].at + 1)];
   }
 };
-const DevRevealLobby: React.FC<{ reveals: Reveal[]; live?: { level: number; xp: number; coins: number } }> = ({ reveals: initial, live = DEV_LIVE }) => {
+// The quest lists as the server has them now: each slot's progress, or where its reveal took it
+const devQuestViews = (slots: DevQuestSlot[], reveals: Reveal[]): QuestView[] => slots.map((quest, slot) => {
+  const reveal = reveals.find(r => r.kind === 'quest' && r.questId === quest.id);
+  const progress = reveal && reveal.kind === 'quest' ? reveal.after : quest.at;
+  return {
+    id: quest.id, scope: slot === 3 ? 'weekly' : 'daily', text: quest.text, progress, target: quest.target,
+    completed: progress >= quest.target, reward: slot === 3 ? { coins: 50, xp: 50 } : { coins: 10, xp: 15 },
+  };
+});
+const DevRevealLobby: React.FC<{ reveals: Reveal[]; slots?: DevQuestSlot[]; live?: { level: number; xp: number; coins: number } }> = ({ reveals: initial, slots = DEV_QUESTS.short, live = DEV_LIVE }) => {
   const [reveals, setReveals] = useState(initial);
+  const [quests] = useState(() => devQuestViews(slots, initial));
+  // Five and a half days on, so the label reads "6 days left"
+  const [weeklyResetAt] = useState(() => new Date(Date.now() + 5.5 * 24 * 60 * 60 * 1000).toISOString());
   const noop = () => undefined;
   return (
     <GameLobby
       onStartGame={noop} onStartSurvival={noop} onStartGauntlet={noop} onLogout={noop}
       victoryPoints={live.coins}
       user={{ id: 1, username: 'Dev', level: live.level, xp: live.xp, victory_points: live.coins, owned_heroes: [], favorite_heroes: [], shards: 190 } as any}
+      daily={quests.slice(0, 3)} weekly={quests[3]} weeklyResetAt={weeklyResetAt}
       reveals={reveals}
       onRevealsSeen={ids => setReveals(prev => prev.filter(r => !ids.includes(r.id)))}
     />
@@ -437,11 +476,13 @@ const DevScreens: React.FC = () => {
       : null;
 
   switch (name) {
-    // One quest reveal in the lobby: /#screens/quest-reveal?kind=progress (default), done, level or weekly
+    // One quest reveal in the lobby: /#screens/quest-reveal?kind=progress (default), done, level or weekly;
+    // add &texts=long for the longest quest texts
     case 'quest-reveal': {
       const kind = new URLSearchParams(query).get('kind');
+      const slots = devQuestSet(query);
       // A level up: the quest's 15 XP took the player from level 4 (90 of 100 XP) to level 5 with 5 XP
-      return <DevRevealLobby reveals={devQuestReveal(kind)} live={kind === 'level' ? DEV_LIVE : { ...DEV_LIVE, xp: 60 }} />;
+      return <DevRevealLobby reveals={devQuestReveal(kind, slots)} slots={slots} live={kind === 'level' ? DEV_LIVE : { ...DEV_LIVE, xp: 60 }} />;
     }
     // One achievement plaque: /#screens/achievement-reveal?strength=normal (default), hard or very_hard
     case 'achievement-reveal': {
@@ -449,20 +490,23 @@ const DevScreens: React.FC = () => {
       return <DevRevealLobby reveals={[DEV_ACHIEVEMENTS[strength && strength in DEV_ACHIEVEMENTS ? strength : 'normal']]} live={{ ...DEV_LIVE, xp: 60 }} />;
     }
     // A whole return to the lobby (the mockup's "all"): three quests move, one is finished, then a normal step and
-    // a hard feat
-    case 'reveals':
+    // a hard feat (?texts=long: the longest quest texts, and the weekly, a single run, stays where it is)
+    case 'reveals': {
+      const slots = devQuestSet(query);
       return (
         <DevRevealLobby
           live={{ ...DEV_LIVE, xp: 60 }}
+          slots={slots}
           reveals={[
             DEV_ACHIEVEMENTS.hard,
-            devQuest(1, 'd_play3', 'Play 3 battles', 3, 1, 2),
-            devQuest(2, 'd_win2', 'Win 2 battles', 2, 1, 2),
-            devQuest(3, 'w_play20', 'Play 20 battles', 20, 4, 5, { coins: 50, xp: 50 }, 'weekly'),
+            devSlotReveal(1, slots, 0, slots[0].at, slots[0].at + 1),
+            devSlotReveal(2, slots, 1, slots[1].at, slots[1].target),
+            ...(slots[3].target > 1 ? [devSlotReveal(3, slots, 3, slots[3].at, slots[3].at + 1)] : []),
             DEV_ACHIEVEMENTS.normal,
           ]}
         />
       );
+    }
     // The day-one summary plaque: what past play had already earned
     case 'day-one':
       return <DevRevealLobby reveals={[{ id: 21, kind: 'summary', steps: 6, shards: 150, totalsBefore: { shards: 40 } }]} live={{ ...DEV_LIVE, xp: 60 }} />;

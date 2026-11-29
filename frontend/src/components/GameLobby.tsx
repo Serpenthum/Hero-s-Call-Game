@@ -91,6 +91,9 @@ const FEATURE_SWAP_MS = 6000;
 
 // Nothing plays while the Shop or the Binder covers the lobby
 const NO_REVEALS: Reveal[] = [];
+// What the quest box last showed while the lobby was not waiting for a battle's reveals. The lobby is not on
+// screen during a battle, so this is kept outside it.
+let questsLastShown: { daily: QuestView[]; weekly: QuestView | null; weeklyResetAt: string | null } | null = null;
 const NO_QUESTS: QuestView[] = [];
 
 const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onStartGauntlet, victoryPoints, onVictoryPointsChange, user, onLogout, isSearching = false, searchMode = null, onCancelSearch, onCollectionStateChange, onFavoritesChange, daily = NO_QUESTS, weekly = null, weeklyResetAt = null, reveals = NO_REVEALS, onRevealsSeen, revealsHold = null, onRevealsWaitOver, friends, onShopStateChange }) => {
@@ -148,6 +151,11 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
   const waitOverRef = useRef(onRevealsWaitOver);
   waitOverRef.current = onRevealsWaitOver;
   const holding = revealsHold !== null;
+  // Just after a battle, until the reveals arrive, the quest box keeps what it showed before the battle: a quest
+  // the battle finished must not look done before its reveal plays (the top bar is held for the same reason)
+  const liveQuests = { daily, weekly, weeklyResetAt };
+  if (!holding) questsLastShown = liveQuests;
+  const boxQuests = holding && questsLastShown ? questsLastShown : liveQuests;
   useEffect(() => {
     if (!holding) return;
     const timer = window.setTimeout(() => waitOverRef.current?.(), REVEALS_WAIT_MS);
@@ -476,9 +484,9 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
           username={user.username}
           profileIcon={profileIcon}
           record={record}
-          daily={daily}
-          weekly={weekly}
-          weeklyResetAt={weeklyResetAt}
+          daily={boxQuests.daily}
+          weekly={boxQuests.weekly}
+          weeklyResetAt={boxQuests.weeklyResetAt}
           shownProgress={lobbyReveals.shownProgress}
           revealing={questRevealing}
           resetText={resetText}

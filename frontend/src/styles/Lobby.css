@@ -194,7 +194,8 @@
   flex-direction: column;
   gap: 10px;
   padding: 16px;
-  overflow: auto;
+  /* Up and down only: a row that swells during its reveal must never bring a sideways scroll bar */
+  overflow: hidden auto;
   background: linear-gradient(color-mix(in srgb, var(--leather) 45%, var(--walnut)), color-mix(in srgb, var(--walnut) 85%, var(--card-black)));
   border: 1px solid var(--brass-dim);
   border-radius: var(--radius-panel);
@@ -251,7 +252,7 @@
 .lobby-quests { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .lobby-quest {
   position: relative;
-  padding: 8px 10px;
+  padding: 7px 10px 8px;
   font-size: 15px;
   line-height: 1.3;
   background: var(--leather);
@@ -269,7 +270,9 @@
   font-variant-numeric: tabular-nums;
   color: var(--brass-hi);
 }
-.lobby-quest-foot { display: flex; align-items: center; gap: 10px; margin-top: 5px; }
+/* The tick of a finished quest is no taller than the line, so a finished row keeps its height */
+.lobby-quest-progress svg { display: block; width: 1.2em; height: 1.2em; }
+.lobby-quest-foot { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
 .lobby-quest-bar {
   height: 5px;
   margin: 6px 0 5px;
@@ -278,13 +281,14 @@
   border-radius: 9px;
 }
 .lobby-quest-bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--brass-dim), var(--brass-hi)); }
-.lobby-quest-foot .lobby-quest-bar { flex: 1; margin: 0; }
+.lobby-quest-foot .lobby-quest-bar { flex: 1; height: 6px; margin: 0; }
 .lobby-quest-reward { flex: none; display: flex; align-items: center; gap: 4px; font-size: 14px; line-height: 1; color: var(--bone-dim); font-variant-numeric: tabular-nums; }
 .lobby-quest-reward .coin-icon { width: 14px; height: 14px; }
 .lobby-dot { margin: 0 2px; }
 .lobby-quest.completed { border-color: var(--verdigris); }
 .lobby-quest.completed .lobby-quest-progress { color: var(--verdigris); }
 .lobby-quest.completed .lobby-quest-bar > i { background: var(--verdigris); }
+.lobby-quest.completed .lobby-quest-text { color: var(--bone-dim); }
 .lobby-quest-reward.is-paid { opacity: 0.55; }
 /* The weekly quest is last, with its own small label on its top edge */
 .lobby-quest--weekly { margin-top: 9px; padding-top: 11px; border-color: var(--brass); }
@@ -298,10 +302,6 @@
   white-space: nowrap;
   background: color-mix(in srgb, var(--leather) 40%, var(--walnut));
   border-radius: 3px;
-}
-.lobby-quest.just-completed { animation: lobby-quest-pop 600ms var(--ease); }
-@keyframes lobby-quest-pop {
-  50% { transform: scale(1.03); }
 }
 .lobby-empty { margin: 0; font-size: 14px; color: var(--bone-dim); }
 
@@ -626,6 +626,7 @@
   .lobby-quests { gap: 4px; }
   .lobby-quest { padding: 4px 8px; font-size: 13px; line-height: 1.2; }
   .lobby-quest-foot { gap: 8px; margin-top: 2px; }
+  .lobby-quest-foot .lobby-quest-bar { height: 5px; }
   .lobby-quest-reward { gap: 3px; font-size: 13px; }
   .lobby-quest-reward .coin-icon { width: 13px; height: 13px; }
   .lobby-quest--weekly { margin-top: 7px; padding-top: 7px; }
@@ -680,6 +681,10 @@
   .lobby-who-name { font-size: 16px; }
   .lobby-sec-title { font-size: 15px; }
   .lobby-quest { padding: 3px 8px; }
+  /* The weekly row keeps the same height; its label rides a little higher, in the gap above the row, and the
+     text sits a little lower, so the label never covers the quest's text */
+  .lobby-quest--weekly { padding: 4px 8px 2px; }
+  .lobby-quest-when { top: -10px; }
   .lobby-tile { font-size: 14px; }
   .lobby-tile-icon { width: 20px; height: 20px; }
 }
@@ -725,10 +730,11 @@
   }
   .lobby:not(.lobby--still) .lobby-friends-online { animation: lobby-ping 2s ease-out infinite; }
 
-  /* Player panel: a finished quest turns green and its bar fills */
+  /* Player panel: a finished quest turns green. A quest's bar fills in its reveal (QuestReveal.css); the
+     collection bar eases to a new count. */
   .lobby:not(.lobby--still) .lobby-quest { transition: transform 0.16s, border-color 0.16s; }
   .lobby:not(.lobby--still) .lobby-quest-progress { transition: color 0.16s; }
-  .lobby:not(.lobby--still) .lobby-quest-bar > i { transition: width 0.8s; }
+  .lobby:not(.lobby--still) .lobby-collection-body .lobby-quest-bar > i { transition: width 0.8s; }
   .lobby:not(.lobby--still) .lobby-tile {
     transition: transform 0.18s, border-color 0.18s, box-shadow 0.18s, background var(--dur) var(--ease), color var(--dur) var(--ease);
   }
@@ -858,7 +864,6 @@
   .lobby-tile,
   .mode-card-go { transition: none; }
   .lobby-coins-amount.vp-bump,
-  .lobby-quest.just-completed,
   .mode-unlock-reveal,
   .mode-unlock-toast,
   .placard-dots .dot { animation: none; }

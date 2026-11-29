@@ -1,7 +1,7 @@
 import { QuestView, QuestsUpdate, Reveal } from '../types';
 
 // Level-up coins, as the server pays them (economy.js LEVEL_UP_COINS)
-const LEVEL_UP_COINS = 20;
+export const LEVEL_UP_COINS = 20;
 
 // Mirrors XPBar: level N needs min(N, 20) * 25 XP, so 500 a level from 20 on. Levels have no cap.
 export const xpForLevel = (level: number) => Math.min(level, 20) * 25;

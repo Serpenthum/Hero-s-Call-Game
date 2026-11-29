@@ -1,0 +1,200 @@
+/* The quest reveal in the lobby, after the owner-approved mockup
+   (docs/superpowers/specs/2026-11-28-quests-achievements-mockup.html, states q-progress, q-complete, q-two,
+   q-level and q-weekly): a quest row glows and its bar fills; a quest that only moved gets a small tick; a
+   finished one is stamped done, light crosses its bar, its amounts pop up beside it, hold, and fly to the top
+   bar, where the coins count up and the XP bar fills.
+   Everything moves by transform and opacity only, and nothing here changes a row's or the panel's size: the glow
+   and the light are laid over the row, and the amounts and every flying piece are overlays on the page.
+   Times come from lobby/revealTimings.ts (PlayerPanel.tsx hands them over as --q-* custom properties);
+   lobby/questFlight.ts makes and moves the flying pieces.
+   Animations off or reduced motion: no reveal phases play at all, so none of this shows; the values just change. */
+
+/* ===== On the quest row ===== */
+.lobby-quests { --q-swell: 1.045; --q-swell-done: 1.06; }
+.lobby-quest-bar { position: relative; }
+/* The revealing row lies over its neighbours, so its glow is not cut by the next row */
+.lobby-quest.is-revealing { z-index: 1; }
+.lobby-quest-glow {
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--brass-hi);
+  border-radius: 5px;
+  box-shadow:
+    0 0 12px 1px color-mix(in srgb, var(--brass-hi) 60%, transparent),
+    inset 0 0 10px color-mix(in srgb, var(--brass-hi) 22%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+.lobby-quest-glint {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--card-white) 85%, transparent), transparent);
+  transform: translateX(-130%);
+}
+
+/* ===== In the top bar: stand-ins that count up while the pieces land (questFlight.ts) ===== */
+.lobby-coins,
+.lobby-level { position: relative; }
+.lobby-coins[data-counting] > .lobby-coins-amount:not(.quest-count),
+.lobby-level[data-counting] > .lobby-level-text:not(.quest-count) { visibility: hidden; }
+.lobby-level[data-counting] .xp-fill { opacity: 0; }
+/* The bar's own level-up flash would come before the stars land: the burst below replaces it */
+.lobby-level[data-counting] .xp-bar.level-up { animation: none; }
+.quest-count { position: absolute; white-space: nowrap; }
+.quest-count-level { display: inline-block; transform-origin: 0 60%; }
+.quest-xp-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, var(--brass-dim), var(--brass-hi));
+}
+.quest-xp-flash { position: absolute; inset: 0; background: var(--pack-light); opacity: 0; }
+
+/* ===== Overlays on the page ===== */
+/* --k: pieces are 1.6 times larger on a computer than on a sideways phone (questFlight.ts pieceScale) */
+.quest-fx,
+.quest-gains { --k: 1.6; }
+.quest-fx { position: fixed; inset: 0; z-index: 890; overflow: hidden; pointer-events: none; }
+.quest-fx > * { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+.quest-piece {
+  width: var(--sz);
+  height: var(--sz);
+  margin: calc(var(--sz) / -2) 0 0 calc(var(--sz) / -2);
+}
+.quest-piece svg { display: block; width: 100%; height: 100%; }
+.quest-piece--coin { filter: drop-shadow(0 2px 2px var(--shade)); }
+.quest-piece--spark { border-radius: 50%; background: var(--c); box-shadow: 0 0 6px 1px var(--c); }
+.quest-piece--ring { border: 2px solid var(--c); border-radius: 50%; box-shadow: 0 0 8px var(--c); }
+
+/* "+10" and "+15 XP" beside a finished quest */
+.quest-gains {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 891;
+  display: flex;
+  gap: calc(8px * var(--k));
+  pointer-events: none;
+}
+.quest-gain {
+  display: flex;
+  align-items: center;
+  gap: calc(5px * var(--k));
+  padding: calc(4px * var(--k)) calc(11px * var(--k)) calc(4px * var(--k)) calc(6px * var(--k));
+  font: 800 calc(16px * var(--k)) / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--pack-light);
+  white-space: nowrap;
+  background: linear-gradient(color-mix(in srgb, var(--leather) 60%, var(--walnut)), var(--draft-bar-bottom));
+  border: 1px solid var(--brass-hi);
+  border-radius: 999px;
+  box-shadow:
+    0 0 0 2px var(--draft-bar-bottom),
+    0 6px 16px color-mix(in srgb, var(--card-black) 70%, transparent),
+    0 0 16px color-mix(in srgb, var(--ember-glow) 35%, transparent);
+}
+.quest-gain .coin-icon,
+.quest-gain .xp-star { flex: none; width: calc(20px * var(--k)); height: calc(20px * var(--k)); }
+.quest-gain--xp { padding-left: calc(8px * var(--k)); }
+
+/* "Level 6!" under the XP bar, with the level's coins */
+.quest-ribbon {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--k));
+  padding: calc(5px * var(--k)) calc(8px * var(--k)) calc(5px * var(--k)) calc(12px * var(--k));
+  font: 600 calc(19px * var(--k)) / 1 var(--font-display);
+  color: var(--mode-ink);
+  white-space: nowrap;
+  background: linear-gradient(var(--draft-act-top), var(--draft-act-bottom));
+  border: 1px solid var(--pack-light);
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 2px var(--draft-bar-bottom),
+    0 8px 18px color-mix(in srgb, var(--card-black) 70%, transparent),
+    0 0 22px color-mix(in srgb, var(--ember-glow) 55%, transparent);
+}
+.quest-gain--ribbon { font-size: calc(15px * var(--k)); box-shadow: none; }
+
+@media (max-height: 500px) {
+  .quest-fx,
+  .quest-gains { --k: 1; }
+  /* The panel has no room to spare on a phone: the row swells less, and stays inside the panel's padding */
+  .lobby-quests { --q-swell: 1.02; --q-swell-done: 1.03; }
+}
+
+/* ===== Motion ===== */
+@media (prefers-reduced-motion: no-preference) {
+  /* The row swells once as its reveal starts, and once more when it is stamped done */
+  .lobby:not(.lobby--still) .lobby-quest.is-revealing { animation: quest-swell var(--q-pulse) var(--ease); }
+  .lobby:not(.lobby--still) .lobby-quest.is-revealing.completed {
+    animation:
+      quest-swell var(--q-pulse) var(--ease),
+      quest-swell-done var(--q-stamp-pulse) var(--ease) var(--q-stamp-pulse-delay);
+  }
+  .lobby:not(.lobby--still) .lobby-quest.is-revealing .lobby-quest-glow { animation: quest-glow var(--q-glow) linear both; }
+
+  /* The bar already has its new width: it grows to it from where it was (--q-from, a share of the new width) */
+  .lobby:not(.lobby--still) .lobby-quest.is-revealing:not(.is-glow) .lobby-quest-bar > i {
+    transform-origin: 0 50%;
+    animation: quest-fill var(--q-fill) cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* A quest that only moved: the number jumps as the bar arrives */
+  .lobby:not(.lobby--still) .lobby-quest.is-moving:not(.is-glow) .lobby-quest-progress {
+    transform-origin: 100% 50%;
+    animation: quest-bump var(--q-bump) ease-out var(--q-fill);
+  }
+
+  /* Stamped done: the tick lands and light crosses the bar */
+  .lobby:not(.lobby--still) .lobby-quest.is-revealing.completed .lobby-quest-progress {
+    animation: quest-stamp var(--q-stamp) ease-in backwards;
+  }
+  .lobby:not(.lobby--still) .lobby-quest.is-revealing.completed .lobby-quest-glint {
+    animation: quest-glint var(--q-glint) ease-in-out var(--q-glint-delay);
+  }
+
+  /* The amounts pop up, the XP one a beat later; each fades as its pieces fly off */
+  .quest-gain { animation: quest-gain-pop var(--q-pop) ease-out backwards; }
+  .quest-gain--xp { animation-delay: var(--q-pop-stagger); }
+  .quest-gains.is-flying .quest-gain { animation: quest-gain-out var(--q-fade) ease-out var(--q-fade-delay) forwards; }
+  .quest-gains.is-flying .quest-gain--xp { animation-delay: var(--q-fade-delay-xp); }
+}
+
+@keyframes quest-swell {
+  50% { transform: scale(var(--q-swell)); }
+}
+@keyframes quest-swell-done {
+  35% { transform: scale(var(--q-swell-done)); }
+}
+@keyframes quest-glow {
+  0% { opacity: 0; }
+  15%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes quest-fill {
+  from { transform: scaleX(var(--q-from)); }
+}
+@keyframes quest-bump {
+  50% { transform: scale(1.45); }
+}
+@keyframes quest-stamp {
+  0% { transform: scale(2.8) rotate(-25deg); opacity: 0; }
+  60% { transform: scale(0.85); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes quest-glint {
+  from { transform: translateX(-130%); }
+  to { transform: translateX(330%); }
+}
+@keyframes quest-gain-pop {
+  0% { transform: scale(0.3); opacity: 0; }
+  60% { transform: scale(1.16); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes quest-gain-out {
+  to { opacity: 0; }
+}

@@ -126,6 +126,8 @@ const MIGRATED = [
   'styles/Shard.css',
   'components/binder/craftForge.ts',
   'components/binder/BinderLargeView.tsx',
+  'styles/QuestReveal.css',
+  'lobby/questFlight.ts',
 ];
 
 const RAW_COLOUR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g;

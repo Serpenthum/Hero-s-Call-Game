@@ -1,7 +1,16 @@
 // @vitest-environment jsdom
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// "Battle animations" setting: 'off' is the still version (it also follows reduced motion)
+const motion = vi.hoisted(() => ({ speed: 'normal' as 'off' | 'fast' | 'normal' }));
+vi.mock('../../battleAnimations', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../battleAnimations')>()),
+  getAnimSpeed: () => motion.speed,
+}));
+
 import PlayerPanel from './PlayerPanel';
+import LobbyTopBar from './LobbyTopBar';
 import type { QuestView } from '../../types';
 import { cleanup, render } from '../../testing/dom';
 
@@ -35,6 +44,7 @@ const row = (root: HTMLElement, key: string) => root.querySelector<HTMLElement>(
 
 describe('PlayerPanel quest box', () => {
   beforeEach(() => {
+    motion.speed = 'normal';
     vi.useFakeTimers();
     // Friday 27 November 2026, midday UTC: 2.5 days before the weekly resets
     vi.setSystemTime(new Date('2026-11-27T12:00:00.000Z'));
@@ -104,6 +114,119 @@ describe('PlayerPanel quest box', () => {
     const stamped = row(show({ daily: finished, shownProgress: { 'daily:d_play3': 3 }, revealing: { key: 'daily:d_play3', phase: 'stamp' } }), 'daily:d_play3');
     expect(stamped.classList.contains('completed')).toBe(true);
     expect(stamped.querySelector('.lobby-quest-reward')?.classList.contains('is-paid')).toBe(true);
+  });
+
+  it('a reveal left from an earlier day never shows more than the live progress', () => {
+    // Yesterday's "Win 2 battles" went from 1 to 2 and its reveal never played; today the same quest is at 0 of 2
+    const root = show({ shownProgress: { 'daily:d_win2': 2 }, revealing: { key: 'daily:d_win2', phase: 'stamp' } });
+    const today = row(root, 'daily:d_win2');
+    expect(today.querySelector('.lobby-quest-progress')?.textContent).toBe('0/2');
+    expect((today.querySelector('.lobby-quest-bar > i') as HTMLElement).style.width).toBe('0%');
+    expect(today.className).toBe('lobby-quest');
+    expect(document.querySelector('.quest-gains')).toBeNull();
+    cleanup();
+
+    // A reveal at or under the live progress is today's: it drives the row
+    const mine = row(show({ shownProgress: { 'daily:d_play3': 0 }, revealing: { key: 'daily:d_play3', phase: 'glow' } }), 'daily:d_play3');
+    expect(mine.querySelector('.lobby-quest-progress')?.textContent).toBe('0/3');
+    expect(mine.classList.contains('is-revealing')).toBe(true);
+  });
+
+  it('the revealing row carries its phase class', () => {
+    const finished = [daily('d_play3', 'Play 3 battles', 3, 3), ...DAILY.slice(1)];
+    for (const phase of ['glow', 'fill', 'stamp'] as const) {
+      const root = show({
+        daily: finished, shownProgress: { 'daily:d_play3': phase === 'glow' ? 2 : 3 }, revealing: { key: 'daily:d_play3', phase },
+      });
+      const revealing = row(root, 'daily:d_play3');
+      expect(revealing.classList.contains('is-revealing')).toBe(true);
+      expect(revealing.classList.contains(`is-${phase}`)).toBe(true);
+      expect(['is-glow', 'is-fill', 'is-stamp'].filter(name => revealing.classList.contains(name))).toEqual([`is-${phase}`]);
+      // This reveal ends with the stamp, and the stamp is what marks the row done
+      expect(revealing.classList.contains('is-finishing')).toBe(true);
+      expect(revealing.classList.contains('completed')).toBe(phase === 'stamp');
+      // The other rows carry nothing
+      expect(row(root, 'daily:d_win2').className).toBe('lobby-quest');
+      cleanup();
+    }
+
+    // A quest that only moved (1 to 2 of 3) ends with a small tick, not a stamp
+    const moved = [daily('d_play3', 'Play 3 battles', 2, 3), ...DAILY.slice(1)];
+    const glowing = row(show({ daily: moved, shownProgress: { 'daily:d_play3': 1 }, revealing: { key: 'daily:d_play3', phase: 'glow' } }), 'daily:d_play3');
+    expect(glowing.className).toBe('lobby-quest is-revealing is-glow is-moving');
+    cleanup();
+    const filling = row(show({ daily: moved, shownProgress: { 'daily:d_play3': 2 }, revealing: { key: 'daily:d_play3', phase: 'fill' } }), 'daily:d_play3');
+    expect(filling.className).toBe('lobby-quest is-revealing is-fill is-moving');
+    expect(filling.querySelector('.lobby-quest-glow')).not.toBeNull();
+    expect(filling.querySelector('.lobby-quest-bar > .lobby-quest-glint')).not.toBeNull();
+  });
+
+  it('"+10 coins" and "+15 XP" appear beside a finished row in the amounts phase', () => {
+    const finished = [daily('d_play3', 'Play 3 battles', 3, 3), ...DAILY.slice(1)];
+    const at = (phase: 'stamp' | 'amounts') => show({
+      daily: finished, shownProgress: { 'daily:d_play3': 3 }, revealing: { key: 'daily:d_play3', phase },
+    });
+
+    // Not before the stamp is over
+    at('stamp');
+    expect(document.querySelector('.quest-gains')).toBeNull();
+    cleanup();
+
+    const root = at('amounts');
+    const gains = Array.from(document.querySelectorAll('.quest-gains .quest-gain'));
+    expect(gains).toHaveLength(2);
+    // The coin icon stands for the word "coins", as everywhere in the game
+    expect(gains[0].querySelector('.coin-icon')).not.toBeNull();
+    expect(gains[0].textContent).toBe('+10');
+    expect(gains[1].textContent).toBe('+15 XP');
+    // They are an overlay on the page: nothing is added inside the panel, so the rows keep their size
+    expect(root.querySelector('.quest-gains')).toBeNull();
+    cleanup();
+
+    // A quest that only moved shows no amounts
+    show({ shownProgress: { 'daily:d_play3': 1 }, revealing: { key: 'daily:d_play3', phase: 'fill' } });
+    expect(document.querySelector('.quest-gains')).toBeNull();
+  });
+
+  it('animations off: no flight pieces are made', () => {
+    // jsdom has no Web Animations: a stand-in whose animations never end, so the pieces stay to be counted
+    const prototype = Element.prototype as { animate?: unknown };
+    prototype.animate = () => ({ finished: new Promise<void>(() => undefined), cancel: () => undefined });
+    try {
+      const finished = [daily('d_play3', 'Play 3 battles', 3, 3), ...DAILY.slice(1)];
+      // The lobby with its top bar (the coins' target), the finished quest's amounts flying
+      const flying = () => render(
+        <div className="lobby">
+          <LobbyTopBar coins={120} coinsBumping={false} level={5} xp={60} levelFlash={false} onLogout={() => {}} />
+          <PlayerPanel
+            username="Ada" profileIcon={null} record={null}
+            daily={finished} weekly={WEEKLY} weeklyResetAt={WEEK_ENDS}
+            shownProgress={{ 'daily:d_play3': 3 }} revealing={{ key: 'daily:d_play3', phase: 'fly' }}
+            resetText="New in 5h 12m" collection={null}
+            onOpenProfile={() => {}} onOpenShop={() => {}} onOpenBinder={() => {}}
+          />
+        </div>,
+      );
+
+      // Animations on: five coins leave the amount, and the coin number counts up from before the quest paid
+      const moving = flying();
+      expect(document.querySelectorAll('.quest-fx .quest-piece--coin')).toHaveLength(5);
+      expect(moving.querySelector('.lobby-coins .quest-count')?.textContent).toBe('110');
+      cleanup();
+      // Cut short (the lobby is left): nothing stays behind
+      expect(document.querySelector('.quest-fx')).toBeNull();
+
+      // Animations off: no pieces, no amounts, and the top bar shows its own value
+      motion.speed = 'off';
+      const still = flying();
+      expect(document.querySelectorAll('.quest-fx .quest-piece')).toHaveLength(0);
+      expect(document.querySelector('.quest-gains')).toBeNull();
+      expect(still.querySelector('.quest-count')).toBeNull();
+      expect(still.querySelector('.lobby-coins-amount')?.textContent).toBe('120');
+      expect(row(still, 'daily:d_play3').classList.contains('completed')).toBe(true);
+    } finally {
+      delete prototype.animate;
+    }
   });
 
   it('"1 day left" on Sunday', () => {

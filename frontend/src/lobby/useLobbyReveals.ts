@@ -39,7 +39,8 @@ function phaseMs(reveal: Reveal, phase: RevealPhase, still: boolean): number {
       : phase === 'fill' ? QUEST_MS.fill
         : phase === 'stamp' ? QUEST_MS.stamp
           : phase === 'amounts' ? QUEST_MS.hold
-            : QUEST_MS.fly;
+            // A level up takes longer to land: the bar bursts and the level's coins fly too
+            : QUEST_MS.fly + (reveal.done && levelsUp(reveal) ? QUEST_MS.levelUp : 0);
   }
   if (still) return STILL_PLAQUE_MS;
   const strength = reveal.kind === 'summary' ? 'summary' : reveal.strength;
