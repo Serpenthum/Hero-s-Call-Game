@@ -7,18 +7,26 @@ Line numbers are for `backend/gameManager.js` (written "GM 1234") unless another
 de80f3b and will drift.
 
 **Updated 29 November, after David's rulings.** His answers to the open calls are now under "Decided by David" (rules
-11-25), and the old judgment-call list is gone. One of them, rule 14, still needs a one-word confirmation from him.
+11-25), and the old judgment-call list is gone. Later the same day he confirmed rule 14, accepted C6b, confirmed the
+Medic's Med Bots call, and changed the Arcane Archer call: its marks stay (Table 1). No open question is left.
 
-This design also assumes branch `disarm-keyword` (6ad6d41, 29d458c) is merged first. Names and keywords below follow
-that branch:
+This design also assumes branch `disarm-keyword` (6ad6d41, 29d458c, 2666850, af0171a) is merged first. Names and
+keywords below follow that branch:
 
 - **Silence / Silenced:** can't use abilities.
 - **Disarm / Disarmed** (`disableAttack`): can't make basic attacks.
 - **Stun / Stunned** (`stun`): can't attack or use abilities. It now counts down at the end of the hero's turn.
 - Dual Defender's ability "Stun" is now **Shield Bash**, which Disarms the target.
 - Warden's special "Shield Bash" is now **Retaliation**.
-- Chrono Shift refuses an ally that is Silenced or Stunned (`chronoShiftRefusal`, called in `useAbility` and
-  `useTimekeeperSelectedAbility`).
+- Chrono Shift refuses an ally that is another Timekeeper, has no ability, is Silenced or Stunned, is a dismounted
+  Dragon Rider (`permanentDisables.abilities`), or is Bribed with the bribing Hoarder as the living focus and no self
+  ability to order. One check does it all: `chronoShiftRefusal(ally, focus, abilityIndex, game)`, which returns
+  `{ error, label }` or null. It is called in `useAbility`, `useTimekeeperSelectedAbility` and `chronoShiftBlocks`
+  (the picker's list, sent as `activeHero.chronoShiftBlocks`). A refused order spends nothing.
+- **Bribe:** a bribed hero's abilities never touch the Hoarder that bribed it. `isBribeProtected(caster, enemy)`
+  filters area abilities (`useAbility` and `runCommandedAbility`), Incinerate's splash and Charged Fist's neighbour.
+  `abilityEnemyTargets(game, caster, ability, focus)` lists who an ability would land on (it finds the opponent with
+  the raw `getOwner`), and `isAbilityBribed` turns that into the "Bribed" button state (`activeHero.abilityBribed`).
 
 ## Why
 
@@ -148,10 +156,8 @@ Ruled by David on 29 November. These were our calls or open questions before.
       have advantage until they are healed to full or Cavalier dies. Cavalier can't mark anyone new.
 14. **Assassin and Blood Hunter after losing their special:** one ability use per turn. If the hero has two abilities
     (Blood Hunter), the first one it uses is its use for the turn, and it can't use the other. Both still have no basic
-    attack.
-    > **Needs David's one-word confirmation.** His sentence ended "then they can use another". We read it as
-    > "**can't** use another". That is what losing "Can use each ability once per turn" means, and it is what the code
-    > already does: with two abilities, `hasUsedAbility` stays true after the first cast.
+    attack. **Confirmed by David:** it can't use a second ability that turn. This is what the code already does: with
+    two abilities, `hasUsedAbility` stays true after the first cast.
 15. **Taunts on the stolen hero are ignored** while it is controlled, "since they switched sides". The taunt is still
     there on its own next turn.
 16. **Hack may be used on the enemy's last living hero** (it can still heal or buff Hacker's team). If the stolen hero
@@ -205,7 +211,7 @@ While a hero is controlled:
 - **C6b. Nothing to Focus.** Today nothing at all is allowed before a Focus (`hasNoActionsLeft` GM 5307,
   `focusError` GM 5336). So a hero Hacked while it is the last of its team could never act, and rule 16 would mean
   nothing.
-  - Proposed: while it is controlled and has no enemy it can Focus, it may use what needs no enemy:
+  - **Accepted by David:** while it is controlled and has no enemy it can Focus, it may use what needs no enemy:
     - self-only abilities;
     - Diplomat's Peace Treaty, which heals Hacker's team too;
     - Mech's Self Destruct, which ends the game if it kills its owner's last hero (rule 21).
@@ -224,12 +230,15 @@ While a hero is controlled:
   Beast Tamer's first use. The player chooses, and these are usually poor choices.
 - **C11.** Now **rule 25**. The damage still happens; only the Taunt is skipped.
 - **C12.** Abilities that order allies use Hacker's team, with Hacker's slot as the position:
-  - A stolen Timekeeper's Chrono Shift can order any of Hacker's teammates except Hacker. A Silenced or Stunned ally
-    still can't be ordered (`chronoShiftRefusal`, from `disarm-keyword`).
+  - A stolen Timekeeper's Chrono Shift can order any of Hacker's teammates except Hacker. Every `chronoShiftRefusal`
+    reason still applies (Silenced, Stunned, dismounted, Bribed against the focus). `chronoShiftBlocks` already lists
+    the turn player's team, which is Hacker's team, so it needs only the Hacker refusal (C13). `abilityEnemyTargets`,
+    which the Bribe refusal calls, must find the opponent with the control-aware side (it uses raw `getOwner` today).
   - A stolen Diplomat's Declare War makes Hacker's heroes next to Hacker's slot attack. A Disarmed or Stunned ally
     skips its attack, as today.
 - **C13.** No nesting:
-  - Chrono Shift can't order Hacker. Add Hacker to `chronoShiftRefusal`: "Hacker can't be ordered to Hack".
+  - Chrono Shift can't order Hacker. Add Hacker to `chronoShiftRefusal`, next to its Timekeeper refusal:
+    `{ error: "Hacker can't be ordered to Hack", label: "Can't be ordered" }`.
   - A stolen Hacker's Hack is greyed out with "(Can't Hack while hacked)".
 - **C14.** **Ending control.**
   - Control returns by itself when nothing is usable (rule 11).
@@ -261,9 +270,10 @@ System Failure:
   Gauntlet.
 - **S3.** **What "lost" means**, as one rule for every hero:
   - From now on the special never triggers, never gives advantage, and can't be activated.
-  - Ongoing bonuses from the special stop at once: aura buffs on teammates, stacks it has gained, marks it has put on
-    enemies, protection it is giving. Rule 13 confirms this for Warlock, Hoarder and Champion. **Cavalier's existing
-    Ride Down marks are the one exception:** they stay.
+  - Ongoing bonuses from the special stop at once: aura buffs on teammates, stacks it has gained, protection it is
+    giving. Rule 13 confirms this for Warlock, Hoarder and Champion.
+  - **Marks already on enemies stay and keep working** (David): Cavalier's Ride Down marks (rule 13) and Arcane
+    Archer's Arcane Arrows marks. Neither can make new marks.
   - Damage, healing and ordinary statuses the special already caused stay: Poison stacks given, a Taunt that has
     landed.
   - Anything the hero's **ability** made stays: Turrets, Totems, Med Bots, the Beast, a Health Link.
@@ -298,7 +308,8 @@ System Failure:
 
 ### 1. Data (`backend/heros.json`, Hacker)
 
-- `"HP": 14`, `"Accuracy": "+3"`; remove `"disabled": true`.
+- `"HP": 14`, `"Accuracy": "+3"`; remove `"disabled": true`. The flag comes off last (plan Task 13, Step 0),
+  once the rules, client and credit exist, so an unfinished Hacker is never pickable.
 - The Hack description becomes "Take control of the enemy hero. It can't attack itself."
 - Keep `take_turn_as_enemy` with `no_self_target`. `abilityTargeting.js:7` already counts it as damaging, so Hack
   needs a living focus. Change `category` from `utility` to `control`, so the cast style and sound can tell it apart
@@ -348,7 +359,7 @@ Use `getActingHero` in:
 |---|---|
 | Action handlers | `basicAttack` (GM 2499), `useAbility` (2741), `useTimekeeperSelectedAbility` (3014), `activateSpecial` (5042), `selectTarget` (4865) |
 | End-of-turn checks | `hasNoActionsLeft` (5300), `canFocusAnyEnemy` (5342) |
-| Game state | `getFullGameState`'s `activeHero` (6359) |
+| Game state | `getFullGameState`'s `activeHero` (6359), including its `abilityTargeting`, `abilityBribed` (`isAbilityBribed` takes the turn info and reads `turnInfo.hero`) and the Timekeeper check for `chronoShiftBlocks` |
 | Battle log wrapper | its `actorKey`, `abilityName` and `specialName` (9466-9480) |
 | Battle events | `withBattleEvent`'s actor and `classifyCast` (`gameServer.js` 692-700) |
 | Auto end-turn | the "can do nothing" check (`scheduleAutoEndTurn`, `gameServer.js` 909) |
@@ -385,6 +396,9 @@ Switch these lookups to the control-aware helpers:
 - the 22 `getOwner` / `getTeamIndex` / `findEnemyHeroByName` / `findAllyHeroByName` call sites that decide
   reactions and targeting: Silencer 1968, Haste 1992, Monk 2461, Paladin 4944, Vanish 6550, the taunt lookups,
   and Timekeeper 3047 / 7101;
+- `abilityEnemyTargets` (from `disarm-keyword`): its `getOwner` must become the control-aware side, and its target
+  list must leave out the controlled hero, or the Bribe check and the Chrono Shift Bribe refusal look at the wrong
+  team;
 - the action handlers' `opponent = game.players[1 - playerIndex]`, which must exclude the controlled hero. This
   covers:
   - area abilities, GM 2880;
@@ -449,7 +463,7 @@ first. A disconnect pauses the clock as today, and the control state is kept for
   `hero.specialLost`. Use it in:
   - `BattlePhase.tsx`: `canUseMultipleAttacks`, `canUseMultipleAbilities` (244-281) and the special button (895);
   - `cards/cardRules.ts` (69-76), for the struck-through line;
-  - `battle/badges.ts`: hide the turret "one is given up" wording and the Arcane mark when lost.
+  - `battle/badges.ts`: hide the turret "one is given up" wording when lost. The Arcane mark stays (David).
 
 ### 4. Credit (`battleLog.js`, `tally.js`, `tallyHeroes.js`, `looks.js`)
 
@@ -631,11 +645,11 @@ by hero name and needs `isSpecialOn` added. "Rule n" marks a cell David ruled on
 | Elementalist | Wind Wall | S | `processHitConfirmedTriggers` 4304-4372 | No more gains. | Clear `windWallAC` now. Expiry at 4499 is name-keyed and would also clear it at its next turn. |
 | Mech | Self Destruct | X, once | `activateSpecial` 5042, `canHeroActivateSpecial` 5380; `BattlePhase.tsx` 893-930 | The button shows "(Lost)" and the server refuses it. | Nothing. |
 | Diplomat | Peace Treaty | X, once | Same as Mech, heal branch 5196-5245 | The same: "(Lost)". | Nothing. |
-| Arcane Archer | Arcane Arrows | S | `getArcaneArrowsSpecial` 6681-6702; badge `badges.ts` 188 | No bonus and no new marks. | Clear `damagedEnemies` now, which also removes the "Arcane mark" badges. Far Shot's full-HP bonus stays (ability). |
+| Arcane Archer | Arcane Arrows | S | `getArcaneArrowsSpecial` 6681-6702; badge `badges.ts` 188 | No new marks. | **Ruled by David: marks already made stay and keep working**, like Cavalier's Ride Down marks: attacks and abilities on a marked enemy still get the Arcane Arrows bonus, and the "Arcane mark" badge stays. So the bonus roll reads the special's data even when lost (`specialsOf(hero, { includeLost: true })`), and only the recording of new marks is gated. `damagedEnemies` holds enemy **names**, so in a mirror match a mark can point at the wrong hero; key it by hero id (with Cavalier's Ride Down fix). Far Shot's full-HP bonus stays (ability). |
 | Shroomguard | Poison Aura | R | 6605-6678 (name and data) | No Poison when hit. | Poison already given stays. |
 | Angel | Resurrect | R, once | **Name** 6897 (`processAngelResurrection`) | No revive, used or not. | An existing Health Link stays: that is its ability. |
 | Pyromancer | Endless Burn | T | 5556-5587 (already checks `permanentDisables.special` at 5558) | No end-of-turn burn. | Nothing. |
-| Medic | Emergency Heal | T | **Name only** 5507-5554 | No end-of-turn heal. | Our call (not ruled): keep the Med Bots. They do nothing now, and Med Bots becomes a useless ability. |
+| Medic | Emergency Heal | T | **Name only** 5507-5554 | No end-of-turn heal. | **Confirmed by David:** the Med Bots stay on the board but do nothing. Med Bots becomes a useless ability. |
 | Hoarder | Collect Weapons | S | Name and special name 2246-2360; `utils.js` 182-200; display 1762 | No more dice. | **Rule 13: remove the collected dice.** Clear `scalingBuffs.collectedDice`, then update stats. |
 
 ## Table 2: things that need care when a hero is controlled
@@ -655,31 +669,31 @@ unchanged under control, given the general rules C1-C18.
 | Paladin | Divine Smite heals the lowest-HP hero on `casterPlayer.team`, which is Hacker's team. | Matches rule 5. No change. |
 | Shroomguard | Cleansing Spores cleans a poisoned hero on Hacker's team (4210-4228). | Matches rule 5. |
 | Diplomat | Declare War finds its own slot by name in `casterPlayer.team` (7552). That gives −1, so it orders Hacker's first hero, or the wrong neighbours. Peace Treaty heals everyone and uses up its once-per-game. | Use `standingTeam`: Hacker's neighbours attack (C12). Peace Treaty is allowed (rule 6). Sound keys at 7679/7710 use `casterPlayer.id`; fix them. |
-| Timekeeper | Chrono Shift looks up the ordered ally on its real team (3047, 7101), but the picker shows the viewer's team. | Control-aware ally lookup. Hacker is not offered (C12, C13). Silenced and Stunned allies are still refused (`chronoShiftRefusal`). |
+| Timekeeper | Chrono Shift looks up the ordered ally on its real team (3047, 7101), but the picker shows the viewer's team. | Control-aware ally lookup. Hacker is not offered (C12, C13). Every other `chronoShiftRefusal` reason still applies; its Bribe branch calls `abilityEnemyTargets`, which must use the control-aware side. |
 | Hacker (mirror) | A stolen Hacker's Hack. | Greyed (C13). |
 | Cavalier | Ride Down marks its own teammates. Hacker's team then attacks them with advantage, which fits rule 5. Cleanup on Cavalier's death only clears the opposing side (2421). | Clear its marks on both sides when it dies. |
-| Arcane Archer | Marks its teammates' names in `damagedEnemies`. A mirror-named enemy would get the bonus later. | Don't record marks while controlled (our call), or record by id and side. |
+| Arcane Archer | Marks its teammates' names in `damagedEnemies`. A mirror-named enemy would get the bonus later. | Don't record marks while controlled (our call), and key the marks by hero id (needed anyway, since lost-special marks now stay). |
 | Angel | Health Link on its own teammate: when Angel is next hit, that teammate is hurt. | Allowed. |
 | Beast Tamer, Engineer, Medic, Shaman | Summons go onto the stolen hero and stay with its owner. Shaman's Elemental Strike also deals damage, so it is not a pure waste. | Allowed (C10). |
 | Druid, Champion, Berserker (Bloodbath), Warlock, Reaper, Blood Hunter | Self heals and self buffs help the stolen hero (its owner). Reaper heals to full if it kills a teammate. | Allowed (C10). |
 | Barbarian, Blood Hunter | Recoil hurts the stolen hero. It can die, and control ends. If it was its team's last hero, its owner loses (rule 21). | — |
 | Dragon Rider | If dismounted, it has no ability. | Greyed (C4). |
-| Hoarder | Bribe on its own teammate does nothing useful. Its collected dice apply to its attacks. | Allowed. |
+| Hoarder | Bribe on its own teammate does nothing useful: that teammate's abilities then skip the Hoarder, which they never aim at anyway. Its collected dice apply to its attacks. | Allowed. |
+| Any hero Bribed by Hacker's Hoarder | Its abilities skip that Hoarder (`isBribeProtected`), as on its own turn. Under control the Hoarder is its ally, so this filter matters only where the target list is wrong. | `abilityEnemyTargets` and the area lists use the control-aware enemies (C8). |
 | Silencer, Dual Defender, Cleric, Ranger, Assassin, Plague Spreader | Silence, Disarm (Dual Defender's Shield Bash), Guiding Bolt, −1 Defense and Poison land on its own teammates and help Hacker. | — |
 | Engineer, Druid, Medic, Pyromancer, Plague Spreader | Their end-of-turn and start-of-turn specials **don't fire** on a Hacker turn. | Keep Hacker as the turn hero. |
 | Ninja, Silencer, Monk, Warden, Bomber (the old team) | They react to the stolen hero as an enemy. | Side helper (C8). |
 
 ## Open questions
 
-David's rulings (rules 11-25) settled the old judgment calls J1-J12. These are still open:
+None. David's rulings (rules 11-25) settled the old judgment calls J1-J12, and on 29 November he settled the last
+four:
 
-1. **Rule 14 wording.** After Blood Hunter uses one ability, is that the end of its abilities for the turn? We read
-   his words as "can't use another", and the code already works that way. One word from David settles it.
-2. **C6b.** What a stolen last hero may do when it has no one to Focus. We propose: only abilities and specials that
-   need no enemy. This is our call, and it is what makes rule 16 mean something.
-3. **Medic's Med Bots** after Medic loses Emergency Heal. Our call: keep them, though they do nothing.
-4. **Arcane Archer's marks** after it loses Arcane Arrows. Our call: clear them, because the badge would promise a
-   bonus that no longer happens. Rule 13 kept Cavalier's marks only because Ride Down still works on them.
+1. **Rule 14.** Confirmed: after Assassin or Blood Hunter uses one ability, it can't use another that turn.
+2. **C6b.** Accepted: a stolen last hero with no one to Focus may use only abilities and specials that need no enemy.
+3. **Medic's Med Bots** after Medic loses Emergency Heal. Confirmed: they stay on the board and do nothing.
+4. **Arcane Archer's marks** after it loses Arcane Arrows. **Changed:** existing marks stay and keep their bonus,
+   like Cavalier's; it can't make new ones. Key the marks by hero id so a mirror match can't misattribute them.
 
 ## Where the code disagrees with the rulings
 
