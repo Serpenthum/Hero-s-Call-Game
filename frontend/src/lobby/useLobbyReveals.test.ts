@@ -17,6 +17,7 @@ vi.mock('../config', () => ({ default: { IMAGE_BASE_URL: 'http://img.test', API_
 import { useLobbyReveals, type LobbyReveals } from './useLobbyReveals';
 import {
   ACHIEVEMENT_MS, PLAQUE_SPLIT_MS, QUEST_MS, QUEST_SOUND_MS, REVEALS_WAIT_MS, REVEAL_START_MS, SHARD_SOUND_MS, STILL_PLAQUE_MS,
+  summaryTimes,
 } from './revealTimings';
 import GameLobby from '../components/GameLobby';
 import type { AchievementStrength, QuestRevealData, QuestView, Reveal } from '../types';
@@ -321,6 +322,62 @@ describe('useLobbyReveals', () => {
       expect(sound.playSound).toHaveBeenCalledTimes(2);
       cleanup();
     }
+  });
+
+  it('the day-one plaque lasts by its lines, and its sounds play as its medal and its first shard land', () => {
+    // Twelve lines worth 480 shards
+    const dayOne: Reveal = {
+      id: 9, kind: 'summary', steps: 12, shards: 480, totalsBefore: { shards: 0 },
+      lines: Array.from({ length: 12 }, (_, i) => ({ id: `g_level:${i + 1}`, label: `Reach level: ${i + 1}`, shards: 40 })),
+    };
+    const T = summaryTimes(12, 480);
+    expect([T.drop, T.stamp, T.shards, T.firstLand]).toEqual([560, 3720, 2140, 1140]);
+    const onSeen = mount([dayOne]);
+    expect(playing()).toEqual({ id: 9, phase: 'drop' });
+    expect(sound.playSound).not.toHaveBeenCalled();
+    advance(T.drop); // its medal is stamped
+    expect(playing()).toEqual({ id: 9, phase: 'stamp' });
+    expect(sound.playSound.mock.calls).toEqual([['quest']]);
+    advance(T.stamp - 1); // the lines tick in, and it is read
+    expect(playing()).toEqual({ id: 9, phase: 'stamp' });
+    advance(1);
+    expect(playing()).toEqual({ id: 9, phase: 'shards' });
+    advance(T.firstLand - 1);
+    expect(sound.playSound.mock.calls).toEqual([['quest']]);
+    advance(1);
+    expect(sound.playSound.mock.calls).toEqual([['quest'], ['coin']]);
+    advance(T.shards - T.firstLand - 1);
+    expect(onSeen).not.toHaveBeenCalled();
+    advance(1);
+    expect(onSeen.mock.calls).toEqual([[[9]]]);
+    expect(playing()).toBeNull();
+    expect(sound.playSound).toHaveBeenCalledTimes(2);
+    cleanup();
+
+    // A reveal stored before the lines existed plays as a short one
+    const old: Reveal = { id: 10, kind: 'summary', steps: 6, shards: 150, totalsBefore: { shards: 0 } };
+    const short = summaryTimes(0, 150);
+    const seenOld = mount([old]);
+    play(short.total - 10);
+    expect(seenOld).not.toHaveBeenCalled();
+    play(20);
+    expect(seenOld.mock.calls).toEqual([[[10]]]);
+  });
+
+  it('animations off: the day-one plaque stands for 2.2 s and 60 ms more for each line', () => {
+    motion.speed = 'off';
+    const dayOne: Reveal = {
+      id: 9, kind: 'summary', steps: 2, shards: 30, totalsBefore: { shards: 0 },
+      lines: [{ id: 'g_wins:1', label: 'Win battles: 10', shards: 10 }, { id: 'g_wins:2', label: 'Win battles: 50', shards: 20 }],
+    };
+    const onSeen = mount([dayOne]);
+    expect(playing()).toEqual({ id: 9, phase: 'shards' });
+    expect(sound.playSound.mock.calls).toEqual([['quest']]);
+    advance(2320 - 1);
+    expect(playing()).toEqual({ id: 9, phase: 'shards' });
+    advance(1);
+    expect(onSeen.mock.calls).toEqual([[[9]]]);
+    expect(sound.playSound.mock.calls).toEqual([['quest'], ['coin']]);
   });
 
   it('a plaque skipped before its shards land plays the coin sound at once, and only once', () => {

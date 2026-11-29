@@ -3,7 +3,7 @@ import type { QuestRevealData, Reveal } from '../types';
 import { getAnimSpeed } from '../battleAnimations';
 import { playSound } from '../sound';
 import { displayTotals, fromAbsoluteXP, orderReveals, questKey, toAbsoluteXP } from './revealOrder';
-import { ACHIEVEMENT_MS, PLAQUE_SPLIT_MS, QUEST_MS, QUEST_SOUND_MS, REVEAL_START_MS, SHARD_SOUND_MS, STILL_PLAQUE_MS, SUMMARY_MS } from './revealTimings';
+import { ACHIEVEMENT_MS, PLAQUE_SPLIT_MS, QUEST_MS, QUEST_SOUND_MS, REVEAL_START_MS, SHARD_SOUND_MS, STILL_PLAQUE_MS, summaryTimes } from './revealTimings';
 
 export type QuestPhase = 'glow' | 'fill' | 'stamp' | 'amounts' | 'fly';
 export type PlaquePhase = 'drop' | 'stamp' | 'shards';
@@ -42,11 +42,14 @@ function phaseMs(reveal: Reveal, phase: RevealPhase, still: boolean): number {
             // A level up takes longer to land: the bar bursts and the level's coins fly too
             : QUEST_MS.fly + (reveal.done && levelsUp(reveal) ? QUEST_MS.levelUp : 0);
   }
+  if (reveal.kind === 'summary') {
+    // The day-one plaque takes longer to read the more lines it lists
+    const T = summaryTimes(reveal.lines?.length ?? 0, reveal.shards);
+    return still ? T.still : phase === 'drop' ? T.drop : phase === 'stamp' ? T.stamp : T.shards;
+  }
   if (still) return STILL_PLAQUE_MS;
-  const strength = reveal.kind === 'summary' ? 'summary' : reveal.strength;
-  const total = reveal.kind === 'summary' ? SUMMARY_MS : ACHIEVEMENT_MS[reveal.strength];
-  const split = PLAQUE_SPLIT_MS[strength];
-  return phase === 'drop' ? split.drop : phase === 'stamp' ? split.stamp : total - split.drop - split.stamp;
+  const split = PLAQUE_SPLIT_MS[reveal.strength];
+  return phase === 'drop' ? split.drop : phase === 'stamp' ? split.stamp : ACHIEVEMENT_MS[reveal.strength] - split.drop - split.stamp;
 }
 
 // Does this finished quest's XP take the player up a level?
@@ -60,7 +63,8 @@ export function levelsUp(reveal: QuestRevealData): boolean {
  * a tap skips the running one to its end. Each reveal is marked seen when it ends or is skipped, never before, so
  * one cut short by leaving plays again next visit. Until a quest's amounts land the top bar shows the totals from
  * before it. The first reveal of a run waits REVEAL_START_MS (arriving in the lobby). Animations off: quest values
- * land at once, with no wait, and a plaque shows for STILL_PLAQUE_MS and goes.
+ * land at once, with no wait, and a plaque shows for STILL_PLAQUE_MS and goes (the day-one plaque a little
+ * longer, by its lines).
  */
 export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions): LobbyReveals {
   const still = getAnimSpeed() === 'off';
@@ -140,9 +144,12 @@ export function useLobbyReveals({ reveals, live, onSeen }: LobbyRevealsOptions):
       }
     }
     // A plaque's shards: the coin sound waits for the first one to reach the Binder (a skip or the end plays it)
-    if (to === 'shards' && reveal.kind === 'achievement' && !still && reveal.shards > 0) {
+    if (to === 'shards' && reveal.kind !== 'quest' && !still && reveal.shards > 0) {
       clearSoundTimers();
-      soundTimers.current.push(window.setTimeout(() => cue(`${reveal.id}:coin`, 'coin'), SHARD_SOUND_MS[reveal.strength]));
+      const firstLands = reveal.kind === 'summary'
+        ? summaryTimes(reveal.lines?.length ?? 0, reveal.shards).firstLand
+        : SHARD_SOUND_MS[reveal.strength];
+      soundTimers.current.push(window.setTimeout(() => cue(`${reveal.id}:coin`, 'coin'), firstLands));
     }
     setStage({ id: reveal.id, phase: to });
   }, [cue, land, still, clearSoundTimers]);

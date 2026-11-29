@@ -75,15 +75,11 @@ export const REVEAL_START_MS = 650;
 // An achievement plaque from first sight to the shards reaching the Binder, by strength
 export const ACHIEVEMENT_MS = { normal: 3000, hard: 4000, very_hard: 5800 };
 
-// The day-one summary plaque: about as long as a hard feat
-export const SUMMARY_MS = 4000;
-
 // How a plaque's time is shared: it drops in, then is stamped; the shards take the rest of its time
 export const PLAQUE_SPLIT_MS = {
   normal: { drop: 400, stamp: 1250 },
   hard: { drop: 580, stamp: 1650 },
   very_hard: { drop: 1280, stamp: 2050 },
-  summary: { drop: 580, stamp: 1650 },
 };
 
 // The pieces of an achievement plaque, by strength (the mockup's achieve and flyShards). Times with `At` count
@@ -149,6 +145,44 @@ export const SHARD_SOUND_MS = {
 
 // Animations off: a plaque simply shows for this long, then goes
 export const STILL_PLAQUE_MS = 2000;
+
+// The day-one summary plaque (the mockup's dayOne): as strong as a hard feat. The lobby dims, a wheel of light
+// turns, the plaque is stamped down in the middle of the screen and its medal lands (`stampAt`, with a ring and
+// sparks). Its lines tick in from `linesAt`, one every `lineStep` (faster when there are many, so all of them take
+// `linesSpan` at most), and the total counts up with them; light crosses the plaque and the total swells as the
+// last one is in. Then it is read: `read`, plus `readPerLine` for each line up to `readMax`. Then one shard for
+// every `shardsPer` shards (`shardsMin` to `shardsMax` of them) ring the total, hang and stream into the Binder.
+// Animations off: the plaque stands for `still`, plus `stillPerLine` for each line.
+export const SUMMARY_FX_MS = {
+  scrimIn: 280, raysAt: 150, raysIn: 500, raysTurn: 16000,
+  plaqueAt: 80, plaqueIn: 540, ringAt: 300, ring: 800, medalAt: 300, medalIn: 440,
+  stampAt: 560, stampRing: 520, stampSparks: 850,
+  linesAt: 620, lineStep: 90, linesSpan: 1100, dayLineIn: 240, glint: 1000, rewardIn: 420,
+  read: 1500, readPerLine: 90, readMax: 1500,
+  shardOut: 260, shardHang: 260, shardTravel: 620, shardStagger: 65, shardsPer: 45, shardsMin: 4, shardsMax: 12,
+  leaveDelay: 0, lightOut: 450, after: 350,
+  still: 2200, stillPerLine: 60,
+};
+
+// One day-one plaque's times, from how many lines it lists and how many shards it pays. `step`: between two
+// lines. `counted`: the total has finished counting, from the plaque's first sight. `drop`, `stamp` and `shards`
+// are its three phases (it drops in, its medal is stamped and it is read, its shards fly); `firstLand` and
+// `lastLand` count from the start of `shards`. 2 lines last about 4.2 s, 12 about 6.4 s, 20 about 6.9 s.
+export function summaryTimes(lineCount: number, shards: number) {
+  const F = SUMMARY_FX_MS;
+  const step = lineCount > 0 ? Math.min(F.lineStep, F.linesSpan / lineCount) : 0;
+  const counted = F.linesAt + lineCount * step;
+  const shardCount = Math.max(F.shardsMin, Math.min(F.shardsMax, Math.round(shards / F.shardsPer)));
+  const drop = F.stampAt;
+  const stamp = counted - F.stampAt + F.read + Math.min(F.readMax, F.readPerLine * lineCount);
+  const firstLand = F.shardOut + F.shardHang + F.shardTravel;
+  const lastLand = (shardCount - 1) * F.shardStagger + firstLand;
+  const shardsMs = lastLand + F.after;
+  return {
+    step, counted, shardCount, drop, stamp, shards: shardsMs, total: drop + stamp + shardsMs, firstLand, lastLand,
+    still: F.still + F.stillPerLine * lineCount,
+  };
+}
 
 // After a battle the top bar holds the totals from before it until the server's list of reveals arrives (asked
 // for as the battle ends, so it is normally there before the lobby opens). An old server never answers: the

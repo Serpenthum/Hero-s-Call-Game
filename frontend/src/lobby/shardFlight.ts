@@ -8,16 +8,22 @@
 // Look: styles/AchievementReveal.css. Timings: revealTimings.ts (the approved mockup's).
 import type { AchievementStrength } from '../types';
 import { Run, burst, canAnimate, flight, layer, ring, rnd } from './fxPieces';
-import { ACHIEVEMENT_FX_MS, SHARD_FX_MS as S } from './revealTimings';
+import { ACHIEVEMENT_FX_MS, SHARD_FX_MS as S, SUMMARY_FX_MS } from './revealTimings';
 
-const TIER: Record<AchievementStrength, number> = { normal: 1, hard: 2, very_hard: 3 };
+// A plaque's kind: one of the three strengths, or the day-one summary (as strong as a hard feat)
+export type PlaqueKind = AchievementStrength | 'summary';
+
+const TIER: Record<PlaqueKind, number> = { normal: 1, hard: 2, very_hard: 3, summary: 2 };
+const FX_MS = { ...ACHIEVEMENT_FX_MS, summary: SUMMARY_FX_MS };
 
 // How many shards fly, how big, and how they hang before they go: a small fan over the plaque for a step, a ring
-// round the amount for a hard feat, a wide ring of twelve for a very hard one
-const SHARDS: Record<AchievementStrength, { n: number; size: number; radius: number; fan: boolean; spin: number }> = {
+// round the amount for a hard feat, a wide ring of twelve for a very hard one. The day-one plaque's ring has as
+// many as it pays for (`shardCount`, 4 to 12).
+const SHARDS: Record<PlaqueKind, { n: number; size: number; radius: number; fan: boolean; spin: number }> = {
   normal: { n: 3, size: 17, radius: 26, fan: true, spin: 90 },
   hard: { n: 6, size: 20, radius: 46, fan: false, spin: 200 },
   very_hard: { n: 12, size: 23, radius: 92, fan: false, spin: 360 },
+  summary: { n: 4, size: 20, radius: 50, fan: false, spin: 200 },
 };
 
 const LAYER = 'shard-fx';
@@ -59,7 +65,7 @@ function amountChip(r: Run, k: number, tile: Element, shardIcon: Node | null, sh
 }
 
 // The Binder answers: rings for the bigger ones, the glow holds, and the amount rises out of the tile
-function answer(r: Run, k: number, tile: Element, strength: AchievementStrength, shards: number, shardIcon: Node | null) {
+function answer(r: Run, k: number, tile: Element, strength: PlaqueKind, shards: number, shardIcon: Node | null) {
   const tier = TIER[strength];
   const at = box(tile);
   const glow = tile.querySelector('.lobby-tile-glow');
@@ -99,16 +105,18 @@ interface PlaqueOptions {
   // The plaque's root (.ach-reveal) and the lobby it plays in (its Binder tile is the target)
   root: HTMLElement;
   lobby: ParentNode;
-  strength: AchievementStrength;
+  strength: PlaqueKind;
   shards: number;
+  // How many shards fly, when the plaque's kind does not fix it (the day-one summary)
+  shardCount?: number;
 }
 
 /** The loose pieces of one achievement plaque. Each step is called as the reveal reaches its phase. */
-export function plaquePieces({ root, lobby, strength, shards }: PlaqueOptions): PlaquePieces {
+export function plaquePieces({ root, lobby, strength, shards, shardCount }: PlaqueOptions): PlaquePieces {
   const still: PlaquePieces = { drop() {}, stamp() {}, shards() {}, end() {} };
   if (!canAnimate()) return still;
 
-  const T = ACHIEVEMENT_FX_MS[strength];
+  const T = FX_MS[strength];
   const tier = TIER[strength];
   const k = scaleOf(root);
   const r = shardRun();
@@ -151,6 +159,9 @@ export function plaquePieces({ root, lobby, strength, shards }: PlaqueOptions): 
           n: 8, dist: 46, from: Math.PI, arc: Math.PI, colors: ['var(--pack-glow)', 'var(--brass-hi)'],
           dur: ACHIEVEMENT_FX_MS.hard.edgeSparks, delay: ACHIEVEMENT_FX_MS.hard.edgeSparksDelay,
         });
+      } else if (strength === 'summary') {
+        ring(r, k, m.cx, m.cy, { size: 50, color: 'var(--ember-glow)', to: 2.4, dur: T.stampRing });
+        burst(r, k, m.cx, m.cy, { n: 14, dist: 70, colors: ['var(--ember-glow)', 'var(--pack-glow)', 'var(--brass-hi)'], dur: T.stampSparks, grav: 24 });
       } else {
         const V = ACHIEVEMENT_FX_MS.very_hard;
         ring(r, k, m.cx, m.cy, { size: 80, color: 'var(--pack-light)', to: 2.6, dur: T.stampRing });
@@ -170,7 +181,7 @@ export function plaquePieces({ root, lobby, strength, shards }: PlaqueOptions): 
 
     shards() {
       if (!once('shards') || !tile || !reward || !shardIcon) return;
-      const shape = SHARDS[strength];
+      const shape = { ...SHARDS[strength], ...(shardCount ? { n: shardCount } : {}) };
       const icon = tile.querySelector('.lobby-tile-icon') ?? tile;
       const glow = tile.querySelector('.lobby-tile-glow');
       // A step's three leave its shard; the bigger ones ring the whole amount
@@ -213,7 +224,7 @@ export function plaquePieces({ root, lobby, strength, shards }: PlaqueOptions): 
 }
 
 /** Animations off: the amount simply shows over the Binder tile while the plaque does. Returns its remover. */
-export function showShardAmount(root: HTMLElement, lobby: ParentNode, strength: AchievementStrength, shards: number): () => void {
+export function showShardAmount(root: HTMLElement, lobby: ParentNode, strength: PlaqueKind, shards: number): () => void {
   const tile = lobby.querySelector('.binder-tile');
   if (!tile) return () => undefined;
   const k = scaleOf(root);
