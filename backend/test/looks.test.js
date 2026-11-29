@@ -20,22 +20,22 @@ describe('looks rules', () => {
   test('a hero offers only what the player has for it', () => {
     const user = account({
       holo_heroes: ['Assassin'], enchanted_heroes: ['Assassin'], gilded_heroes: ['Monk'],
-      hero_legacy: { Assassin: { wins: 12, poison: 50, defeats: 3 }, Monk: { wins: 9, poison: 80 } },
+      hero_legacy: { Assassin: { wins: 22, poison: 50, defeats: 3 }, Monk: { wins: 19, poison: 80 } },
     });
     assert.deepEqual(availableLooks(user, 'Assassin'), {
       borders: ['none'], rarities: ['plain', 'holo', 'enchanted'], legacies: ['none', 'veteran', 'venomous'],
     });
-    // Monk: 9 wins is under Veteran's 10, and Venomous is only for heroes that give Poison
+    // Monk: 19 wins is under Veteran's 20, and Venomous is only for heroes that give Poison
     assert.deepEqual(availableLooks(user, 'Monk'), { borders: ['none', 'gilded'], rarities: ['plain'], legacies: ['none'] });
     assert.deepEqual(availableLooks(user, 'Wizard'), { borders: [], rarities: [], legacies: [] }, 'not owned');
   });
 
   test('every legacy unlocks at its threshold, for its heroes', () => {
-    const user = account({ hero_legacy: { Paladin: { wins: 10, defeats: 25, taken: 1000, lone_wins: 5, poison: 99 } } });
+    const user = account({ hero_legacy: { Paladin: { wins: 20, defeats: 20, taunt_taken: 100, lone_wins: 10, poison: 99 } } });
     assert.deepEqual(availableLooks(user, 'Paladin').legacies, ['none', 'veteran', 'executioner', 'tank', 'laststand']);
-    const under = account({ hero_legacy: { Paladin: { wins: 9, defeats: 24, taken: 999, lone_wins: 4 } } });
+    const under = account({ hero_legacy: { Paladin: { wins: 19, defeats: 19, taunt_taken: 99, lone_wins: 9 } } });
     assert.deepEqual(availableLooks(under, 'Paladin').legacies, ['none']);
-    const monk = account({ hero_legacy: { Monk: { taken: 5000 } } });
+    const monk = account({ hero_legacy: { Monk: { taunt_taken: 5000 } } });
     assert.deepEqual(availableLooks(monk, 'Monk').legacies, ['none'], 'Tank is only for heroes that Taunt');
   });
 
@@ -47,7 +47,7 @@ describe('looks rules', () => {
 
   test('a saved choice shows; one the player no longer has falls back', () => {
     const user = account({
-      holo_heroes: ['Monk'], gilded_heroes: ['Monk'], hero_legacy: { Monk: { wins: 10 } },
+      holo_heroes: ['Monk'], gilded_heroes: ['Monk'], hero_legacy: { Monk: { wins: 20 } },
       hero_looks: { Monk: { border: 'gilded', rarity: 'plain', legacy: 'veteran' }, Paladin: { border: 'gilded', rarity: 'enchanted', legacy: 'tank' } },
     });
     assert.deepEqual(resolveLook(user, 'Monk'), { border: 'gilded', rarity: 'plain', legacy: 'veteran' });
@@ -77,7 +77,7 @@ describe('looks rules', () => {
   });
 
   test('legaciesUnlockedCount counts hero-legacy pairs over owned, enabled heroes', () => {
-    const user = account({ hero_legacy: { Assassin: { wins: 10, poison: 50 }, Paladin: { lone_wins: 5 }, Wizard: { wins: 50 } } });
+    const user = account({ hero_legacy: { Assassin: { wins: 20, poison: 50 }, Paladin: { lone_wins: 10 }, Wizard: { wins: 50 } } });
     assert.equal(legaciesUnlockedCount(user, ['Assassin', 'Paladin', 'Wizard', 'Monk']), 3);
     assert.equal(legaciesUnlockedCount(user, ['Paladin']), 1);
   });
@@ -100,11 +100,10 @@ describe('legacy counts from a real battle', () => {
     const [mine, theirs] = run(game);
     assert.ok(mine.Assassin.poison >= 1, 'the Assassin gave Poison');
     assert.equal(theirs.Assassin.poison, 0);
-    assert.ok(theirs.Fighter.taken > 0, 'the Fighter took the hit');
-    assert.equal(mine.Assassin.taken, 0);
+    assert.equal(theirs.Fighter.taunt_taken, 0, 'an untaunted hit is not Tank damage');
   });
 
-  test("a defeat counts for the hero whose blow it was; damage taken counts for the hero that fell", () => {
+  test('a defeat counts for the hero whose blow it was', () => {
     const game = startBattle(gm, ['Barbarian', 'Fighter', 'Swordsman'], ['Brawler', 'Fighter', 'Swordsman']);
     hero(game, 1, 'Brawler').currentHP = 1;
     gm.selectTarget('p0', 'Brawler');
@@ -113,7 +112,6 @@ describe('legacy counts from a real battle', () => {
     const [mine, theirs] = run(game);
     assert.equal(mine.Barbarian.defeats, 1);
     assert.equal(mine.Fighter.defeats, 0);
-    assert.equal(theirs.Brawler.taken, 1, 'only the HP it had left');
   });
 
   test("Poison Aura's stacks on enemies count for the Shroomguard", () => {
@@ -125,6 +123,26 @@ describe('legacy counts from a real battle', () => {
     const [mine, theirs] = run(game);
     assert.equal(theirs.Shroomguard.poison, 3, 'one stack on each of the three enemies, not on its allies');
     assert.equal(mine.Warlock.poison, 0);
+  });
+
+  test('Tank counts the damage a taunted enemy deals to the hero that taunted it, and nothing else', () => {
+    const game = startBattle(gm, ['Warden', 'Fighter', 'Swordsman'], ['Brawler', 'Fighter', 'Swordsman']);
+    // Compel Duel taunts the Brawler: on its turn it must Focus the Warden
+    gm.selectTarget('p0', 'Brawler');
+    gm.useAbility('p0', 0, 'Brawler');
+    assert.equal(hero(game, 1, 'Brawler').statusEffects.taunt.target, 'Warden', 'precondition: the Brawler is taunted');
+    gm.endTurn('p0');
+    const warden = hero(game, 0, 'Warden');
+    const before = warden.currentHP;
+    gm.selectTarget('p1', 'Warden');
+    gm.basicAttack('p1', 'Warden');
+    const lost = before - warden.currentHP;
+    assert.ok(lost > 0, 'precondition: the taunted Brawler hit the Warden');
+    const entry = game.log.filter(e => e.actor && e.actor.side === 1).pop();
+    assert.equal(entry.tauntedBy, 'Warden', 'the log says the Brawler was taunted by the Warden');
+    const [mine, theirs] = run(game);
+    assert.equal(mine.Warden.taunt_taken, lost);
+    assert.equal(theirs.Fighter.taunt_taken, 0, 'the Warden\'s own hit on the Brawler was not taunted');
   });
 
   test('wins count for every hero on the winning team; a lone win needs a full win with one hero standing', () => {
@@ -222,7 +240,7 @@ describe('hero looks storage and shop routes', () => {
 
   test('look saves a choice the player has and refuses one they do not', async () => {
     const user = await newUser();
-    await database.addHeroLegacy(user.id, { Assassin: { wins: 10, poison: 50 } });
+    await database.addHeroLegacy(user.id, { Assassin: { wins: 20, poison: 50 } });
     const ok = await call('/api/shop/look', user, { heroName: 'Assassin', border: 'none', rarity: 'plain', legacy: 'venomous' });
     assert.equal(ok.status, 200);
     assert.deepEqual(ok.json.hero_looks, { Assassin: { border: 'none', rarity: 'plain', legacy: 'venomous' } });
@@ -262,10 +280,10 @@ describe('hero looks storage and shop routes', () => {
       userId: user.id, mode: 'random', ending: 'win', wentSecond: false, team: ['Monk'],
       tally: { counters: {}, feats: [] }, legacy,
     });
-    await progress.recordBattle(credit({ Monk: { wins: 6, taken: 12 } }));
+    await progress.recordBattle(credit({ Monk: { wins: 16, taunt_taken: 12 } }));
     await progress.recordBattle(credit({ Monk: { wins: 4, defeats: 1 } }));
     const row = await database.getUserById(user.id);
-    assert.deepEqual(row.hero_legacy.Monk, { wins: 10, taken: 12, defeats: 1 });
+    assert.deepEqual(row.hero_legacy.Monk, { wins: 20, taunt_taken: 12, defeats: 1 });
     assert.deepEqual(availableLooks(row, 'Monk').legacies, ['none', 'veteran']);
     assert.equal((await database.getAchievementSteps(user.id)).g_legacies, 1);
   });
@@ -279,13 +297,13 @@ describe('hero looks storage and shop routes', () => {
     });
     const legacyReveals = async () => (await database.getReveals(user.id))
       .map(r => r.payload).filter(p => p.tab === 'legacies');
-    await progress.recordBattle(credit({ Monk: { wins: 9 } }));
+    await progress.recordBattle(credit({ Monk: { wins: 19 } }));
     assert.deepEqual(await legacyReveals(), []);
     await progress.recordBattle(credit({ Monk: { wins: 1 }, Assassin: { poison: 50 } }));
     const shown = await legacyReveals();
     assert.deepEqual(shown.map(p => [p.hero, p.legacy.key, p.legacy.value, p.shards, p.strength]).sort(),
-      [['Assassin', 'venomous', 50, 0, 'hard'], ['Monk', 'veteran', 10, 0, 'hard']]);
-    assert.equal(shown.find(p => p.hero === 'Monk').text, 'Win 10 battles with one hero');
+      [['Assassin', 'venomous', 50, 0, 'hard'], ['Monk', 'veteran', 20, 0, 'hard']]);
+    assert.equal(shown.find(p => p.hero === 'Monk').text, 'Win 20 battles with one hero');
     // Past the threshold it is not shown again
     await progress.recordBattle(credit({ Monk: { wins: 1 } }));
     assert.equal((await legacyReveals()).length, 2);
@@ -293,21 +311,21 @@ describe('hero looks storage and shop routes', () => {
 
   test('the Achievements book has a Legacies tab: one line per legacy with each hero\'s progress', async () => {
     const user = await newUser({ heroes: ['Monk', 'Assassin', 'Paladin'] });
-    await database.addHeroLegacy(user.id, { Monk: { wins: 12 }, Assassin: { wins: 4, poison: 20 }, Paladin: { taken: 300 } });
+    await database.addHeroLegacy(user.id, { Monk: { wins: 22 }, Assassin: { wins: 4, poison: 20 }, Paladin: { taunt_taken: 60 } });
     const progress = new ProgressService({ database, getHeroes });
     const view = await progress.getAchievements(user.id);
     const tab = view.tabs.legacies;
     assert.deepEqual(tab.map(l => l.id), ['l_veteran', 'l_venomous', 'l_executioner', 'l_tank', 'l_laststand']);
     const veteran = tab[0];
     assert.equal(veteran.kind, 'legacy');
-    assert.equal(veteran.text, 'Win 10 battles with one hero');
-    assert.equal(veteran.target, 10);
+    assert.equal(veteran.text, 'Win 20 battles with one hero');
+    assert.equal(veteran.target, 20);
     assert.equal(veteran.done, true);
     assert.equal(veteran.unlocked, 1);
-    assert.deepEqual(veteran.progress.map(h => [h.hero, h.value, h.done]), [['Monk', 12, true], ['Assassin', 4, false], ['Paladin', 0, false]]);
+    assert.deepEqual(veteran.progress.map(h => [h.hero, h.value, h.done]), [['Monk', 22, true], ['Assassin', 4, false], ['Paladin', 0, false]]);
     // Only heroes that can earn it are listed
     assert.deepEqual(tab[1].progress.map(h => h.hero), ['Assassin']);
-    assert.deepEqual(tab[3].progress.map(h => [h.hero, h.value]), [['Paladin', 300]]);
+    assert.deepEqual(tab[3].progress.map(h => [h.hero, h.value]), [['Paladin', 60]]);
     assert.equal(tab[3].done, false);
     // Legacies are not counted in the steps or shards
     assert.equal(view.stepsTotal, 176);
@@ -318,7 +336,7 @@ describe('hero looks storage and shop routes', () => {
     const progress = new ProgressService({ database, getHeroes });
     await progress.recordBattle({
       userId: user.id, mode: 'random', ending: 'quit_early', wentSecond: false, team: ['Monk'],
-      tally: { counters: {}, feats: [] }, legacy: { Monk: { taken: 30 } },
+      tally: { counters: {}, feats: [] }, legacy: { Monk: { taunt_taken: 30 } },
     });
     assert.deepEqual((await database.getUserById(user.id)).hero_legacy, {});
   });

@@ -19,6 +19,7 @@
 // Read by the end-of-battle tally and never drawn: entry { actorHpBefore, actorMaxHp, orderedBy: { side, slot } | null,
 // totems (Elemental Strike) }, row { hpBefore, maxHpBefore }, roll { reasons: [name], accBonuses: [{ source, value }] },
 // Poison chip { gained, by: { side, slot } | null } (Poison Aura's stacks left out), Collect Weapons reaction { sets },
+// entry { tauntedBy: hero name } when its actor was taunted as it acted,
 // Poison Aura reaction (or entry) { poisonGiven: [{ side, slot, gained }] },
 // entry { actionId: number | null (shared by the entries of one attack, ability or special; null on turn changes),
 // standing: [side 0, side 1] heroes above 0 HP after the action },
@@ -204,8 +205,15 @@ function build(game, kind, before, result, meta) {
   const entries = [];
   const used = new Set(); // heroes whose status chips are already on a row
 
+  // tauntedBy: the hero (by name, on the actor's enemy side) the actor was taunted to Focus when it acted; only on
+  // entries of a taunted actor (the Tank legacy counts the damage such an actor deals to its taunter)
+  const tauntOf = who => {
+    const was = who && B[key(who.side, who.slot)];
+    return was && was.se && was.se.taunt && was.se.taunt.target ? { tauntedBy: was.se.taunt.target } : {};
+  };
   const makeEntry = (who, action, entryKind, extra = {}) => ({
-    actor: who, action, kind: entryKind, when: null, note: null, rows: [], reactions: [], falls: [], revives: [], orderedBy: null, ...extra
+    actor: who, action, kind: entryKind, when: null, note: null, rows: [], reactions: [], falls: [], revives: [], orderedBy: null,
+    ...tauntOf(who), ...extra
   });
   const makeRow = (k, fields = {}) => {
     ledger.claimed.add(k);

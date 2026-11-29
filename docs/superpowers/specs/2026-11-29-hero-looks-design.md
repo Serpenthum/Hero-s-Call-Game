@@ -44,7 +44,7 @@ Everything is cosmetic. Opponents and spectators see the looks in matches; AI he
   worth 10 shards, as today.
 - The Survival special pack is unchanged (holographic only).
 - Enchanted glows **silver-white**. With a legacy equipped, it glows in that **legacy's plaque colour**.
-- The device setting "Show holographic effects: off" also draws Enchanted cards plain. **(my call)**
+- The device setting "Show holographic effects: off" also draws Enchanted cards plain. (Agreed by the owner, 2026-11-29.)
 - "Battle animations: off" and reduced motion keep the glow but stop the rising motes and breathing. **(my call)**
 
 ### Border
@@ -61,21 +61,22 @@ Nothing else on the card. A legacy unlocks for a hero when its stat reaches the 
 
 | Legacy | Plaque | Counts, for this hero | Unlocks at | Heroes |
 |---|---|---|---|---|
-| Veteran | brass | wins with the hero on your team | 10 | every hero |
+| Veteran | brass | wins with the hero on your team | 20 | every hero |
 | Venomous | green | Poison stacks the hero gave | 50 | heroes that give Poison: Assassin, Plague Spreader, Shroomguard (Serpent, Venom when enabled) |
-| Executioner | red | enemy heroes the hero defeated | 25 | every hero |
-| Tank | steel blue | damage the hero took | 1,000 | heroes that Taunt: Paladin, Warden, Mech (Guardian when enabled) |
-| Last Stand | amber | full wins where it was your only hero standing | 5 | every hero |
+| Executioner | red | enemy heroes the hero defeated | 20 | every hero |
+| Tank | steel blue | damage the hero took from enemies it had taunted (only the taunted enemy's own action) | 100 | heroes that Taunt: Paladin, Warden, Mech (Guardian when enabled) |
+| Last Stand | amber | full wins where it was your only hero standing | 10 | every hero |
 
 - Counting follows the achievements tally (`2026-11-28-quests-achievements-design.md`): only matched Random, Draft
   and Survival battles count, never friend games, the tutorial or Gauntlet; quitting early counts nothing; credit
   goes by side and slot. Wins by surrender count as wins for Veteran; Last Stand needs a full win, like "Win with one
   hero left". A defeat by Poison credits no hero. **(my calls, following the tally)**
-- Counting starts when this ships; there is no per-hero history to credit from. **(my call)**
-- The thresholds are placeholders for the owner to tune.
+- Counting starts when this ships; there is no per-hero history to credit from. (Agreed by the owner, 2026-11-29.)
+- The thresholds are the owner's (2026-11-29). Tank counts only taunted damage (owner): the battle log records, on each entry
+  whose actor was taunted, the hero it was taunted to Focus (`tauntedBy`).
 - The plaque shows on every card face wider than 129px (the tiny face: binder pockets, the smallest battle cards). **(my call)**
 
-### Defaults and newly gained looks **(my calls)**
+### Defaults and newly gained looks (agreed by the owner, 2026-11-29)
 
 - A hero with no saved choice shows its best finish (Enchanted, else Holographic, else Plain), the Standard border
   and no legacy. So holographic heroes keep showing holographic.
@@ -129,3 +130,5 @@ Replaces the owned-hero large view. Locked (unowned) heroes keep today's craft v
   hero; acts on the token's own account.
 - Match heroes are stamped once when the match is built (where `holo` is stamped today) with `holo`, `enchanted`,
   `gilded` and `legacy: { key, value }` from the owner's equipped looks. The server ignores looks sent by a client.
+
+- "Last Stand" shares its name with Champion's special; the owner keeps it (2026-11-29).

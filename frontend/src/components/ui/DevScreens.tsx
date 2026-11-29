@@ -205,11 +205,11 @@ function devAchievementBook(): AchievementsView {
     return { id: `l_${key}`, kind: 'legacy', legacy: key, name, text, target, heroes, progress, unlocked: progress.filter(p => p.done).length, done: progress.some(p => p.done) };
   };
   const legacies = [
-    legacy('veteran', 'Veteran', 'Win 10 battles with one hero', 10, [['Paladin', 112], ['Ninja', 47], ['Monk', 23], ['Barbarian', 7], ['Wizard', 4], ['Druid', 2], ['Ace', 1]]),
+    legacy('veteran', 'Veteran', 'Win 20 battles with one hero', 20, [['Paladin', 112], ['Ninja', 47], ['Monk', 23], ['Barbarian', 7], ['Wizard', 4], ['Druid', 2], ['Ace', 1]]),
     legacy('venomous', 'Venomous', 'Give 50 Poison with one hero', 50, [['Plague Spreader', 1284], ['Shroomguard', 12]], ['Assassin', 'Plague Spreader', 'Shroomguard']),
-    legacy('executioner', 'Executioner', 'Defeat 25 enemy heroes with one hero', 25, [['Ninja', 64], ['Ranger', 18], ['Fighter', 9]]),
-    legacy('tank', 'Tank', 'Take 1,000 damage with one hero', 1000, [['Paladin', 2310], ['Warden', 640]], ['Paladin', 'Warden', 'Mech']),
-    legacy('laststand', 'Last Stand', 'Win 5 battles with one hero as your last hero standing', 5, [['Monk', 6], ['Champion', 2]]),
+    legacy('executioner', 'Executioner', 'Defeat 20 enemy heroes with one hero', 20, [['Ninja', 64], ['Ranger', 18], ['Fighter', 9]]),
+    legacy('tank', 'Tank', 'Take 100 damage from enemies your hero taunted', 100, [['Paladin', 140], ['Warden', 64]], ['Paladin', 'Warden', 'Mech']),
+    legacy('laststand', 'Last Stand', 'Win 10 battles with one hero as your last hero standing', 10, [['Monk', 11], ['Champion', 2]]),
   ];
   return { tabs: { general, heroes, rare, legacies }, stepsDone, stepsTotal, shardsEarned };
 }
@@ -246,7 +246,7 @@ const DevBinder: React.FC<{ query: string; side?: 'achievements' }> = ({ query, 
         ? { Ninja: { border: 'none', rarity: 'enchanted', legacy: 'executioner' }, Paladin: { border: 'gilded', rarity: 'holo', legacy: 'tank' } }
         : {};
       const heroLegacy = withLooks ? {
-        Ninja: { wins: 47, defeats: 64 }, Monk: { wins: 23, lone_wins: 6 }, Paladin: { wins: 112, taken: 2310 },
+        Ninja: { wins: 47, defeats: 64 }, Monk: { wins: 23, lone_wins: 11 }, Paladin: { wins: 112, taunt_taken: 140 },
         'Plague Spreader': { wins: 12, poison: 1284 }, Barbarian: { wins: 7 },
       } : {};
       window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {

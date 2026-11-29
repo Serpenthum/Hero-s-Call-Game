@@ -81,7 +81,7 @@ const buildFaceFixtures = (find: (name: string) => Hero) => {
     { label: 'Enchanted, its turn', hero: full('Ninja'), props: { enchanted: true, isCurrentTurn: true, legacy: { key: 'executioner', value: 64 } } },
     { label: 'Gilded selected', hero: full('Brawler'), props: { gilded: true, isSelected: true } },
     { label: 'Venomous', hero: full('Plague Spreader'), props: { holo: true, legacy: { key: 'venomous', value: 1284 } } },
-    { label: 'Tank', hero: full('Warden'), props: { legacy: { key: 'tank', value: 2310 } } },
+    { label: 'Tank', hero: full('Warden'), props: { legacy: { key: 'tank', value: 140 } } },
     { label: 'Last Stand, dead', hero: { ...full('Cavalier'), currentHP: 0 }, props: { enchanted: true, gilded: true, legacy: { key: 'laststand', value: 6 } } },
   ];
   const longText: FaceFixture[] = LONG_TEXT_HEROES.map(name => ({ label: name, hero: full(name) }));

@@ -64,7 +64,7 @@ describe('HeroCard looks', () => {
   it('the plaque words for every legacy', () => {
     expect(plaqueText({ key: 'veteran', value: 47 })).toBe('Veteran · 47 wins');
     expect(plaqueText({ key: 'executioner', value: 1 })).toBe('Executioner · 1 final blow');
-    expect(plaqueText({ key: 'tank', value: 2310 })).toBe('Tank · 2,310 damage taken');
+    expect(plaqueText({ key: 'tank', value: 140 })).toBe('Tank · 140 taunted damage');
     expect(plaqueText({ key: 'laststand', value: 6 })).toBe('Last Stand · 6 lone wins');
   });
 });
@@ -73,7 +73,7 @@ describe('looks rules on the client (mirror backend/looks.js)', () => {
   const account = {
     available_heroes: ['Assassin', 'Monk'], holo_heroes: ['Monk'], enchanted_heroes: ['Assassin'], gilded_heroes: ['Monk'],
     hero_looks: { Monk: { border: 'gilded' as const, rarity: 'plain' as const, legacy: 'veteran' as const } },
-    hero_legacy: { Monk: { wins: 12 }, Assassin: { poison: 50, wins: 3 } },
+    hero_legacy: { Monk: { wins: 22 }, Assassin: { poison: 50, wins: 3 } },
   };
 
   it('lists only what the player has for each hero', () => {
@@ -85,7 +85,7 @@ describe('looks rules on the client (mirror backend/looks.js)', () => {
   it('shows the saved choice, else the best finish', () => {
     expect(resolveLook(account, 'Monk')).toEqual({ border: 'gilded', rarity: 'plain', legacy: 'veteran' });
     expect(resolveLook(account, 'Assassin')).toEqual({ border: 'none', rarity: 'enchanted', legacy: 'none' });
-    expect(lookProps(account, 'Monk')).toEqual({ holo: false, enchanted: false, gilded: true, legacy: { key: 'veteran', value: 12 } });
+    expect(lookProps(account, 'Monk')).toEqual({ holo: false, enchanted: false, gilded: true, legacy: { key: 'veteran', value: 22 } });
   });
 
   it('withLooks marks a hero object as equipped and clears stale marks', () => {

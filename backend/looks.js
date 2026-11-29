@@ -4,7 +4,7 @@
 // Account fields read here (from database.getUserById):
 //   available_heroes, holo_heroes, enchanted_heroes, gilded_heroes: string[]
 //   hero_looks: { [hero]: { border, rarity, legacy } }   (only heroes the player changed)
-//   hero_legacy: { [hero]: { wins, poison, defeats, taken, lone_wins } }
+//   hero_legacy: { [hero]: { wins, poison, defeats, taunt_taken, lone_wins } }
 const { creditedRows } = require('./tally');
 
 const GILDED_CRAFT_PRICE = 300;
@@ -14,20 +14,20 @@ const GILDED_CRAFT_PRICE = 300;
 // achievement (the Achievements book's Legacies tab): name and text are its line there, and its reward is the
 // legacy itself, for the hero that reaches the threshold (no shards).
 const LEGACIES = [
-  { key: 'veteran', name: 'Veteran', text: 'Win 10 battles with one hero', stat: 'wins', threshold: 10, heroes: null },
+  { key: 'veteran', name: 'Veteran', text: 'Win 20 battles with one hero', stat: 'wins', threshold: 20, heroes: null },
   {
     key: 'venomous', name: 'Venomous', text: 'Give 50 Poison with one hero', stat: 'poison', threshold: 50,
     heroes: ['Assassin', 'Plague Spreader', 'Shroomguard', 'Serpent', 'Venom'],
   },
-  { key: 'executioner', name: 'Executioner', text: 'Defeat 25 enemy heroes with one hero', stat: 'defeats', threshold: 25, heroes: null },
+  { key: 'executioner', name: 'Executioner', text: 'Defeat 20 enemy heroes with one hero', stat: 'defeats', threshold: 20, heroes: null },
   {
-    key: 'tank', name: 'Tank', text: 'Take 1,000 damage with one hero', stat: 'taken', threshold: 1000,
+    key: 'tank', name: 'Tank', text: 'Take 100 damage from enemies your hero taunted', stat: 'taunt_taken', threshold: 100,
     heroes: ['Paladin', 'Warden', 'Mech', 'Guardian'],
   },
-  { key: 'laststand', name: 'Last Stand', text: 'Win 5 battles with one hero as your last hero standing', stat: 'lone_wins', threshold: 5, heroes: null },
+  { key: 'laststand', name: 'Last Stand', text: 'Win 10 battles with one hero as your last hero standing', stat: 'lone_wins', threshold: 10, heroes: null },
 ];
 const LEGACY_BY_KEY = new Map(LEGACIES.map(l => [l.key, l]));
-const LEGACY_STATS = ['wins', 'poison', 'defeats', 'taken', 'lone_wins'];
+const LEGACY_STATS = ['wins', 'poison', 'defeats', 'taunt_taken', 'lone_wins'];
 const BORDERS = ['none', 'gilded'];
 const RARITIES = ['plain', 'holo', 'enchanted'];
 
@@ -116,7 +116,7 @@ const REVIVES = new Set(['Resurrect', 'Rebirth']);
 // A reaction row's `taken` is the HP it really moved; its `amount` shows the roll
 const moved = row => (typeof row.taken === 'number' ? row.taken : row.amount);
 
-// tallyLegacy(input) -> [sideStats, sideStats], sideStats = { [hero]: { wins, poison, defeats, taken, lone_wins } }
+// tallyLegacy(input) -> [sideStats, sideStats], sideStats = { [hero]: { wins, poison, defeats, taunt_taken, lone_wins } }
 // input is the achievements tally's input (tally.js): { log, teams, winnerSide, fullWin }, plus `won` (true when
 // the side won, a win by surrender included; defaults to winnerSide). Credit goes by side and slot.
 function tallyLegacy(input) {
@@ -133,12 +133,18 @@ function tallyLegacy(input) {
   };
 
   const credited = creditedRows(log);
-  // Damage taken: every HP a hero lost, whoever caused it, up to the HP it had (no overkill)
-  credited.forEach(({ row }) => {
-    const m = moved(row);
-    if (typeof m !== 'number' || m >= 0) return;
-    const lost = typeof row.hpBefore === 'number' ? Math.min(-m, Math.max(row.hpBefore, 0)) : -m;
-    add(row.target.side, row.target.slot, 'taken', lost);
+  // Taunted damage (Tank): HP a hero lost to an enemy that hero had taunted, from that enemy's own action (the
+  // entry's rows, not its reactions), up to the HP it had (no overkill)
+  (log || []).forEach(entry => {
+    if (!entry || !entry.tauntedBy || !entry.actor || !isSide(entry.actor.side)) return;
+    (entry.rows || []).forEach(row => {
+      if (!row || !row.target || row.target.side !== 1 - entry.actor.side) return;
+      if (nameAt(row.target.side, row.target.slot) !== entry.tauntedBy) return;
+      const m = moved(row);
+      if (typeof m !== 'number' || m >= 0) return;
+      const lost = typeof row.hpBefore === 'number' ? Math.min(-m, Math.max(row.hpBefore, 0)) : -m;
+      add(row.target.side, row.target.slot, 'taunt_taken', lost);
+    });
   });
 
   // Poison given to enemies: chips name the giver; Poison Aura lists its stacks on the Shroomguard's reaction

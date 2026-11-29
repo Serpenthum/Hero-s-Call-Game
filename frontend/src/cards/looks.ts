@@ -11,7 +11,7 @@ export interface Look { border: Border; rarity: Rarity; legacy: LegacyChoice }
 /** A legacy as a card shows it: which one, and its stat. */
 export interface CardLegacy { key: LegacyKey; value: number }
 
-export type LegacyStats = Partial<Record<'wins' | 'poison' | 'defeats' | 'taken' | 'lone_wins', number>>;
+export type LegacyStats = Partial<Record<'wins' | 'poison' | 'defeats' | 'taunt_taken' | 'lone_wins', number>>;
 
 /** The account fields looks read (all optional: an older server sends none). */
 export interface LooksAccount {
@@ -36,14 +36,15 @@ const num = (n: number) => n.toLocaleString('en-US');
 const plural = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? one : many}`;
 
 export const LEGACIES: LegacyInfo[] = [
-  { key: 'veteran', name: 'Veteran', stat: 'wins', threshold: 10, heroes: null, unit: n => plural(n, 'win', 'wins') },
+  { key: 'veteran', name: 'Veteran', stat: 'wins', threshold: 20, heroes: null, unit: n => plural(n, 'win', 'wins') },
   {
     key: 'venomous', name: 'Venomous', stat: 'poison', threshold: 50,
     heroes: ['Assassin', 'Plague Spreader', 'Shroomguard', 'Serpent', 'Venom'], unit: n => `${num(n)} poison`,
   },
-  { key: 'executioner', name: 'Executioner', stat: 'defeats', threshold: 25, heroes: null, unit: n => plural(n, 'final blow', 'final blows') },
-  { key: 'tank', name: 'Tank', stat: 'taken', threshold: 1000, heroes: ['Paladin', 'Warden', 'Mech', 'Guardian'], unit: n => `${num(n)} damage taken` },
-  { key: 'laststand', name: 'Last Stand', stat: 'lone_wins', threshold: 5, heroes: null, unit: n => plural(n, 'lone win', 'lone wins') },
+  { key: 'executioner', name: 'Executioner', stat: 'defeats', threshold: 20, heroes: null, unit: n => plural(n, 'final blow', 'final blows') },
+  // Tank: damage from enemies this hero taunted
+  { key: 'tank', name: 'Tank', stat: 'taunt_taken', threshold: 100, heroes: ['Paladin', 'Warden', 'Mech', 'Guardian'], unit: n => `${num(n)} taunted damage` },
+  { key: 'laststand', name: 'Last Stand', stat: 'lone_wins', threshold: 10, heroes: null, unit: n => plural(n, 'lone win', 'lone wins') },
 ];
 
 const LEGACY_BY_KEY = new Map(LEGACIES.map(l => [l.key, l]));

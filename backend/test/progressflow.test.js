@@ -328,7 +328,7 @@ describe('the day-one credit', () => {
 });
 
 describe('hero legacy stats', () => {
-  test('a real battle saves each hero\'s wins, defeats and damage taken, by side', async () => {
+  test('a real battle saves each hero\'s wins and defeats, by side', async () => {
     const game = strikeBattle();
     hit('p0', 'Fighter');
     gm.endTurn('p0');
@@ -345,7 +345,7 @@ describe('hero legacy stats', () => {
     // Turns rotate through the team: Reaper, Ranger and Cleric each struck one blow
     assert.deepEqual([mine.Reaper.defeats, mine.Ranger.defeats, mine.Cleric.defeats], [1, 1, 1]);
     assert.equal(mine.Reaper.lone_wins, undefined, 'all three stood: not a lone win');
-    assert.deepEqual([theirs.Fighter.taken, theirs.Swordsman.taken, theirs.Brawler.taken], [1, 1, 1]);
-    assert.equal(theirs.Fighter.wins, undefined);
+    assert.deepEqual([theirs.Fighter?.taunt_taken, theirs.Swordsman?.taunt_taken], [undefined, undefined], 'no taunts: no Tank damage');
+    assert.equal(theirs.Fighter?.wins, undefined, 'the losing side has no wins');
   });
 });
