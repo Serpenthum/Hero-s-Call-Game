@@ -193,11 +193,15 @@ describe('soundsForEvent', () => {
       Reaper: { attack: 'weapon', ability: 'dark' }, Angel: { attack: 'weapon', ability: 'arcane' },
       Druid: { attack: 'weapon', ability: 'heal' }, Medic: { attack: 'weapon', ability: 'summon' },
       Diplomat: { attack: 'weapon', ability: 'command' }, Timekeeper: { attack: 'weapon', ability: 'command' },
-      'Beast Tamer': { attack: 'weapon', ability: 'summon' }, Berserker: { attack: 'weapon', ability: 'buff.self' }
+      'Beast Tamer': { attack: 'weapon', ability: 'summon' }, Berserker: { attack: 'weapon', ability: 'buff.self' },
+      Hacker: { attack: 'weapon', ability: 'emp' }
     };
     for (const [name, want] of Object.entries(spec)) {
       expect(HERO_SOUNDS[name], name).toMatchObject(want);
     }
+    expect(HERO_SOUNDS.Hacker.triggers).toEqual({
+      Hack: 'emp.hit', 'Hack missed': 'spell.miss', 'Return control': 'buff.other', 'System Failure': 'emp.crit'
+    });
     expect(HERO_SOUNDS['Blood Hunter'].abilities).toEqual({ 'Crimson Rite': 'weapon', 'Sanguine Renewal': 'weapon' });
     expect(HERO_SOUNDS.Bomber.triggers).toEqual({ Explosion: 'explosion.hit' });
     expect(HERO_SOUNDS.Angel.triggers).toEqual({ Resurrect: 'buff.self' });
@@ -222,5 +226,48 @@ describe('soundForSpecial', () => {
     expect(soundForSpecial('Mech')).toBe('explosion.hit');
     expect(soundForSpecial('Diplomat')).toBe('heal');
     expect(soundForSpecial('Ranger')).toBe('buff.other');
+  });
+});
+
+// Hacker (plan Task 11): placeholder cues from the event's control and specialLost fields
+describe('soundsForEvent: Hack and System Failure', () => {
+  const hack = (control: BattleEvent['control'], extra: Partial<BattleEvent> = {}) =>
+    ev({ name: 'Hacker', kind: 'ability', cast: 'generic', abilityName: 'Hack', targets: [], control, ...extra });
+
+  it('a Hack that hits plays the steal cue in place of the generic cast', () => {
+    expect(soundsForEvent(hack([{ kind: 'steal', heroKey: 'p1:0', hackerKey: 'p0:0' }]), 'normal'))
+      .toEqual([{ sound: 'emp.hit', delayMs: 300 }]);
+  });
+
+  it('a missed Hack plays the miss cue', () => {
+    expect(sounds(hack([{ kind: 'miss', heroKey: 'p1:0', hackerKey: 'p0:0' }], { hit: false }))).toEqual(['spell.miss']);
+  });
+
+  it('control going back plays the return cue after the action that ended it', () => {
+    const attack = ev({ name: 'Paladin', control: [{ kind: 'return', heroKey: 'p1:0', hackerKey: 'p0:0', reason: 'done' }] });
+    expect(soundsForEvent(attack, 'normal')).toEqual([
+      { sound: 'weapon.hit', delayMs: 160 },
+      { sound: 'buff.other', delayMs: 560 },
+    ]);
+    // The Return control button: a tick with nothing else in it
+    const button = ev({ kind: 'tick', actor: null, targets: [], control: [{ kind: 'return', heroKey: 'p1:0', hackerKey: 'p0:0', reason: 'button' }] });
+    expect(sounds(button)).toEqual(['buff.other']);
+  });
+
+  it('System Failure plays once after the death that set it off', () => {
+    const kill = ev({
+      name: 'Paladin', targets: [target('p0:0', -5, { died: true })],
+      specialLost: [{ key: 'p1:0', special: 'Shield of Faith' }],
+    });
+    expect(soundsForEvent(kill, 'normal')).toEqual([
+      { sound: 'weapon.hit', delayMs: 160 },
+      { sound: 'synth.death', delayMs: 410 },
+      { sound: 'emp.crit', delayMs: 810 },
+    ]);
+  });
+
+  it('events without control or specialLost sound exactly as before', () => {
+    expect(soundsForEvent(ev({ name: 'Ranger' }), 'normal')).toEqual([{ sound: 'bow.hit', delayMs: 160 }]);
+    expect(sounds(ev({ name: 'Hacker', kind: 'ability', cast: 'generic', abilityName: 'Hack', targets: [] }))).toEqual(['buff.other']);
   });
 });

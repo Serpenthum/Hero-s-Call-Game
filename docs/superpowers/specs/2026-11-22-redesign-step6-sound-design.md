@@ -190,6 +190,7 @@ not chosen yet: no hero uses it as a crit in this step.
 | Berserker | Weapon | Bloodbath: L11 | |
 | Paladin, Blood Hunter, Champion | Weapon | damage: Weapon; heal: L14 | |
 | Barbarian, Cavalier, Piercer, Fighter, Warden, Swordsman, Assassin, Ninja, Dual Defender, Hoarder, Ace | Weapon | Weapon | |
+| Hacker (29 November) | Weapon (light: 1D4) | Hack hit: EMP hit; Hack miss: spell miss (L4) | Placeholders until Hack gets its own sounds. Control going back: L5 (`buff.other`). System Failure (the killer loses its special): EMP crit. All four come from the battle event's `control` and `specialLost` fields (`frontend/src/sound/heroSounds.ts`, `hackCues`), not from `triggers`. |
 
 "Ability: X" means the ability's hit, crit and miss come from family X. Spell crit means the family's crit file.
 

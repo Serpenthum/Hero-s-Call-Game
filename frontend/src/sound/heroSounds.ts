@@ -57,7 +57,14 @@ export const HERO_SOUNDS: Record<string, HeroSound> = {
   Timekeeper: { attack: 'weapon', ability: 'command' },
   'Beast Tamer': { attack: 'weapon', ability: 'summon' },
   Berserker: { attack: 'weapon', ability: 'buff.self' },
-  'Blood Hunter': { attack: 'weapon', abilities: { 'Crimson Rite': 'weapon', 'Sanguine Renewal': 'weapon' } }
+  'Blood Hunter': { attack: 'weapon', abilities: { 'Crimson Rite': 'weapon', 'Sanguine Renewal': 'weapon' } },
+  // Hack and System Failure come from the event's control / specialLost fields, not ev.triggers (hackCues below).
+  // PLACEHOLDERS: existing cues until Hack gets its own sounds.
+  Hacker: {
+    attack: 'weapon',
+    ability: 'emp',
+    triggers: { Hack: 'emp.hit', 'Hack missed': 'spell.miss', 'Return control': 'buff.other', 'System Failure': 'emp.crit' }
+  }
 };
 
 const ATTACK_DELAY = 160;
@@ -157,9 +164,32 @@ function mainCues(ev: BattleEvent, f: number): Cue[] {
   return cues;
 }
 
+// Hack's own cue, from Hacker's triggers (steal / miss / return / System Failure)
+const hackSound = (key: string): SoundId | undefined => HERO_SOUNDS.Hacker.triggers?.[key];
+
+// Hack and System Failure (the event's control and specialLost fields). A steal or a miss is the Hack's own sound,
+// at the impact, in place of the ability's generic cast; a return follows the action that ended control; System
+// Failure follows the death that set it off. One cue of each kind per event.
+function hackCues(ev: BattleEvent, f: number, after: number): { replaceMain: boolean; cues: Cue[] } {
+  const control = ev.control ?? [];
+  const cues: Cue[] = [];
+  const took = control.find(c => c.kind === 'steal' || c.kind === 'miss');
+  const sound = took ? hackSound(took.kind === 'steal' ? 'Hack' : 'Hack missed') : undefined;
+  if (sound) cues.push({ sound, delayMs: ABILITY_DELAY * f });
+  const back = control.some(c => c.kind === 'return') ? hackSound('Return control') : undefined;
+  if (back) cues.push({ sound: back, delayMs: (took ? ABILITY_DELAY * f : after) + TRIGGER_GAP });
+  const failure = ev.specialLost?.length ? hackSound('System Failure') : undefined;
+  if (failure) cues.push({ sound: failure, delayMs: (impactDelay(ev) + DEATH_GAP) * f + TRIGGER_GAP });
+  return { replaceMain: !!sound && ev.kind === 'ability', cues };
+}
+
 export function soundsForEvent(ev: BattleEvent, speed: AnimSpeed): Cue[] {
   const f = speedFactor(speed === 'off' ? 'fast' : speed);
-  const cues = mainCues(ev, f);
+  const main = mainCues(ev, f);
+  const hack = ev.control?.length || ev.specialLost?.length
+    ? hackCues(ev, f, main.length ? main[main.length - 1].delayMs : impactDelay(ev) * f)
+    : null;
+  const cues = hack?.replaceMain ? [] : main;
   const triggers = ev.triggers ?? [];
 
   // Triggers follow the last main cue (after commanded allies), or the impact if nothing else played.
@@ -173,6 +203,7 @@ export function soundsForEvent(ev: BattleEvent, speed: AnimSpeed): Cue[] {
 
   // One death sound per event when any target died (several identical tones at once would only be louder).
   if ((ev.targets ?? []).some(t => t.died)) cues.push({ sound: 'synth.death', delayMs: (impactDelay(ev) + DEATH_GAP) * f });
+  if (hack) cues.push(...hack.cues);
   return cues;
 }
 
