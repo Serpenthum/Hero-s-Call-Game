@@ -72,11 +72,12 @@ Window title "Profile". Top left: two labelled buttons, "How to play" and "Setti
 **Middle column**
 - "Record": four tiles: Wins, Losses, Win rate, Best Survival run. Best Survival run shows the number and 7 dots,
   filled up to the number. Win rate is whole percent, "0%" with no games.
-- "Collection": three bars with "N of M": Heroes (owned enabled heroes of all enabled heroes), Holographics (owned
-  holographics of all enabled heroes), Achievements (steps earned of all steps in the book) **(my call: counting
+- "Collection": four bars with "N of M": Heroes (owned enabled heroes of all enabled heroes), Holographics (owned
+  holographics of all enabled heroes), Enchanted (heroes the player has the Enchanted finish for, of all enabled
+  heroes; added by the owner 2026-11-30), Achievements (steps earned of all steps in the book) **(my call: counting
   steps, not whole achievements, so the bar moves more often)**. The profile gets this from the existing
-  achievements data, not from `/api/player-stats`. On phones these are three short text chips
-  with no bars; Holographics shows the count only.
+  achievements data, not from `/api/player-stats`. On phones these are four short text chips
+  with no bars; Holographics and Enchanted show the count only.
 - "This season" box (reserved, see below).
 
 **Right column: "Most played"**
