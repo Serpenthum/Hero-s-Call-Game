@@ -1,0 +1,121 @@
+// Die sizes beside the dice: the roll helpers report them, the battle log carries them (the site draws real dice).
+const { test, beforeEach, afterEach, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const { makeManager, startBattle, hero, setD20, setRandom, resetDice } = require('./support/battle');
+const { rollDiceString, calculateDamage } = require('../utils');
+
+const FOES = ['Fighter', 'Swordsman', 'Brawler'];
+let gm;
+beforeEach(() => { gm = makeManager(); setD20(15); setRandom(0.5); });
+afterEach(() => resetDice());
+
+const ability = (pid, target, index = 0) => { gm.selectTarget(pid, target); return gm.useAbility(pid, index, target); };
+const last = game => game.log[game.log.length - 1];
+// With Math.random at 0.5 every die lands on half its size plus one, so the values show the sizes are right
+const matchesSizes = row => row.dice.every((d, i) => d === row.sides[i] / 2 + 1);
+
+// Counts Math.random calls (each die rolled is one call)
+function counting(fn) {
+  let calls = 0;
+  setRandom(() => { calls++; return 0.5; });
+  const out = fn();
+  return { out, calls };
+}
+
+describe('roll helpers', () => {
+  test('a dice string reports the size of each die', () => {
+    assert.deepEqual(rollDiceString('2D6+1'), { total: 9, rolls: [4, 4], sides: [6, 6], isCritical: false });
+    assert.deepEqual(rollDiceString('3').sides, []);
+    assert.deepEqual(rollDiceString('—').sides, []);
+  });
+
+  test('a crit fills the sizes it maximised', () => {
+    const roll = calculateDamage('1D8+1', true);
+    assert.deepEqual(roll.rolls, [8]);
+    assert.deepEqual(roll.sides, [8]);
+  });
+
+  test("Champion's Last Stand adds a D6 per point, Hoarder's collected dice their own size", () => {
+    const caster = { scalingBuffs: { damage: 2, collectedDice: [{ dice: '1D4', from: 'Thief' }, { dice: '1D8', from: 'Knight' }] } };
+    const { out, calls } = counting(() => calculateDamage('1D6', false, false, caster, true));
+    assert.deepEqual(out.sides, [6, 6, 6, 4, 8]);
+    assert.deepEqual(out.rolls, [4, 4, 4, 3, 5]);
+    assert.equal(calls, 5, 'one random call per die, as before');
+    const crit = calculateDamage('1D6', true, false, caster, true);
+    assert.deepEqual(crit.rolls, [6, 6, 6, 4, 8]);
+    assert.deepEqual(crit.sides, crit.rolls);
+  });
+
+  test('damage advantage keeps the sizes of the better roll', () => {
+    const roll = rollDiceString('2D4', true);
+    assert.equal(roll.sides.length, roll.rolls.length);
+    assert.deepEqual(roll.sides, [4, 4]);
+  });
+});
+
+describe('battle log rows', () => {
+  test('every row has sides, parallel to its dice', () => {
+    const game = startBattle(gm, ['Reaper', 'Fighter', 'Cleric'], FOES);
+    gm.selectTarget('p0', 'Swordsman');
+    gm.basicAttack('p0', 'Swordsman');
+    const row = last(game).rows[0];
+    assert.ok(row.dice.length > 0);
+    assert.equal(row.sides.length, row.dice.length);
+    assert.ok(matchesSizes(row));
+    game.log.forEach(entry => entry.rows.forEach(r => assert.ok('sides' in r)));
+  });
+
+  test("a rolled heal from an ability carries its dice", () => {
+    const game = startBattle(gm, ['Paladin', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Fighter').currentHP = 5;
+    ability('p0', 'Swordsman');
+    const healed = last(game).rows.find(r => r.target.name === 'Fighter' && r.target.side === 0);
+    assert.equal(healed.outcome, 'heal');
+    assert.ok(healed.dice && healed.dice.length > 0, 'heal row has dice');
+    assert.equal(healed.sides.length, healed.dice.length);
+    assert.ok(matchesSizes(healed));
+  });
+
+  test('Healing Word at the end of the turn shows its D4', () => {
+    const game = startBattle(gm, ['Druid', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Fighter').currentHP = 5;
+    gm.endTurn('p0');
+    const row = last(game).rows[0];
+    assert.equal(last(game).action, 'Healing Word');
+    assert.deepEqual(row.dice, [3]);
+    assert.deepEqual(row.sides, [4]);
+  });
+
+  test('Peace Treaty: every healed hero shows the one roll', () => {
+    const game = startBattle(gm, ['Diplomat', 'Fighter', 'Swordsman'], FOES);
+    game.players.forEach(p => p.team.forEach(h => { h.currentHP = 5; }));
+    gm.selectTarget('p0', 'Swordsman');
+    gm.activateSpecial('p0');
+    const rows = game.log[0].rows;
+    assert.equal(rows.length, 6);
+    rows.forEach(row => {
+      assert.ok(row.dice && row.dice.length > 0);
+      assert.equal(row.sides.length, row.dice.length);
+      assert.ok(matchesSizes(row));
+    });
+  });
+
+  test("Elemental Strike shows one D4 per Totem", () => {
+    const game = startBattle(gm, ['Shaman', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Shaman').statusEffects.totem_count = 3;
+    ability('p0', 'Swordsman');
+    const entry = game.log.find(e => e.action === 'Elemental Strike');
+    const row = entry.rows.find(r => r.dice);
+    assert.deepEqual(row.sides, [4, 4, 4]);
+    assert.deepEqual(row.dice, [3, 3, 3]);
+  });
+
+  test('rows with no dice have no sizes', () => {
+    const game = startBattle(gm, ['Reaper', 'Fighter', 'Swordsman'], FOES);
+    setD20(2);
+    gm.selectTarget('p0', 'Swordsman');
+    gm.basicAttack('p0', 'Swordsman');
+    assert.equal(last(game).rows[0].dice, null);
+    assert.equal(last(game).rows[0].sides, null);
+  });
+});
