@@ -174,6 +174,7 @@ describe('round two: Deflect, Retaliation, Command Beast, who a heal lands on', 
     assert.equal(healed.amount, 4);
     assert.deepEqual(healed.dice, [4]);
     assert.deepEqual(healed.sides, [6]);
+    assert.deepEqual(healed.drainedFrom, { name: 'Swordsman', side: 1, slot: 1 });
     assert.notEqual(healed.dice, hit.dice, 'a copy, not the same array');
 
     // Capped by max HP: the heal row says what it regained, the dice what was rolled
@@ -234,6 +235,45 @@ describe('round two: Deflect, Retaliation, Command Beast, who a heal lands on', 
     hero(game, 0, 'Fighter').currentHP = 5;
     gm.endTurn('p0');
     assert.deepEqual(last(game).rows.map(r => [r.target.name, r.target.side, r.dice]), [['Fighter', 0, [3]]]);
+  });
+});
+
+describe('Sanguine Renewal', () => {
+  const renewal = () => { gm.selectTarget('p0', 'Swordsman'); return gm.useAbility('p0', 1, 'Swordsman'); };
+
+  test("works like Vitality Drain: its D4 on the target, the same die on Blood Hunter's heal", () => {
+    let game = startBattle(gm, ['Blood Hunter', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Blood Hunter').currentHP = 3;
+    renewal();
+    assert.equal(last(game).action, 'Sanguine Renewal');
+    let rows = last(game).rows;
+    const hit = rows.find(r => r.target.name === 'Swordsman');
+    assert.deepEqual([hit.dice, hit.sides], [[3], [4]]);
+    const healed = rows.find(r => r.outcome === 'heal');
+    assert.equal(healed.target.name, 'Blood Hunter');
+    assert.equal(healed.amount, 3);
+    assert.deepEqual([healed.dice, healed.sides], [[3], [4]]);
+    assert.deepEqual(healed.drainedFrom, { name: 'Swordsman', side: 1, slot: 1 });
+
+    // Already at full HP: no heal dice
+    game = startBattle(gm, ['Blood Hunter', 'Fighter', 'Swordsman'], FOES);
+    renewal();
+    assert.ok(!last(game).rows.some(r => r.target.name === 'Blood Hunter' && r.dice));
+
+    // A miss: no heal dice
+    game = startBattle(gm, ['Blood Hunter', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Blood Hunter').currentHP = 3;
+    setD20(2);
+    renewal();
+    rows = last(game).rows;
+    assert.ok(!rows.some(r => r.target.name === 'Blood Hunter' && r.dice));
+  });
+
+  test('other heals carry no drainedFrom', () => {
+    const game = startBattle(gm, ['Paladin', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Fighter').currentHP = 5;
+    ability('p0', 'Swordsman');
+    assert.ok(last(game).rows.every(r => !r.drainedFrom));
   });
 });
 

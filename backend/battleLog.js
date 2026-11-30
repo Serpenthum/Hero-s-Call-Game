@@ -14,6 +14,7 @@
 //     roll: { d20, mod, total, vs, adv, rolls, why, auto }    adv = 'advantage' | 'disadvantage' | null
 //     amount: HP change shown for the row (negative = damage)   parts: [{ label, value }] explains a bonus
 //     dice: the damage or healing dice rolled   sides: each die's size, same order (null when not known)
+//     drainedFrom: { name, side, slot } on a lifesteal heal: the hero whose damage it was (its dice are that damage's)
 //     chips: [{ text, tone }]    tone: 'poison' | 'bad' | 'good' | 'buff' | 'defense'
 //   reaction: { actor, action, text, rows }   a special that answered the action
 //
@@ -302,6 +303,7 @@ function build(game, kind, before, result, meta) {
   const pieces = []; // named things the engine says also happened: { caster, special, target, damage, healing, raw }
   let sharedHeal = null; // one heal roll every healed hero got (Peace Treaty)
   const healDice = {}; // hero name -> { rolls, sides }: the dice an ability healed it with
+  const drains = []; // { casterKey, row }: lifesteal hits; their caster heals for that damage
   const addPieces = (list, when) => (list || []).forEach(p => { if (p && typeof p === 'object') pieces.push({ raw: p, when }); });
 
   if (kind === 'attack') {
@@ -370,6 +372,7 @@ function build(game, kind, before, result, meta) {
           healRoll: healed && healed.rolls, healSides: healed && healed.sides
         };
         const row = rowFromPiece(piece, k, casterKey ? B[casterKey] : null, entry.action);
+        if (r.lifesteal && casterKey && row.dice && row.amount < 0) drains.push({ casterKey, row });
         entry.rows.push(row);
       } else if (r.type === 'attack' && r.attacker) {
         // An ally's basic attack on this hero's order (Diplomat's Declare War)
@@ -658,7 +661,17 @@ function build(game, kind, before, result, meta) {
       delete healDice[A[k].name];
       return { dice: own.rolls, sides: own.sides };
     };
-    const withDice = (row, rolled) => { if (rolled) { row.dice = rolled.dice; row.sides = rolled.sides; } return row; };
+    // A lifesteal heal shows the dice of the damage it drained (copies), and where the life came from
+    const drainedHeal = (k, taken) => {
+      const drain = taken > 0 ? drains.find(d => d.casterKey === k) : null;
+      if (!drain) return null;
+      return { dice: drain.row.dice.slice(), sides: drain.row.sides && drain.row.sides.slice(), from: { ...drain.row.target } };
+    };
+    const withDice = (row, rolled) => {
+      if (rolled) { row.dice = rolled.dice; row.sides = rolled.sides; }
+      if (rolled && rolled.from) row.drainedFrom = rolled.from;
+      return row;
+    };
     ledger.open().forEach(k => {
       const taken = ledger.takeAll(k);
       const already = main.rows.some(row => row.target.side === A[k].side && row.target.slot === A[k].slot && row.amount);
@@ -667,15 +680,11 @@ function build(game, kind, before, result, meta) {
         // The action cost or fed the hero that used it (recoil, lifesteal, Soul Harvest)
         const full = taken > 0 && A[k].hp >= A[k].maxHp && main.rows.some(r => A[key(r.target.side, r.target.slot)].hp <= 0);
         const row = makeRow(k, { outcome: taken > 0 ? 'heal' : 'hit', amount: taken, chips: [{ text: taken > 0 ? (full ? 'healed to full' : 'self heal') : 'recoil', tone: taken > 0 ? 'good' : 'bad' }] });
-        // Vitality Drain heals for the damage it dealt: the Warlock's heal shows the same dice as that damage
-        const drained = main.action === 'Vitality Drain' && taken > 0
-          ? main.rows.find(r => r.dice && r.amount < 0 && !(r.target.side === A[k].side && r.target.slot === A[k].slot))
-          : null;
-        withDice(row, drained ? { dice: drained.dice.slice(), sides: drained.sides && drained.sides.slice() } : healRolledOn(k, taken));
+        withDice(row, drainedHeal(k, taken) || healRolledOn(k, taken));
         attachChips(row, k);
         main.rows.push(row);
       } else {
-        const row = withDice(makeRow(k, { outcome: taken > 0 ? 'heal' : 'hit', amount: taken }), healRolledOn(k, taken));
+        const row = withDice(makeRow(k, { outcome: taken > 0 ? 'heal' : 'hit', amount: taken }), drainedHeal(k, taken) || healRolledOn(k, taken));
         attachChips(row, k);
         main.rows.push(row);
       }

@@ -27,6 +27,7 @@ export interface LogRow {
   amount: number | null; // negative = damage
   dice: number[] | null;
   sides?: number[] | null; // each die's size, same order as dice (missing from servers before 2026-11-30)
+  drainedFrom?: LogHero | null; // a lifesteal heal: the hero whose damage it was (its dice are that damage's)
   parts: Array<{ label: string; value: number }> | null;
   chips: Array<{ text: string; tone: LogTone }>;
   killed: boolean;

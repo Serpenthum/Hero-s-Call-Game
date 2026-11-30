@@ -3378,9 +3378,10 @@ class GameManager {
       logMessage += ` and ${effectTexts.join(' and ')}`;
     }
     
-    // Vitality Drain's damage dice: its lifesteal result is not passed on, so the battle log reads them here
+    // Lifesteal (Vitality Drain, Sanguine Renewal): its result is not passed on, so the battle log reads the damage
+    // dice here, and knows the caster's heal is that damage
     const drained = results.find(r => r.type === 'lifesteal_damage' && r.hit && r.target === target?.name && Array.isArray(r.damageRoll));
-    const drainDice = drained ? { damageRoll: drained.damageRoll, damageSides: drained.damageSides } : {};
+    const drainDice = drained ? { damageRoll: drained.damageRoll, damageSides: drained.damageSides, lifesteal: true } : {};
 
     return {
       type: 'ability_comprehensive',

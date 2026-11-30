@@ -164,15 +164,18 @@ describe('Deflect, Retaliation, Command Beast, heals', () => {
   });
 });
 
-describe('Vitality Drain', () => {
+describe('lifesteal (Vitality Drain, Sanguine Renewal)', () => {
   const warlock = { name: 'Warlock', side: 0, slot: 0 };
-  const drainRows = () => [
+  const drainRows = (marked = true) => [
     row(1, 1, { roll: roll(), outcome: 'hit', amount: -4, dice: [4], sides: [6] }),
-    row(0, 0, { outcome: 'heal', amount: 4, dice: [4], sides: [6], chips: [{ text: 'self heal', tone: 'good' }] }),
+    row(0, 0, {
+      outcome: 'heal', amount: 4, dice: [4], sides: [6], chips: [{ text: 'self heal', tone: 'good' }],
+      drainedFrom: marked ? { name: 'Swordsman', side: 1, slot: 1 } : null,
+    }),
   ];
 
-  it("the Warlock's heal rolls after the hit, in its own group, thrown from the drained target", () => {
-    const groups = rollGroups([entry(drainRows(), { actor: warlock, action: 'Vitality Drain', kind: 'ability' })], PLAYERS);
+  it("the caster's heal rolls after the hit, in its own group, thrown from the drained target", () => {
+    const groups = rollGroups([entry(drainRows(), { actor: warlock, action: 'Sanguine Renewal', kind: 'ability' })], PLAYERS);
     expect(groups.map(g => g.map(s => [s.key, s.from, s.check ? 'check' : '-', s.amount?.kind]))).toEqual([
       [['them:1', 'me:0', 'check', 'damage']],
       [['me:0', 'them:1', '-', 'heal']],
@@ -180,9 +183,17 @@ describe('Vitality Drain', () => {
     expect(groups[1][0].amount).toEqual({ kind: 'heal', dice: [4], sides: [6], total: 4 });
   });
 
-  it('other abilities keep a heal in the same group as the hit', () => {
-    const groups = rollGroups([entry(drainRows(), { actor: warlock, action: 'Divine Smite', kind: 'ability' })], PLAYERS);
+  it('a heal the server does not mark as drained stays in the same group as the hit', () => {
+    const groups = rollGroups([entry(drainRows(false), { actor: warlock, action: 'Divine Smite', kind: 'ability' })], PLAYERS);
     expect(groups.map(g => g.length)).toEqual([2]);
+  });
+
+  it('the drained heal comes before the reactions', () => {
+    const groups = rollGroups([entry(drainRows(), {
+      actor: warlock, action: 'Vitality Drain', kind: 'ability',
+      reactions: [{ actor: { name: 'Warden', side: 1, slot: 1 }, action: 'Retaliation', text: null, rows: [row(0, 0, { outcome: 'hit', amount: -2, dice: [2], sides: [6] })] }],
+    })], PLAYERS);
+    expect(groups.map(g => g[0].amount?.kind)).toEqual(['damage', 'heal', 'damage']);
   });
 });
 

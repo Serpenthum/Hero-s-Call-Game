@@ -1,5 +1,5 @@
 // Battle log entries to the dice the board shows for them (types.ts). Plain logic: no DOM, no timers.
-import { sameHero, type LogEntry, type LogHero, type LogRow } from '../log';
+import type { LogEntry, LogHero, LogRow } from '../log';
 import type { AmountSpec, CheckSpec, DieSides, RollGroup, RollSpec } from './types';
 
 // What the dice need to know about the board: who sits on each side, and (when known) which seats hold a card
@@ -77,15 +77,11 @@ export function rollGroups(entries: LogEntry[], players: DicePlayer[]): RollGrou
   const groups: RollGroup[] = [];
   entries.forEach(entry => {
     const rows = entry.rows || [];
-    // Vitality Drain: the Warlock's heal is the damage it drained, so it rolls after that hit, thrown from the target
-    const drain = entry.action === 'Vitality Drain'
-      ? rows.filter(r => r.outcome === 'heal' && !!entry.actor && sameHero(r.target, entry.actor))
-      : [];
-    groups.push(groupOf(rows.filter(r => !drain.includes(r)), entry.actor, players));
-    if (drain.length) {
-      const drained = rows.find(r => (r.amount ?? 0) < 0 && !drain.includes(r));
-      groups.push(groupOf(drain, drained ? drained.target : entry.actor, players));
-    }
+    // Lifesteal (Vitality Drain, Sanguine Renewal): the heal is the damage drained, so it rolls after that hit,
+    // thrown from the hero it was drained from
+    const drains = rows.filter(r => r.drainedFrom);
+    groups.push(groupOf(rows.filter(r => !r.drainedFrom), entry.actor, players));
+    groups.push(drains.flatMap(r => groupOf([r], r.drainedFrom, players)));
     (entry.reactions || []).forEach(reaction => groups.push(
       groupOf(reaction.rows || [], reaction.actor, players, reaction.action === 'Deflect' ? 'deflect' : null),
     ));
