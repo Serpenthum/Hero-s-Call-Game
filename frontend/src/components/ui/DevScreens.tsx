@@ -101,10 +101,11 @@ const BINDER_FAVOURITES = ['Arcane Archer', 'Barbarian', 'Blood Hunter', 'Monk',
 const DEV_CAREER_PAY = [10, 20, 40, 80, 150];
 const DEV_FEAT_PAY = { hard: 60, very_hard: 120 };
 const devOwned = (hero?: string) => (hero ? { hero, owned: !BINDER_NOT_OWNED.includes(hero) } : {});
-const devCareer = (id: string, text: string, steps: number[], value: number, hero?: string): AchievementView => {
+const devCareer = (id: string, text: string, steps: number[], value: number, hero?: string,
+  pay: number[] = DEV_CAREER_PAY): AchievementView => {
   const paid = steps.filter(s => value >= s).length;
   const done = paid >= steps.length;
-  return { id, text, kind: 'career', steps, value, done, shards: done ? 0 : DEV_CAREER_PAY[paid], ...devOwned(hero) };
+  return { id, text, kind: 'career', steps, value, done, shards: done ? 0 : pay[paid], ...devOwned(hero) };
 };
 const devFeat = (id: string, text: string, kind: 'hard' | 'very_hard', done: boolean, hero?: string): AchievementView =>
   ({ id, text, kind, done, shards: DEV_FEAT_PAY[kind], ...devOwned(hero) });
@@ -120,6 +121,7 @@ function devAchievementBook(): AchievementsView {
     devCareer('g_draft_wins', 'Win Draft battles', [10, 50, 200], 3),
     devCareer('g_survival_wins', 'Win Survival matches', [10, 50, 200], 12),
     devCareer('g_best_survival', 'Best Survival run', [3, 5, 7], 7),
+    devCareer('g_seven_wins', 'Win 7 in a Survival run', [1, 5, 10], 2, undefined, [300, 600, 1000]),
     devCareer('g_one_left', 'Win with one hero left', [5, 25, 100], 9),
     devCareer('g_second', 'Win going second', [10, 50], 28),
     devCareer('g_streak', 'Wins in a row', [3, 5, 10], 4),
