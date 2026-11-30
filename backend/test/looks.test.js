@@ -328,7 +328,7 @@ describe('hero looks storage and shop routes', () => {
     assert.deepEqual(tab[3].progress.map(h => [h.hero, h.value]), [['Paladin', 60]]);
     assert.equal(tab[3].done, false);
     // Legacies are not counted in the steps or shards
-    assert.equal(view.stepsTotal, 176);
+    assert.equal(view.stepsTotal, 179);
   });
 
   test('quitting early counts no legacy', async () => {

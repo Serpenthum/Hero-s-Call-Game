@@ -867,7 +867,7 @@ test('an account with all 41 heroes, 500 coins and level 20 loads unchanged, buy
   assert.equal(res.status, 200);
   assert.equal(pack.coinsSpent, 20);
   assert.equal(pack.newVP, 480);
-  assert.equal(pack.available_heroes.length, 40, 'no hero added or lost');
+  assert.equal(pack.available_heroes.length, 41, 'no hero added or lost');
   if (pack.card.kind === 'repeat') {
     assert.equal(pack.shardsGained, 10);
     assert.equal(pack.shards, 10);
