@@ -26,6 +26,8 @@ const BADGE_NAMES: Record<BadgeKey, string> = {
   healthLink: 'Health Link',
   defenseDown: 'Defense down',
   arcaneMark: 'Arcane mark',
+  hacked: 'Hacked',
+  specialLost: 'Special lost',
 };
 
 interface BadgeTokenProps {

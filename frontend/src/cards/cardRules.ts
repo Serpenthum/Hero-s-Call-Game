@@ -64,10 +64,22 @@ export interface RuleSection {
   label: 'Ability' | 'Special';
   name: string;
   description: string;
+  lost?: true; // Special only: lost to Hacker's System Failure (greyed, struck through, "Lost to System Failure")
 }
 
-/** Every ability and then every special of a hero, as the card prints them. Bomber's special is named Explosion. */
-export function ruleSections(hero: { name: string; Ability?: RuleText[]; Special?: RuleText | RuleText[] }): RuleSection[] {
+/** The line under a special lost to System Failure. */
+export const SPECIAL_LOST_LINE = 'Lost to System Failure';
+
+/**
+ * Every ability and then every special of a hero, as the card prints them. Bomber's special is named Explosion.
+ * A special lost to System Failure (hero.specialLost) is still printed, marked lost.
+ */
+export function ruleSections(hero: {
+  name: string;
+  Ability?: RuleText[];
+  Special?: RuleText | RuleText[];
+  specialLost?: unknown;
+}): RuleSection[] {
   const specials = Array.isArray(hero.Special) ? hero.Special : hero.Special ? [hero.Special] : [];
   return [
     ...(hero.Ability ?? []).map(a => ({ label: 'Ability' as const, name: a.name, description: a.description })),
@@ -75,6 +87,7 @@ export function ruleSections(hero: { name: string; Ability?: RuleText[]; Special
       label: 'Special' as const,
       name: hero.name === 'Bomber' ? 'Explosion' : s.name,
       description: s.description,
+      ...(hero.specialLost ? { lost: true as const } : {}),
     })),
   ];
 }

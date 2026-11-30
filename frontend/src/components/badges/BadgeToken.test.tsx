@@ -128,7 +128,8 @@ describe('BadgeSprite', () => {
   it('holds every drawing a badge can ask for', () => {
     const html = renderToStaticMarkup(<BadgeSprite />);
     const ids = ['i-ashield', 'i-blood', 'i-blows', 'i-bot', 'i-bribe', 'i-defdown', 'i-exposed', 'i-flame', 'i-golem', 'i-hidden', 'i-link',
-      'i-mark', 'i-paw', 'i-poison', 'i-shoe', 'i-silence', 'i-stun', 'i-taunt', 'i-totem1', 'i-totem2', 'i-totem3', 'i-wind'];
+      'i-mark', 'i-paw', 'i-poison', 'i-shoe', 'i-silence', 'i-stun', 'i-taunt', 'i-totem1', 'i-totem2', 'i-totem3', 'i-wind',
+      'i-hack', 'i-nospecial'];
     ids.forEach(id => expect(html).toContain(`<symbol id="${id}"`));
     expect(html).toContain('aria-hidden="true"');
   });

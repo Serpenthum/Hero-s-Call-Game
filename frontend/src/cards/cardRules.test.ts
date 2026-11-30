@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resolveReadMode, pickTextSize, TINY_CARD_MAX_WIDTH, ruleSections, textSizeRange, textFitStages } from './cardRules';
+import { resolveReadMode, pickTextSize, TINY_CARD_MAX_WIDTH, ruleSections, textSizeRange, textFitStages, SPECIAL_LOST_LINE } from './cardRules';
 
 describe('resolveReadMode', () => {
   it('defaults to tap', () => {
@@ -107,5 +107,25 @@ describe('textFitStages', () => {
   });
   it('a floored card tries tighter spacing, then smaller gems, to keep its name clear of the stat rail', () => {
     expect(textFitStages(12)).toEqual([null, 'tight', 'rail']);
+  });
+});
+
+describe('ruleSections: a special lost to System Failure', () => {
+  it('marks the lost special, and only the special', () => {
+    const sections = ruleSections({
+      name: 'Paladin',
+      Ability: [{ name: 'Divine Smite', description: 'Hit' }],
+      Special: [{ name: 'Shield of Faith', description: 'Taunt' }],
+      specialLost: { by: '0-0', special: 'Shield of Faith' },
+    });
+    expect(sections).toEqual([
+      { label: 'Ability', name: 'Divine Smite', description: 'Hit' },
+      { label: 'Special', name: 'Shield of Faith', description: 'Taunt', lost: true },
+    ]);
+    expect(SPECIAL_LOST_LINE).toBe('Lost to System Failure');
+  });
+  it('leaves every section unmarked while the special is on', () => {
+    const sections = ruleSections({ name: 'Paladin', Special: [{ name: 'Shield of Faith', description: 'Taunt' }] });
+    expect(sections[0]).not.toHaveProperty('lost');
   });
 });

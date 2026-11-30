@@ -265,3 +265,68 @@ describe('getBadges', () => {
     expect(getBadges(hero('Fighter', {}, { statusEffects: undefined }))).toEqual([]);
   });
 });
+
+// Hacker (plan Task 10): Hacked from the game's control, No special from hero.specialLost
+describe('getBadges: Hack and System Failure', () => {
+  const control = { by: { side: 0, slot: 0, name: 'Hacker' }, hero: { side: 1, slot: 2, name: 'Paladin' } };
+  const lost = { specialLost: { by: '0-0', special: 'Shield of Faith' } };
+
+  it('Hacked: exact texts, debuff rim, on the controlled hero only (matched by seat)', () => {
+    const paladin = hero('Paladin');
+    expect(only(getBadges(paladin, { control, seat: { side: 1, slot: 2 } }), 'hacked')).toEqual({
+      key: 'hacked', symbol: 'i-hack', rim: 'debuff', short: 'Hacked',
+      full: 'Controlled by Hacker until it has used its actions.',
+    });
+    // The same hero at another seat (a mirror match's other Paladin) is not hacked
+    expect(keys(getBadges(paladin, { control, seat: { side: 0, slot: 2 } }))).not.toContain('hacked');
+    expect(keys(getBadges(paladin, { control }))).not.toContain('hacked');
+  });
+
+  it('no Hacked badge without control', () => {
+    expect(keys(getBadges(hero('Paladin'), { control: null, seat: { side: 1, slot: 2 } }))).not.toContain('hacked');
+    expect(keys(getBadges(hero('Paladin'), { seat: { side: 1, slot: 2 } }))).not.toContain('hacked');
+  });
+
+  it('No special: exact texts, debuff rim, read from hero.specialLost', () => {
+    expect(only(getBadges(hero('Paladin', {}, lost)), 'specialLost')).toEqual({
+      key: 'specialLost', symbol: 'i-nospecial', rim: 'debuff', short: 'No special',
+      full: 'System Failure: this hero lost its special for the rest of the battle.',
+    });
+    expect(keys(getBadges(hero('Paladin')))).not.toContain('specialLost');
+  });
+
+  it('a revived hero (statusEffects cleared, specialLost kept) still has No special (Review Focus 5)', () => {
+    const revived = hero('Paladin', {}, { ...lost, statusEffects: undefined, currentHP: 10 });
+    expect(keys(getBadges(revived))).toEqual(['specialLost']);
+    const fresh = hero('Paladin', {}, { ...lost, currentHP: 10 }); // empty statusEffects after Resurrect
+    expect(keys(getBadges(fresh))).toEqual(['specialLost']);
+  });
+
+  it('a fallen hero shows neither', () => {
+    expect(getBadges(hero('Paladin', {}, { ...lost, currentHP: 0 }), { control, seat: { side: 1, slot: 2 } })).toEqual([]);
+  });
+
+  it('they come last among the debuffs, Hacked first', () => {
+    const b = getBadges(hero('Paladin', { poison: 1, silenced: true }, lost), { control, seat: { side: 1, slot: 2 } });
+    expect(keys(b)).toEqual(['poison', 'silenced', 'hacked', 'specialLost']);
+  });
+
+  it("Turrets drop 'One is given up to block damage.' once Engineer lost Protective Gear", () => {
+    const b = only(getBadges(hero('Engineer', { turret_count: 2 }, { specialLost: { by: '0-0', special: 'Protective Gear' } })), 'turrets');
+    expect(b.full).toBe("2 of 2 Turrets. At the end of Engineer's turn each deals 1D4 damage to a random enemy.");
+  });
+
+  it('the Arcane mark stays when the Archer lost Arcane Arrows (David), and is matched by id', () => {
+    const fighter = hero('Fighter', {}, { id: '0-1' });
+    const archer = hero('Arcane Archer', {}, {
+      currentHP: 14, damagedEnemies: ['Fighter'], damagedEnemyIds: ['0-1'], specialLost: { by: '0-0', special: 'Arcane Arrows' },
+    });
+    expect(keys(getBadges(fighter, { enemies: [archer] }))).toContain('arcaneMark');
+    // Mirror match: the other team's Fighter (id 1-1) has the name but not the mark
+    const otherFighter = hero('Fighter', {}, { id: '1-1' });
+    expect(keys(getBadges(otherFighter, { enemies: [archer] }))).not.toContain('arcaneMark');
+    // A mark made before ids were kept still matches by name
+    const oldArcher = hero('Arcane Archer', {}, { currentHP: 14, damagedEnemies: ['Fighter'] });
+    expect(keys(getBadges(otherFighter, { enemies: [oldArcher] }))).toContain('arcaneMark');
+  });
+});

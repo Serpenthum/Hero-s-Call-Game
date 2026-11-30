@@ -173,3 +173,28 @@ describe('HeroCard badge tokens', () => {
     expect(tokens(root).map(t => t.getAttribute('data-badge'))).toEqual(['tauntComing']);
   });
 });
+
+describe('HeroCard: a special lost to System Failure', () => {
+  beforeEach(() => { stubBrowserApis(); });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+  const paladin: Hero = {
+    name: 'Paladin', HP: 20, Defense: 8, Accuracy: '+2', BasicAttack: '1D6',
+    Ability: [{ name: 'Divine Smite', description: 'Hit', effects: [] }],
+    Special: [{ name: 'Shield of Faith', description: 'Taunt', effects: [] }],
+  };
+
+  it('greys and strikes the special, and says it was lost', () => {
+    const root = render(<HeroCard hero={{ ...paladin, specialLost: { by: '0-0', special: 'Shield of Faith' } }} readable="none" disableHPAnimations />);
+    const special = root.querySelector('.card-special');
+    expect(special?.classList.contains('special-lost')).toBe(true);
+    expect(special?.querySelector('.special-lost-line')?.textContent).toBe('Lost to System Failure');
+    // The ability is untouched
+    expect(root.querySelectorAll('.special-lost')).toHaveLength(1);
+  });
+
+  it('draws the special as before while it is on', () => {
+    const root = render(<HeroCard hero={paladin} readable="none" disableHPAnimations />);
+    expect(root.querySelector('.special-lost, .special-lost-line')).toBeNull();
+  });
+});

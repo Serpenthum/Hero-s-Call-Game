@@ -136,6 +136,10 @@ the mockup. Where the mockup and the earlier audit differ, the mockup wins.
   Med Bot.
 - **Status keywords (owner, 29 November):** Silence / Silenced: can't use abilities. Disarm / Disarmed: can't
   make basic attacks. Stun / Stunned: both, can't attack or use abilities (no hero gives it yet).
+- **Hacker's words (29 November):** Hack is the ability's name, so it has a capital. "Hacked" (badge) and "hacked
+  by Hacker" (log, action bar) mean controlled by Hacker for part of Hacker's turn. "No special" (badge) and "Lost
+  to System Failure" (card) mean the hero lost its special for the rest of the battle. The action bar says "Return
+  control", "(Lost)", "(No one to Focus)" and "(Can't Hack while hacked)".
 - **Stats:** "+1 Defense", "-1 Defense", "+1 Accuracy". Never "+1 to hit". Always "HP", never "health".
 - **How long:** "on its next turn", "until Ranger's next turn", "once per round", "once per game", or "permanently"
   when it outlasts the hero.
@@ -305,7 +309,7 @@ brackets are filled in by the game (the taunting hero, a count).
 
 | Badge | Picture | Rim, number | Short | Full | Shows / goes |
 |---|---|---|---|---|---|
-| Turrets (Engineer) | `i-golem` | buff, count | Turrets 2/2 | 2 of 2 Turrets. At the end of Engineer's turn each deals 1D4 damage to a random enemy. One is given up to block damage. | While Engineer has Turrets. Goes when none are left or Engineer dies. |
+| Turrets (Engineer) | `i-golem` | buff, count | Turrets 2/2 | 2 of 2 Turrets. At the end of Engineer's turn each deals 1D4 damage to a random enemy. One is given up to block damage. | While Engineer has Turrets. Goes when none are left or Engineer dies. Once Engineer has lost Protective Gear to System Failure, the full text drops "One is given up to block damage." (Hacker, 29 November). |
 | Totems (Shaman) | `i-totem1`, `i-totem2`, `i-totem3` (one head per Totem) | buff, no number | Totems 2/3 | 2 of 3 Totems. Elemental Strike adds a Totem, then deals 1D4 damage per Totem. | While Shaman has Totems. Goes when Shaman dies. |
 | Med Bots (Medic) | `i-bot` | buff, count | Med Bots 2/3 | 2 of 3 Med Bots. At the end of Medic's turn, the lowest-HP ally heals for 2D4. | While Medic has Med Bots. Goes when Medic dies. |
 | Beast (Beast Tamer) | `i-paw` | buff | Beast out | The Beast is out. Beast Tamer's attacks have advantage. | While the Beast is summoned. Goes when Beast Tamer dies (fix k). |
@@ -326,7 +330,9 @@ brackets are filled in by the game (the taunting hero, a count).
 | Ride Down | `i-shoe` | debuff | Ride Down | Attacks against this hero have advantage. | Cavalier hits it. Goes when healed to full or Cavalier dies (fixes g, j). |
 | Health Link | `i-link` | debuff | Health Link | The next time Angel takes damage, this hero takes it too. | Health Link hit. Goes once used, or when Angel dies (fix k). |
 | Defense down (Ranger) | `i-defdown` | debuff, "-1" | Defense -1 | Piercing Shot: -1 Defense until Ranger's next turn. | Piercing Shot. Goes at Ranger's next turn or when Ranger dies (fixes d, e). |
-| Arcane mark (Arcane Archer), new | `i-mark` | debuff | Arcane mark | Arcane Archer deals +1D4 to this hero. | On each enemy Arcane Archer has damaged. Hidden while Arcane Archer is dead (accepted by the owner: the bonus can't happen then). |
+| Arcane mark (Arcane Archer), new | `i-mark` | debuff | Arcane mark | Arcane Archer deals +1D4 to this hero. | On each enemy Arcane Archer has damaged. Hidden while Arcane Archer is dead (accepted by the owner: the bonus can't happen then). Stays when Arcane Archer loses Arcane Arrows to System Failure (David, 29 November). Matched by hero id, so a mirror match never marks the other team's hero of the same name. |
+| Hacked (Hacker), new | `i-hack` (placeholder: the `i-stun` drawing until the art is done) | debuff | Hacked | Controlled by Hacker until it has used its actions. | While Hacker controls the hero (`gameState.control`). Goes when control returns. |
+| Special lost (System Failure), new | `i-nospecial` (placeholder: the `i-silence` drawing until the art is done) | debuff | No special | System Failure: this hero lost its special for the rest of the battle. | When Hacker dies and this hero was its killer. Read from `hero.specialLost`, not the statuses, so it stays after a revive. Goes only between battles (a new Survival battle starts clean). Its special is also greyed and struck through on the card, with "Lost to System Failure". |
 | Inspired | none | removed | | | No hero gives it. Remove. |
 
 **Accepted by the owner:** "Turrets", "Med Bots": capital and "HP" per the style; "1 more turn" becomes "2 more turns"
@@ -355,7 +361,8 @@ The website already receives each hero whole, so most of what the badges need is
 |---|---|---|
 | Wind Wall | `statusEffects.windWallAC.bonus` | Yes, on the hero. |
 | Frenzy, Desperate Blows | `conditionalEffects.Frenzy` / `conditionalEffects['Desperate Blows']` | Yes, on the hero. |
-| Arcane mark | Arcane Archer's `damagedEnemies` | Yes, on the Archer. The site marks enemies of that Archer by name. |
+| Arcane mark | Arcane Archer's `damagedEnemies` | Yes, on the Archer. The site marks enemies of that Archer by name. Since Hacker: by id from `damagedEnemyIds` when the server sends it (names only for older marks). |
+| Hacked, Special lost | `gameState.control`; `hero.specialLost` | Yes (Hacker, 29 November). |
 | Taunt coming | `game.pendingTaunts` | **No.** It lives on the game, not on a hero. Add it to the game state (or put a small "taunt coming" mark on the hero; builder's call). Optional field, so the old site keeps working. |
 
 ## Deployment

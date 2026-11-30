@@ -178,6 +178,14 @@ const BadgeSprite: React.FC = () => (
         <path d="M16 2.5v7M16 22.5v7M2.5 16h7M22.5 16h7" stroke="var(--badge-mark)" strokeWidth="2.4" strokeLinecap="round" fill="none"/>
         <circle cx="16" cy="16" r="2.6" fill="var(--card-white)"/>
       </symbol>
+      {/* Hacker's badges. PLACEHOLDERS until plan Task 12 draws them: Hacked borrows the Disarmed/Stunned drawing,
+          No special the Silenced one. Replace each <use> with the real drawing; keep the ids. */}
+      <symbol id="i-hack" viewBox="0 0 32 32">
+        <use href="#i-stun" width="32" height="32"/>
+      </symbol>
+      <symbol id="i-nospecial" viewBox="0 0 32 32">
+        <use href="#i-silence" width="32" height="32"/>
+      </symbol>
     </defs>
   </svg>
 );

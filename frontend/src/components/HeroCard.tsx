@@ -9,7 +9,7 @@ import { cardMotionOff } from '../cards/cardMotion';
 import { getHoloEffects } from '../holoSetting';
 import { type CardLegacy, plaqueText } from '../cards/looks';
 import CardMotes from '../cards/CardMotes';
-import { ReadMode, resolveReadMode, pickTextSize, ruleSections, textSizeRange, textFitStages } from '../cards/cardRules';
+import { ReadMode, resolveReadMode, pickTextSize, ruleSections, textSizeRange, textFitStages, SPECIAL_LOST_LINE } from '../cards/cardRules';
 import { useCardReader } from '../cards/CardReader';
 import { useLongPress } from '../cards/useLongPress';
 import '../styles/HeroCard.css';
@@ -630,17 +630,19 @@ const HeroCard: React.FC<HeroCardProps> = ({
     const observer = new ResizeObserver(fitText);
     observer.observe(card);
     return () => observer.disconnect();
-  }, [hero.Ability, hero.Special, hero.name, minTextPx, tiny]);
+  }, [hero.Ability, hero.Special, hero.name, minTextPx, tiny, hero.specialLost]);
 
   const renderCardDetails = () => (
     <div className="card-details">
       {ruleSections(hero).map((section, index) => (
         <section
           key={`${section.label}-${index}`}
-          className={`card-text-section${section.label === 'Special' ? ' card-special' : ''}`}
+          className={`card-text-section${section.label === 'Special' ? ' card-special' : ''}${section.lost ? ' special-lost' : ''}`}
         >
           <h4><span className="card-type-label">{section.label}:</span> {section.name}</h4>
           <p>{section.description}</p>
+          {/* System Failure took it: the special is greyed and struck through, and says so */}
+          {section.lost && <p className="special-lost-line">{SPECIAL_LOST_LINE}</p>}
         </section>
       ))}
     </div>

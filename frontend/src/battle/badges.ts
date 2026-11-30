@@ -6,7 +6,7 @@ import { isHeroAlive } from '../heroHealth';
 export type BadgeRim = 'buff' | 'debuff' | 'poison';
 export type BadgeKey = 'turrets' | 'totems' | 'medBots' | 'beast' | 'bloodbath' | 'frenzy' | 'desperateBlows'
   | 'hidden' | 'arcaneShield' | 'windWall' | 'poison' | 'taunted' | 'tauntComing' | 'silenced' | 'disarmed' | 'stunned'
-  | 'bribed' | 'guidingBolt' | 'rideDown' | 'healthLink' | 'defenseDown' | 'arcaneMark';
+  | 'bribed' | 'guidingBolt' | 'rideDown' | 'healthLink' | 'defenseDown' | 'arcaneMark' | 'hacked' | 'specialLost';
 export interface Badge {
   key: BadgeKey;
   symbol: string;        // sprite id: 'i-golem', 'i-totem1'..'i-totem3', 'i-bot', ... (spec "Every badge")
@@ -39,16 +39,19 @@ function timed(v: boolean | { active: boolean; duration?: number } | undefined):
 export function getBadges(hero: Hero, ctx: BadgeContext = {}): Badge[] {
   if (!isHeroAlive(hero)) return []; // A fallen hero shows no badges (owner decision 5)
   const se = hero.statusEffects;
-  if (!se) return [];
+  // Hack's badges come from the game state and hero.specialLost, not statusEffects (a revive clears those)
+  if (!se) return hackBadges(hero, ctx);
   const badges: Badge[] = [];
   const enemies = ctx.enemies;
 
   // Buffs
   if (se.turret_count && se.turret_count > 0) {
     const n = clamp(se.turret_count, 2);
+    // An Engineer that lost Protective Gear to System Failure gives no Turret up to block damage
+    const blocks = hero.specialLost ? '' : ' One is given up to block damage.';
     badges.push({
       key: 'turrets', symbol: 'i-golem', rim: 'buff', count: `${n}`, short: `Turrets ${n}/2`,
-      full: `${n} of 2 Turrets. At the end of Engineer's turn each deals 1D4 damage to a random enemy. One is given up to block damage.`,
+      full: `${n} of 2 Turrets. At the end of Engineer's turn each deals 1D4 damage to a random enemy.${blocks}`,
     });
   }
   if (se.totem_count && se.totem_count > 0) {
@@ -197,13 +200,42 @@ export function getBadges(hero: Hero, ctx: BadgeContext = {}): Badge[] {
       full: `Piercing Shot: ${defense} Defense until Ranger's next turn.`,
     });
   }
-  // Hidden while the Archer is dead (owner decision 6); damagedEnemies holds names
-  if (enemies?.some(e => e.name === 'Arcane Archer' && isHeroAlive(e) && e.damagedEnemies?.includes(hero.name))) {
+  // Hidden while the Archer is dead (owner decision 6). The mark stays when the Archer loses Arcane Arrows to
+  // System Failure (David): marks already made keep working.
+  if (enemies?.some(e => e.name === 'Arcane Archer' && isHeroAlive(e) && hasArcaneMark(e, hero))) {
     badges.push({
       key: 'arcaneMark', symbol: 'i-mark', rim: 'debuff', short: 'Arcane mark',
       full: 'Arcane Archer deals +1D4 to this hero.',
     });
   }
 
+  badges.push(...hackBadges(hero, ctx));
+  return badges;
+}
+
+// The Archer's mark, as the server reads it (hasArcaneMark): by hero id when the server keeps ids, so in a mirror
+// match the mark never shows on the other team's hero of the same name; by name for marks made before ids were kept
+function hasArcaneMark(archer: Hero, target: Hero): boolean {
+  if (Array.isArray(archer.damagedEnemyIds) && target.id) return archer.damagedEnemyIds.includes(target.id);
+  return !!archer.damagedEnemies?.includes(target.name);
+}
+
+// Hacker's badges, last among the debuffs: Hacked while Hacker controls the hero (from ctx.control, matched by
+// seat), No special once System Failure took its special (hero.specialLost: it stays after a revive)
+function hackBadges(hero: Hero, ctx: BadgeContext): Badge[] {
+  const badges: Badge[] = [];
+  const control = ctx.control;
+  if (control && ctx.seat && control.hero.side === ctx.seat.side && control.hero.slot === ctx.seat.slot) {
+    badges.push({
+      key: 'hacked', symbol: 'i-hack', rim: 'debuff', short: 'Hacked',
+      full: 'Controlled by Hacker until it has used its actions.',
+    });
+  }
+  if (hero.specialLost) {
+    badges.push({
+      key: 'specialLost', symbol: 'i-nospecial', rim: 'debuff', short: 'No special',
+      full: 'System Failure: this hero lost its special for the rest of the battle.',
+    });
+  }
   return badges;
 }
