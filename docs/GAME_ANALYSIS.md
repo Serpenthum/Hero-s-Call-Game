@@ -12,7 +12,7 @@ Line numbers drift, so look up the function by name if a line looks wrong.
 |---|---|---|
 | Rules engine | [backend/gameManager.js](../backend/gameManager.js) (~8.8k lines, one class) | All game state, draft, battle resolution, modes, rewards |
 | Dice & status helpers | [backend/utils.js](../backend/utils.js) | d20 rolls, damage dice, status application, end-of-turn ticks |
-| Hero data | [backend/heros.json](../backend/heros.json) | 57 heroes (40 enabled, 17 `disabled: true`) |
+| Hero data | [backend/heros.json](../backend/heros.json) | 57 heroes (41 enabled, 16 `disabled: true`) |
 | Server / sockets / REST | [backend/server.js](../backend/server.js) | Socket handlers, turn timer, auto end-turn, tutorial bot, shop API, reward emission |
 | Persistence | [backend/database.js](../backend/database.js) | SQLite: users, player_stats, quests, friends, messages, gauntlet saves; XP/level math |
 | Daily quests | [backend/quests.js](../backend/quests.js) | 3 fixed daily quests |
@@ -123,7 +123,7 @@ Behaviour changes that came with this (worth knowing when tuning):
 
 ---
 
-## 5. Hero roster (40 enabled)
+## 5. Hero roster (41 enabled)
 
 Stats are HP / AC / Accuracy / Basic attack. "Impl" notes how the code actually behaves.
 
@@ -169,8 +169,9 @@ Stats are HP / AC / Accuracy / Basic attack. "Impl" notes how the code actually 
 | Pyromancer | 22 | 6 | +1 | 1D6 | Incinerate 1D6; on kill, 1D6 splash to neighbours (chains) | End of turn: itself + all enemies take one shared 1D4 | The self-burn can kill it. |
 | Medic | 16 | 6 | +1 | 1D4 | Summon med bot (max 3) | End of turn: heal lowest-HP damaged ally 1D4 per bot | Uses raw HP, not %, unlike Druid. |
 | Hoarder | 16 | 6 | +1 | 1D4 | Offer Bribe 1D4 + bribe | Gains the basic attack dice of **any** hero that dies, either side | Late-game scaler. |
+| Hacker | 14 | 4 | +3 | 1D4 | Hack: rolls Accuracy against the Focus's Defense; on a hit Hacker's player controls that enemy hero for the rest of Hacker's action (`game.control`) | System Failure: the hero that kills Hacker loses its special for the rest of the battle (`loseSpecial`) | Enabled 29 November 2026. Design: `docs/superpowers/specs/2026-11-29-hacker-design.md`. Fragile (HP 14, Defense 4): watch it in real matches. |
 
-**Disabled (17):** Bard, Witch Doctor, Pixie, Serpent, Venom, Knight, Hacker, Shadow, Guardian, Phoenix, Blacksmith, Healer, Sniper, Agent, Mime, Gambler, Arcanist. Their JSON exists but much of their engine support is missing or partial. Treat re-enabling any of them as new-hero work.
+**Disabled (16):** Bard, Witch Doctor, Pixie, Serpent, Venom, Knight, Shadow, Guardian, Phoenix, Blacksmith, Healer, Sniper, Agent, Mime, Gambler, Arcanist. Their JSON exists but much of their engine support is missing or partial. Treat re-enabling any of them as new-hero work.
 
 **Starter heroes** (new accounts, and the Gauntlet starter pool): Assassin, Barbarian, Cleric, Druid, Fighter, Monk, Paladin, Ranger, Sorcerer, Wizard ([database.js:1463](../backend/database.js#L1463)).
 
@@ -340,7 +341,7 @@ Because so much is name-keyed, adding a hero means:
 - **Unify damage** (§4) and **key by hero id** (§9.12). These two refactors remove most of the bug classes.
 - **Poison decay** (−1 stack per tick) or a cap, so poison is a pressure tool rather than an inevitability.
 - **Give setup heroes a turn-1 payoff**: e.g. Beast Tamer summons *and* deals 1D4, or Engineer starts with 1 turret.
-- **Late-game VP sink**: cosmetics, card backs, profile icons, hero skins, or a hero mastery track. Currently VP is worthless once all 40 heroes are owned (~150 VP).
+- **Late-game VP sink**: cosmetics, card backs, profile icons, hero skins, or a hero mastery track. Currently VP is worthless once all 41 heroes are owned (~150 VP).
 - **Rotating daily quests** from a pool, using hero, mode and position conditions. The `QUESTS` array is already data-driven.
 - **Seat balance**: log first vs second win rates before tuning First Pick Silence.
 - **Gauntlet**: before un-hiding it, make HP persist, fix reward farming (award only after ≥ 1 battle, or only for trials actually *won*), add a turn timer, and validate saves server-side.
