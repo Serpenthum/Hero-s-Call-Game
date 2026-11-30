@@ -1074,10 +1074,6 @@
   --hero-card-scale: 0.75;
 }
 
-.favorite-hero-display .hero-layout-card {
-  --hero-card-scale: 0.75;
-}
-
 .survival-card-slot.survival-card-placeholder {
   visibility: hidden;
   pointer-events: none;

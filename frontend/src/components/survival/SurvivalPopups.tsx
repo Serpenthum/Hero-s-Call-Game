@@ -77,12 +77,6 @@ export const AbandonPopup: React.FC<AbandonPopupProps> = ({ wins, losses, onAban
   </Panel>
 );
 
-const ordinal = (n: number): string => {
-  const tens = n % 100;
-  if (tens >= 11 && tens <= 13) return `${n}th`;
-  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
-};
-
 interface RunEndPopupProps {
   wins: number;
   losses: number;
@@ -99,7 +93,6 @@ interface RunEndPopupProps {
 export const RunEndPopup: React.FC<RunEndPopupProps> = ({ wins, losses, settlement, packsWaiting, onLobby, onOpenPacks, onNewRun }) => {
   const won = wins >= MAX_WINS;
   const packs = settlement ? settlement.packs.length : PACKS[wins] ?? 0;
-  const perfect = settlement?.perfectRuns ?? 0;
   return (
     <Panel label={won ? 'Run complete' : 'Run over'}>
       {won && <span className="sv-cup"><CupIcon /></span>}
@@ -107,7 +100,7 @@ export const RunEndPopup: React.FC<RunEndPopupProps> = ({ wins, losses, settleme
       <SurvivalTrack wins={wins} losses={losses} />
       <p>
         {won
-          ? `Seven wins!${perfect > 0 ? ` Your ${ordinal(perfect)} perfect run.` : ''}`
+          ? 'Seven wins!'
           : `Your lives ran out after ${wins} ${wins === 1 ? 'win' : 'wins'}.`}
         {settlement?.newBest ? ' New best run.' : ''}
       </p>

@@ -1075,7 +1075,7 @@ test('the first login after go-live credits old progress once', async () => {
   assert.equal((await testDb.database.getCounters(acct.id)).wins, 12);
 });
 
-test('/api/achievements needs a login and answers 22, 41 and 7 entries', async () => {
+test('/api/achievements needs a login and answers 23, 41 and 7 entries', async () => {
   const acct = await account('achView1');
   const other = await account('achView2');
   const get = async (path, token) => {
@@ -1091,10 +1091,10 @@ test('/api/achievements needs a login and answers 22, 41 and 7 entries', async (
   const res = await get('/api/achievements', acct.token);
   assert.equal(res.status, 200);
   assert.equal(res.json.success, true);
-  assert.equal(res.json.tabs.general.length, 22);
+  assert.equal(res.json.tabs.general.length, 23);
   assert.equal(res.json.tabs.heroes.length, 41);
   assert.equal(res.json.tabs.rare.length, 7);
-  assert.equal(res.json.stepsTotal, 179);
+  assert.equal(res.json.stepsTotal, 182);
 });
 
 // ---- Hacker: Return control over the socket, and the activate-special battle event (plan Task 7) ----

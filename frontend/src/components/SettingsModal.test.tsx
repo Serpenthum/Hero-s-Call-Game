@@ -31,18 +31,17 @@ describe('SettingsModal sound', () => {
     expect(root.textContent).toContain('Battle and menu sounds');
   });
 
-  it('labels the effects slider "Effects volume"', () => {
+  it('names its rows, with no separate volume rows', () => {
     const root = render(<SettingsModal onClose={() => {}} />);
-    const labels = Array.from(root.querySelectorAll('.settings-label span')).map(e => e.textContent);
-    expect(labels).toContain('Effects volume');
-    expect(labels).not.toContain('Volume');
+    const labels = Array.from(root.querySelectorAll('.sett-row b')).map(e => e.textContent);
+    expect(labels).toEqual(['Battle animations', 'Auto end turn', 'Holographic shine', 'Sound effects', 'Music', 'Connection']);
   });
 
   it('Music switch toggles heroscall.music', () => {
     const root = render(<SettingsModal onClose={() => {}} />);
     const music = root.querySelector('[aria-label="Music"]') as HTMLButtonElement;
     expect(music.getAttribute('aria-checked')).toBe('true');
-    expect(root.textContent).toContain('Background music in menus and battles');
+    expect(root.textContent).toContain('In menus and battles');
     click(music);
     expect(localStorage.getItem('heroscall.music')).toBe('off');
     expect(music.getAttribute('aria-checked')).toBe('false');
@@ -59,7 +58,8 @@ describe('SettingsModal sound', () => {
     expect(localStorage.getItem('heroscall.musicVolume')).toBe('0.3');
     click(root.querySelector('[aria-label="Music"]'));
     expect(slider.disabled).toBe(true);
-    expect(slider.closest('.settings-row')!.className).toContain('disabled');
+    // The slider shares a row with its switch
+    expect(slider.closest('.sett-row')!.querySelector('[aria-label="Music"]')).not.toBeNull();
   });
 
   it('Credits names VWolfdog', () => {

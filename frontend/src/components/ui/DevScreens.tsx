@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import RequirementModal from '../RequirementModal';
 import SettingsModal from '../SettingsModal';
 import HowToPlayModal from '../HowToPlayModal';
+import ProfileModal from '../ProfileModal';
 import RewardsDisplay from '../RewardsDisplay';
 import PackOpening from '../packs/PackOpening';
 import type { PackCardKind, PackResult } from '../packs/packTypes';
@@ -101,10 +102,11 @@ const BINDER_FAVOURITES = ['Arcane Archer', 'Barbarian', 'Blood Hunter', 'Monk',
 const DEV_CAREER_PAY = [10, 20, 40, 80, 150];
 const DEV_FEAT_PAY = { hard: 60, very_hard: 120 };
 const devOwned = (hero?: string) => (hero ? { hero, owned: !BINDER_NOT_OWNED.includes(hero) } : {});
-const devCareer = (id: string, text: string, steps: number[], value: number, hero?: string): AchievementView => {
+const devCareer = (id: string, text: string, steps: number[], value: number, hero?: string,
+  pay: number[] = DEV_CAREER_PAY): AchievementView => {
   const paid = steps.filter(s => value >= s).length;
   const done = paid >= steps.length;
-  return { id, text, kind: 'career', steps, value, done, shards: done ? 0 : DEV_CAREER_PAY[paid], ...devOwned(hero) };
+  return { id, text, kind: 'career', steps, value, done, shards: done ? 0 : pay[paid], ...devOwned(hero) };
 };
 const devFeat = (id: string, text: string, kind: 'hard' | 'very_hard', done: boolean, hero?: string): AchievementView =>
   ({ id, text, kind, done, shards: DEV_FEAT_PAY[kind], ...devOwned(hero) });
@@ -120,6 +122,7 @@ function devAchievementBook(): AchievementsView {
     devCareer('g_draft_wins', 'Win Draft battles', [10, 50, 200], 3),
     devCareer('g_survival_wins', 'Win Survival matches', [10, 50, 200], 12),
     devCareer('g_best_survival', 'Best Survival run', [3, 5, 7], 7),
+    devCareer('g_seven_wins', 'Win 7 in a Survival run', [1, 5, 10], 2, undefined, [300, 600, 1000]),
     devCareer('g_one_left', 'Win with one hero left', [5, 25, 100], 9),
     devCareer('g_second', 'Win going second', [10, 50], 28),
     devCareer('g_streak', 'Wins in a row', [3, 5, 10], 4),
@@ -592,8 +595,8 @@ const DevSurvival: React.FC<{ query: string }> = ({ query }) => {
         ({ wins, losses, usedHeroes: others.slice(0, used), isActive: paid, paid, run: 4 });
       const holo = (name: string): SurvivalPackCard =>
         ({ name, kind: 'holo_upgrade', holo: true, hero: heroes.find(h => h.name === name) ?? null });
-      const settled = (wins: number, won: number, packs: SurvivalPackCard[], perfectRuns: number, newBest: boolean): SurvivalSettlement =>
-        ({ wins, coins: won, packs, shards: 0, newBalance: coins + won, bestRun: Math.max(wins, 5), perfectRuns, newBest });
+      const settled = (wins: number, won: number, packs: SurvivalPackCard[], newBest: boolean): SurvivalSettlement =>
+        ({ wins, coins: won, packs, shards: 0, newBalance: coins + won, bestRun: Math.max(wins, 5), newBest });
       const xp = (xpGained: number, leveledUp = false): SurvivalBattleXP =>
         leveledUp ? { xpGained, newXP: 5, newLevel: 6, leveledUp } : { xpGained, newXP: 40 + xpGained, newLevel: 5, leveledUp };
       const now = run(3, 1);
@@ -609,12 +612,12 @@ const DevSurvival: React.FC<{ query: string }> = ({ query }) => {
         packs = [holo('Druid'), holo('Monk')];
         const before = run(6, 1);
         const after = { ...before, wins: 7, paid: false, isActive: false, usedHeroes: [...before.usedHeroes, ...DEV_SURVIVAL_TEAM] };
-        result = { type: 'win', before, after, xp: xp(10), runEnded: true, settlement: settled(7, 80, packs, 1, true) };
+        result = { type: 'win', before, after, xp: xp(10), runEnded: true, settlement: settled(7, 80, packs, true) };
       } else if (kind === 'run6') {
         packs = [holo('Druid')];
-        result = { type: 'loss', before: run(6, 2), after: run(6, 3, 18, false), xp: xp(5), runEnded: true, settlement: settled(6, 60, packs, 0, true) };
+        result = { type: 'loss', before: run(6, 2), after: run(6, 3, 18, false), xp: xp(5), runEnded: true, settlement: settled(6, 60, packs, true) };
       } else if (kind === 'runlost') {
-        result = { type: 'loss', before: run(3, 2), after: run(3, 3, 9, false), xp: xp(5), runEnded: true, settlement: settled(3, 20, [], 0, false) };
+        result = { type: 'loss', before: run(3, 2), after: run(3, 3, 9, false), xp: xp(5), runEnded: true, settlement: settled(3, 20, [], false) };
       }
       setRunState(kind === 'start' ? run(0, 0, 0, false) : result ? result.after : now);
       setPending(result);
@@ -669,6 +672,104 @@ const DevSurvival: React.FC<{ query: string }> = ({ query }) => {
     <div style={{ width: frame.w, height: frame.h, overflow: 'hidden', position: 'relative', '--app-height': `${frame.h}px` } as React.CSSProperties}>
       {table}
     </div>
+  );
+};
+
+// A window in a fixed 1280x720 (vp=pc) or 640x360 (vp=ph) box, as the Survival table's; without vp it fills the
+// browser. The transform makes the box hold the window's fixed overlay, so the overlay fills the box, not the page.
+const DevFrame: React.FC<{ vp: string | null; children: React.ReactNode }> = ({ vp, children }) => {
+  const frame = DEV_SURVIVAL_VP[vp ?? ''];
+  if (!frame) return <>{children}</>;
+  return (
+    <div style={{ width: frame.w, height: frame.h, overflow: 'hidden', position: 'relative', transform: 'translateZ(0)', '--app-height': `${frame.h}px` } as React.CSSProperties}>
+      {children}
+    </div>
+  );
+};
+
+// The profile window with canned replies, so it can be looked at without signing in:
+// /#screens/profile?case=full&name=long&vp=ph and /#screens/picture?owned=12&vp=pc (the picture chooser open)
+// case: full (128 wins, level 14, the default), new (all zero, nothing played), one (one win, with Monk) or offline
+// (the achievements book answers 404, so the Collection counts are unknown). name=long: a 20-character username.
+// owned: 12, 33 (the default), 40 or all of the enabled heroes (41). The book's Own heroes count is that number, with
+// 12 holographics and 3 Enchanted (fewer if fewer are owned). The picture is Sorcerer. vp: pc or ph, as above.
+const DEV_PROFILE_USAGE: Record<string, Record<string, number>> = {
+  full: { Monk: 86, Reaper: 71, Ranger: 64, Paladin: 48, Ninja: 37, Druid: 25, Wizard: 14, Ace: 6 },
+  new: {},
+  one: { Monk: 1 },
+};
+// Owned first: the picture and the most played heroes, then the rest in the file's order
+const DEV_PROFILE_FIRST = ['Sorcerer', 'Monk', 'Reaper', 'Ranger', 'Paladin', 'Ninja', 'Druid', 'Wizard', 'Ace'];
+
+const DevProfile: React.FC<{ query: string; chooser?: boolean }> = ({ query, chooser = false }) => {
+  const params = new URLSearchParams(query);
+  const kind = params.get('case') ?? 'full';
+  const ownedMode = params.get('owned') ?? '33';
+  const [heroes, setHeroes] = useState<Hero[] | null>(null);
+  const [owned, setOwned] = useState<string[]>([]);
+
+  useEffect(() => {
+    const realFetch = window.fetch;
+    const reply = (body: unknown, status = 200) =>
+      Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+    const full = kind !== 'new' && kind !== 'one';
+    const stats = {
+      id: 1, user_id: 1,
+      level: full ? 14 : 1,
+      xp: full ? 340 : 0,
+      total_wins: full ? 128 : kind === 'one' ? 1 : 0,
+      total_losses: full ? 97 : 0,
+      favorite_hero: full || kind === 'one' ? 'Monk' : null,
+      hero_usage_count: DEV_PROFILE_USAGE[full ? 'full' : kind],
+      highest_survival_run: full ? 5 : 0,
+      profile_icon: 'Sorcerer',
+    };
+    import('../../../../backend/heros.json').then(file => {
+      const list = (file.default as unknown as Hero[]).filter(h => !h.disabled);
+      const names = list.map(h => h.name);
+      const ordered = [...DEV_PROFILE_FIRST.filter(n => names.includes(n)), ...names.filter(n => !DEV_PROFILE_FIRST.includes(n))];
+      const count = ownedMode === 'all' ? names.length : Number(ownedMode) || 33;
+      const ownedNames = ordered.slice(0, count);
+      // The book as the binder's dev screen has it, with Collection counts that agree with the owned list
+      const counts: Record<string, number> = {
+        g_heroes: ownedNames.length, g_holo: Math.min(12, ownedNames.length), g_enchanted: Math.min(3, ownedNames.length),
+      };
+      const book = devAchievementBook();
+      const general = book.tabs.general.map(a => (a.id in counts && a.steps
+        ? devCareer(a.id, a.text, a.steps, counts[a.id]) : a));
+      if (!general.some(a => a.id === 'g_enchanted')) general.push(devCareer('g_enchanted', 'Own Enchanted cards', [1, 3, 10], counts.g_enchanted));
+      window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url.includes('/api/heroes')) return reply(list);
+        if (url.includes('/api/player-stats/1')) return reply({ success: true, stats });
+        if (url.includes('/api/achievements')) {
+          return kind === 'offline' ? reply({ error: 'Not found' }, 404) : reply({ success: true, ...book, tabs: { ...book.tabs, general } });
+        }
+        if (url.includes('/api/update-profile-icon')) return reply({ success: true });
+        return realFetch(input, init);
+      };
+      setOwned(ownedNames);
+      setHeroes(list);
+    }).catch(() => undefined);
+    return () => { window.fetch = realFetch; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (!heroes) return null;
+  const user = {
+    id: 1,
+    username: params.get('name') === 'long' ? 'Thunderclapperoo1234' : 'Dev',
+    victory_points: 120, survival_wins: 0, survival_losses: 0, survival_used_heroes: [],
+    available_heroes: owned,
+  };
+  return (
+    <DevFrame vp={params.get('vp')}>
+      <ProfileModal
+        user={user} allHeroes={heroes} isOpen onClose={() => undefined}
+        onIconChange={() => undefined} onOpenHowToPlay={() => undefined} onOpenSettings={() => undefined}
+        startWithChooser={chooser}
+      />
+    </DevFrame>
   );
 };
 
@@ -763,10 +864,24 @@ const DevScreens: React.FC = () => {
       return <DevBattleEnd query={query} />;
     case 'requirement':
       return <RequirementModal isOpen onClose={noop} message="You need at least 21 heroes to play Survival Mode." currentCount={12} requiredCount={21} type="heroes" />;
+    // The profile window and its picture chooser: /#screens/profile?case=full|new|one|offline&name=long&vp=pc|ph
+    // and /#screens/picture?owned=12|33|40|all&vp=pc|ph (see DevProfile)
+    case 'profile':
+      return <DevProfile query={query} />;
+    case 'picture':
+      return <DevProfile query={query} chooser />;
+    // /#screens/settings?vp=pc|ph
     case 'settings':
-      return <SettingsModal onClose={noop} />;
-    case 'how-to-play':
-      return <HowToPlayModal onClose={noop} />;
+      return <DevFrame vp={new URLSearchParams(query).get('vp')}><SettingsModal onClose={noop} /></DevFrame>;
+    // /#screens/how-to-play?vp=pc|ph&page=1|2 (page: the phone page to open on)
+    case 'how-to-play': {
+      const params = new URLSearchParams(query);
+      return (
+        <DevFrame vp={params.get('vp')}>
+          <HowToPlayModal onClose={noop} initialPage={Number(params.get('page') ?? 1)} />
+        </DevFrame>
+      );
+    }
     case 'pack-opening':
       return packScreen(['new', 'repeat', 'new']);
     case 'pack-opening-holo':
@@ -804,7 +919,7 @@ const DevScreens: React.FC = () => {
     case 'tutorial':
       return <TutorialOverlay step={{ key: 'dev', text: 'This is your Binder. Every hero you own lives here.', showNext: true, nextLabel: 'Got it', anchor: 'center' }} onNext={noop} />;
     default:
-      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, survival, hack, tutorial</div>;
+      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, profile, picture, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, survival, hack, tutorial</div>;
   }
 };
 

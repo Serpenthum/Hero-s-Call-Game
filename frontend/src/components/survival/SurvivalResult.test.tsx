@@ -23,7 +23,7 @@ const runState = (over: Partial<SurvivalRunState> = {}): SurvivalRunState =>
   ({ wins: 0, losses: 0, usedHeroes: [], isActive: true, paid: true, run: 3, ...over });
 const XP = { xpGained: 10, newXP: 105, newLevel: 7, leveledUp: false };
 const settlement = (over: Partial<SurvivalSettlement> = {}): SurvivalSettlement =>
-  ({ wins: 7, coins: 80, packs: [], shards: 0, newBalance: 144, bestRun: 7, perfectRuns: 4, newBest: false, ...over });
+  ({ wins: 7, coins: 80, packs: [], shards: 0, newBalance: 144, bestRun: 7, newBest: false, ...over });
 const holoCard = (name: string): SurvivalPackCard => ({ name, kind: 'holo_upgrade', holo: true, hero: hero(name) });
 
 const win = (over: Partial<Result> = {}): Result => ({
@@ -428,7 +428,7 @@ describe('SurvivalTable after a battle', () => {
     const result = loss(3, {
       after: runState({ wins: 3, losses: 3, paid: false }),
       runEnded: true,
-      settlement: settlement({ wins: 3, coins: 20, perfectRuns: 0 }),
+      settlement: settlement({ wins: 3, coins: 20 }),
     });
     const root = await show({ state: result.after, pending: result });
     tick(RESULT_MS.done);

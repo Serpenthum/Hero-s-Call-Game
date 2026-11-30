@@ -339,13 +339,13 @@ const stepRunners = {
         // Close the shop, Profile, Settings, the switch, back out, open the shop again
         await page.click('.shop-close');
         await page.click('.lobby-portrait');
-        await page.click('.profile-tool-btn[aria-label="Settings"]');
-        const sw = page.locator('.settings-switch[aria-label="Show holographic effects"]');
+        await page.click('.profile-window .gw-tool:has-text("Settings")');
+        const sw = page.locator('.settings-window [aria-label="Holographic shine"]');
         if ((await sw.getAttribute('aria-checked')) === 'true') await sw.click();
         const now = await sw.getAttribute('aria-checked');
         if (now !== 'false') results.push({ size: size.join('x'), label: 'holo-off', findings: ['the Settings switch did not turn off'], facts: {} });
-        await page.click('.settings-modal .game-close-btn'); // back to Profile
-        await page.click('.profile-modal .profile-close-btn');
+        await page.click('.settings-window .game-close-btn'); // back to Profile
+        await page.click('.profile-window .game-close-btn');
         await page.click('.shop-tile');
         await page.waitForSelector('.shop-sale-grid, .shop-empty');
       }

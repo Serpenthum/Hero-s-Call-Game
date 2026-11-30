@@ -1,554 +1,829 @@
-/* Profile Modal Styles */
-.profile-modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: color-mix(in srgb, var(--felt-deep) 80%, transparent);
-  backdrop-filter: blur(5px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  animation: fadeIn 0.3s ease-out;
+/* The profile window (ProfileModal.tsx), inside the shared frame (GameWindow.css).
+   Computer: three columns (who, record and collection, most played). Sideways phone: two (who, everything else). */
+
+.profile-window {
+  --gw-w: 1100px;
+  --gw-h: 640px;
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.profile-modal {
-  background: linear-gradient(135deg, var(--walnut) 0%, var(--walnut) 50%, var(--walnut) 100%);
-  border: 2px solid var(--brass-hi);
-  border-radius: 20px;
-  width: min(94vw, 980px);
-  height: min(720px, 94dvh);
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  box-shadow: 
-    0 0 50px color-mix(in srgb, var(--felt-deep) 30%, transparent),
-    inset 0 0 50px color-mix(in srgb, var(--felt-deep) 10%, transparent);
-  animation: slideIn 0.4s ease-out;
-  position: relative;
-}
-
-@keyframes slideIn {
-  from {
-    transform: scale(0.9) translateY(-50px);
-    opacity: 0;
-  }
-  to {
-    transform: scale(1) translateY(0);
-    opacity: 1;
-  }
-}
-
-.profile-header {
-  flex-shrink: 0;
-  padding: clamp(8px, 1.6dvh, 20px) 30px;
-  border-bottom: 1px solid color-mix(in srgb, var(--brass) 30%, transparent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-}
-.profile-header h2 {
-  color: var(--brass-hi);
-  font-family: var(--font-ui);
-  font-size: 1.8rem;
-  margin: 0;
-  text-shadow: 0 0 10px color-mix(in srgb, var(--felt-deep) 50%, transparent);
-}
-
-.profile-close-btn {
-  position: absolute;
-  right: 30px;
-  top: calc(50% - 18px);
-}
-
-.profile-header-tools {
-  position: absolute;
-  left: 30px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  gap: 8px;
-}
-
-.profile-tool-btn {
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--brass) 40%, transparent);
-  background: color-mix(in srgb, var(--brass) 12%, transparent);
-  color: var(--brass-hi);
-  font-family: var(--font-ui);
-  font-size: 1.15rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.profile-tool-btn svg {
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  display: block;
-}
-
-.profile-tool-btn:hover {
-  background: color-mix(in srgb, var(--brass) 28%, transparent);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--felt-deep) 40%, transparent);
-}
-
-.profile-loading {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 60px 20px;
+.prof-wait {
+  margin: auto;
+  padding: 0 24px;
+  font-family: var(--font-label);
+  font-style: italic;
+  font-size: 17px;
   color: var(--bone-dim);
+  text-align: center;
 }
 
-.loading-spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid color-mix(in srgb, var(--brass) 30%, transparent);
-  border-top: 3px solid var(--brass-hi);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-  margin-bottom: 20px;
-}
-
-@keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-/* Left column: identity + stats. Right column: favorite hero, full height. */
-.profile-main {
+.prof {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: clamp(12px, 2.5vw, 30px);
-  padding: clamp(10px, 2dvh, 25px) clamp(12px, 2.5vw, 25px);
+  grid-template-columns: 270px 1fr 290px;
+  gap: 30px;
+  padding: 26px 30px;
 }
 
-.profile-left {
+/* Words only the computer layout has room for */
+.prof-pc {
+  display: inline;
+}
+
+.prof-label {
+  margin: 0 0 10px;
+  font-family: var(--font-label);
+  font-weight: 400;
+  font-size: 17px;
+  line-height: 1.45;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--brass-hi);
+  text-shadow: none;
+}
+
+/* ---- who: picture, name, title room, level ---- */
+.prof-who {
+  --who-w: 270px;
+  --name-size: 42px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: clamp(10px, 2dvh, 22px);
+  text-align: center;
 }
 
-.profile-identity {
-  display: flex;
-  gap: clamp(12px, 2vw, 24px);
-  align-items: center;
-  padding-bottom: clamp(10px, 2dvh, 20px);
-  border-bottom: 1px solid color-mix(in srgb, var(--brass) 20%, transparent);
-}
-
-.profile-icon-section {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: clamp(6px, 1.2dvh, 12px);
-  flex-shrink: 0;
-}
-
-.profile-icon-container {
-  width: clamp(64px, 15dvh, 110px);
-  height: clamp(64px, 15dvh, 110px);
-  border-radius: 50%;
-  border: 3px solid var(--brass-hi);
-  overflow: hidden;
-  box-shadow: 0 0 20px color-mix(in srgb, var(--felt-deep) 40%, transparent);
+.prof-pic {
   position: relative;
+  flex: none;
+  display: block;
+  width: 220px;
+  height: 220px;
+  padding: 0;
+  border: 3px solid var(--brass-hi);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--leather);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--card-black) 50%, transparent);
+  color: var(--bone);
+  transition: border-color var(--dur) var(--ease);
 }
 
-.profile-icon {
+.prof-pic img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.change-icon-btn {
-  background: linear-gradient(135deg, var(--brass-hi) 0%, var(--brass) 100%);
-  border: none;
+.prof-pic-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  background: color-mix(in srgb, var(--felt-deep) 78%, transparent);
   color: var(--bone);
-  padding: clamp(4px, 0.8dvh, 8px) clamp(10px, 1.4vw, 16px);
-  border-radius: 15px;
-  font-size: clamp(0.7rem, 1.5dvh, 0.9rem);
-  cursor: pointer;
-  transition: all 0.3s ease;
-  font-family: var(--font-ui);
+  font: 700 15px / 1 var(--font-ui);
+  transition: background var(--dur) var(--ease);
+}
+
+.prof-pic-strip svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--brass-hi);
+}
+
+/* The site-wide button:hover lift (index.css) would move the picture; it only lights up */
+.prof-pic:hover {
+  transform: none;
+  border-color: var(--fav-gold);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--card-black) 50%, transparent);
+}
+
+.prof-pic:hover .prof-pic-strip {
+  background: color-mix(in srgb, var(--felt-deep) 92%, transparent);
+}
+
+.prof-pic:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 3px;
+}
+
+/* One line. A long name gets a smaller size (the column's width shared out over its letters), then an ellipsis. */
+.prof-name {
+  max-width: 100%;
+  margin-top: 16px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: min(var(--name-size), calc(var(--who-w) * 2.25 / var(--name-len, 10)));
+  line-height: 1;
+  /* room for the tails of g, p and y, which the one-line clip would cut */
+  padding-bottom: 0.12em;
+  color: var(--bone);
+}
+
+/* The title's room: kept, never drawn */
+.prof-title-room {
+  flex: none;
+  visibility: hidden;
+  width: 100%;
+  height: 39px;
+  margin-top: 10px;
+}
+
+.prof-level {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: auto;
+}
+
+.prof-medal {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 2px solid var(--brass-hi);
+  background: radial-gradient(circle at 35% 30%, var(--leather-hi), var(--walnut));
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 28px;
+  line-height: 1;
+  color: var(--brass-hi);
+}
+
+.prof-level-bar {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
+.prof-level-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--bone-dim);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.change-icon-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 5px 15px color-mix(in srgb, var(--felt-deep) 40%, transparent);
+.prof-track {
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--card-black) 40%, transparent);
 }
 
-.profile-info {
-  flex: 1;
+.prof-track i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--brass), var(--brass-hi));
+}
+
+/* ---- middle: record, collection, season room ---- */
+.prof-mid {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 
-.level-section {
-  display: flex;
-  flex-direction: column;
-  gap: clamp(4px, 1dvh, 10px);
-}
-
-.level-display {
-  display: flex;
-  align-items: baseline;
+.prof-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
   gap: 10px;
 }
 
-.level-label {
-  color: var(--bone-dim);
-  font-size: clamp(0.8rem, 1.8dvh, 1rem);
-}
-
-.level-number {
-  color: var(--accent-orange);
-  font-family: var(--font-ui);
-  font-size: clamp(1.3rem, 3.6dvh, 2rem);
-  font-weight: bold;
-  text-shadow: 0 0 10px color-mix(in srgb, var(--felt-deep) 50%, transparent);
-}
-
-/* Slimmer XP bar than the lobby header version */
-.profile-info .xp-bar-container {
+.prof-tile {
   min-width: 0;
-  max-width: 260px;
-  gap: 4px;
-}
-
-.profile-info .xp-bar {
-  height: clamp(14px, 2.4dvh, 18px);
-  border-width: 1px;
-}
-
-.profile-info .xp-text {
-  font-size: clamp(0.55rem, 1.2dvh, 0.7rem);
-  gap: 2px;
-}
-
-.profile-info .next-level-info,
-.profile-info .max-level-info {
-  font-size: 0.65rem;
-}
-
-.profile-stats {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.profile-stats h4,
-.favorite-hero-section h4 {
-  flex-shrink: 0;
-  color: var(--brass-hi);
-  font-family: var(--font-ui);
-  font-size: clamp(1rem, 2.4dvh, 1.4rem);
-  margin: 0 0 clamp(6px, 1.4dvh, 16px) 0;
-  text-shadow: 0 0 5px color-mix(in srgb, var(--felt-deep) 50%, transparent);
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: clamp(8px, 1.8dvh, 18px);
-  flex: 1;
-  min-height: 0;
-}
-
-.profile-stats .stat-item {
-  background: color-mix(in srgb, var(--walnut) 60%, transparent);
-  border: 2px solid var(--brass);
-  border-radius: 15px;
-  padding: 6px 10px;
-  min-height: 0;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-}
-
-.profile-stats .stat-label {
-  display: block;
-  color: color-mix(in srgb, var(--bone) 90%, transparent);
-  font-size: clamp(0.6rem, 1.8dvh, 0.9rem);
-  margin-bottom: clamp(4px, 1.4dvh, 14px);
-  font-weight: 400;
-  text-align: center;
-  text-transform: none;
-  letter-spacing: 1px;
-  font-family: var(--font-ui);
-}
-
-.profile-stats .stat-value {
-  display: block;
-  color: var(--bone);
-  font-family: var(--font-ui);
-  font-size: clamp(1.1rem, 4.6dvh, 2.4rem);
-  font-weight: bold;
-  text-shadow: 0 0 15px color-mix(in srgb, var(--felt-deep) 30%, transparent);
-  text-align: center;
-  background: linear-gradient(180deg, var(--bone) 0%, var(--brass) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--felt-deep) 50%, transparent));
-}
-
-.favorite-hero-section {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.favorite-hero-display {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: clamp(4px, 1dvh, 12px);
-  text-align: center;
-}
-
-/* The card takes all the room it can get and scales down to fit */
-.favorite-hero-display .responsive-card-viewport {
-  width: 100%;
-}
-
-.favorite-hero-section .favorite-hero-display .hero-layout-card {
-  --hero-card-scale: var(--grid-card-scale);
-  --hero-card-height-scale: var(--grid-card-scale);
-}
-
-.favorite-hero-stats {
-  flex-shrink: 0;
-  color: var(--bone-dim);
-  font-size: clamp(0.75rem, 1.7dvh, 1rem);
-}
-
-.favorite-hero-stats p {
-  margin: 0;
-}
-
-.no-favorite-hero {
-  background: color-mix(in srgb, var(--brass-hi) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--brass-hi) 30%, transparent);
+  padding: 12px 10px 10px;
   border-radius: 10px;
-  padding: 20px;
+  background: var(--leather);
+  border: 1px solid color-mix(in srgb, var(--brass) 30%, transparent);
   text-align: center;
+}
+
+.prof-tile b {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 36px;
+  line-height: 1;
+  color: var(--bone);
+  font-variant-numeric: tabular-nums;
+}
+
+.prof-tile > span {
+  display: block;
+  margin-top: 5px;
+  font-size: 14px;
+  line-height: 1.15;
   color: var(--bone-dim);
 }
-/* Icon Selector Overlay */
-.icon-selector-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: color-mix(in srgb, var(--felt-deep) 90%, transparent);
+
+.prof-dots {
   display: flex;
-  align-items: center;
   justify-content: center;
-  border-radius: 20px;
-  z-index: 10;
+  gap: 3px;
+  margin-top: 6px;
 }
 
-.icon-selector {
-  --icon-size: clamp(44px, min(13dvh, 9vw), 110px);
-  background: linear-gradient(135deg, var(--walnut) 0%, var(--walnut) 100%);
-  border: 2px solid var(--brass-hi);
-  border-radius: 15px;
-  padding: clamp(10px, 2.5dvh, 30px) clamp(10px, 2.5vw, 30px);
-  width: 96%;
-  max-width: 900px;
-  max-height: calc(100% - 20px);
-  height: calc(100% - 20px);
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-}
-
-.icon-selector-header {
-  flex-shrink: 0;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: clamp(8px, 2dvh, 25px);
-  padding-bottom: clamp(6px, 1.5dvh, 15px);
-  border-bottom: 1px solid color-mix(in srgb, var(--brass) 30%, transparent);
-}
-
-.icon-selector-header h3 {
-  color: var(--brass-hi);
-  font-family: var(--font-ui);
-  font-size: clamp(0.9rem, 2.4dvh, 1.17rem);
-  margin: 0;
-  text-shadow: 0 0 5px color-mix(in srgb, var(--felt-deep) 50%, transparent);
-}
-
-/* Icons shrink with the window; the grid only scrolls when they can't all fit */
-.available-icons {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(var(--icon-size) + 24px), 1fr));
-  gap: 8px;
-  padding: 4px;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--brass) 50%, transparent) transparent;
-}
-
-.icon-option {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 6px 4px;
-  border: 2px solid transparent;
-  border-radius: 15px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  background: color-mix(in srgb, var(--brass) 5%, transparent);
-}
-
-.icon-option:hover {
-  border-color: var(--brass-hi);
-  background: color-mix(in srgb, var(--brass) 10%, transparent);
-  transform: translateY(-5px);
-}
-
-.icon-option.selected {
-  border-color: var(--accent-orange);
-  background: color-mix(in srgb, var(--brass-hi) 10%, transparent);
-  box-shadow: 0 0 20px color-mix(in srgb, var(--felt-deep) 40%, transparent);
-}
-
-.icon-option.selected .icon-option-image {
-  border-color: var(--accent-orange);
-  box-shadow: 0 0 20px color-mix(in srgb, var(--felt-deep) 50%, transparent);
-}
-
-.icon-option-image {
-  position: relative;
-  width: var(--icon-size);
-  height: var(--icon-size);
+.prof-dots i {
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  overflow: hidden;
-  margin-bottom: 6px;
-  border: 3px solid color-mix(in srgb, var(--brass) 30%, transparent);
-  box-shadow: 0 0 15px color-mix(in srgb, var(--felt-deep) 20%, transparent);
+  background: color-mix(in srgb, var(--card-black) 45%, transparent);
+  border: 1px solid var(--brass-dim);
 }
 
-.icon-option-image img {
+.prof-dots i.on {
+  background: var(--brass-hi);
+  border-color: var(--brass-hi);
+}
+
+.prof-label-coll {
+  margin-top: 24px;
+}
+
+.prof-coll {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.prof-row {
+  display: grid;
+  grid-template-columns: 130px 1fr 78px;
+  align-items: center;
+  gap: 12px;
+  font-size: 17px;
+  line-height: 1.45;
+}
+
+.prof-row .prof-track {
+  margin: 0;
+}
+
+.prof-row em {
+  font-style: normal;
+  color: var(--bone-dim);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.prof-row-achievements .prof-track i {
+  background: var(--verdigris);
+}
+
+/* The "This season" box's room: kept, never drawn */
+.prof-season-room {
+  flex: none;
+  visibility: hidden;
+  height: 100px;
+  margin-top: auto;
+}
+
+/* ---- most played ---- */
+.prof-most {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.prof-most-none {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+  color: var(--bone-dim);
+}
+
+.prof-most-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prof-mp {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--leather);
+  border: 1px solid color-mix(in srgb, var(--brass) 30%, transparent);
+}
+
+.prof-mp-pic {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: 9px;
+  border: 2px solid var(--brass);
+  overflow: hidden;
+  background: var(--walnut);
+}
+
+.prof-mp-pic img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.icon-option-name {
-  color: var(--bone-dim);
-  font-size: clamp(0.5rem, calc(var(--icon-size) * 0.15), 0.9rem);
-  line-height: 1.2;
-  max-width: 100%;
-  white-space: nowrap;
+.prof-mp-text {
+  min-width: 0;
+}
+
+.prof-mp-text b {
+  display: block;
   overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 21px;
+  line-height: 1.05;
+  color: var(--bone);
+}
+
+.prof-used {
+  display: block;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--bone-dim);
+  white-space: nowrap;
+}
+
+/* The most played hero of all: a large card */
+.prof-mp-top {
+  flex-direction: column;
+  gap: 0;
+  padding: 14px;
+  border-radius: 12px;
   text-align: center;
-  font-family: var(--font-ui);
 }
 
-.icon-option.selected .icon-option-name {
-  color: var(--accent-orange);
+.prof-mp-top .prof-mp-pic {
+  width: 150px;
+  height: 150px;
+  border-radius: 12px;
+  border-color: var(--fav-gold);
 }
 
-/* Tiny icons: names live in the tooltip instead */
-.available-icons.no-names .icon-option-name {
-  display: none;
+.prof-mp-top .prof-mp-text {
+  max-width: 100%;
 }
 
-.available-icons.no-names .icon-option-image {
-  margin-bottom: 0;
+.prof-mp-top .prof-mp-text b {
+  margin-top: 8px;
+  font-size: 26px;
+  line-height: 1;
+  padding-bottom: 0.1em;
 }
 
-/* Heroes the player doesn't own yet */
-.icon-option.locked {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.icon-option.locked:hover {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--brass) 5%, transparent);
-  transform: none;
-}
-
-.icon-option.locked .icon-option-image img {
-  filter: grayscale(1) brightness(0.45);
-}
-
-.icon-lock {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: calc(var(--icon-size) * 0.4);
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--felt-deep) 80%, transparent));
-}
-
-@media (max-width: 560px) {
-  .profile-modal {
-    width: 98vw;
+/* A short computer window (a small laptop): the large picture gives up some height so nothing is cut */
+@media (min-height: 501px) and (max-height: 600px) {
+  .prof {
+    padding-block: 16px;
   }
 
-  .profile-identity {
-    flex-direction: column;
-    text-align: center;
+  .prof-mp-top .prof-mp-pic {
+    width: 104px;
+    height: 104px;
+  }
+
+  .prof-season-room {
+    height: 0;
   }
 }
-/* Sideways phone: text at 12px or more, 40px tap targets */
+
+/* ---- sideways phone ---- */
 @media (max-height: 500px) {
-  .profile-header { padding: var(--space-1) var(--space-4); }
-  .profile-header-tools { left: var(--space-4); }
-  .profile-close-btn { right: var(--space-4); top: calc(50% - 20px); }
-  .profile-tool-btn { width: 40px; height: 40px; }
-  .change-icon-btn { min-height: 40px; font-size: 12px; }
-  .level-label { font-size: 12px; }
-  .profile-info .xp-bar { height: 18px; }
-  .profile-info .xp-text { font-size: 12px; }
-  .profile-stats .stat-label { font-size: 12px; letter-spacing: 0; margin-bottom: var(--space-1); }
-  .favorite-hero-stats { font-size: 12px; }
-  .icon-selector-header h3 { font-size: var(--text-lg); }
+  .prof {
+    grid-template-columns: 138px 1fr;
+    grid-template-rows: auto auto auto 1fr;
+    gap: 9px 14px;
+    padding: 10px 14px;
+  }
+
+  .prof-pc {
+    display: none;
+  }
+
+  .prof-label {
+    margin-bottom: 5px;
+    font-size: 11.5px;
+  }
+
+  .prof-who {
+    --who-w: 138px;
+    --name-size: 23px;
+    grid-column: 1;
+    grid-row: 1 / -1;
+  }
+
+  .prof-pic {
+    width: 112px;
+    height: 112px;
+    border-width: 2px;
+    border-radius: 10px;
+  }
+
+  .prof-pic-strip {
+    height: 22px;
+    gap: 4px;
+    font-size: 11.5px;
+  }
+
+  .prof-pic-strip svg {
+    width: 10px;
+    height: 10px;
+  }
+
+  .prof-name {
+    margin-top: 7px;
+  }
+
+  .prof-title-room {
+    height: 24px;
+    margin-top: 5px;
+  }
+
+  .prof-level {
+    gap: 7px;
+  }
+
+  .prof-medal {
+    width: 34px;
+    height: 34px;
+    font-size: 17px;
+  }
+
+  .prof-level-text {
+    gap: 4px;
+    font-size: 11px;
+  }
+
+  .prof-track {
+    height: 6px;
+    margin-top: 3px;
+  }
+
+  /* The middle column's parts sit straight in the right-hand column, with Most played between them */
+  .prof-mid {
+    display: contents;
+  }
+
+  .prof-label-record,
+  .prof-label-coll {
+    display: none;
+  }
+
+  .prof-tiles {
+    grid-column: 2;
+    grid-row: 1;
+    gap: 6px;
+  }
+
+  .prof-tile {
+    padding: 6px 4px 5px;
+    border-radius: 7px;
+  }
+
+  .prof-tile b {
+    font-size: 21px;
+  }
+
+  .prof-tile > span {
+    margin-top: 2px;
+    font-size: 11px;
+  }
+
+  .prof-dots {
+    gap: 2px;
+    margin-top: 3px;
+  }
+
+  .prof-dots i {
+    width: 5px;
+    height: 5px;
+  }
+
+  .prof-most {
+    grid-column: 2;
+    grid-row: 2;
+    display: block;
+  }
+
+  .prof-most-none {
+    font-size: 12px;
+  }
+
+  .prof-most-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .prof-mp,
+  .prof-mp-top {
+    flex-direction: row;
+    gap: 7px;
+    padding: 5px 6px;
+    border-radius: 7px;
+    text-align: left;
+  }
+
+  .prof-mp-pic,
+  .prof-mp-top .prof-mp-pic {
+    width: 40px;
+    height: 40px;
+    border-radius: 6px;
+  }
+
+  .prof-mp-text b,
+  .prof-mp-top .prof-mp-text b {
+    margin-top: 0;
+    padding-bottom: 0;
+    font-size: 15px;
+    line-height: 1.05;
+  }
+
+  .prof-used {
+    font-size: 11px;
+  }
+
+  /* The collection as one line of chips: "Heroes 33 of 41", "Holographics 12" */
+  .prof-coll {
+    grid-column: 2;
+    grid-row: 3;
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .prof-row {
+    flex: auto;
+    display: block;
+    padding: 5px;
+    border-radius: 7px;
+    background: var(--leather);
+    border: 1px solid color-mix(in srgb, var(--brass) 30%, transparent);
+    font-size: 12px;
+    color: var(--bone-dim);
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .prof-row .prof-track {
+    display: none;
+  }
+
+  .prof-row em {
+    margin-left: 0.3em;
+    font-weight: 700;
+    color: var(--bone);
+  }
+
+  .prof-row-holo .prof-of,
+  .prof-row-enchanted .prof-of {
+    display: none;
+  }
+
+  .prof-season-room {
+    grid-column: 2;
+    grid-row: 4;
+    align-self: end;
+    height: 33px;
+    margin-top: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prof-pic,
+  .prof-pic-strip {
+    transition: none;
+  }
+}
+
+/* ---- the picture chooser (profile/PictureChooser.tsx): a window of its own over the profile ----
+   The squares never shrink; PictureChooser counts how many fit in .pic-grid and pages the rest.
+   Its cell sizes (92 / 56px squares, the gaps, one line of name) are repeated in PictureChooser.tsx. */
+.picture-window {
+  --gw-w: 960px;
+  --gw-h: 620px;
+}
+
+/* Room at the sides for the page arrows, whether or not there are any */
+.pic-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 14px 54px 0;
+  --pg-arrow-y: 7px;
+}
+
+.pic-grid {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--pic-cols, 8), 1fr);
+  gap: 14px 12px;
+  align-content: center;
+}
+
+.pic-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--bone-dim);
+  font: 400 15px / 1.2 var(--font-ui);
+}
+
+.pic-square {
+  position: relative;
+  flex: none;
+  width: 92px;
+  height: 92px;
+  border-radius: 12px;
+  border: 2px solid var(--brass-dim);
+  overflow: hidden;
+  background: var(--leather);
+  transition: border-color var(--dur) var(--ease);
+}
+
+.pic-square img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pic-name {
+  white-space: nowrap;
+}
+
+/* The site-wide button:hover lift (index.css) would make the picture jump; its border brightens instead */
+.pic-choice:hover,
+.pic-choice:active {
+  transform: none;
+  box-shadow: none;
+}
+
+.pic-choice:hover {
+  color: var(--bone);
+}
+
+.pic-choice:hover .pic-square {
+  border-color: var(--brass-hi);
+}
+
+.pic-choice:focus-visible {
+  outline: none;
+}
+
+.pic-choice:focus-visible .pic-square {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+/* The picture in use: gold ring, glow, tick, gold name */
+.pic-choice--current,
+.pic-choice--current:hover {
+  color: var(--fav-gold);
+  font-weight: 700;
+}
+
+.pic-choice--current .pic-square,
+.pic-choice--current:hover .pic-square {
+  border: 3px solid var(--fav-gold);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--fav-gold) 25%, transparent),
+    0 0 18px color-mix(in srgb, var(--fav-gold) 35%, transparent);
+}
+
+.pic-choice--saving .pic-square {
+  border-color: var(--fav-gold);
+}
+
+.pic-tick {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--fav-gold);
+  display: grid;
+  place-items: center;
+  color: var(--mode-ink);
+}
+
+.pic-tick svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pic-dots-room {
+  flex: none;
+  height: 18px;
+}
+
+.pic-foot {
+  flex: none;
+  margin: 0;
+  padding: 6px 26px 14px;
+  text-align: center;
+  font-family: var(--font-label);
+  font-style: italic;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--bone-dim);
+}
+
+@media (max-height: 500px) {
+  .pic-stage {
+    padding: 6px 38px 0;
+    --pg-arrow-y: 3px;
+  }
+
+  .pic-grid {
+    gap: 8px;
+  }
+
+  .pic-choice {
+    gap: 3px;
+    font-size: 11.5px;
+  }
+
+  .pic-square {
+    width: 56px;
+    height: 56px;
+    border-radius: 9px;
+  }
+
+  .pic-choice--current .pic-square,
+  .pic-choice--current:hover .pic-square {
+    border-width: 2px;
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--fav-gold) 25%, transparent),
+      0 0 10px color-mix(in srgb, var(--fav-gold) 35%, transparent);
+  }
+
+  .pic-tick {
+    right: 2px;
+    top: 2px;
+    width: 15px;
+    height: 15px;
+  }
+
+  .pic-tick svg {
+    width: 9px;
+    height: 9px;
+  }
+
+  .pic-dots-room {
+    height: 15px;
+  }
+
+  .pic-dots-room .pg-dots {
+    padding: 4px 0;
+  }
+
+  .pic-foot {
+    padding: 1px 12px 6px;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pic-square {
+    transition: none;
+  }
 }

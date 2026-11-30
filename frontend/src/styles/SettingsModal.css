@@ -1,188 +1,355 @@
-/* Settings modal. Carved from GameLobby.css unchanged; restyled in phase 4. */
+/* Settings (SettingsModal.tsx), drawn inside the shared window frame (GameWindow).
+   Computer: the Battle and Sound groups side by side, the credits strip along the bottom, nothing scrolls.
+   Sideways phone: the groups stack and the whole body scrolls, credits with it. */
 
-/* Settings modal */
-.settings-modal {
-  max-width: 520px;
+.settings-window {
+  --gw-w: 940px;
+  --gw-h: 480px;
 }
 
-.settings-content {
+/* The window's body. It only ever scrolls when the screen is too short for it. */
+.sett {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 20px 30px 26px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--brass-dim) transparent;
 }
 
-.settings-row {
+.sett-groups {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: start;
+  gap: 6px 34px;
+  padding: 22px 30px 10px;
+}
+
+.sett-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sett-lab {
+  margin: 0 0 10px;
+  font-family: var(--font-label);
+  font-weight: 400;
+  font-size: 17px;
+  line-height: 1.45;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--brass-hi);
+  text-shadow: none;
+}
+
+/* One setting: its name and a small line on the left, its control on the right */
+.sett-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  padding: 14px 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--bone) 8%, transparent);
+  gap: 14px;
+  min-height: 56px;
+  padding: 8px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--bone) 9%, transparent);
 }
 
-.settings-row:last-child {
-  border-bottom: none;
+.sett-row:last-child {
+  border-bottom: 0;
 }
 
-.settings-row.disabled {
-  opacity: 0.45;
+.sett-text {
+  min-width: 0;
 }
 
-.settings-label {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.sett-text b {
+  display: block;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.45;
   color: var(--bone);
-  font-weight: 600;
 }
 
-.settings-label small {
+.sett-text small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.2;
   color: var(--bone-dim);
-  font-weight: 400;
-  font-size: 0.8rem;
 }
 
-.settings-segmented {
+/* Off / Fast / Normal */
+.sett-seg {
+  flex: none;
   display: flex;
-  padding: 3px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--felt-deep) 35%, transparent);
+  overflow: hidden;
+  border: 1px solid var(--brass-dim);
+  border-radius: 9px;
 }
 
-.settings-segmented button {
-  border: none;
-  border-radius: 999px;
-  padding: 6px 14px;
-  font-size: 0.85rem;
-  color: var(--bone-dim);
+.sett-seg button {
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 0;
   background: transparent;
-  cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease;
+  color: var(--bone-dim);
+  font: 700 15px / 1.45 var(--font-ui);
+  box-shadow: none;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
-.settings-segmented button.active {
-  background: var(--brass);
+.sett-seg button.on {
+  background: var(--brass-hi);
+  color: var(--mode-ink);
+}
+
+/* The site-wide button:hover lift (index.css) would nudge the row; these only brighten */
+.sett-seg button:hover,
+.sett-seg button:active {
+  transform: none;
+  box-shadow: none;
+}
+
+.sett-seg button:not(.on):hover {
+  background: color-mix(in srgb, var(--bone) 8%, transparent);
   color: var(--bone);
 }
 
-.settings-switch {
+.sett-seg button:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: -3px;
+}
+
+/* On / off switch */
+.sett-switch {
   position: relative;
-  flex-shrink: 0;
-  width: 46px;
-  height: 26px;
-  border: none;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--bone) 20%, transparent);
-  cursor: pointer;
-  transition: background 0.2s ease;
+  flex: none;
+  width: 50px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--brass-dim);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--card-black) 45%, transparent);
+  box-shadow: none;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 
-.settings-switch.on {
-  background: var(--verdigris);
-}
-
-.settings-switch-knob {
+.sett-switch::after {
+  content: "";
   position: absolute;
   top: 3px;
   left: 3px;
   width: 20px;
   height: 20px;
   border-radius: 50%;
+  background: var(--bone-dim);
+  transition: left var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.sett-switch.on {
+  background: var(--verdigris);
+  border-color: var(--verdigris);
+}
+
+.sett-switch.on::after {
+  left: 25px;
   background: var(--bone);
-  transition: transform 0.2s ease;
 }
 
-.settings-switch.on .settings-switch-knob {
-  transform: translateX(20px);
+.sett-switch:hover,
+.sett-switch:active {
+  transform: none;
+  box-shadow: none;
 }
 
-.settings-ping {
-  flex-shrink: 0;
-  padding: 5px 14px;
-  border-radius: 999px;
-  font-family: var(--font-ui);
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--bone-dim);
-  background: color-mix(in srgb, var(--felt-deep) 35%, transparent);
+.sett-switch:not(.on):hover {
+  border-color: var(--brass);
 }
 
-.settings-ping.good { color: var(--verdigris); }
+.sett-switch:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
 
-.settings-ping.ok { color: var(--brass-hi); }
+/* A volume slider and its switch on one line */
+.sett-vol {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 
-.settings-ping.bad { color: var(--ember-hi); }
-
-.settings-slider {
+/* A real range input. The box is taller than the 8px track it draws, so it is easy to grab.
+   --sett-fill (set inline) is how far along the track is filled. */
+.sett-slider {
   -webkit-appearance: none;
   appearance: none;
-  width: 190px;
-  height: 6px;
-  border-radius: 999px;
-  outline: none;
+  flex: none;
+  width: 120px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   cursor: pointer;
 }
 
-.settings-slider:disabled {
-  cursor: not-allowed;
+.sett-slider::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg,
+    var(--verdigris) var(--sett-fill, 0%),
+    color-mix(in srgb, var(--bone) 15%, transparent) var(--sett-fill, 0%));
 }
 
-.settings-slider::-webkit-slider-thumb {
+.sett-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 18px;
   height: 18px;
+  margin-top: -5px;
+  border: 0;
   border-radius: 50%;
   background: var(--bone);
-  border: 2px solid var(--verdigris);
 }
 
-.settings-slider::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
+.sett-slider::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bone) 15%, transparent);
+}
+
+.sett-slider::-moz-range-progress {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--verdigris);
+}
+
+.sett-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
   border-radius: 50%;
   background: var(--bone);
-  border: 2px solid var(--verdigris);
 }
 
-/* The settings list scrolls inside the frame when the screen is too short for it */
-.settings-content {
-  min-height: 0;
-  overflow-y: auto;
+.sett-slider:focus {
+  border: 0;
+  box-shadow: none;
+  outline: none;
 }
 
-/* Small print at the bottom: who made the music and sounds */
-.settings-credits {
-  padding-top: 12px;
+.sett-slider:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+/* Its switch is off: the slider is greyed and cannot be moved */
+.sett-slider:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* The ping reading. Fast is green, some delay brass, slow or no answer red. */
+.sett-ping {
+  flex: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--bone-dim);
-  font-size: 0.75rem;
-  line-height: 1.4;
 }
 
-.settings-credits h4 {
-  margin: 0 0 4px;
-  color: var(--bone);
-  font-size: 0.8rem;
-  font-weight: 600;
+.sett-ping.good { color: var(--verdigris); }
+
+.sett-ping.ok { color: var(--brass-hi); }
+
+.sett-ping.bad { color: var(--ember-hi); }
+
+/* Who made the music and sounds */
+.sett-cred {
+  flex: none;
+  margin: 0 30px 18px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--card-black) 25%, transparent);
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--bone-dim);
 }
 
-.settings-credits p {
-  margin: 0 0 4px;
+.sett-cred b {
+  margin-right: 8px;
+  font-family: var(--font-label);
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--brass-hi);
 }
 
-/* Sideways phone: tighter rows, text at 12px or more, 40px tap targets */
+/* Sideways phone: one column that scrolls; every control keeps a tap target of 40px or more */
 @media (max-height: 500px) {
-  .settings-content { padding: var(--space-1) var(--space-5) var(--space-3); gap: 0; }
-  .settings-row { padding: var(--space-1) 0; min-height: 48px; }
-  .settings-label small { font-size: 12px; }
-  .settings-credits, .settings-credits h4 { font-size: 12px; }
-  .settings-ping { font-size: 12px; }
-  .settings-segmented button { min-height: 40px; padding: 0 var(--space-4); font-size: 12px; }
-  /* The switch keeps its look; an invisible margin around it makes a 40px tap target */
-  .settings-switch::before { content: ''; position: absolute; inset: -7px -4px; }
-  /* The slider track stays 6px; the transparent padding above and below takes the taps.
-     !important: the inline background shorthand (the fill level) resets background-clip. */
-  .settings-slider { height: 40px; padding: 17px 0; background-clip: content-box !important; border: 0; }
-  .settings-slider:focus { box-shadow: none; }
-  .settings-slider:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
+  .sett-groups {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 10px 18px 8px;
+  }
+
+  .sett-lab {
+    margin-bottom: 2px;
+    font-size: 13px;
+  }
+
+  .sett-row {
+    min-height: 50px;
+    padding: 5px 0;
+  }
+
+  .sett-text b {
+    font-size: 16px;
+    line-height: 1.3;
+  }
+
+  .sett-text small {
+    font-size: 13px;
+  }
+
+  .sett-seg button {
+    min-height: 40px;
+    padding: 0 16px;
+    font-size: 14px;
+  }
+
+  /* The switch keeps its look; an invisible margin round it takes the taps */
+  .sett-switch::before {
+    content: "";
+    position: absolute;
+    inset: -8px -5px;
+  }
+
+  .sett-vol {
+    gap: 14px;
+  }
+
+  .sett-slider {
+    height: 40px;
+  }
+
+  .sett-ping {
+    font-size: 15px;
+  }
+
+  .sett-cred {
+    margin: 0 18px 12px;
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sett-seg button,
+  .sett-switch,
+  .sett-switch::after {
+    transition: none;
+  }
 }

@@ -557,7 +557,7 @@ function achievementReveal(a, stepIndex, shards, shardsBefore) {
     achievementId: a.id,
     tab: a.tab,
     text: a.text,
-    strength: career ? 'normal' : a.kind,
+    strength: career ? (a.strength || 'normal') : a.kind,
     step: career ? stepIndex + 1 : null,
     stepTarget: career ? a.steps[stepIndex] : null,
     shards,

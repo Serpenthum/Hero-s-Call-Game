@@ -8677,12 +8677,13 @@ class GameManager {
   /**
    * Settles a finished Survival run once: SURVIVAL_PRIZE[wins] coins, SURVIVAL_PACKS[wins] special packs (each a
    * holographic the player lacks, the second never the first's hero, or 200 shards when none is left), the best
-   * run, the perfect-run counter, the run's progress, the unseen pack openings, and clears the paid flag.
+   * run, the perfect-run counter (it feeds the 7-win achievement only), the run's progress, the unseen pack
+   * openings, and clears the paid flag.
    * The caller holds the Survival lock. Never throws: a payout problem must not break the run reset.
-   * Resolves { wins, coins, packs, shards, newBalance, bestRun, perfectRuns, newBest }.
+   * Resolves { wins, coins, packs, shards, newBalance, bestRun, newBest }.
    */
   async settleSurvivalRun(playerId, wins) {
-    const settlement = { wins, coins: 0, packs: [], shards: 0, newBalance: null, bestRun: 0, perfectRuns: 0, newBest: false };
+    const settlement = { wins, coins: 0, packs: [], shards: 0, newBalance: null, bestRun: 0, newBest: false };
     const userId = this.userSessions.get(playerId);
     if (!userId || !this.database) return settlement;
     const database = this.database;
@@ -8745,9 +8746,6 @@ class GameManager {
       });
     }
     if (wins >= 7) await step('perfect run', () => database.addCounters(userId, { perfect_runs: 1 }));
-    await step('perfect runs', async () => {
-      settlement.perfectRuns = (await database.getCounters(userId)).perfect_runs || 0;
-    });
     // "Best Survival run" and the weekly Survival quest
     if (wins > 0 && this.progress) await step('run progress', () => this.progress.recordSurvivalRun(userId, wins));
 

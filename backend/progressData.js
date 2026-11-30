@@ -39,14 +39,18 @@ function questReward(scope) {
 }
 
 // unit: a word after a step's target where the text alone doesn't say what it counts ("Best Survival run: 5 wins").
-const general = (id, text, steps, measure, unit = null) =>
-  ({ id, tab: 'general', text, kind: 'career', steps, measure, ...(unit && { unit }) });
+// shards: one per step, in place of CAREER_SHARDS; strength: the reveal's kicker ('normal' unless set).
+const general = (id, text, steps, measure, unit = null, { shards, strength } = {}) =>
+  ({ id, tab: 'general', text, kind: 'career', steps, measure, ...(unit && { unit }),
+    ...(shards && { shards }), ...(strength && { strength }) });
 
 const GENERAL = [
   general('g_wins', 'Win battles', [10, 50, 200, 1000], 'wins'),
   general('g_draft_wins', 'Win Draft battles', [10, 50, 200], 'draft_wins'),
   general('g_survival_wins', 'Win Survival matches', [10, 50, 200], 'survival_wins'),
   general('g_best_survival', 'Best Survival run', [3, 5, 7], 'best_survival', 'wins'),
+  general('g_seven_wins', 'Win 7 in a Survival run', [1, 5, 10], 'perfect_runs', null,
+    { shards: [300, 600, 1000], strength: 'hard' }),
   general('g_one_left', 'Win with one hero left', [5, 25, 100], 'win_one_left'),
   general('g_second', 'Win going second', [10, 50], 'win_second'),
   general('g_streak', 'Wins in a row', [3, 5, 10], 'best_streak'),
@@ -137,7 +141,7 @@ const LIVE_MEASURES = ['won_heroes', 'heroes_owned', 'holo_owned', 'level', 'leg
 
 // Shards for one career step (stepIndex 0 to 4) or for a feat.
 function achievementShards(a, stepIndex) {
-  return a.kind === 'career' ? CAREER_SHARDS[stepIndex] : FEAT_SHARDS[a.kind];
+  return a.kind === 'career' ? (a.shards || CAREER_SHARDS)[stepIndex] : FEAT_SHARDS[a.kind];
 }
 
 module.exports = { DAILY_QUESTS, WEEKLY_QUESTS, questReward, ACHIEVEMENTS, LIVE_MEASURES, achievementShards };
