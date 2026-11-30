@@ -281,3 +281,48 @@ describe('a real battle', () => {
     }
   });
 });
+
+
+// ---- Hacker (plan Task 8): what a hero did under control is credited to Hacker's side, and to no hero of its own ----
+describe('Hacker: credit for a controlled hero', () => {
+  const { heroTally } = require('../tallyHeroes');
+  const { tallyLegacy } = require('../looks');
+  const H = hero(0, 0, 'Hacker');
+  const DR = hero(1, 0, 'Dragon Rider'); // stolen by H
+  const FOE = hero(1, 1, 'Foe');
+  const teams = [
+    [{ name: 'Hacker', hp: 10, maxHp: 14 }, { name: 'Ally', hp: 10, maxHp: 20 }, { name: 'Ally 2', hp: 10, maxHp: 20 }],
+    [{ name: 'Dragon Rider', hp: 10, maxHp: 22 }, { name: 'Foe', hp: 0, maxHp: 20 }, { name: 'Foe 2', hp: 10, maxHp: 20 }]
+  ];
+  const hackEntry = entry({ actor: H, action: 'Hack', kind: 'ability', rows: [row(DR, 'hit', null)], actionId: 1 });
+  const breath = { ...entry({ actor: DR, action: 'Fire Breath', kind: 'ability', rows: [row(FOE, 'hit', -6, killed)], actionId: 2 }), controlledBy: H };
+  const input = { log: [hackEntry, breath], teams, winnerSide: null, fullWin: false, turnsTaken: [5, 5] };
+
+  test("damage, defeats and abilities go to Hacker's side, none to the stolen hero's", () => {
+    const [mine, theirs] = tallyBattle(input);
+    assert.equal(mine.counters.damage, 6);
+    assert.equal(mine.counters.defeats, 1);
+    assert.equal(mine.counters.abilities, 2, 'Hack plus the controlled ability');
+    assert.equal(theirs.counters.damage, 0);
+    assert.equal(theirs.counters.defeats, 0);
+    assert.equal(theirs.counters.abilities, 0);
+  });
+
+  test("the stolen hero's career gets nothing; Hacker's counts the defeat", () => {
+    assert.equal(heroTally(input, 1).counters['hero:Dragon Rider'] || 0, 0);
+    assert.equal(heroTally(input, 0).counters['hero:Hacker'], 1);
+    const [mine] = tallyBattle(input);
+    assert.equal(mine.counters['hero:Hacker'], 1);
+  });
+
+  test("Hacker's own basic-attack kill is not a hacked defeat", () => {
+    const own = entry({ actor: H, action: 'Attack', kind: 'attack', rows: [row(FOE, 'hit', -4, killed)], actionId: 3 });
+    assert.equal(heroTally({ ...input, log: [own] }, 0).counters['hero:Hacker'] || 0, 0);
+  });
+
+  test("the stolen hero's legacy gets nothing", () => {
+    const [mine, theirs] = tallyLegacy(input);
+    assert.equal(theirs['Dragon Rider'].defeats, 0);
+    assert.equal(mine.Hacker.defeats, 0);
+  });
+});

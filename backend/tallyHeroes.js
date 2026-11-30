@@ -16,13 +16,14 @@ const sum = (list, f) => list.reduce((n, x) => n + f(x), 0);
 const hasChip = (row, text) => (row.chips || []).some(c => c && c.text === text);
 
 // Everything that did something, in log order: each entry, then its reactions. An effect entry (a Poison tick,
-// an unexplained HP change) is left out: its actor is the hero it happened to, not the one who did it.
+// an unexplained HP change) is left out: its actor is the hero it happened to, not the one who did it. So is what a
+// hero did while Hacker controlled it (controlledBy): it counts for no achievement of that hero (only Hacker's).
 function holders(log) {
   const out = [];
   log.forEach(entry => {
     if (!entry) return;
-    if (entry.kind !== 'effect') out.push({ entry, holder: entry });
-    (entry.reactions || []).forEach(r => { if (r) out.push({ entry, holder: r }); });
+    if (entry.kind !== 'effect' && !entry.controlledBy) out.push({ entry, holder: entry });
+    (entry.reactions || []).forEach(r => { if (r && !r.controlledBy) out.push({ entry, holder: r }); });
   });
   return out;
 }
@@ -131,8 +132,8 @@ const HERO_RULES = {
     return r.total >= r.vs && r.total - bless.value < r.vs;
   }).length),
 
-  // Allies' attacks ordered by this Diplomat's Declare War
-  Diplomat: career((ctx, p) => sum(ctx.log.filter(e => e && e.action === 'Attack' && at(e.orderedBy, p)), e => damageOn(rowsOf(e), p))),
+  // Allies' attacks ordered by this Diplomat's Declare War (not while Hacker controlled it)
+  Diplomat: career((ctx, p) => sum(ctx.log.filter(e => e && !e.controlledBy && e.action === 'Attack' && at(e.orderedBy, p)), e => damageOn(rowsOf(e), p))),
   'Dragon Rider': career((ctx, p) => sum(entriesBy(ctx, p, 'Fire Breath'), e => defeatedBy(rowsOf(e), p))),
   Druid: career((ctx, p) => sum([...by(ctx, p, 'Wildshape'), ...by(ctx, p, 'Healing Word')],
     ({ holder }) => healsOn(rowsOf(holder), row => onOwn(row, p)))),
@@ -142,6 +143,18 @@ const HERO_RULES = {
   Elementalist: career((ctx, p) => entriesBy(ctx, p, 'Thunderclap').filter(e => enemiesHit(rowsOf(e), p) >= 2).length),
   Engineer: feat((ctx, p) => sum(by(ctx, p, 'Turret'), ({ holder }) => damageOn(rowsOf(holder), p)) >= 10),
   Fighter: feat((ctx, p) => entriesBy(ctx, p, 'Cleave').some(e => defeatedBy(rowsOf(e), p) >= 2)),
+
+  // Enemies defeated by heroes this Hacker controlled: the rows of their entries (and of allies they ordered),
+  // each hero once per action
+  Hacker: career((ctx, p) => {
+    const perAction = new Map();
+    ctx.log.filter(e => e && e.kind !== 'effect' && at(e.controlledBy, p)).forEach(e => {
+      const g = groupOf(e);
+      if (!perAction.has(g)) perAction.set(g, []);
+      perAction.get(g).push(...rowsOf(e));
+    });
+    return sum([...perAction.values()], rows => defeatedBy(rows, p));
+  }),
 
   // Each set of dice collected. A Collect Weapons with no action to ride on is logged as its own entry without
   // `sets`; its note lists one "+dice from hero" per set.
@@ -184,8 +197,8 @@ const HERO_RULES = {
   Silencer: career((ctx, p) => sum(entriesBy(ctx, p, 'Silence'), e => chipsOn(rowsOf(e), p, 'Silenced'))),
   Sorcerer: career((ctx, p) => countOf(ctx, p, 'Twin Spell')),
   Swordsman: career((ctx, p) => sum(by(ctx, p), ({ holder }) => rowsOf(holder).filter(row => onEnemy(row, p) && row.outcome === 'crit').length)),
-  // Defeats by allies acting on this Timekeeper's Chrono Shift
-  Timekeeper: career((ctx, p) => sum(ctx.log.filter(e => e && at(e.orderedBy, p)), e => defeatedBy(rowsOf(e), p))),
+  // Defeats by allies acting on this Timekeeper's Chrono Shift (not while Hacker controlled it)
+  Timekeeper: career((ctx, p) => sum(ctx.log.filter(e => e && !e.controlledBy && at(e.orderedBy, p)), e => defeatedBy(rowsOf(e), p))),
   // Retaliation was called Shield Bash before 2026-11-29. The old name counts only as a reaction (never an action
   // entry) on the Warden's own seat, so Dual Defender's Shield Bash ability can't count here.
   Warden: career((ctx, p) => countOf(ctx, p, 'Retaliation') +

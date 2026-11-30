@@ -16,6 +16,7 @@ const posKey = h => `${h.side}:${h.slot}`;
 
 // Every row in the log with the side it is credited to. A reaction's rows go to the reaction's actor, other rows
 // to the entry's actor; Poison's rows go to the poisoned hero's enemy (the poisoned hero is the tick's actor).
+// What a hero did while Hacker controlled it (controlledBy) goes to Hacker's side (rule 23).
 function creditedRows(log) {
   const out = [];
   (log || []).forEach(entry => {
@@ -24,6 +25,7 @@ function creditedRows(log) {
       if (!row || !row.target) return;
       let side = null;
       if (holder.action === 'Poison') side = isSide(row.target.side) ? 1 - row.target.side : null;
+      else if (holder.controlledBy && isSide(holder.controlledBy.side)) side = holder.controlledBy.side;
       else if (holder.actor && isSide(holder.actor.side)) side = holder.actor.side;
       out.push({ entry, reaction, row, side });
     });
@@ -55,10 +57,12 @@ function tallyBattle(input) {
     if (row.outcome === 'heal' && row.target.side === side && amount > 0 && !REVIVES.has(holder.action)) c.heals += amount;
   });
 
-  // Abilities: each ability entry by your heroes; an ability an ally ordered (Chrono Shift) is not a second use
+  // Abilities: each ability entry by your heroes; an ability an ally ordered (Chrono Shift) is not a second use.
+  // A hero Hacker controlled used it for Hacker's side.
   log.forEach(entry => {
     if (!entry || entry.kind !== 'ability' || !entry.actor || !isSide(entry.actor.side)) return;
-    if (entry.orderedBy === null || entry.orderedBy === undefined) sides[entry.actor.side].counters.abilities += 1;
+    const side = entry.controlledBy && isSide(entry.controlledBy.side) ? entry.controlledBy.side : entry.actor.side;
+    if (entry.orderedBy === null || entry.orderedBy === undefined) sides[side].counters.abilities += 1;
   });
 
   // Defeats: a hero falls once until the log shows it revived (Resurrect, Rebirth), however many rows are marked

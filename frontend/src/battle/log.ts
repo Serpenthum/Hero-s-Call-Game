@@ -36,6 +36,7 @@ export interface LogReaction {
   action: string;
   text: string | null;
   rows: LogRow[];
+  controlledBy?: LogHero | null; // the stolen hero's own reaction while Hacker controlled it
 }
 
 export interface LogEntry {
@@ -50,6 +51,8 @@ export interface LogEntry {
   reactions: LogReaction[];
   falls: LogHero[];
   revives: LogHero[];
+  // Made by a hero Hacker controlled: the Hacker (only in a match with Hacker). The actor is the stolen hero.
+  controlledBy?: LogHero | null;
 }
 
 // The server sends only the newest entries with each game state; the client keeps the whole match.

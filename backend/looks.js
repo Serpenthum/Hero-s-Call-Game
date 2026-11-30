@@ -119,6 +119,7 @@ const moved = row => (typeof row.taken === 'number' ? row.taken : row.amount);
 // tallyLegacy(input) -> [sideStats, sideStats], sideStats = { [hero]: { wins, poison, defeats, taunt_taken, lone_wins } }
 // input is the achievements tally's input (tally.js): { log, teams, winnerSide, fullWin }, plus `won` (true when
 // the side won, a win by surrender included; defaults to winnerSide). Credit goes by side and slot.
+// What a hero did while Hacker controlled it (controlledBy) counts for no hero's legacy.
 function tallyLegacy(input) {
   const { log = [], teams = [[], []], winnerSide = null, fullWin = false } = input || {};
   const nameAt = (side, slot) => { const h = (teams[side] || [])[slot]; return h ? h.name : null; };
@@ -136,7 +137,7 @@ function tallyLegacy(input) {
   // Taunted damage (Tank): HP a hero lost to an enemy that hero had taunted, from that enemy's own action (the
   // entry's rows, not its reactions), up to the HP it had (no overkill)
   (log || []).forEach(entry => {
-    if (!entry || !entry.tauntedBy || !entry.actor || !isSide(entry.actor.side)) return;
+    if (!entry || !entry.tauntedBy || entry.controlledBy || !entry.actor || !isSide(entry.actor.side)) return;
     (entry.rows || []).forEach(row => {
       if (!row || !row.target || row.target.side !== 1 - entry.actor.side) return;
       if (nameAt(row.target.side, row.target.slot) !== entry.tauntedBy) return;
@@ -175,6 +176,7 @@ function tallyLegacy(input) {
     if (!row.killed || down.has(target)) return;
     down.set(target, true);
     if (holder.action === 'Poison' || !holder.actor || !isSide(side) || row.target.side !== 1 - side) return;
+    if (holder.controlledBy) return;
     add(holder.actor.side, holder.actor.slot, 'defeats', 1);
   });
 

@@ -460,3 +460,28 @@ describe('hero achievements', () => {
     });
   });
 });
+
+
+describe('Hacker', () => {
+  test('Hacker: Defeat heroes with hacked heroes (only kills by a hero this Hacker controlled)', () => {
+    const { M, F1, F2, run, count } = cast('Hacker');
+    // M controls side 1's slot 1 (F1), which defeats its own teammate F2
+    const stolen = { ...ability(F1, 'Fire Breath', [row(F2, 'hit', -6, killed)], { actionId: 1 }), controlledBy: M };
+    const [mine, theirs] = run([stolen]);
+    assert.equal(count(mine), 1);
+    assert.equal(count(theirs), 0, 'the same hero on the other side controlled nobody');
+    // A defeat by Hacker's own attack does not count
+    const own = attack(M, [row(F1, 'hit', -4, killed)], { actionId: 2 });
+    assert.equal(count(run([own])[0]), 0);
+    // Two entries of one action that both mark the same fall count it once
+    const splash = { ...ability(F1, 'Fire Breath', [row(F2, 'hit', -2, killed)], { actionId: 1 }), controlledBy: M };
+    assert.equal(count(run([stolen, splash])[0]), 1);
+  });
+
+  test("a controlled hero's entries count for none of its own achievements", () => {
+    const { M, F1, run, count } = cast('Dragon Rider');
+    const hacker = { name: 'Hacker', side: 1, slot: 1 };
+    const breath = { ...ability(M, 'Fire Breath', [row(F1, 'hit', -6, killed)], { actionId: 1 }), controlledBy: hacker };
+    assert.equal(count(run([breath])[0]), 0);
+  });
+});

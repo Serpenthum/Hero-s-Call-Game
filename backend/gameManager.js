@@ -10137,7 +10137,15 @@ class GameManager {
 
 // Every action that changes a battle writes its entries to the game's log, whoever called it (a player,
 // a bot, the tutorial, a turn timer). The state is copied before the action and compared after it.
-const LOGGED = { basicAttack: 'attack', useAbility: 'ability', useTimekeeperSelectedAbility: 'ability', activateSpecial: 'special', endTurn: 'turn' };
+// returnControl (Hacker's Return control button) only writes the control-return line: kind 'control'.
+const LOGGED = { basicAttack: 'attack', useAbility: 'ability', useTimekeeperSelectedAbility: 'ability', activateSpecial: 'special', endTurn: 'turn', returnControl: 'control' };
+
+// A System Failure item names the heroes as objects while the action is logged; what is sent on is their place
+const heroPlace = (gm, game, h) => {
+  if (!h || typeof h !== 'object' || h.currentHP === undefined) return h;
+  const side = gm.getTeamIndex(game, h);
+  return { name: h.name, side, slot: side === -1 ? -1 : game.players[side].team.indexOf(h) };
+};
 Object.keys(LOGGED).forEach(method => {
   const run = GameManager.prototype[method];
   GameManager.prototype[method] = function (...args) {
@@ -10150,22 +10158,33 @@ Object.keys(LOGGED).forEach(method => {
       if (turn) {
         before = battleLog.snapshot(game);
         const kind = LOGGED[method];
-        const slot = turn.player.team.indexOf(turn.hero);
-        const specials = specialsOf(turn.hero);
+        // While Hacker controls an enemy hero, that hero acts, from its own side and slot (getActingHero)
+        const acting = (kind !== 'turn' && this.getActingHero(game, turn)) || turn.hero;
+        const actingSide = acting === turn.hero ? turn.playerIndex : this.getTeamIndex(game, acting);
+        const slot = game.players[actingSide].team.indexOf(acting);
+        const specials = specialsOf(acting);
         const activated = specials.find(sp => sp && String(sp.category || '').startsWith('activated'));
         meta = {
           kind,
-          actorKey: kind === 'turn' ? null : `${turn.playerIndex}:${slot}`,
-          abilityName: method === 'useAbility' ? turn.hero.Ability?.[args[1]]?.name
+          actorKey: kind === 'turn' ? null : `${actingSide}:${slot}`,
+          abilityName: method === 'useAbility' ? acting.Ability?.[args[1]]?.name
             : method === 'useTimekeeperSelectedAbility' ? 'Chrono Shift' : null,
           specialName: activated ? activated.name : null,
           turn: { n: game.logTurn || 0, side: turn.playerIndex, hero: turn.hero.name }
         };
+        // The Hacker in control: its entries carry controlledBy, and its side gets the credit (rule 23)
+        if (acting !== turn.hero && game.control) {
+          const hacker = this.controllingHacker(game);
+          meta.controlledBy = { name: hacker ? hacker.name : 'Hacker', side: game.control.hackerSide, slot: game.control.hackerSlot };
+        }
         // An action that ends the turn itself runs endTurn inside it: the outer action only owns what
         // happened up to that point
         outer = !game.logRunning;
         if (outer) game.logRunning = true;
         else if (!game.logCut) game.logCut = before;
+        // Death triggers (Explosion, System Failure) belong to the action they happened in: start each one clean,
+        // so one left over from an earlier action (useAbility, a turn change) is never reported again
+        if (outer) game.deathTriggerEffects = [];
       }
     } catch (err) {
       console.error('battle log snapshot failed:', err.message);
@@ -10177,6 +10196,13 @@ Object.keys(LOGGED).forEach(method => {
       result = run.apply(this, args);
     } finally {
       if (game && outer) game.logRunning = false;
+    }
+    // An action that does not return its death triggers (a turn change, a special, Chrono Shift's pick) still
+    // reports the ones it caused; then they are cleared
+    if (game && outer) {
+      const pending = Array.isArray(game.deathTriggerEffects) ? game.deathTriggerEffects : [];
+      if (result && pending.length && !Array.isArray(result.deathTriggerEffects)) result.deathTriggerEffects = pending;
+      game.deathTriggerEffects = [];
     }
 
     if (before && meta && result && result.success && !(result.results || []).some(r => r.type === 'ability_selection_required')) {
@@ -10190,6 +10216,14 @@ Object.keys(LOGGED).forEach(method => {
       } catch (err) {
         console.error('battle log failed:', err.message);
       }
+    }
+    if (game && outer && result && Array.isArray(result.deathTriggerEffects)) {
+      result.deathTriggerEffects.forEach(item => {
+        if (item && item.type === 'system_failure') {
+          item.hacker = heroPlace(this, game, item.hacker);
+          item.killer = heroPlace(this, game, item.killer);
+        }
+      });
     }
     if (game && outer) delete game.logCut;
     return result;

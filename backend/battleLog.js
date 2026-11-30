@@ -25,6 +25,14 @@
 // standing: [side 0, side 1] heroes above 0 HP after the action },
 // reaction row (Turret, Retaliation, Healing Word...) { taken: HP it really moved, signed }
 // Snapshot hero { specialOn: false once System Failure took its special (or it has none) }
+//
+// Hacker (Hack and System Failure). Only a match with Hacker in it ever has these:
+//   entry or reaction { controlledBy: { name, side, slot } }: made by a hero Hacker controlled; `controlledBy` is
+//     the Hacker (his side gets the credit). The entry's actor is the stolen hero at its own side and slot.
+//   Hack entry: actor Hacker, action 'Hack', kind 'ability'; the target's row is a 'hit' with a "Hacked" chip, or a
+//     'miss'. A control return: actor the stolen hero, action 'Hack', kind 'effect', note 'back with its team'
+//     (after "hacked, but can't act" when it had nothing it could use).
+//   System Failure: a reaction, actor Hacker, text "<killer> lost <special>", a row on the killer with "Special lost"
 
 const { isSpecialOn } = require('./utils');
 
@@ -204,7 +212,10 @@ function build(game, kind, before, result, meta) {
   const A = ledger.after;
   const actorKey = meta.actorKey;
   const actor = actorKey && A[actorKey] ? ref(A[actorKey]) : null;
-  const foeSide = actor ? 1 - actor.side : null;
+  // The side the actor fights for: a hero Hacker controls fights for Hacker's side (its foes are its own team)
+  const controlledBy = actor && meta.controlledBy ? meta.controlledBy : null;
+  const actorSide = actor ? (controlledBy ? controlledBy.side : actor.side) : null;
+  const foeSide = actor ? 1 - actorSide : null;
   const entries = [];
   const used = new Set(); // heroes whose status chips are already on a row
 
@@ -296,8 +307,8 @@ function build(game, kind, before, result, meta) {
       if (r.type === 'ability_comprehensive') {
         const own = !r.caster || !actor || r.caster === actor.name;
         const isHeal = !r.damage && r.healing > 0;
-        const casterKey = own ? actorKey : ledger.find(r.caster, { side: actor ? actor.side : null });
-        const casterSide = casterKey ? A[casterKey].side : (actor ? actor.side : null);
+        const casterKey = own ? actorKey : ledger.find(r.caster, { side: actorSide });
+        const casterSide = own ? actorSide : (casterKey ? A[casterKey].side : actorSide);
         // An attack (it rolled, hit or missed) lands on the other team; a heal or a self-buff on the caster's own
         const offensive = r.damage > 0 || !!r.attackRoll || r.hit === false;
         const casterName = own ? actor && actor.name : r.caster;
@@ -321,7 +332,7 @@ function build(game, kind, before, result, meta) {
         entry.rows.push(row);
       } else if (r.type === 'attack' && r.attacker) {
         // An ally's basic attack on this hero's order (Diplomat's Declare War)
-        const casterKey = ledger.find(r.attacker, { side: actor ? actor.side : null });
+        const casterKey = ledger.find(r.attacker, { side: actorSide });
         const k = ledger.find(r.target, { side: foeSide, sign: -1 });
         if (!casterKey || !k) return;
         const entry = makeEntry(ref(A[casterKey]), 'Attack', 'attack', { note: `ordered by ${actor.name}`, orderedBy: { side: actor.side, slot: actor.slot } });
@@ -338,6 +349,16 @@ function build(game, kind, before, result, meta) {
       }
     });
     addPieces(result.deathTriggerEffects, null);
+    // Hack: the target's row is a hit (it took control) or a miss, not an empty effect
+    const hack = results.find(r => r.type === 'hack');
+    if (hack) {
+      const row = main.rows.find(x => x.target.name === hack.target && x.target.side === foeSide);
+      if (row) {
+        row.outcome = hack.hit ? 'hit' : 'miss';
+        row.amount = null;
+        if (hack.controlled) row.chips.push({ text: 'Hacked', tone: 'bad' });
+      }
+    }
     // The Totems Elemental Strike struck with, after its own summon (the note shows them only when the count rose)
     entries.forEach(entry => {
       if (entry.action !== 'Elemental Strike' || !entry.actor) return;
@@ -360,6 +381,8 @@ function build(game, kind, before, result, meta) {
   } else if (kind === 'turn') {
     addPieces(result.endTurnEffects, 'end');
     addPieces(result.turnStartEffects, 'start');
+    // A fall in the turn change (a Turret, Aura of Death) can set off Explosion or System Failure
+    addPieces(result.deathTriggerEffects, null);
   }
 
   // ---- what answered it: specials the engine named ----
@@ -385,7 +408,7 @@ function build(game, kind, before, result, meta) {
     if (action === 'Explosion') {
       const fell = named.filter(k => B[k].hp > 0 && A[k].hp <= 0);
       if (fell.length === 1) return A[fell[0]].side;
-      return actor ? 1 - actor.side : null;
+      return actor ? 1 - actorSide : null;
     }
     if (DEFENDS.has(action)) {
       if (action === 'Shield of Faith' && sofTaunted) return 1 - A[sofTaunted].side;
@@ -394,7 +417,7 @@ function build(game, kind, before, result, meta) {
         const hurt = named.filter(k => A[k].hp < B[k].hp);
         if (hurt.length === 1) return A[hurt[0]].side;
       }
-      if (actor) return 1 - actor.side;
+      if (actor) return 1 - actorSide;
       // A turn change: the side the ending turn struck
       const ending = sideOf(meta.turn);
       return ending === null ? null : 1 - ending;
@@ -402,8 +425,30 @@ function build(game, kind, before, result, meta) {
     if (OWN.has(action)) return actor ? actor.side : null;
     return null;
   };
+  // A hero the engine names as an object (System Failure), or as a place, to its key
+  const keyOfHero = h => {
+    if (!h || typeof h !== 'object') return null;
+    if (h.currentHP === undefined && typeof h.side === 'number' && typeof h.slot === 'number') return A[key(h.side, h.slot)] ? key(h.side, h.slot) : null;
+    let found = null;
+    (game.players || []).forEach((player, side) => { const slot = (player.team || []).indexOf(h); if (slot !== -1) found = key(side, slot); });
+    return found && A[found] ? found : null;
+  };
   pieces.forEach(({ raw: p, when }) => {
     if (HIDDEN.has(p.type)) return;
+    if (p.type === 'system_failure') {
+      // Hacker fell and its killer lost its special: a reaction on the killing action, by Hacker
+      const hackerKey = keyOfHero(p.hacker);
+      const killerKey = keyOfHero(p.killer);
+      if (!killerKey) return;
+      const text = `${A[killerKey].name} lost ${p.special}`;
+      const reaction = {
+        actor: hackerKey ? ref(A[hackerKey]) : null, action: 'System Failure', text,
+        rows: [makeRow(killerKey, { chips: [{ text: 'Special lost', tone: 'bad' }] })]
+      };
+      if (main) main.reactions.push(reaction);
+      else entries.push(makeEntry(reaction.actor, 'System Failure', 'special', { note: text, rows: reaction.rows }));
+      return;
+    }
     let casterName = p.caster || p.source || p.defender || null;
     let action = p.specialName || null;
     if (p.type === 'poison_damage') { casterName = null; action = 'Poison'; }
@@ -443,7 +488,9 @@ function build(game, kind, before, result, meta) {
     } else if (targetName && amount) {
       // Damage lands on the reacting hero's enemies, a heal on its own side (both teams can field the target)
       const targetSide = reaction.actor ? (amount < 0 ? 1 - reaction.actor.side : reaction.actor.side) : null;
-      const k = ledger.find(targetName, { side: targetSide, sign: Math.sign(amount), fresh: true });
+      // A hero Hacker controls stands on its own side: its old team's answer (Retaliation, Deflect) hits it there
+      const onControlled = controlledBy && amount < 0 && targetName === actor.name && reaction.actor && reaction.actor.side === actor.side;
+      const k = onControlled ? actorKey : ledger.find(targetName, { side: targetSide, sign: Math.sign(amount), fresh: true });
       if (k) {
         const taken = ledger.take(k, amount) || 0;
         // `taken` is the HP it really moved; a shot that moved none reads as blocked
@@ -539,7 +586,7 @@ function build(game, kind, before, result, meta) {
     }
   });
   before.twinSpell.forEach((was, side) => {
-    if (!was && after.twinSpell[side] && actor && actor.side === side) react(actorKey, 'Twin Spell', 'may cast again');
+    if (!was && after.twinSpell[side] && actor && actorSide === side) react(actorKey, 'Twin Spell', 'may cast again');
   });
 
   // ---- anything still unexplained ----
@@ -616,6 +663,26 @@ function build(game, kind, before, result, meta) {
   if (lastEntry) lastEntry.falls = stillDown.map(k => ref(A[k]));
   else if (stillDown.length) entries.push(makeEntry(null, 'Defeated', 'effect', { falls: stillDown.map(k => ref(A[k])) }));
 
+  // ---- Hacker's control ----
+  if (controlledBy) {
+    const isActor = who => !!who && who.side === actor.side && who.slot === actor.slot;
+    const by = { name: controlledBy.name, side: controlledBy.side, slot: controlledBy.slot };
+    entries.forEach(entry => {
+      // What the stolen hero did, and what allies did on its order (Chrono Shift, Declare War)
+      if (isActor(entry.actor) || isActor(entry.orderedBy)) entry.controlledBy = { ...by };
+      entry.reactions.forEach(r => { if (isActor(r.actor)) r.controlledBy = { ...by }; });
+    });
+    if (main) main.note = [`hacked by ${controlledBy.name}`, main.note].filter(Boolean).join(' · ');
+  }
+  // Control came back: one line on the stolen hero, none when it fell (its fall already shows) or the battle ended
+  (result.controlEffects || []).forEach(c => {
+    if (!c || c.type !== 'control_return' || !c.hero || c.reason === 'hero_fell' || c.reason === 'game_over') return;
+    const k = key(c.hero.side, c.hero.slot);
+    if (!A[k]) return;
+    if (c.reason === 'done' && !c.acted) entries.push(makeEntry(ref(A[k]), 'Hack', 'effect', { note: "hacked, but can't act" }));
+    entries.push(makeEntry(ref(A[k]), 'Hack', 'effect', { note: 'back with its team' }));
+  });
+
   // ---- for the end-of-battle tally, not drawn ----
   const pos = h => (h ? { side: h.side, slot: h.slot } : null);
   // Poison Aura gives every hero 1 stack each time it fires, inside the same action. Those stacks are the
@@ -648,7 +715,8 @@ function build(game, kind, before, result, meta) {
     entry.actorHpBefore = b ? b.hp : null;
     entry.actorMaxHp = b ? b.maxHp : null;
     // Poison was given by the hero whose action or reaction the row is on; a Poison tick's actor is the poisoned hero
-    giveBy(entry.rows, entry.kind === 'effect' ? null : pos(entry.actor));
+    // (a hero Hacker controlled gives Poison for no hero's legacy or career)
+    giveBy(entry.rows, entry.kind === 'effect' || entry.controlledBy ? null : pos(entry.actor));
     entry.reactions.forEach(r => giveBy(r.rows, pos(r.actor)));
   });
 
