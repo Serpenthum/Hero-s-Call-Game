@@ -12,7 +12,7 @@ const hero = (name: string): Hero => ({ name, HP: 18, Defense: 8, Accuracy: '+2'
 const holo = (name: string, kind: 'holo' | 'holo_upgrade' = 'holo'): SurvivalPackCard => ({ name, kind, holo: true, hero: hero(name) });
 const SHARDS: SurvivalPackCard = { name: null, kind: 'shards', holo: false, hero: null };
 const settlement = (over: Partial<SurvivalSettlement> = {}): SurvivalSettlement =>
-  ({ wins: 7, coins: 80, packs: [holo('Monk'), holo('Ninja')], shards: 0, newBalance: 144, bestRun: 7, perfectRuns: 4, newBest: false, ...over });
+  ({ wins: 7, coins: 80, packs: [holo('Monk'), holo('Ninja')], shards: 0, newBalance: 144, bestRun: 7, newBest: false, ...over });
 const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const noop = () => {};
 
@@ -65,7 +65,7 @@ describe('Survival pop-ups', () => {
     expect(panel.getAttribute('aria-label')).toBe('Run complete');
     expect(panel.querySelector('.sv-cup')).not.toBeNull();
     expect(text(panel.querySelector('h3'))).toBe('Run complete!');
-    expect(text(panel.querySelector('p'))).toBe('Seven wins! Your 4th perfect run.');
+    expect(text(panel.querySelector('p'))).toBe('Seven wins!');
     expect(panel.querySelectorAll('.sv-pay img')).toHaveLength(2);
     expect(text(panel.querySelector('.sv-pay'))).toBe('Run prize 80Special packs × 2');
     expect(text(panel)).not.toContain('XP');

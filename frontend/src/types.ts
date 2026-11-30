@@ -448,7 +448,7 @@ export interface SurvivalPackCard {
 }
 
 // What a finished run paid: coins (the prize by wins), the special packs, shards from them, the balance after,
-// the best run and the perfect-run count
+// and the best run
 export interface SurvivalSettlement {
   wins: number;
   coins: number;
@@ -456,7 +456,6 @@ export interface SurvivalSettlement {
   shards: number;
   newBalance: number | null;
   bestRun: number;
-  perfectRuns: number;
   newBest: boolean;
 }
 

@@ -29,7 +29,6 @@ interface PlayerStats {
   favorite_hero: string | null;
   hero_usage_count: { [heroName: string]: number };
   highest_survival_run: number;
-  perfect_runs?: number;
   profile_icon: string;
 }
 
@@ -259,10 +258,6 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ user, allHeroes, isOpen, on
                     <div className="stat-item">
                       <span className="stat-label">Highest Survival Run</span>
                       <span className="stat-value">{playerStats?.highest_survival_run || 0} wins</span>
-                    </div>
-                    <div className="stat-item">
-                      <span className="stat-label">Perfect Survival Runs</span>
-                      <span className="stat-value">{playerStats?.perfect_runs || 0}</span>
                     </div>
                   </div>
                 </div>

@@ -82,7 +82,7 @@ describe('useSurvivalRun', () => {
 
   it('keeps the settlement of a run that ended and shows its packs', () => {
     emit('survival-state-response', { state: run({ wins: 6 }), packReveal: [] });
-    const settlement = { wins: 7, coins: 80, packs: [CARD, CARD], shards: 0, newBalance: 100, bestRun: 7, perfectRuns: 1, newBest: true };
+    const settlement = { wins: 7, coins: 80, packs: [CARD, CARD], shards: 0, newBalance: 100, bestRun: 7, newBest: true };
     emit('survival-state-update', { type: 'win', state: run({ wins: 0, isActive: false, paid: false }), runEnded: true, settlement, xp: XP });
     expect(hook.pending?.runEnded).toBe(true);
     expect(hook.pending?.settlement).toEqual(settlement);
@@ -95,7 +95,7 @@ describe('useSurvivalRun', () => {
   it("adds a settlement's packs after openings not played yet, so none is lost", () => {
     const OLD: SurvivalPackCard = { name: 'Bard', kind: 'holo_upgrade', holo: true, hero: null };
     emit('survival-state-response', { state: run({ wins: 6 }), packReveal: [OLD] });
-    const settlement = { wins: 7, coins: 80, packs: [CARD], shards: 0, newBalance: 100, bestRun: 7, perfectRuns: 1, newBest: true };
+    const settlement = { wins: 7, coins: 80, packs: [CARD], shards: 0, newBalance: 100, bestRun: 7, newBest: true };
     emit('survival-state-update', { type: 'win', state: run({ wins: 0, isActive: false, paid: false }), runEnded: true, settlement, xp: XP });
     expect(hook.packReveal).toEqual([OLD, CARD]);
   });

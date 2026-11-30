@@ -93,7 +93,6 @@ describe('Survival run payouts', () => {
       assert.equal(card.hero.name, card.name);
     }
     assert.equal(s.shards, 0);
-    assert.equal(s.perfectRuns, 1);
     assert.equal(s.bestRun, 7);
     assert.equal(s.newBest, true);
     const user = await account();
@@ -125,7 +124,6 @@ describe('Survival run payouts', () => {
     assert.equal(state.runEnded, true);
     assert.equal(state.settlement.coins, 60);
     assert.equal(state.settlement.packs.length, 1);
-    assert.equal(state.settlement.perfectRuns, 0);
     const user = await account();
     assert.equal(user.victory_points, 60);
     assert.equal(user.holo_heroes.length, 1);

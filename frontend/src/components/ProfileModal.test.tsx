@@ -24,18 +24,10 @@ beforeEach(() => stubBrowserApis());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('ProfileModal Survival stats', () => {
-  it('shows "Perfect Survival Runs" with the value from /api/player-stats', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({ success: true, stats: stats({ perfect_runs: 2 }) }) })));
-    const root = render(<ProfileModal user={user} allHeroes={[]} isOpen onClose={() => {}} />);
-    await settle();
-    expect(statValue(root, 'Highest Survival Run')).toBe('5 wins');
-    expect(statValue(root, 'Perfect Survival Runs')).toBe('2');
-  });
-
-  it('shows 0 perfect runs when the API leaves the field out', async () => {
+  it('shows "Highest Survival Run" from /api/player-stats', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({ success: true, stats: stats({}) }) })));
     const root = render(<ProfileModal user={user} allHeroes={[]} isOpen onClose={() => {}} />);
     await settle();
-    expect(statValue(root, 'Perfect Survival Runs')).toBe('0');
+    expect(statValue(root, 'Highest Survival Run')).toBe('5 wins');
   });
 });

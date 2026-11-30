@@ -519,10 +519,9 @@ router.get('/api/player-stats/:userId', async (req, res) => {
   try {
     const userId = parseInt(req.params.userId);
     const stats = await database.getPlayerStats(userId);
-    const counters = await database.getCounters(userId);
     res.json({ 
       success: true, 
-      stats: { ...stats, perfect_runs: counters.perfect_runs || 0 }
+      stats
     });
   } catch (error) {
     console.error('Get player stats error:', error);

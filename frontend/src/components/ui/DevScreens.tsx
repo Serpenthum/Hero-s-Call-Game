@@ -594,8 +594,8 @@ const DevSurvival: React.FC<{ query: string }> = ({ query }) => {
         ({ wins, losses, usedHeroes: others.slice(0, used), isActive: paid, paid, run: 4 });
       const holo = (name: string): SurvivalPackCard =>
         ({ name, kind: 'holo_upgrade', holo: true, hero: heroes.find(h => h.name === name) ?? null });
-      const settled = (wins: number, won: number, packs: SurvivalPackCard[], perfectRuns: number, newBest: boolean): SurvivalSettlement =>
-        ({ wins, coins: won, packs, shards: 0, newBalance: coins + won, bestRun: Math.max(wins, 5), perfectRuns, newBest });
+      const settled = (wins: number, won: number, packs: SurvivalPackCard[], newBest: boolean): SurvivalSettlement =>
+        ({ wins, coins: won, packs, shards: 0, newBalance: coins + won, bestRun: Math.max(wins, 5), newBest });
       const xp = (xpGained: number, leveledUp = false): SurvivalBattleXP =>
         leveledUp ? { xpGained, newXP: 5, newLevel: 6, leveledUp } : { xpGained, newXP: 40 + xpGained, newLevel: 5, leveledUp };
       const now = run(3, 1);
@@ -611,12 +611,12 @@ const DevSurvival: React.FC<{ query: string }> = ({ query }) => {
         packs = [holo('Druid'), holo('Monk')];
         const before = run(6, 1);
         const after = { ...before, wins: 7, paid: false, isActive: false, usedHeroes: [...before.usedHeroes, ...DEV_SURVIVAL_TEAM] };
-        result = { type: 'win', before, after, xp: xp(10), runEnded: true, settlement: settled(7, 80, packs, 1, true) };
+        result = { type: 'win', before, after, xp: xp(10), runEnded: true, settlement: settled(7, 80, packs, true) };
       } else if (kind === 'run6') {
         packs = [holo('Druid')];
-        result = { type: 'loss', before: run(6, 2), after: run(6, 3, 18, false), xp: xp(5), runEnded: true, settlement: settled(6, 60, packs, 0, true) };
+        result = { type: 'loss', before: run(6, 2), after: run(6, 3, 18, false), xp: xp(5), runEnded: true, settlement: settled(6, 60, packs, true) };
       } else if (kind === 'runlost') {
-        result = { type: 'loss', before: run(3, 2), after: run(3, 3, 9, false), xp: xp(5), runEnded: true, settlement: settled(3, 20, [], 0, false) };
+        result = { type: 'loss', before: run(3, 2), after: run(3, 3, 9, false), xp: xp(5), runEnded: true, settlement: settled(3, 20, [], false) };
       }
       setRunState(kind === 'start' ? run(0, 0, 0, false) : result ? result.after : now);
       setPending(result);
