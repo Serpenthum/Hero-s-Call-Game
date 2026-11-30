@@ -748,10 +748,7 @@ function App() {
     });
 
     socket.on('battle-start', (data) => {
-      diceGate.run(data.gameState, () => setState(prev => ({
-        ...prev,
-        gameState: data.gameState
-      })));
+      diceGate.run(data.gameState, { state: gameState => setState(prev => ({ ...prev, gameState })) });
     });
 
     socket.on('turn-timer', (data) => {
@@ -765,29 +762,34 @@ function App() {
 
     // The battle log comes with the game state (gameState.log); these only pass the state on.
     // Each goes through the dice gate: its dice (if any) play first, then the event and the state, in arrival order.
-    socket.on('attack-result', (data) => diceGate.run(data.gameState, () => {
-      battleEventBus.emit(data.battleEvent);
-      setState(prev => ({ ...prev, gameState: data.gameState || prev.gameState }));
+    // The state is the one the gate hands over: for the final blow, first the board before the battle is called.
+    const showState = (gameState: GameState | undefined) => setState(prev => ({ ...prev, gameState: gameState || prev.gameState }));
+
+    socket.on('attack-result', (data) => diceGate.run(data.gameState, {
+      event: () => battleEventBus.emit(data.battleEvent),
+      state: showState,
     }));
 
-    socket.on('special-activated', (data) => diceGate.run(data.gameState, () => {
-      const heroName = data.results?.[0]?.source || data.results?.[0]?.caster;
-      if (heroName) playSound(soundForSpecial(heroName));
-      // The special's own event is not played (as before); only its Hack parts are: a stolen Mech's Self Destruct
-      // or Peace Treaty handing it back, or a kill that sets off System Failure
-      battleEventBus.emit(hackOnlyEvent(data.battleEvent));
-      setState(prev => ({ ...prev, gameState: data.gameState || prev.gameState }));
+    socket.on('special-activated', (data) => diceGate.run(data.gameState, {
+      event: () => {
+        const heroName = data.results?.[0]?.source || data.results?.[0]?.caster;
+        if (heroName) playSound(soundForSpecial(heroName));
+        // The special's own event is not played (as before); only its Hack parts are: a stolen Mech's Self Destruct
+        // or Peace Treaty handing it back, or a kill that sets off System Failure
+        battleEventBus.emit(hackOnlyEvent(data.battleEvent));
+      },
+      state: showState,
     }));
 
     // Hack: Return control worked. Like an ability reply: the event (the return) and the new state
-    socket.on('control-returned', (data) => diceGate.run(data.gameState, () => {
-      battleEventBus.emit(data.battleEvent);
-      setState(prev => ({ ...prev, gameState: data.gameState || prev.gameState }));
+    socket.on('control-returned', (data) => diceGate.run(data.gameState, {
+      event: () => battleEventBus.emit(data.battleEvent),
+      state: showState,
     }));
 
-    socket.on('ability-result', (data) => diceGate.run(data.gameState, () => {
-      battleEventBus.emit(data.battleEvent);
-      setState(prev => {
+    socket.on('ability-result', (data) => diceGate.run(data.gameState, {
+      event: () => battleEventBus.emit(data.battleEvent),
+      state: gameState => setState(prev => {
         // Timekeeper's Chrono Shift first asks which of the ally's abilities to trigger
         const selection = (data.results || []).find((result: any) => result.type === 'ability_selection_required');
         if (selection) {
@@ -798,27 +800,24 @@ function App() {
               target: selection.timekeeperTarget,
               availableAbilities: selection.availableAbilities
             },
-            gameState: data.gameState || prev.gameState
+            gameState: gameState || prev.gameState
           };
         }
-        return { ...prev, gameState: data.gameState || prev.gameState };
-      });
+        return { ...prev, gameState: gameState || prev.gameState };
+      }),
     }));
 
     socket.on('target-selected', (data) => {
       console.log('🎯 Target selected response from server:', data);
-      diceGate.run(data.gameState, () => setState(prev => ({
-        ...prev,
-        gameState: data.gameState || prev.gameState
-      })));
+      diceGate.run(data.gameState, { state: showState });
     });
 
-    socket.on('turn-ended', (data) => diceGate.run(data.gameState, () => {
-      battleEventBus.emit(data.battleEvent);
-      setState(prev => {
+    socket.on('turn-ended', (data) => diceGate.run(data.gameState, {
+      event: () => battleEventBus.emit(data.battleEvent),
+      state: gameState => setState(prev => {
         // Award Victory Points if player won the game
         let newVictoryPoints = prev.victoryPoints;
-        const updatedGameState = data.gameState || prev.gameState;
+        const updatedGameState = gameState || prev.gameState;
         
         // Check if this is a game end (someone won) and if it's the current player
         console.log('🔍 Turn check:', {
@@ -842,7 +841,7 @@ function App() {
           gameState: updatedGameState,
           victoryPoints: newVictoryPoints
         };
-      });
+      }),
     }));
 
     socket.on('auto-draft-complete', (data) => {
@@ -967,15 +966,17 @@ function App() {
         delete next[data.oldPlayerId];
         return next;
       });
-      diceGate.run(data.gameState, () => setState(prev => {
-        if (!prev.gameState || prev.gameState.id !== data.gameId) return prev;
-        const watched = prev.isSpectating && prev.spectatingPlayerId === data.oldPlayerId;
-        return {
-          ...prev,
-          gameState: data.gameState,
-          spectatingPlayerId: watched ? data.playerId : prev.spectatingPlayerId
-        };
-      }));
+      diceGate.run(data.gameState, {
+        state: gameState => setState(prev => {
+          if (!prev.gameState || prev.gameState.id !== data.gameId) return prev;
+          const watched = prev.isSpectating && prev.spectatingPlayerId === data.oldPlayerId;
+          return {
+            ...prev,
+            gameState,
+            spectatingPlayerId: watched ? data.playerId : prev.spectatingPlayerId
+          };
+        }),
+      });
     });
 
     // The countdown ran out. A forfeit's result screen comes with 'game-surrendered' (in any phase);

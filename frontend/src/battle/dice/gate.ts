@@ -1,14 +1,17 @@
 // The dice gate: a battle reply with new rolls in its log waits for its dice before it reaches the board.
 //
-// Every battle message that changes the game state goes through run(gameState, apply), in arrival order.
-// - Nothing to roll and nothing waiting: apply() runs at once, as if the gate were not there (the Off setting
-//   always takes this path).
+// Every battle message that changes the game state goes through run(gameState, step), in arrival order.
+// step.event plays the reply's battle event (animations, sounds); step.state puts a game state on the board.
+// - Nothing to roll, nothing waiting, and not the end of the battle: both run at once, as if the gate were not
+//   there (the Off setting takes this path for everything but the final blow).
 // - Otherwise the message joins a queue. A queued message with rolls locks input, plays its dice, then applies;
 //   the messages behind it wait their turn, so a turn-ended never overtakes the attack-result before it.
-// flush(gameState) is for a full resync or the end of the game: everything queued applies now, in order, and the
-// log in gameState counts as seen (a reconnect never replays the rolls it missed).
+// - The reply that ends the battle first goes on the board as if the battle went on (the fallen hero at 0 HP, its
+//   fall playing), and only after END_HOLD_MS does the finished game (and with it the result screen) follow.
+// flush(gameState) is for a full resync or a surrender/forfeit: everything queued applies now, in order, and
+// the log in gameState counts as seen (a reconnect never replays the rolls it missed).
 // The gate always opens: a safety timer applies the state even if the dice never finish (hidden tab, error).
-import { getAnimSpeed } from '../../battleAnimations';
+import { getAnimSpeed, speedFactor } from '../../battleAnimations';
 import { mergeLog, type LogEntry } from '../log';
 import { playDice } from './playDice';
 import { diceTimeMs, rollGroups, type DicePlayer } from './specs';
@@ -19,22 +22,37 @@ export interface GatedState {
   id: string;
   log?: LogEntry[];
   players?: DicePlayer[];
+  phase?: string;
+  winner?: string | null;
+}
+
+export interface GateStep<S> {
+  event?: () => void; // the reply's battle event: lunge, shake, floating numbers, sounds
+  state: (gameState: S) => void; // puts this game state on the board
 }
 
 export interface DiceGate {
-  run(gameState: GatedState | null | undefined, apply: () => void): void;
+  run<S extends GatedState>(gameState: S | null | undefined, step: GateStep<S>): void;
   flush(gameState?: GatedState | null): void;
   clear(): void;
   busy(): boolean;
 }
 
 interface Waiting {
-  apply: () => void;
+  step: GateStep<GatedState>;
+  gameState: GatedState | null | undefined;
   groups: RollGroup[];
+  ending: boolean; // the reply that ends the battle
+  shown: boolean; // its event and the not-yet-ended state are on the board; the finished state is still to come
   gameId: string | null;
 }
 
 const SAFETY_MS = 4000; // added to the dice's expected length before the gate opens on its own
+// How long the finished battle waits after the final blow: the event's lock (BattleFX LOCK_MS, up to 800 ms) and
+// the fall (250 ms + 500 ms after the impact), with a little to spare. Scaled by the Fast factor; Off still shows
+// the hero at 0 HP for a moment.
+const END_HOLD_MS = 1500;
+const END_HOLD_OFF_MS = 600;
 const BUSY_CLASS = 'battle-dice-busy'; // on <body> while dice play: the battle board ignores the pointer
 
 const lockBoard = (on: boolean) => {
@@ -46,6 +64,10 @@ const settingNow = (): 'off' | 'fast' | 'normal' => {
   return getAnimSpeed();
 };
 
+const isEnded = (state: GatedState) => state.phase === 'ended' || !!state.winner;
+// The final state as it looks a moment before the battle is called: the same board, nobody has won yet
+const stillPlaying = <S extends GatedState>(state: S): S => ({ ...state, phase: 'battle', winner: null });
+
 export function createDiceGate(opts: {
   currentGameId: () => string | null | undefined; // the game on screen
   play?: (groups: RollGroup[], speed: 'fast' | 'normal') => Promise<void>;
@@ -53,49 +75,53 @@ export function createDiceGate(opts: {
 }): DiceGate {
   const play = opts.play ?? playDice;
   const lock = opts.lock ?? lockBoard;
-  // The log as this client will have it once everything accepted is applied (the same merge as the battle log)
-  let seen: { gameId: string | null; log: LogEntry[] } = { gameId: null, log: [] };
+  // The log as this client will have it once everything accepted is applied (the same merge as the battle log),
+  // and whether that game is over
+  let seen: { gameId: string | null; log: LogEntry[]; ended: boolean } = { gameId: null, log: [], ended: false };
   let queue: Waiting[] = [];
   let draining = false;
   let generation = 0; // flush() and clear() start a new one: a drain from before stops where it is
   let release: (() => void) | null = null; // ends the current wait early
 
-  // The log entries this message brings that the client has not seen yet
-  const freshEntries = (state: GatedState): LogEntry[] => {
-    const have = seen.gameId === state.id ? seen.log : [];
+  // Takes a state in: the log entries it brings that the client has not seen yet, and whether it ends the battle
+  const accept = (state: GatedState): { fresh: LogEntry[]; ending: boolean } => {
+    const same = seen.gameId === state.id;
+    const have = same ? seen.log : [];
     const next = mergeLog(have, state.log);
-    seen = { gameId: state.id, log: next };
-    if (next === have) return [];
+    // Only a battle this client watched going on ends on screen; one it first sees finished just shows
+    const ending = same && !seen.ended && isEnded(state);
+    seen = { gameId: state.id, log: next, ended: (same && seen.ended) || isEnded(state) };
+    if (next === have) return { fresh: [], ending };
     const appended = have.length > 0 && next.length > have.length && next[0] === have[0];
-    return appended ? next.slice(have.length) : next;
+    return { fresh: appended ? next.slice(have.length) : next, ending };
   };
 
-  const groupsFor = (state: GatedState | null | undefined): RollGroup[] => {
-    if (!state || !state.id) return [];
-    const fresh = freshEntries(state);
-    if (fresh.length === 0 || settingNow() === 'off') return [];
-    return rollGroups(fresh, state.players || []);
-  };
-
-  const safeApply = (apply: () => void) => {
+  const safely = (what: () => void) => {
     try {
-      apply();
+      what();
     } catch (error) {
       console.error('A battle update failed after its dice:', error);
     }
   };
 
-  // Plays the dice, but never waits longer than they should take plus a margin
-  const waitForDice = (groups: RollGroup[]) => new Promise<void>(resolve => {
-    const speed = settingNow();
-    if (speed === 'off') { resolve(); return; }
-    const timer = window.setTimeout(resolve, diceTimeMs(groups, speed) + SAFETY_MS);
+  // Ends a wait early when flush() or clear() comes; a safety timer bounds it
+  const waitAtMost = (ms: number, work: Promise<void> | null) => new Promise<void>(resolve => {
+    const timer = window.setTimeout(resolve, ms);
     release = resolve;
-    Promise.resolve()
-      .then(() => play(groups, speed))
-      .catch(error => console.error('Dice failed:', error))
-      .then(() => { window.clearTimeout(timer); resolve(); });
+    work?.catch(error => console.error('Dice failed:', error)).then(() => { window.clearTimeout(timer); resolve(); });
   });
+
+  // Plays the dice, but never waits longer than they should take plus a margin
+  const waitForDice = (groups: RollGroup[]) => {
+    const speed = settingNow();
+    if (speed === 'off') return Promise.resolve();
+    return waitAtMost(diceTimeMs(groups, speed) + SAFETY_MS, Promise.resolve().then(() => play(groups, speed)));
+  };
+
+  const endHoldMs = () => {
+    const speed = settingNow();
+    return speed === 'off' ? END_HOLD_OFF_MS : END_HOLD_MS * speedFactor(speed);
+  };
 
   const drain = async () => {
     const mine = generation;
@@ -110,10 +136,24 @@ export function createDiceGate(opts: {
         if (mine !== generation) return; // flushed or cleared meanwhile: that already handled the queue
         rolledFor = item.gameId;
       }
-      queue.shift();
       // Left the battle while its dice played: what was waiting for it would put it back on screen
       const left = rolledFor !== null && item.gameId === rolledFor && opts.currentGameId() !== rolledFor;
-      if (!left) safeApply(item.apply);
+      if (left) { queue.shift(); continue; }
+      if (item.ending && item.gameState) {
+        // The final blow plays out on a board that has not ended yet, input still locked
+        lock(true);
+        const finalState = item.gameState;
+        safely(() => { item.step.event?.(); item.step.state(stillPlaying(finalState)); });
+        item.shown = true;
+        await waitAtMost(endHoldMs(), null);
+        release = null;
+        if (mine !== generation) return;
+        queue.shift();
+        if (opts.currentGameId() === item.gameId) safely(() => item.step.state(finalState));
+        continue;
+      }
+      queue.shift();
+      safely(() => { item.step.event?.(); item.step.state(item.gameState as GatedState); });
     }
     draining = false;
     lock(false);
@@ -131,22 +171,29 @@ export function createDiceGate(opts: {
   };
 
   return {
-    run(gameState, apply) {
-      const groups = groupsFor(gameState);
-      if (!draining && queue.length === 0 && groups.length === 0) {
-        apply();
+    run(gameState, step) {
+      const taken = gameState && gameState.id ? accept(gameState) : { fresh: [], ending: false };
+      const groups = taken.fresh.length > 0 && settingNow() !== 'off' ? rollGroups(taken.fresh, gameState?.players || []) : [];
+      const gated = step as GateStep<GatedState>;
+      if (!draining && queue.length === 0 && groups.length === 0 && !taken.ending) {
+        gated.event?.();
+        gated.state(gameState as GatedState);
         return;
       }
-      queue.push({ apply, groups, gameId: gameState?.id ?? null });
+      queue.push({ step: gated, gameState, groups, ending: taken.ending, shown: false, gameId: gameState?.id ?? null });
       if (!draining) void drain();
     },
     flush(gameState) {
-      stop().forEach(item => safeApply(item.apply));
-      if (gameState && gameState.id) freshEntries(gameState);
+      stop().forEach(item => safely(() => {
+        // A final blow already on the board only needs its finished state
+        if (!item.shown) item.step.event?.();
+        item.step.state(item.gameState as GatedState);
+      }));
+      if (gameState && gameState.id) accept(gameState);
     },
     clear() {
       stop();
-      seen = { gameId: null, log: [] };
+      seen = { gameId: null, log: [], ended: false };
     },
     busy: () => draining || queue.length > 0,
   };
