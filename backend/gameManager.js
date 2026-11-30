@@ -135,6 +135,9 @@ class GameManager {
     delete resetHero.permanentBuffs;
     delete resetHero.permanentDisables;
     
+    // A special lost to Hacker's System Failure is lost for one battle only (rule 22)
+    delete resetHero.specialLost;
+    
     // Reset companions/summons
     resetHero.companions = [];
     
@@ -1491,6 +1494,7 @@ class GameManager {
         target.modifiedDefense = sourceDefense; // Also update display (will be modified by other effects later)
         target.sharedDefense = {
           source: sourceHero.name,
+          sourceId: sourceHero.id, // restoreSharedDefense matches by id: both teams can field a Dual Defender
           originalDefense: target.originalDefense,
           sharedValue: sourceDefense
         };
@@ -2072,7 +2076,9 @@ class GameManager {
   }
 
   // Method to reapply passive effects when a hero dies (to remove non-permanent buffs)
-  updatePassiveEffectsOnDeath(game, deadHero, killer = null, deathCause = 'damage') {
+  // blame: the hero behind a kill that credits nobody (Bomber's Explosion, Plague Spreader's Aura of Death).
+  // Only System Failure reads it (rule 17); every other rule keeps reading killer.
+  updatePassiveEffectsOnDeath(game, deadHero, killer = null, deathCause = 'damage', blame = null) {
     debugLog(` ${deadHero.name} died, checking for death triggers and buffs to remove...`);
     
     // Safety check: Only process if the hero is actually dead and hasn't been processed yet
@@ -2117,12 +2123,22 @@ class GameManager {
       deadHero.statusEffects.med_bot_count = 0;
     }
     
-    // Check for death trigger effects (like Bomber's Self Destruct)
-    if (isSpecialOn(deadHero) && killer && deathCause !== 'poison') {
+    // Check for death trigger effects (like Bomber's Self Destruct, Hacker's System Failure).
+    // They run before the Last Stand and Hoarder loops below: a Hoarder that kills Hacker loses Collect Weapons
+    // before it would collect Hacker's dice.
+    if (isSpecialOn(deadHero) && deathCause !== 'poison') {
       const specials = specialsOf(deadHero);
       
       for (const special of specials) {
         if (special.trigger === 'on_death') {
+          // Who the special answers. Explosion needs a real killer (a kill it made itself credits nobody, so it
+          // can't chain). System Failure also takes the blamed hero of Explosion or Aura of Death (rule 17).
+          const takesSpecial = (special.effects || []).some(effect => effect.type === 'disable_special' && effect.target === 'killer');
+          const culprit = takesSpecial ? (killer || blame) : killer;
+          if (!culprit) continue;
+          // Nothing to take: the culprit is Hacker itself, or its special is already off
+          if (takesSpecial && (culprit === deadHero || !isSpecialOn(culprit))) continue;
+
           debugLog(` ${deadHero.name}'s ${special.name} activated on death!`);
           const deadOwner = this.getOwner(game, deadHero);
           if (deadOwner) noteSound(game, { type: 'trigger', hero: deadHero, playerId: deadOwner.id, special: special.name });
@@ -2138,7 +2154,8 @@ class GameManager {
               
               // Negation, HP loss, Vanish, Poison Aura and death all happen in dealDamage.
               // A kill by the explosion credits nobody, so it can't chain into another explosion.
-              const explosion = this.dealDamage(game, killer, actualDamage, deadHero, { source: special.name, killer: null, cause: 'retaliation' });
+              // System Failure still blames the Bomber (blame, rule 17)
+              const explosion = this.dealDamage(game, killer, actualDamage, deadHero, { source: special.name, killer: null, cause: 'retaliation', blame: deadHero });
               if (explosion.died) {
                 // Mark that this death was from Bomber explosion (so we don't auto-advance turn)
                 killer.diedFromBomberExplosion = true;
@@ -2168,9 +2185,17 @@ class GameManager {
                 game.battleLog = [];
               }
               game.battleLog.push(deathTriggerLogEntry);
+            } else if (effect.type === 'disable_special' && effect.target === 'killer') {
+              // Hacker's System Failure: the killer loses its special for the rest of the battle
+              const loss = this.loseSpecial(game, culprit, deadHero);
+              if (loss.lost) {
+                if (!game.deathTriggerEffects) {
+                  game.deathTriggerEffects = [];
+                }
+                game.deathTriggerEffects.push({ type: 'system_failure', hacker: deadHero, killer: culprit, special: loss.special });
+              }
             }
           }
-          break; // Only trigger once
         }
       }
     }
@@ -2403,30 +2428,158 @@ class GameManager {
           delete hero.statusEffects.rideDownDebuff;
         }
         
-        // Remove Dual Defender's Defense sharing if the Dual Defender died
-        if (deadHero.name === 'Dual Defender' && !heroOnOpposingSide && hero.sharedDefense && hero.sharedDefense.source === deadHero.name) {
-          debugLog(` Removing Dual Defender's Defense sharing from ${hero.name} (Dual Defender died) - restoring original Defense from ${hero.sharedDefense.sharedValue} back to ${hero.sharedDefense.originalDefense}`);
-          // Restore the original base Defense
-          if (hero.Defense !== undefined) {
-            hero.Defense = hero.sharedDefense.originalDefense;
-          } else {
-            hero.AC = hero.sharedDefense.originalDefense; // Fallback for legacy AC field
-          }
-          hero.modifiedDefense = hero.sharedDefense.originalDefense; // Reset modified Defense to base
-          
-          // Remove the passive buff entry for visual display
-          if (hero.passiveBuffs) {
-            hero.passiveBuffs = hero.passiveBuffs.filter(buff => 
-              !(buff.sourceHero === deadHero.name && buff.sourceName === 'Defend' && buff.stat === 'Defense')
-            );
-          }
-          
-          delete hero.sharedDefense;
-          // Clean up any legacy properties - originalAC is not used anymore
-          this.updateHeroDisplayStats(hero);
-        }
       });
     });
+
+    // Remove Dual Defender's Defense sharing if the Dual Defender died
+    if (deadHero.name === 'Dual Defender') this.restoreSharedDefense(game, deadHero);
+  }
+
+  /**
+   * Dual Defender's Defend copies its Defense onto the ally to its right (hero.sharedDefense). This puts that
+   * ally's own Defense back: when the Dual Defender falls, and when it loses Defend to System Failure.
+   * Matched by the Dual Defender's id, so the other team's Dual Defender (mirror match) is never mistaken for it.
+   */
+  restoreSharedDefense(game, dualDefender) {
+    if (!game || !dualDefender) return;
+    const side = this.getTeamIndex(game, dualDefender);
+    game.players.forEach(player => {
+      player.team.forEach(hero => {
+        const shared = hero.sharedDefense;
+        if (!shared) return;
+        // A game started before sharedDefense kept the id: match by name on the Dual Defender's own side
+        const fromIt = shared.sourceId !== undefined
+          ? shared.sourceId === dualDefender.id
+          : shared.source === dualDefender.name && this.getTeamIndex(game, hero) === side;
+        if (!fromIt) return;
+
+        debugLog(` Removing Dual Defender's Defense sharing from ${hero.name} - restoring original Defense from ${shared.sharedValue} back to ${shared.originalDefense}`);
+        // Restore the original base Defense
+        if (hero.Defense !== undefined) {
+          hero.Defense = shared.originalDefense;
+        } else {
+          hero.AC = shared.originalDefense; // Fallback for legacy AC field
+        }
+        hero.modifiedDefense = shared.originalDefense; // Reset modified Defense to base
+
+        // Remove the passive buff entry for visual display
+        if (hero.passiveBuffs) {
+          hero.passiveBuffs = hero.passiveBuffs.filter(buff => {
+            const fromSource = buff.sourceHeroId !== undefined ? buff.sourceHeroId === dualDefender.id : buff.sourceHero === dualDefender.name;
+            return !(fromSource && buff.sourceName === 'Defend' && buff.stat === 'Defense');
+          });
+        }
+
+        delete hero.sharedDefense;
+        this.updateHeroDisplayStats(hero);
+      });
+    });
+  }
+
+  /**
+   * Hacker's System Failure: `hero` loses its special for the rest of the battle, also after a revive
+   * (rule 22; resetHeroToOriginalState clears it between battles). The only place a special is turned off:
+   * it sets hero.specialLost, which specialsOf / isSpecialOn read, then takes back what the special is still
+   * giving (Table 1 of docs/superpowers/specs/2026-11-29-hacker-design.md). Marks already on enemies stay
+   * (Cavalier's Ride Down, Arcane Archer's Arcane Arrows), and so does anything the hero's ability made.
+   * Returns { lost, special }; lost is false if the hero had no special on.
+   */
+  loseSpecial(game, hero, hacker) {
+    if (!game || !hero || !isSpecialOn(hero)) return { lost: false, special: null };
+    const specials = specialsOf(hero);
+    const special = specials[0]?.name || null;
+    hero.specialLost = { by: hacker?.id ?? null, special };
+
+    if (!hero.statusEffects) hero.statusEffects = {};
+    const se = hero.statusEffects;
+    // The player whose counters the hero is spending right now: on its own turn, or while Hacker controls it.
+    // Read straight from the turn fields (getCurrentTurnInfo would move on past a hero that just fell).
+    const turnPlayer = game.players?.[game.currentPlayerTurn];
+    const turnHero = turnPlayer?.team?.[game.playerHeroIndex?.[game.currentPlayerTurn]];
+    const actingPlayer = game.phase === 'battle' && (turnHero === hero || (game.control && game.control.heroId === hero.id))
+      ? turnPlayer : null;
+
+    specials.forEach(s => {
+      switch (s.name) {
+        case 'Dark Pact':
+          // Rule 13: its adjacent allies lose the +1 damage (kept in battleStartBuffs, re-added on every recount)
+          if (game.battleStartBuffs) {
+            game.battleStartBuffs = game.battleStartBuffs.filter(({ buff }) =>
+              !(buff && buff.sourceName === s.name && (buff.sourceHeroId !== undefined ? buff.sourceHeroId === hero.id : buff.sourceHero === hero.name)));
+          }
+          break;
+        case 'Last Stand':
+          // Rule 13: Champion loses its Last Stand Defense and damage
+          if (hero.scalingBuffs) {
+            hero.scalingBuffs.defense = 0;
+            hero.scalingBuffs.damage = 0;
+          }
+          break;
+        case 'Collect Weapons':
+          // Rule 13: Hoarder loses the dice it collected
+          if (hero.scalingBuffs) hero.scalingBuffs.collectedDice = [];
+          break;
+        case 'Defend':
+          // The ally to the right goes back to its own Defense
+          this.restoreSharedDefense(game, hero);
+          break;
+        case 'Wind Wall':
+          delete se.windWallAC;
+          break;
+        case 'Vanish':
+          // An active Vanish ends now
+          if (se.untargetable) {
+            delete se.untargetable;
+            delete se.untargetableAttacker;
+            delete se.untargetableAttackerId;
+            delete se.untargetableUntil;
+            delete se.untargetableDuration;
+          }
+          break;
+        case 'Arcane Shield':
+          // An unused shield goes; applyPassiveEffects no longer re-arms it
+          se.arcaneShieldAvailable = false;
+          break;
+        case 'Twin Spell':
+          if (actingPlayer) actingPlayer.twinSpellActive = false;
+          break;
+        case 'Shield of Faith':
+          // Taunts queued this turn are dropped; taunts that already landed stay
+          if (game.pendingTaunts?.length) {
+            game.pendingTaunts = game.pendingTaunts.filter(pendingTaunt => pendingTaunt.appliedById !== hero.id);
+          }
+          break;
+        case 'Twin Daggers':
+        case 'Blood Price':
+          // Rule 14: one ability use per turn. Lost between two uses, the use already made is the turn's one.
+          if (actingPlayer && (actingPlayer.usedAbilities || []).length > 0) actingPlayer.hasUsedAbility = true;
+          break;
+        case 'Iron Fists':
+        case 'Frenzy':
+          // One attack per turn: lost between two attacks, the attack already made is the turn's one
+          if (actingPlayer && (actingPlayer.usedAttacks || 0) > 0) actingPlayer.hasUsedAttack = true;
+          break;
+        default:
+          // Nothing to take back, or the recount below does it (Bless, Totemic Bond, Aura of Dread, Haste).
+          // Kept on purpose (David): Ride Down and Arcane Arrows marks; Dragon Rider stays as it is (rule 12);
+          // Turrets, Totems, Med Bots, the Beast and Health Link belong to abilities.
+          break;
+      }
+      // HP-based specials (Frenzy, Desperate Blows, Pack Tactics) stop showing as active. Dragon Rider's
+      // Dismount is permanent: a Dragon Rider that has dismounted stays dismounted (rule 12).
+      if (s.condition && s.category !== 'conditional_permanent') {
+        if (hero.conditionalEffects) delete hero.conditionalEffects[s.name];
+        if (hero.conditionalBuffs) delete hero.conditionalBuffs[s.name];
+      }
+    });
+
+    // Auras recount only at battle start and on HP changes, so recount now
+    this.applyPassiveEffects(game);
+    game.players.forEach(player => player.team.forEach(h => this.updateHeroDisplayStats(h)));
+
+    const owner = this.getOwner(game, hero);
+    if (owner) noteSound(game, { type: 'special_lost', hero, playerId: owner.id, special });
+    return { lost: true, special };
   }
 
   /**
@@ -4522,7 +4675,8 @@ class GameManager {
                 if (target !== hero && target.currentHP > 0) {
                   // Negation, HP loss, Vanish, Poison Aura and death all happen in dealDamage
                   // (aura kills credit nobody, so a Bomber does not explode)
-                  const dealt = this.dealDamage(game, target, damage, hero, { source: special.name, killer: null, cause: 'aura_damage' });
+                  // (System Failure still blames the Plague Spreader: blame, rule 17)
+                  const dealt = this.dealDamage(game, target, damage, hero, { source: special.name, killer: null, cause: 'aura_damage', blame: hero });
                   const finalDamage = dealt.final;
                   damageResults.push(...dealt.effects);
                   
@@ -6879,7 +7033,7 @@ class GameManager {
       // Every death is processed, also a second one in the turn Angel revived the hero.
       // A revive handles the death that caused it: the hero is alive again, so nothing reprocesses it.
       if (target.currentHP <= 0) {
-        this.updatePassiveEffectsOnDeath(game, target, killer, options.cause || source);
+        this.updatePassiveEffectsOnDeath(game, target, killer, options.cause || source, options.blame || null);
         result.revived = target.currentHP > 0;
       }
     }

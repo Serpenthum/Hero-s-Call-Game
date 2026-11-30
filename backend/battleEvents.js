@@ -52,6 +52,8 @@ function classifyCast(ability, hero) {
 // note: { type: 'command', hero, playerId, kind, abilityName?, hit, crit }
 //     | { type: 'trigger', hero, playerId, special }
 //     | { type: 'turret', targetHero, targetPlayerId }
+//     | { type: 'special_lost', hero, playerId, special }  (System Failure took hero's special; loseSpecial in
+//       gameManager.js pushes it. soundFields does not turn it into an event field yet: the Hack events add that.)
 function noteSound(game, note) {
   if (game && Array.isArray(game.soundNotes) && note) game.soundNotes.push(note);
 }
