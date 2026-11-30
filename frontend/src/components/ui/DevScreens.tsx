@@ -691,7 +691,8 @@ const DevFrame: React.FC<{ vp: string | null; children: React.ReactNode }> = ({ 
 // /#screens/profile?case=full&name=long&vp=ph and /#screens/picture?owned=12&vp=pc (the picture chooser open)
 // case: full (128 wins, level 14, the default), new (all zero, nothing played), one (one win, with Monk) or offline
 // (the achievements book answers 404, so the Collection counts are unknown). name=long: a 20-character username.
-// owned: 12, 40 (the default) or all of the enabled heroes. The picture is Sorcerer. vp: pc or ph, as above.
+// owned: 12, 33 (the default), 40 or all of the enabled heroes (41). The book's Own heroes count is that number, with
+// 12 holographics and 3 Enchanted (fewer if fewer are owned). The picture is Sorcerer. vp: pc or ph, as above.
 const DEV_PROFILE_USAGE: Record<string, Record<string, number>> = {
   full: { Monk: 86, Reaper: 71, Ranger: 64, Paladin: 48, Ninja: 37, Druid: 25, Wizard: 14, Ace: 6 },
   new: {},
@@ -703,8 +704,9 @@ const DEV_PROFILE_FIRST = ['Sorcerer', 'Monk', 'Reaper', 'Ranger', 'Paladin', 'N
 const DevProfile: React.FC<{ query: string; chooser?: boolean }> = ({ query, chooser = false }) => {
   const params = new URLSearchParams(query);
   const kind = params.get('case') ?? 'full';
-  const ownedMode = params.get('owned') ?? '40';
+  const ownedMode = params.get('owned') ?? '33';
   const [heroes, setHeroes] = useState<Hero[] | null>(null);
+  const [owned, setOwned] = useState<string[]>([]);
 
   useEffect(() => {
     const realFetch = window.fetch;
@@ -722,14 +724,20 @@ const DevProfile: React.FC<{ query: string; chooser?: boolean }> = ({ query, cho
       highest_survival_run: full ? 5 : 0,
       profile_icon: 'Sorcerer',
     };
-    // The book as the binder's dev screen has it, with the mockup's Collection counts
-    const counts: Record<string, number> = { g_heroes: 61, g_holo: 12, g_enchanted: 3 };
-    const book = devAchievementBook();
-    const general = book.tabs.general.map(a => (a.id in counts && a.steps
-      ? devCareer(a.id, a.text, a.steps, counts[a.id]) : a));
-    if (!general.some(a => a.id === 'g_enchanted')) general.push(devCareer('g_enchanted', 'Own Enchanted cards', [1, 3, 10], counts.g_enchanted));
     import('../../../../backend/heros.json').then(file => {
       const list = (file.default as unknown as Hero[]).filter(h => !h.disabled);
+      const names = list.map(h => h.name);
+      const ordered = [...DEV_PROFILE_FIRST.filter(n => names.includes(n)), ...names.filter(n => !DEV_PROFILE_FIRST.includes(n))];
+      const count = ownedMode === 'all' ? names.length : Number(ownedMode) || 33;
+      const ownedNames = ordered.slice(0, count);
+      // The book as the binder's dev screen has it, with Collection counts that agree with the owned list
+      const counts: Record<string, number> = {
+        g_heroes: ownedNames.length, g_holo: Math.min(12, ownedNames.length), g_enchanted: Math.min(3, ownedNames.length),
+      };
+      const book = devAchievementBook();
+      const general = book.tabs.general.map(a => (a.id in counts && a.steps
+        ? devCareer(a.id, a.text, a.steps, counts[a.id]) : a));
+      if (!general.some(a => a.id === 'g_enchanted')) general.push(devCareer('g_enchanted', 'Own Enchanted cards', [1, 3, 10], counts.g_enchanted));
       window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input instanceof Request ? input.url : input);
         if (url.includes('/api/heroes')) return reply(list);
@@ -740,6 +748,7 @@ const DevProfile: React.FC<{ query: string; chooser?: boolean }> = ({ query, cho
         if (url.includes('/api/update-profile-icon')) return reply({ success: true });
         return realFetch(input, init);
       };
+      setOwned(ownedNames);
       setHeroes(list);
     }).catch(() => undefined);
     return () => { window.fetch = realFetch; };
@@ -747,9 +756,6 @@ const DevProfile: React.FC<{ query: string; chooser?: boolean }> = ({ query, cho
   }, []);
 
   if (!heroes) return null;
-  const names = heroes.map(h => h.name);
-  const ordered = [...DEV_PROFILE_FIRST.filter(n => names.includes(n)), ...names.filter(n => !DEV_PROFILE_FIRST.includes(n))];
-  const owned = ownedMode === 'all' ? names : ordered.slice(0, ownedMode === '12' ? 12 : 40);
   const user = {
     id: 1,
     username: params.get('name') === 'long' ? 'Thunderclapperoo1234' : 'Dev',
@@ -859,7 +865,7 @@ const DevScreens: React.FC = () => {
     case 'requirement':
       return <RequirementModal isOpen onClose={noop} message="You need at least 21 heroes to play Survival Mode." currentCount={12} requiredCount={21} type="heroes" />;
     // The profile window and its picture chooser: /#screens/profile?case=full|new|one|offline&name=long&vp=pc|ph
-    // and /#screens/picture?owned=12|40|all&vp=pc|ph (see DevProfile)
+    // and /#screens/picture?owned=12|33|40|all&vp=pc|ph (see DevProfile)
     case 'profile':
       return <DevProfile query={query} />;
     case 'picture':
