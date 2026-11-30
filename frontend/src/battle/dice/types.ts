@@ -27,6 +27,8 @@ export interface RollSpec {
   from: string | null; // the acting hero's key: the dice are thrown from that side
   check: CheckSpec | null;
   amount: AmountSpec | null;
+  // Played before this spec's dice: 'deflect' sends the turned-aside blow flying from the from card to this one
+  intro?: 'deflect' | null;
 }
 
 // Rolls that happen at the same moment. Specs with the same key play one after another.
