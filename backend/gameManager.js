@@ -2643,7 +2643,9 @@ class GameManager {
     }
 
     const player = currentTurnInfo.player;
-    const currentHero = currentTurnInfo.hero;
+    // The acting hero: the stolen hero while Hacker is in control, else the turn hero
+    const currentHero = this.getActingHero(game, currentTurnInfo);
+    const controlledBefore = currentHero !== currentTurnInfo.hero;
 
     // Focus is the first action of every turn, and a basic attack is lost with a fallen focus
     const focusError = this.focusError(game, player, true);
@@ -2823,7 +2825,14 @@ class GameManager {
 
     // Check if current hero died from recoil and auto-advance turn
     let autoAdvanced = false;
-    if (currentHero.currentHP <= 0) {
+    if (controlledBefore) {
+      // Under control the stolen hero falling only ends control; the turn ends only if Hacker fell
+      autoAdvanced = this.settleControlAfterAction(game, playerId, currentTurnInfo.hero, true);
+      if (currentHero.currentHP <= 0) {
+        currentHero.diedFromBomberExplosion = false;
+        currentHero.diedFromCounterAttack = false;
+      }
+    } else if (currentHero.currentHP <= 0) {
       debugLog(` ${currentHero.name} died during their turn, auto-advancing to opponent`);
       const endTurnResult = this.endTurn(playerId);
       if (endTurnResult.success) {
@@ -2867,7 +2876,8 @@ class GameManager {
       monkDeflected,
       deflectCounterDamage,
       deflectingMonk: deflectingMonk ? deflectingMonk.name : null,
-      deathTriggerEffects
+      deathTriggerEffects,
+      ...this.takeControlEffects(game)
     };
   }
 
@@ -2885,15 +2895,23 @@ class GameManager {
     }
 
     const player = currentTurnInfo.player;
-    const currentHero = currentTurnInfo.hero;
+    // The acting hero: the stolen hero while Hacker is in control, else the turn hero
+    const currentHero = this.getActingHero(game, currentTurnInfo);
+    const controlledBefore = currentHero !== currentTurnInfo.hero;
 
-    // Focus is the first action of every turn, whatever the ability's kind
-    if (!player.selectedTarget) {
+    // Focus is the first action of every turn, whatever the ability's kind (C6b: a controlled hero with no
+    // enemy to Focus may still use a self-only ability)
+    if (!player.selectedTarget && !this.allowedWithoutFocus(game, player, currentHero, currentHero?.Ability?.[abilityIndex])) {
       return { success: false, error: FOCUS_FIRST };
     }
 
     if (!currentHero || !currentHero.Ability[abilityIndex]) {
       return { success: false, error: 'Invalid ability' };
+    }
+
+    // No nesting: a stolen Hacker can't Hack (C13)
+    if (controlledBefore && this.isHackAbility(currentHero.Ability[abilityIndex])) {
+      return { success: false, error: "Can't Hack while hacked" };
     }
 
     const targeting = classifyAbility(currentHero.Ability[abilityIndex], currentHero);
@@ -3108,6 +3126,12 @@ class GameManager {
       }
     }
 
+    // A Hack that hit gave the turn fields to the stolen hero: they stay fresh (Hack is marked used on Hacker's
+    // saved fields when control ends)
+    if (!controlledBefore && game.control) {
+      this.resetControlTurn(player, this.controlledHero(game));
+    }
+
     // Update display stats for all heroes after ability effects (to show stat modifiers like Piercing Shot)
     for (const p of game.players) {
       for (const hero of p.team) {
@@ -3124,7 +3148,15 @@ class GameManager {
 
     // Check if current hero died from recoil and auto-advance turn
     let autoAdvanced = false;
-    if (currentHero.currentHP <= 0) {
+    if (controlledBefore || game.control) {
+      // Under control (or a Hack that just hit): the stolen hero falling, or having nothing usable left, only
+      // ends control; the turn ends only if Hacker fell
+      autoAdvanced = this.settleControlAfterAction(game, playerId, currentTurnInfo.hero, controlledBefore);
+      if (currentHero.currentHP <= 0) {
+        currentHero.diedFromBomberExplosion = false;
+        currentHero.diedFromCounterAttack = false;
+      }
+    } else if (currentHero.currentHP <= 0) {
       debugLog(` ${currentHero.name} died during their turn, auto-advancing to opponent`);
       const endTurnResult = this.endTurn(playerId);
       if (endTurnResult.success) {
@@ -3149,7 +3181,8 @@ class GameManager {
       autoAdvanced,
       winner: game.winner,
       gameState: this.getFullGameState(game),
-      deathTriggerEffects: game.deathTriggerEffects || []
+      deathTriggerEffects: game.deathTriggerEffects || [],
+      ...this.takeControlEffects(game)
     };
   }
 
@@ -3167,7 +3200,9 @@ class GameManager {
     }
 
     const player = currentTurnInfo.player;
-    const timekeeper = currentTurnInfo.hero;
+    // The acting hero: a stolen Timekeeper while Hacker is in control, else the turn hero
+    const timekeeper = this.getActingHero(game, currentTurnInfo);
+    const controlledBefore = timekeeper !== currentTurnInfo.hero;
     
     if (!timekeeper || timekeeper.name !== 'Timekeeper') {
       return { success: false, error: 'Only Timekeeper can use this method' };
@@ -3220,6 +3255,12 @@ class GameManager {
       game.winner = winner;
     }
 
+    // Under control: hand the stolen Timekeeper back once it has nothing usable left (or it or Hacker fell)
+    let autoAdvanced = false;
+    if (controlledBefore) {
+      autoAdvanced = this.settleControlAfterAction(game, playerId, currentTurnInfo.hero, true);
+    }
+
     return {
       success: true,
       gameId,
@@ -3228,7 +3269,9 @@ class GameManager {
       target: primaryTarget.name,
       results,
       winner: game.winner,
-      gameState: this.getFullGameState(game)
+      ...(controlledBefore ? { autoAdvanced } : {}),
+      gameState: this.getFullGameState(game),
+      ...this.takeControlEffects(game)
     };
   }
 
@@ -3499,6 +3542,11 @@ class GameManager {
       return this.processDiplomatAbility(ability, caster, primaryTarget, casterPlayer, opponent, game);
     }
     
+    // Hacker's Hack: rolls to take control of the focused enemy
+    if (this.isHackAbility(ability)) {
+      return this.processHackAbility(ability, caster, primaryTarget, casterPlayer, opponent, game, null, commandContext);
+    }
+
     // Get all effects from both primary and secondary effects
     const allEffects = [
       ...(ability.primary_effects || []),
@@ -4894,6 +4942,9 @@ class GameManager {
 
   // Advance to the next player's turn (strict alternation)
   advanceToNextValidTurn(game) {
+    // A stolen hero is never still controlled when the next turn starts (endTurn has already handed it back)
+    if (game.control) this.endControl(game, 'turn_end');
+
     // Initialize tracking if needed
     if (game.currentPlayerTurn === undefined) {
       game.currentPlayerTurn = 0;
@@ -5022,9 +5073,11 @@ class GameManager {
       return { success: false, error: FOCUS_LOCKED };
     }
 
-    // Check if hero is taunted - if so, must target the taunting hero (unless it ignores taunts, like Barbarian)
-    const currentHero = currentTurnInfo.hero;
-    const canIgnoreTaunt = this.hasPassiveModifier(currentHero, 'ignore_taunt');
+    // Check if hero is taunted - if so, must target the taunting hero (unless it ignores taunts, like Barbarian).
+    // The acting hero is the stolen hero while Hacker is in control; a taunt on it is ignored then (rule 15)
+    const currentHero = this.getActingHero(game, currentTurnInfo);
+    const controlled = currentHero !== currentTurnInfo.hero;
+    const canIgnoreTaunt = controlled || this.hasPassiveModifier(currentHero, 'ignore_taunt');
     if (!canIgnoreTaunt && currentHero.statusEffects?.taunt?.target) {
       const tauntTarget = this.findEnemyHeroByName(game, currentHero, currentHero.statusEffects.taunt.target);
       if (tauntTarget && tauntTarget.currentHP > 0) {
@@ -5041,9 +5094,10 @@ class GameManager {
       }
     }
 
-    // Find the target hero
+    // Find the target hero (a controlled hero never focuses itself: it stands on Hacker's side now)
     const opponent = game.players[1 - currentTurnInfo.playerIndex];
-    const target = opponent.team.find(h => (h.name === targetId || h.id === targetId) && h.currentHP > 0);
+    const target = opponent.team.find(h => (h.name === targetId || h.id === targetId) && h.currentHP > 0 &&
+      !(controlled && h === currentHero));
     
     if (!target) {
       return { success: false, error: 'Invalid target - hero not found or dead' };
@@ -5188,7 +5242,9 @@ class GameManager {
     }
 
     const player = currentTurnInfo.player;
-    const currentHero = currentTurnInfo.hero;
+    // The acting hero: the stolen hero while Hacker is in control (its special is used up for its owner, rule 6)
+    const currentHero = this.getActingHero(game, currentTurnInfo);
+    const controlledBefore = currentHero !== currentTurnInfo.hero;
     
     if (currentHero?.specialLost) {
       return { success: false, error: `${currentHero.name} lost its special to System Failure` };
@@ -5204,9 +5260,10 @@ class GameManager {
       return { success: false, error: 'Special ability is not manually activatable' };
     }
 
-    // Needs a focus like every action; activated specials hit everyone, so a fallen focus doesn't stop them
+    // Needs a focus like every action; activated specials hit everyone, so a fallen focus doesn't stop them.
+    // C6b: a controlled hero with no enemy to Focus may still use it
     const focusError = this.focusError(game, player, false);
-    if (focusError) return { success: false, error: focusError };
+    if (focusError && !this.allowedWithoutFocus(game, player, currentHero, null)) return { success: false, error: focusError };
 
     // Check if already used (at hero level, persists through resurrection)
     if (!currentHero.permanentDisables) {
@@ -5386,7 +5443,16 @@ class GameManager {
     player.hasUsedSpecial = true;
 
     // Check if the current hero died from self-destruct
-    if (currentHero.currentHP === 0) {
+    if (controlledBefore) {
+      // Under control: a stolen Mech's Self Destruct ends control without ending Hacker's turn, unless it took
+      // Hacker down too (rule 21: it still loses its owner the game if it was its team's last hero)
+      const winner = this.checkWinCondition(game);
+      if (winner) {
+        game.phase = 'ended';
+        game.winner = winner;
+      }
+      this.settleControlAfterAction(game, playerId, currentTurnInfo.hero, true);
+    } else if (currentHero.currentHP === 0) {
       // Check for game over condition first
       const winner = this.checkWinCondition(game);
       if (winner) {
@@ -5427,6 +5493,7 @@ class GameManager {
       success: true,
       gameId,
       results,
+      ...this.takeControlEffects(game),
       gameState: this.getFullGameState(game)
     };
   }
@@ -5437,19 +5504,29 @@ class GameManager {
     if (!game || game.phase !== 'battle') return false;
     const info = this.getCurrentTurnInfo(game);
     if (!info || !info.hero || game.phase !== 'battle') return false;
-    const { player, hero } = info;
+    const { player } = info;
+    // The acting hero: the stolen hero while Hacker is in control (then "no actions left" ends control)
+    const hero = this.getActingHero(game, info);
+    const controlled = hero !== info.hero;
     // A Chrono Shift ability pick is still open, so the turn is not over
     if (player.pendingChronoPick) return false;
-    // Nothing can happen before a focus, and there may be no enemy left that can be focused
-    if (!player.selectedTarget && !this.canFocusAnyEnemy(game, player, hero)) return true;
+    // Nothing can happen before a focus, and there may be no enemy left that can be focused. C6b: a controlled
+    // hero with no one to Focus may still use a self-only ability or its activated special
+    if (!player.selectedTarget && !this.canFocusAnyEnemy(game, player, hero)) {
+      return !(controlled && this.canActWithoutFocus(player, hero));
+    }
+    // A stolen Hacker's Hack can't be used (C13)
+    const abilityOpen = this.canHeroUseAbility(player, hero) &&
+      !(controlled && (hero.Ability || []).every(a => this.isHackAbility(a)));
     // A fallen focus leaves only the self and area abilities and the activated specials
     if (player.selectedTarget && this.isFocusFallen(game, player)) {
-      const usableAbility = this.canHeroUseAbility(player, hero) &&
-        hero.Ability.some(a => !lostWithFallenFocus(classifyAbility(a, hero)) && !(player.usedAbilities || []).includes(a.name));
+      const usableAbility = abilityOpen &&
+        hero.Ability.some(a => !lostWithFallenFocus(classifyAbility(a, hero)) && !(player.usedAbilities || []).includes(a.name) &&
+          !(controlled && this.isHackAbility(a)));
       return !usableAbility && !this.canHeroActivateSpecial(hero);
     }
     return !this.canHeroAttack(player, hero) &&
-      !this.canHeroUseAbility(player, hero) &&
+      !abilityOpen &&
       !this.canHeroActivateSpecial(hero);
   }
 
@@ -5480,11 +5557,13 @@ class GameManager {
     const index = game.players.indexOf(player);
     const opponent = game.players[1 - index];
     if (!opponent) return false;
-    if (!this.hasPassiveModifier(hero, 'ignore_taunt') && hero.statusEffects?.taunt?.target) {
+    // A controlled hero ignores a taunt on it (rule 15) and never focuses itself
+    const controlled = this.isControlled(game, hero);
+    if (!controlled && !this.hasPassiveModifier(hero, 'ignore_taunt') && hero.statusEffects?.taunt?.target) {
       const taunter = this.findEnemyHeroByName(game, hero, hero.statusEffects.taunt.target);
       if (taunter && taunter.currentHP > 0) return true;
     }
-    return opponent.team.some(h => h.currentHP > 0 &&
+    return opponent.team.some(h => h.currentHP > 0 && !(controlled && h === hero) &&
       (!h.statusEffects?.untargetable || h.statusEffects.untargetableAttackerId === hero.id));
   }
 
@@ -5532,6 +5611,10 @@ class GameManager {
     if (!currentTurnInfo || currentTurnInfo.player.id !== playerId) {
       return { success: false, error: 'Not your turn' };
     }
+
+    // Hack: the turn ending (the timer, an auto end-turn) hands a stolen hero back first. End-of-turn work
+    // below is for the turn hero (Hacker) only.
+    const endedControl = this.endControl(game, 'turn_end');
 
     // Process end-of-turn effects for current hero
     const endTurnEffects = [];
@@ -5856,6 +5939,8 @@ class GameManager {
       endTurnEffects,
       turnStartEffects,
       winner: game.winner,
+      // Only the return this endTurn made itself; an action that ended control first returns its own
+      ...(endedControl ? this.takeControlEffects(game) : {}),
       gameState: this.getFullGameState(game)
     };
   }
@@ -5921,6 +6006,9 @@ class GameManager {
 
     const opponentIndex = 1 - surrenderingPlayerIndex;
 
+    // A hero under Hack control goes home, so the final state shows every card in its own place
+    this.endControl(game, 'game_over');
+
     // The opponent already left (returned to lobby), so there is nobody to forfeit to; just close the game
     if (!game.players[opponentIndex]) {
       game.phase = 'ended';
@@ -5930,6 +6018,7 @@ class GameManager {
         gameId,
         winner: null,
         surrenderedBy: playerId,
+        ...this.takeControlEffects(game),
         gameState: this.getFullGameState(game)
       };
     }
@@ -5952,6 +6041,7 @@ class GameManager {
       gameId,
       winner: opponentId,
       surrenderedBy: playerId,
+      ...this.takeControlEffects(game),
       gameState: this.getFullGameState(game)
     };
   }
@@ -5969,6 +6059,7 @@ class GameManager {
 
     game.phase = 'ended';
     game.winner = opponent.id;
+    this.endControl(game, 'game_over'); // a hero under Hack control goes home
     console.log(`🏳️ Player ${playerId} left the Survival match; ${opponent.id} wins by forfeit.`);
     this.handleGameCompletion(game.id, opponent.id, 'surrender').catch(error => {
       console.error('Error settling a Survival match left for the lobby:', error);
@@ -6330,6 +6421,7 @@ class GameManager {
 
     let outcome;
     game.phase = 'ended';
+    this.endControl(game, 'game_over'); // a hero under Hack control goes home
     if (opponentHere) {
       outcome = 'forfeit';
       game.winner = opponent.id;
@@ -6468,6 +6560,12 @@ class GameManager {
       });
     }
     
+    // The acting hero (the stolen hero while Hacker is in control) drives the action bar. Its own place is
+    // sent as playerIndex / heroIndex, with controlled: true; the turn stays Hacker's (currentTurn).
+    const actingHero = currentTurnInfo ? this.getActingHero(game, currentTurnInfo) : null;
+    const actingControlled = !!currentTurnInfo && actingHero !== currentTurnInfo.hero;
+    const actingInfo = actingControlled ? { ...currentTurnInfo, hero: actingHero } : currentTurnInfo;
+
     return {
       id: game.id,
       mode: game.mode, // Include the game mode (survival, draft, random, etc.)
@@ -6498,16 +6596,20 @@ class GameManager {
       currentTurn: game.currentTurn,
       currentHeroTurn: game.currentHeroTurn || 0,
       activeHero: currentTurnInfo ? {
-        name: currentTurnInfo.hero.name,
-        playerIndex: currentTurnInfo.playerIndex,
-        heroIndex: currentTurnInfo.heroIndex,
+        name: actingInfo.hero.name,
+        playerIndex: actingControlled ? game.control.heroSide : currentTurnInfo.playerIndex,
+        heroIndex: actingControlled ? game.control.heroSlot : currentTurnInfo.heroIndex,
+        ...(actingControlled ? { controlled: true } : {}),
         // One { kind, damaging } per ability of the active hero, in order (Beast Tamer's depends on its beast)
-        abilityTargeting: (currentTurnInfo.hero.Ability || []).map(a => classifyAbility(a, currentTurnInfo.hero)),
+        abilityTargeting: (actingInfo.hero.Ability || []).map(a => classifyAbility(a, actingInfo.hero)),
         // One per ability: true when a Bribe leaves it no one to hit at the current focus (the button says Bribed)
-        abilityBribed: (currentTurnInfo.hero.Ability || []).map(a => this.isAbilityBribed(game, currentTurnInfo, a)),
+        abilityBribed: (actingInfo.hero.Ability || []).map(a => this.isAbilityBribed(game, actingInfo, a)),
         // Timekeeper only: the allies Chrono Shift can't order now, and why ({ name, error, label })
-        ...(currentTurnInfo.hero.name === 'Timekeeper' ? { chronoShiftBlocks: this.chronoShiftBlocks(game, currentTurnInfo) } : {})
+        ...(actingInfo.hero.name === 'Timekeeper' ? { chronoShiftBlocks: this.chronoShiftBlocks(game, actingInfo) } : {})
       } : null,
+      // Hack: who is controlled and by whom ({ by: { side, slot, name }, hero: { side, slot, name } }), or null.
+      // The board draws the stolen card over Hacker from this alone (reconnect and spectators included).
+      control: this.controlState(game),
       currentDraftPhase: game.currentDraftPhase || 0,
       draftTurn: game.draftTurn || 0,
       winner: game.winner,
@@ -6854,6 +6956,275 @@ class GameManager {
 
   getOwner(game, hero) {
     return game.players[this.getTeamIndex(game, hero)] || null;
+  }
+
+  // ---- Hack (Hacker): control of an enemy hero for part of Hacker's turn ----
+  // The stolen hero never leaves its own team array, so its stats, buffs and debuffs stay exact and its owner
+  // still has a living hero. game.control remembers who is controlled and Hacker's own turn fields:
+  //   { hackerId, hackerSide, hackerSlot, heroId, heroSide, heroSlot, saved, acted }
+  // saved: Hacker's player fields from before the steal (controlTurnFields); acted: the stolen hero has made
+  // an action. getCurrentTurnInfo keeps returning Hacker, so end-of-turn work never runs for the stolen hero;
+  // the action handlers ask getActingHero who is acting.
+
+  // The player fields that hold one hero's turn; saved at a steal and put back when control ends
+  controlTurnFields() {
+    return ['hasUsedAttack', 'usedAttacks', 'hasUsedAbility', 'usedAbilities', 'selectedTarget', 'focusLocked',
+      'twinSpellUsed', 'twinSpellActive', 'oneTwoPunchUsed', 'oneTwoPunchAttacksRemaining',
+      'monkAttacksRemaining', 'pendingChronoPick'];
+  }
+
+  isHackAbility(ability) {
+    return !!ability && (ability.primary_effects || []).some(e => e && e.type === 'take_turn_as_enemy');
+  }
+
+  // The hero under control, or null
+  controlledHero(game) {
+    const control = game && game.control;
+    if (!control) return null;
+    const team = game.players[control.heroSide]?.team || [];
+    const hero = team[control.heroSlot];
+    return hero && (!control.heroId || hero.id === control.heroId) ? hero : (team.find(h => h.id === control.heroId) || null);
+  }
+
+  // The Hacker in control, or null
+  controllingHacker(game) {
+    const control = game && game.control;
+    if (!control) return null;
+    const team = game.players[control.hackerSide]?.team || [];
+    const hero = team[control.hackerSlot];
+    return hero && (!control.hackerId || hero.id === control.hackerId) ? hero : (team.find(h => h.id === control.hackerId) || null);
+  }
+
+  isControlled(game, hero) {
+    return !!hero && !!game && !!game.control && this.controlledHero(game) === hero;
+  }
+
+  // The hero that acts for this turn info: the stolen hero while Hacker's player is in control, else the turn hero
+  getActingHero(game, info = null) {
+    const turn = info || (game ? this.getCurrentTurnInfo(game) : null);
+    if (!turn) return null;
+    const control = game && game.control;
+    if (control && turn.player && turn.player === game.players[control.hackerSide]) {
+      return this.controlledHero(game) || turn.hero;
+    }
+    return turn.hero;
+  }
+
+  // Which side a hero fights for: Hacker's side for the controlled hero, its own side for everyone else
+  sideOf(game, hero) {
+    if (this.isControlled(game, hero)) return game.control.hackerSide;
+    return this.getTeamIndex(game, hero);
+  }
+
+  // The heroes standing on a side, in slot order. While a hero is controlled its old slot is empty (null) and it
+  // stands in Hacker's slot, over Hacker.
+  standingTeam(game, side) {
+    const team = (game.players[side] && game.players[side].team) || [];
+    const control = game.control;
+    if (!control) return team.slice();
+    const stolen = this.controlledHero(game);
+    return team.map((hero, slot) => {
+      if (side === control.heroSide && slot === control.heroSlot) return null;
+      if (side === control.hackerSide && slot === control.hackerSlot) return stolen;
+      return hero;
+    });
+  }
+
+  // Fresh turn fields for the stolen hero, as if its own turn had just started (C1)
+  resetControlTurn(player, hero) {
+    player.hasUsedAttack = false;
+    player.usedAttacks = 0;
+    player.hasUsedAbility = false;
+    player.usedAbilities = [];
+    player.selectedTarget = null;
+    player.focusLocked = false;
+    player.twinSpellUsed = false;
+    player.twinSpellActive = false;
+    player.oneTwoPunchUsed = false;
+    player.oneTwoPunchAttacksRemaining = 0;
+    player.monkAttacksRemaining = hero && hero.name === 'Monk' ? 1 : 0;
+    player.pendingChronoPick = null;
+  }
+
+  // A Hack hit: save Hacker's turn fields, give the player a fresh turn for the stolen hero, clear the focus
+  startControl(game, player, hacker, target) {
+    const hackerSide = this.getTeamIndex(game, hacker);
+    const heroSide = this.getTeamIndex(game, target);
+    if (hackerSide === -1 || heroSide === -1 || hackerSide === heroSide) return false;
+    const saved = {};
+    for (const field of this.controlTurnFields()) {
+      saved[field] = Array.isArray(player[field]) ? player[field].slice() : player[field];
+    }
+    game.control = {
+      hackerId: hacker.id || null,
+      hackerSide,
+      hackerSlot: game.players[hackerSide].team.indexOf(hacker),
+      heroId: target.id || null,
+      heroSide,
+      heroSlot: game.players[heroSide].team.indexOf(target),
+      saved,
+      acted: false
+    };
+    this.resetControlTurn(player, target);
+    noteSound(game, {
+      type: 'control', kind: 'steal', hero: target, playerId: game.players[heroSide].id,
+      hacker, hackerPlayerId: player.id
+    });
+    return true;
+  }
+
+  // Hands the stolen hero back: Hacker's saved turn fields return with Hack used. reason: 'done' | 'button' |
+  // 'hero_fell' | 'hacker_fell' | 'turn_end' | 'game_over'. Pushes a control_return item onto
+  // game.controlEffects (each action returns them as result.controlEffects). False if no control was on.
+  endControl(game, reason) {
+    const control = game && game.control;
+    if (!control) return false;
+    const player = game.players[control.hackerSide];
+    const hero = this.controlledHero(game);
+    const hacker = this.controllingHacker(game);
+    if (player) {
+      for (const field of this.controlTurnFields()) {
+        const value = control.saved[field];
+        player[field] = Array.isArray(value) ? value.slice() : value;
+      }
+      if (!Array.isArray(player.usedAbilities)) player.usedAbilities = [];
+      const hack = (hacker && (hacker.Ability || []).find(a => this.isHackAbility(a))) || null;
+      const hackName = hack ? hack.name : 'Hack';
+      player.hasUsedAbility = true;
+      if (!player.usedAbilities.includes(hackName)) player.usedAbilities.push(hackName);
+    }
+    game.control = null;
+    if (!Array.isArray(game.controlEffects)) game.controlEffects = [];
+    game.controlEffects.push({
+      type: 'control_return',
+      reason,
+      acted: !!control.acted,
+      hero: { side: control.heroSide, slot: control.heroSlot, name: hero ? hero.name : null },
+      by: { side: control.hackerSide, slot: control.hackerSlot, name: hacker ? hacker.name : null }
+    });
+    noteSound(game, {
+      type: 'control', kind: 'return', reason, hero, playerId: game.players[control.heroSide]?.id,
+      hacker, hackerPlayerId: player ? player.id : null
+    });
+    return true;
+  }
+
+  // The control items of this action ({} when there are none), then cleared, like deathTriggerEffects
+  takeControlEffects(game) {
+    const effects = (game && game.controlEffects) || [];
+    if (!effects.length) return {};
+    game.controlEffects = [];
+    return { controlEffects: effects };
+  }
+
+  // After an action while a hero was controlled (or by the Hack that started it). Ends control when the
+  // action calls for it, and ends the turn only when Hacker himself fell. acted: the stolen hero made the
+  // action (false for Hack). Returns true when the turn was ended.
+  settleControlAfterAction(game, playerId, hacker, acted = true) {
+    if (game.control) {
+      if (acted) game.control.acted = true;
+      const hero = this.controlledHero(game);
+      let reason = null;
+      if (!hacker || hacker.currentHP <= 0) reason = 'hacker_fell';
+      else if (!hero || hero.currentHP <= 0) reason = 'hero_fell';
+      else if (game.phase !== 'battle') reason = 'game_over';
+      else if (this.hasNoActionsLeft(game)) reason = 'done';
+      if (reason) this.endControl(game, reason);
+    }
+    if (hacker && hacker.currentHP <= 0 && game.phase === 'battle') {
+      return !!this.endTurn(playerId).success;
+    }
+    return false;
+  }
+
+  // C6b: true when the controlled hero has no enemy it can Focus but can still use something that needs none
+  // (a self-only ability, or an activated special such as Peace Treaty or Self Destruct)
+  canActWithoutFocus(player, hero) {
+    if (!player || !hero) return false;
+    if (this.canHeroUseAbility(player, hero)) {
+      const used = player.usedAbilities || [];
+      const open = (hero.Ability || []).some(a => !this.isHackAbility(a) && classifyAbility(a, hero).kind === 'self' &&
+        (hero.Ability.length > 1 ? !used.includes(a.name) : true));
+      if (open) return true;
+    }
+    return this.canHeroActivateSpecial(hero);
+  }
+
+  // C6b for one action: a controlled hero with no focus and no enemy to Focus may use this ability (self-only),
+  // or, with ability null, its activated special
+  allowedWithoutFocus(game, player, hero, ability) {
+    if (!this.isControlled(game, hero) || player.selectedTarget || this.canFocusAnyEnemy(game, player, hero)) return false;
+    if (ability === null) return this.canHeroActivateSpecial(hero);
+    return !!ability && !this.isHackAbility(ability) && classifyAbility(ability, hero).kind === 'self';
+  }
+
+  // The control part of the game state: who is controlled and by whom, or null
+  controlState(game) {
+    const control = game && game.control;
+    if (!control) return null;
+    const hero = this.controlledHero(game);
+    const hacker = this.controllingHacker(game);
+    return {
+      by: { side: control.hackerSide, slot: control.hackerSlot, name: hacker ? hacker.name : null },
+      hero: { side: control.heroSide, slot: control.heroSlot, name: hero ? hero.name : null }
+    };
+  }
+
+  // Hack: rolls Hacker's Accuracy against the focus's Defense with the normal advantage and disadvantage (H1).
+  // A hit starts control; a miss only uses Hack. A crit does nothing extra. No nesting: a controlled Hacker
+  // or one ordered by Chrono Shift does nothing here (useAbility and chronoShiftRefusal refuse it first).
+  processHackAbility(ability, caster, primaryTarget, casterPlayer, opponent, game, attackRoll = null, commandContext = null) {
+    const target = primaryTarget;
+    if (!target || target === caster || target.currentHP <= 0 || commandContext || game.control) return [];
+    let roll = attackRoll;
+    if (!roll) {
+      const advantage = this.hasAdvantageDisadvantage(caster, target, true, game);
+      roll = calculateAttackRoll(caster.modifiedAccuracy, advantage.advantage, advantage.disadvantage, caster);
+    }
+    const hit = roll.total >= calculateEffectiveDefense(target);
+    this.consumeAdvantageEffects(caster, target);
+    const owner = this.getOwner(game, target);
+    const controlled = hit ? this.startControl(game, casterPlayer, caster, target) : false;
+    if (!hit) {
+      noteSound(game, {
+        type: 'control', kind: 'miss', hero: target, playerId: owner ? owner.id : null,
+        hacker: caster, hackerPlayerId: casterPlayer.id
+      });
+    }
+    const results = [{
+      type: 'hack',
+      target: target.name,
+      hit,
+      controlled,
+      attackRoll: roll.roll,
+      attackTotal: roll.displayTotal || roll.total,
+      message: hit ? `${caster.name} hacked ${target.name}` : `${caster.name}'s Hack missed ${target.name}`
+    }];
+    return [this.createAbilityLogEntry(ability, caster, target, roll, hit, results), ...results];
+  }
+
+  // Ends control from the Return control button (rule 20). Hacker's own actions come back with Hack used.
+  returnControl(playerId) {
+    const gameId = this.playerGameMap.get(playerId);
+    const game = this.games.get(gameId);
+    if (!game || game.phase !== 'battle') {
+      return { success: false, error: 'Invalid game state' };
+    }
+    const currentTurnInfo = this.getCurrentTurnInfo(game);
+    if (!currentTurnInfo || currentTurnInfo.player.id !== playerId) {
+      return { success: false, error: 'Not your turn' };
+    }
+    if (!game.control || game.players[game.control.hackerSide] !== currentTurnInfo.player) {
+      return { success: false, error: 'No hero is under your control' };
+    }
+    this.endControl(game, 'button');
+    return {
+      success: true,
+      gameId,
+      results: [],
+      ...this.takeControlEffects(game),
+      gameState: this.getFullGameState(game)
+    };
   }
 
   // Hero with this name on the opposite side from `viewer` (taunters, Timekeeper targets)
