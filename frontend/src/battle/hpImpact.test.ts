@@ -89,14 +89,15 @@ describe('hpImpact', () => {
     const a: ImpactEvent[] = [];
     const b: ImpactEvent[] = [];
     const c: ImpactEvent[] = [];
-    subscribeImpact('A', e => a.push(e));
-    subscribeImpact('B', e => b.push(e));
-    subscribeImpact('C', e => c.push(e));
+    const offA = subscribeImpact('A', e => a.push(e));
+    const offB = subscribeImpact('B', e => b.push(e));
+    const offC = subscribeImpact('C', e => c.push(e));
     const id = expectFlight('A');
     expectFlight('A');
     expectFlight('B');
     let done = false;
     const p = whenAllLanded(10000).then(() => { done = true; });
+    vi.advanceTimersByTime(1000);
     resetFlights();
     await p;
     expect(done).toBe(true);
@@ -107,9 +108,77 @@ describe('hpImpact', () => {
     expect(flightsPending('B')).toBe(0);
     landFlight('A', id, 1, 'crit');
     expect(a).toEqual([{ type: 'snap' }]);
-    // The old snap timers were cleared.
-    vi.advanceTimersByTime(3000);
+
+    // The old snap timers were cleared: a new flight on A gets no snap at the
+    // old deadline (1500 ms from now), only at its own (2500 ms from now).
+    expectFlight('A');
+    vi.advanceTimersByTime(1500);
     expect(a).toEqual([{ type: 'snap' }]);
+    expect(flightsPending('A')).toBe(1);
+    vi.advanceTimersByTime(999);
+    expect(a).toEqual([{ type: 'snap' }]);
+    vi.advanceTimersByTime(1);
+    expect(a).toEqual([{ type: 'snap' }, { type: 'snap' }]);
+    offA();
+    offB();
+    offC();
+  });
+
+  it('resetFlights clears number starts', () => {
+    noteNumberStart('A', 1, 2);
+    resetFlights();
+    expect(takeNumberStart('A')).toBeNull();
+  });
+
+  it('a snap ends a whenAllLanded(3000) wait at 2500 ms', async () => {
+    expectFlight('A');
+    let done = false;
+    const p = whenAllLanded(3000).then(() => { done = true; });
+    vi.advanceTimersByTime(2499);
+    await Promise.resolve();
+    expect(done).toBe(false);
+    vi.advanceTimersByTime(1);
+    await p;
+    expect(done).toBe(true);
+  });
+
+  it('a second flight on the same card keeps its own deadline', () => {
+    const events: ImpactEvent[] = [];
+    const off = subscribeImpact('A', e => events.push(e));
+    const first = expectFlight('A');
+    vi.advanceTimersByTime(1000);
+    expectFlight('A');
+    landFlight('A', first, 8, 'hit');
+    expect(events).toEqual([{ type: 'land', hpAfter: 8, kind: 'hit' }]);
+    // The first flight's deadline (2500 ms) passes with no snap.
+    vi.advanceTimersByTime(1500);
+    expect(events).toHaveLength(1);
+    expect(flightsPending('A')).toBe(1);
+    // The second flight snaps 2500 ms after its own announcement.
+    vi.advanceTimersByTime(999);
+    expect(events).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(events).toEqual([{ type: 'land', hpAfter: 8, kind: 'hit' }, { type: 'snap' }]);
+    off();
+  });
+
+  it('a throwing listener does not stop the others or the waiters', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const b: ImpactEvent[] = [];
+    const offA = subscribeImpact('A', () => { throw new Error('boom'); });
+    const offB = subscribeImpact('B', e => b.push(e));
+    expectFlight('A');
+    expectFlight('B');
+    let done = false;
+    const p = whenAllLanded(10000).then(() => { done = true; });
+    resetFlights();
+    await p;
+    expect(done).toBe(true);
+    expect(b).toEqual([{ type: 'snap' }]);
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    offA();
+    offB();
   });
 
   it('a number start older than 3 s is not used', () => {

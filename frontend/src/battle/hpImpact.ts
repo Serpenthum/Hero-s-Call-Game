@@ -28,7 +28,13 @@ const waiters = new Set<{ resolve: () => void; timer: ReturnType<typeof setTimeo
 function emit(key: string, e: ImpactEvent): void {
   const set = listeners.get(key);
   if (!set) return;
-  for (const l of Array.from(set)) l(e);
+  for (const l of Array.from(set)) {
+    try {
+      l(e);
+    } catch (err) {
+      console.error('hpImpact listener failed', err);
+    }
+  }
 }
 
 function totalPending(): number {
@@ -114,8 +120,9 @@ export function whenAllLanded(maxMs: number): Promise<void> {
   });
 }
 
-/** Drops every pending flight, snaps each card that had one, resolves waiters. */
+/** Drops every pending flight and number start, snaps each card that had a flight, resolves waiters. */
 export function resetFlights(): void {
+  numberStarts.clear();
   for (const key of Array.from(pending.keys())) snapCard(key);
   settleWaitersIfIdle();
 }
