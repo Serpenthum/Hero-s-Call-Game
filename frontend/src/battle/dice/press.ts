@@ -4,15 +4,19 @@
 // BattlePhase takes it and carries it out as if it were pressed then, but only if it is still allowed
 // (actionAllowed, against the hero that was acting when it was pressed). Only the latest press is kept.
 // App binds its dice gate here (bindDiceGate); with no gate bound, dice are never busy and nothing is remembered.
+// A kept press is carried out only after a drain that ended on its own (the gate's onIdle): a flush() or clear()
+// (resync, surrender, forfeit, leaving) ends the drain without it, and the press is forgotten.
 import type { ActorSeat, Press } from '../actionButtons';
 import type { DiceGate } from './gate';
 
 let gate: DiceGate | null = null;
 let unsubscribe: (() => void) | null = null;
-let remembered: { press: Press; actor: ActorSeat } | null = null;
+interface Kept { press: Press; actor: ActorSeat; ready: boolean } // ready: its drain ended on its own
+let remembered: Kept | null = null;
 const listeners = new Set<() => void>();
 
 const notifyIdle = () => {
+  if (remembered) remembered.ready = true;
   listeners.forEach(listener => {
     try {
       listener();
@@ -39,15 +43,23 @@ export function diceBusy(): boolean {
 
 // Keeps this press (in place of any earlier one) and hurries the dice
 export function rememberPress(press: Press, actor: ActorSeat): void {
-  remembered = { press, actor };
-  gate?.rush();
+  if (!gate) return;
+  const kept: Kept = { press, actor, ready: false };
+  remembered = kept;
+  gate.rush();
+  // idle() also resolves when the gate is flushed or cleared. A drain that ends on its own calls onIdle first
+  // (kept.ready), and idle()'s waiters run after it; one that was stopped never does: the press is dropped.
+  void gate.idle().then(() => {
+    if (remembered === kept && !kept.ready) remembered = null;
+  });
 }
 
-// The remembered press, once: it is forgotten as it is taken
+// The remembered press, once, if its drain ended on its own (null otherwise): it is forgotten as it is taken.
+// Call it once the dice are no longer busy.
 export function takePress(): { press: Press; actor: ActorSeat } | null {
   const taken = remembered;
   remembered = null;
-  return taken;
+  return taken && taken.ready ? { press: taken.press, actor: taken.actor } : null;
 }
 
 export function dropPress(): void {

@@ -47,6 +47,9 @@ import '../styles/Hack.css';
 
 // A second press of the same button on the same board within this time sends nothing (see firstSend)
 const DOUBLE_PRESS_MS = 1000;
+// While dice play, a press of the button just sent within this time is a double tap: ignored, not kept (see
+// heldForDice). Short, so a deliberate second Monk attack a moment later is still kept.
+const DOUBLE_TAP_DURING_DICE_MS = 400;
 
 interface BattlePhaseProps {
   gameState: GameState;
@@ -336,16 +339,21 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
     const active = gameState.activeHero;
     return active ? { playerIndex: active.playerIndex, heroIndex: active.heroIndex, name: active.name } : null;
   };
+  const pressKey = (press: Press) => (press.action === 'ability' ? `ability:${press.index}` : press.action);
+  // A second press of the same button on the same board within DOUBLE_PRESS_MS (a double tap, or a kept press
+  // carried out just as the player taps again) sends nothing: the server's reply has not arrived yet
+  const lastSend = useRef<{ key: string; state: GameState; at: number } | null>(null);
+  // True when the press is handled here: kept for after the dice, or ignored as the second tap of a double tap
+  // whose first tap was sent and whose reply's dice now play
   const heldForDice = (press: Press): boolean => {
     if (isSpectating || !diceBusy() || !isMyTurn()) return false;
     const actor = actorSeat();
     if (!actor) return false;
+    const last = lastSend.current;
+    if (last && last.key === pressKey(press) && Date.now() - last.at < DOUBLE_TAP_DURING_DICE_MS) return true;
     rememberPress(press, actor);
     return true;
   };
-  // A second press of the same button on the same board within DOUBLE_PRESS_MS (a double tap, or a kept press
-  // carried out just as the player taps again) sends nothing: the server's reply has not arrived yet
-  const lastSend = useRef<{ key: string; state: GameState; at: number } | null>(null);
   const firstSend = (key: string): boolean => {
     const now = Date.now();
     const last = lastSend.current;
@@ -388,7 +396,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
   // A kept press, once the dice are done and the result is on the board: as if pressed now, if still allowed
   const [diceIdleCount, setDiceIdleCount] = useState(0);
   useEffect(() => onDiceIdle(() => setDiceIdleCount(count => count + 1)), []);
-  useEffect(() => () => dropPress(), []); // leaving the battle screen forgets it
+  // Leaving the battle screen or another game forgets it (a cleanup: it runs before the replay below)
+  useEffect(() => dropPress, [gameState.id]);
   useEffect(() => {
     if (diceBusy()) return;
     const kept = takePress();
