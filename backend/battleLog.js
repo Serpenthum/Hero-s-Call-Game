@@ -667,7 +667,11 @@ function build(game, kind, before, result, meta) {
         // The action cost or fed the hero that used it (recoil, lifesteal, Soul Harvest)
         const full = taken > 0 && A[k].hp >= A[k].maxHp && main.rows.some(r => A[key(r.target.side, r.target.slot)].hp <= 0);
         const row = makeRow(k, { outcome: taken > 0 ? 'heal' : 'hit', amount: taken, chips: [{ text: taken > 0 ? (full ? 'healed to full' : 'self heal') : 'recoil', tone: taken > 0 ? 'good' : 'bad' }] });
-        withDice(row, healRolledOn(k, taken));
+        // Vitality Drain heals for the damage it dealt: the Warlock's heal shows the same dice as that damage
+        const drained = main.action === 'Vitality Drain' && taken > 0
+          ? main.rows.find(r => r.dice && r.amount < 0 && !(r.target.side === A[k].side && r.target.slot === A[k].slot))
+          : null;
+        withDice(row, drained ? { dice: drained.dice.slice(), sides: drained.sides && drained.sides.slice() } : healRolledOn(k, taken));
         attachChips(row, k);
         main.rows.push(row);
       } else {

@@ -164,6 +164,28 @@ describe('Deflect, Retaliation, Command Beast, heals', () => {
   });
 });
 
+describe('Vitality Drain', () => {
+  const warlock = { name: 'Warlock', side: 0, slot: 0 };
+  const drainRows = () => [
+    row(1, 1, { roll: roll(), outcome: 'hit', amount: -4, dice: [4], sides: [6] }),
+    row(0, 0, { outcome: 'heal', amount: 4, dice: [4], sides: [6], chips: [{ text: 'self heal', tone: 'good' }] }),
+  ];
+
+  it("the Warlock's heal rolls after the hit, in its own group, thrown from the drained target", () => {
+    const groups = rollGroups([entry(drainRows(), { actor: warlock, action: 'Vitality Drain', kind: 'ability' })], PLAYERS);
+    expect(groups.map(g => g.map(s => [s.key, s.from, s.check ? 'check' : '-', s.amount?.kind]))).toEqual([
+      [['them:1', 'me:0', 'check', 'damage']],
+      [['me:0', 'them:1', '-', 'heal']],
+    ]);
+    expect(groups[1][0].amount).toEqual({ kind: 'heal', dice: [4], sides: [6], total: 4 });
+  });
+
+  it('other abilities keep a heal in the same group as the hit', () => {
+    const groups = rollGroups([entry(drainRows(), { actor: warlock, action: 'Divine Smite', kind: 'ability' })], PLAYERS);
+    expect(groups.map(g => g.length)).toEqual([2]);
+  });
+});
+
 describe('keyOf', () => {
   it('matches the cards: "<playerId>:<slot>" of the seat the hero sits in', () => {
     expect(keyOf({ name: 'Knight', side: 1, slot: 2 }, PLAYERS)).toBe('them:2');

@@ -161,17 +161,42 @@ describe('round two: Deflect, Retaliation, Command Beast, who a heal lands on', 
     assert.deepEqual(row.sides, [8, 8]);
   });
 
-  test("Vitality Drain: its damage dice on the target; the heal is that damage, not a roll", () => {
-    const game = startBattle(gm, ['Warlock', 'Fighter', 'Swordsman'], FOES);
+  test("Vitality Drain: its damage dice on the target, and the same dice on the Warlock's heal", () => {
+    let game = startBattle(gm, ['Warlock', 'Fighter', 'Swordsman'], FOES);
     hero(game, 0, 'Warlock').currentHP = 3;
     ability('p0', 'Swordsman');
-    const rows = last(game).rows;
+    let rows = last(game).rows;
     const hit = rows.find(r => r.target.name === 'Swordsman');
     assert.deepEqual(hit.dice, [4]);
     assert.deepEqual(hit.sides, [6]);
     const healed = rows.find(r => r.outcome === 'heal');
     assert.equal(healed.target.name, 'Warlock');
-    assert.equal(healed.dice, null);
+    assert.equal(healed.amount, 4);
+    assert.deepEqual(healed.dice, [4]);
+    assert.deepEqual(healed.sides, [6]);
+    assert.notEqual(healed.dice, hit.dice, 'a copy, not the same array');
+
+    // Capped by max HP: the heal row says what it regained, the dice what was rolled
+    game = startBattle(gm, ['Warlock', 'Fighter', 'Swordsman'], FOES);
+    const warlock = hero(game, 0, 'Warlock');
+    warlock.currentHP = warlock.HP - 1;
+    ability('p0', 'Swordsman');
+    rows = last(game).rows;
+    const capped = rows.find(r => r.outcome === 'heal');
+    assert.equal(capped.amount, 1);
+    assert.deepEqual(capped.dice, [4]);
+
+    // Already at full HP: no heal, no heal dice
+    game = startBattle(gm, ['Warlock', 'Fighter', 'Swordsman'], FOES);
+    ability('p0', 'Swordsman');
+    assert.ok(!last(game).rows.some(r => r.target.name === 'Warlock' && r.dice));
+
+    // A miss drains nothing
+    game = startBattle(gm, ['Warlock', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Warlock').currentHP = 3;
+    setD20(2);
+    ability('p0', 'Swordsman');
+    assert.ok(!last(game).rows.some(r => r.target.name === 'Warlock' && r.dice));
   });
 
   test('every rolled heal sits on the hero that was healed', () => {
