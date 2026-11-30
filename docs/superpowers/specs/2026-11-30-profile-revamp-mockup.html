@@ -1,0 +1,442 @@
+<title>Hero's Call Profile Revamp</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;700;800&family=Grenze+Gotisch:wght@500;600&family=IM+Fell+English:ital@0;1&display=swap">
+<style>
+/* Layout: a single dark page in the game's own "table" look. Each screen is a fixed-size board (1280x720 computer, 640x360 phone) scaled to fit, with plain notes under it. */
+:root{
+  color-scheme:dark;
+  --felt:#101b18; --felt-deep:#0b1311; --walnut:#241a14; --leather:#33261d; --leather-hi:#40322a;
+  --brass:#b08a45; --brass-hi:#cfa95f; --brass-dim:#6e5629; --bone:#e6dfcf; --bone-dim:#a89f8c;
+  --ember:#c4482f; --verdigris:#5fa08a; --fav-gold:#f6cf57; --ink:#17110b;
+  --font-display:'Grenze Gotisch',Georgia,serif;
+  --font-label:'IM Fell English',Georgia,serif;
+  --font-ui:'Alegreya Sans','Segoe UI',system-ui,sans-serif;
+}
+body{background:var(--felt-deep);color:var(--bone);font-family:var(--font-ui);font-size:17px;line-height:1.45;
+  padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.page{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:44px}
+.intro h1{font-family:var(--font-display);font-weight:600;font-size:clamp(30px,5vw,46px);color:var(--brass-hi);margin:0 0 6px;line-height:1.05;text-wrap:balance}
+.intro p{margin:0;max-width:66ch;color:var(--bone-dim)}
+.key{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:14px;font-size:15px;color:var(--bone-dim)}
+.key span{display:inline-flex;align-items:center;gap:8px}
+.swatch{width:26px;height:16px;border-radius:4px;border:2px dashed var(--verdigris)}
+section{display:flex;flex-direction:column;gap:14px;min-width:0}
+section>h2{font-family:var(--font-display);font-weight:600;font-size:28px;color:var(--bone);margin:0;line-height:1.1}
+section>h2 small{font-family:var(--font-label);font-style:italic;font-weight:400;font-size:17px;color:var(--bone-dim);margin-left:10px}
+.notes{margin:0;padding-left:20px;max-width:72ch;color:var(--bone-dim)}
+.notes li{margin:3px 0}
+.notes b{color:var(--bone)}
+.ask{border-left:3px solid var(--brass);padding:4px 0 4px 14px;max-width:72ch}
+.ask b{color:var(--brass-hi)}
+.pair{display:grid;grid-template-columns:minmax(0,640px);gap:14px}
+
+/* ---- boards ---- */
+.fit{position:relative;width:100%;overflow:hidden;border-radius:10px;outline:1px solid color-mix(in srgb,var(--brass) 25%,transparent)}
+.fit.phone{max-width:640px}
+.board{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 28%,color-mix(in srgb,var(--verdigris) 9%,var(--felt)),var(--felt) 58%,var(--felt-deep))}
+.board.pc{width:1280px;height:720px}
+.board.ph{width:640px;height:360px}
+.board::before{content:"";position:absolute;inset:0;background:rgb(5 9 8 / .55)}
+.board *{box-sizing:border-box}
+
+.pn{position:absolute;display:flex;flex-direction:column;background:var(--walnut);border:2px solid var(--brass-hi);border-radius:18px;
+  box-shadow:0 24px 60px rgb(0 0 0 / .55), inset 0 0 60px rgb(0 0 0 / .25);overflow:hidden}
+.hd{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:64px;padding:0 20px;
+  background:linear-gradient(180deg,var(--leather),var(--walnut));border-bottom:1px solid color-mix(in srgb,var(--brass) 40%,transparent)}
+.hd h3{margin:0;font-family:var(--font-display);font-weight:600;font-size:32px;color:var(--brass-hi);letter-spacing:.01em}
+.hd .l{display:flex;gap:10px}
+.hd .r{display:flex;justify-content:flex-end}
+.btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:9px;border:1px solid var(--brass-dim);
+  background:color-mix(in srgb,var(--bone) 5%,transparent);color:var(--bone);font:700 16px var(--font-ui);white-space:nowrap}
+.btn svg{width:17px;height:17px;flex:none;color:var(--brass-hi)}
+.x{width:38px;height:38px;border-radius:50%;border:1px solid var(--brass-dim);display:grid;place-items:center;color:var(--bone);background:color-mix(in srgb,var(--bone) 5%,transparent)}
+.x svg{width:16px;height:16px}
+.lab{font-family:var(--font-label);font-size:17px;color:var(--brass-hi);letter-spacing:.06em;text-transform:uppercase;margin:0 0 10px}
+.next{border:2px dashed var(--verdigris);border-radius:10px;color:var(--verdigris);background:color-mix(in srgb,var(--verdigris) 7%,transparent)}
+.face{display:block;width:100%;height:100%;object-fit:cover}
+
+/* profile, computer */
+.prof{left:90px;top:40px;width:1100px;height:640px}
+.prof .bd{flex:1;display:grid;grid-template-columns:270px 1fr 290px;gap:30px;padding:26px 30px;min-height:0}
+.who{display:flex;flex-direction:column;align-items:center;text-align:center}
+.pic{position:relative;width:220px;height:220px;border-radius:16px;border:3px solid var(--brass-hi);overflow:hidden;box-shadow:0 8px 22px rgb(0 0 0 / .5)}
+.pic .chg{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;align-items:center;gap:7px;height:36px;
+  background:rgb(11 19 17 / .78);color:var(--bone);font:700 15px var(--font-ui)}
+.pic .chg svg{width:14px;height:14px;color:var(--brass-hi)}
+.who .nm{font-family:var(--font-display);font-weight:600;font-size:42px;line-height:1;margin-top:16px;color:var(--bone)}
+.who .ttl{margin-top:10px;padding:5px 16px;font-family:var(--font-label);font-style:italic;font-size:17px}
+.lvl{display:flex;align-items:center;gap:12px;width:100%;margin-top:auto}
+.lvl .med{flex:none;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--brass-hi);
+  background:radial-gradient(circle at 35% 30%,var(--leather-hi),var(--walnut));font-family:var(--font-display);font-weight:600;font-size:28px;color:var(--brass-hi)}
+.lvl .bar{flex:1;text-align:left}
+.lvl .bar small{display:flex;justify-content:space-between;font-size:15px;color:var(--bone-dim);font-variant-numeric:tabular-nums}
+.track{height:10px;border-radius:5px;background:rgb(0 0 0 / .4);overflow:hidden;margin-top:5px}
+.track i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,var(--brass),var(--brass-hi))}
+.track.v i{background:var(--verdigris)}
+
+.mid{display:flex;flex-direction:column;min-width:0}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.tile{padding:12px 10px 10px;border-radius:10px;background:var(--leather);border:1px solid color-mix(in srgb,var(--brass) 30%,transparent);text-align:center}
+.tile b{display:block;font-family:var(--font-display);font-weight:600;font-size:36px;line-height:1;color:var(--bone);font-variant-numeric:tabular-nums}
+.tile span{display:block;margin-top:5px;font-size:14px;color:var(--bone-dim);line-height:1.15}
+.pips{display:flex;justify-content:center;gap:3px;margin-top:6px}
+.pips i{width:8px;height:8px;border-radius:50%;background:rgb(0 0 0 / .45);border:1px solid var(--brass-dim)}
+.pips i.on{background:var(--brass-hi);border-color:var(--brass-hi)}
+.coll{display:flex;flex-direction:column;gap:11px;margin-top:22px}
+.row{display:grid;grid-template-columns:130px 1fr 78px;align-items:center;gap:12px;font-size:17px}
+.row em{font-style:normal;color:var(--bone-dim);text-align:right;font-variant-numeric:tabular-nums}
+.row .track{margin:0}
+.season{margin-top:auto;padding:14px 16px;display:flex;align-items:center;gap:14px}
+.season svg{width:40px;height:40px;flex:none}
+.season b{display:block;font-size:17px}
+.season span{font-size:15px;opacity:.9}
+
+.most{display:flex;flex-direction:column;min-width:0}
+.top1{display:flex;flex-direction:column;align-items:center;text-align:center;padding:14px;border-radius:12px;background:var(--leather);border:1px solid color-mix(in srgb,var(--brass) 30%,transparent)}
+.top1 .ph1{width:150px;height:150px;border-radius:12px;border:2px solid var(--fav-gold);overflow:hidden}
+.top1 b{font-family:var(--font-display);font-weight:600;font-size:26px;margin-top:8px;line-height:1}
+.used{color:var(--bone-dim);font-size:15px}
+.rest{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.it{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:10px;background:var(--leather);border:1px solid color-mix(in srgb,var(--brass) 30%,transparent)}
+.it .sq{width:60px;height:60px;border-radius:9px;border:2px solid var(--brass);overflow:hidden;flex:none}
+.it b{display:block;font-family:var(--font-display);font-weight:600;font-size:21px;line-height:1.05}
+
+/* profile, phone */
+.ph .pn{left:6px;top:6px;right:6px;bottom:6px;border-radius:12px}
+.ph .hd{height:38px;padding:0 10px}
+.ph .hd h3{font-size:20px}
+.ph .btn{height:26px;padding:0 9px;font-size:12.5px;gap:5px;border-radius:7px}
+.ph .btn svg{width:12px;height:12px}
+.ph .x{width:26px;height:26px}
+.ph .x svg{width:11px;height:11px}
+.ph .lab{font-size:11.5px;margin-bottom:5px}
+.pbd{flex:1;display:grid;grid-template-columns:138px 1fr;gap:14px;padding:10px 14px;min-height:0}
+.ph .pic{width:112px;height:112px;border-radius:10px;border-width:2px}
+.ph .pic .chg{height:22px;font-size:11.5px;gap:4px}
+.ph .pic .chg svg{width:10px;height:10px}
+.ph .who .nm{font-size:23px;margin-top:7px}
+.ph .who .ttl{font-size:11.5px;padding:2px 9px;margin-top:5px;border-width:1.5px;border-radius:7px}
+.ph .lvl{gap:7px}
+.ph .lvl .med{width:34px;height:34px;font-size:17px}
+.ph .lvl .bar small{font-size:11px}
+.ph .track{height:6px;margin-top:3px}
+.pright{display:flex;flex-direction:column;gap:9px;min-width:0}
+.ph .tiles{gap:6px}
+.ph .tile{padding:6px 4px 5px;border-radius:7px}
+.ph .tile b{font-size:21px}
+.ph .tile span{font-size:11px;margin-top:2px}
+.ph .pips{margin-top:3px;gap:2px}
+.ph .pips i{width:5px;height:5px}
+.prow{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.ph .it{padding:5px 6px;gap:7px;border-radius:7px}
+.ph .it .sq{width:40px;height:40px;border-radius:6px}
+.ph .it b{font-size:15px}
+.ph .used{font-size:11px}
+.pline{display:flex;gap:6px;font-size:12px}
+.pline span{flex:1;padding:5px 8px;border-radius:7px;background:var(--leather);border:1px solid color-mix(in srgb,var(--brass) 30%,transparent);color:var(--bone-dim);text-align:center}
+.pline b{color:var(--bone)}
+.ph .season{padding:5px 10px;gap:8px;border-width:1.5px;border-radius:7px;margin-top:auto}
+.ph .season svg{width:20px;height:20px}
+.ph .season b{font-size:12px;display:inline}
+.ph .season span{font-size:11.5px}
+
+/* picture chooser */
+.icons{left:160px;top:50px;width:960px;height:620px}
+.grid{flex:1;display:grid;grid-template-columns:repeat(8,1fr);gap:14px 12px;padding:22px 26px;align-content:center}
+.ic{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:15px;color:var(--bone-dim)}
+.ic .sq{position:relative;width:92px;height:92px;border-radius:12px;border:2px solid var(--brass-dim);overflow:hidden}
+.ic.sel{color:var(--fav-gold);font-weight:700}
+.ic.sel .sq{border:3px solid var(--fav-gold);box-shadow:0 0 0 3px rgb(246 207 87 / .25)}
+.ic .tick{position:absolute;right:4px;top:4px;width:22px;height:22px;border-radius:50%;background:var(--fav-gold);display:grid;place-items:center}
+.ic .tick svg{width:13px;height:13px;color:var(--ink)}
+.foot{flex:none;padding:10px 26px 14px;text-align:center;font-family:var(--font-label);font-style:italic;color:var(--bone-dim);font-size:16px}
+
+/* settings */
+.sett{left:170px;top:120px;width:940px;height:480px}
+.sbd{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:6px 34px;padding:22px 30px 10px;align-content:start}
+.grp{display:flex;flex-direction:column}
+.grp+.grp.b{margin-top:16px}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:56px;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--bone) 9%,transparent)}
+.srow:last-child{border-bottom:0}
+.srow b{display:block;font-size:17px;font-weight:700}
+.srow small{display:block;font-size:14px;color:var(--bone-dim);line-height:1.2}
+.seg{display:flex;border:1px solid var(--brass-dim);border-radius:9px;overflow:hidden;flex:none}
+.seg span{padding:7px 13px;font-size:15px;font-weight:700;color:var(--bone-dim)}
+.seg span.on{background:var(--brass-hi);color:var(--ink)}
+.sw{flex:none;width:50px;height:28px;border-radius:14px;background:rgb(0 0 0 / .45);border:1px solid var(--brass-dim);position:relative}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--bone-dim)}
+.sw.on{background:var(--verdigris);border-color:var(--verdigris)}
+.sw.on::after{left:25px;background:var(--bone)}
+.vol{display:flex;align-items:center;gap:10px;flex:none}
+.sl{position:relative;width:120px;height:8px;border-radius:4px;background:color-mix(in srgb,var(--bone) 15%,transparent)}
+.sl i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--verdigris)}
+.sl u{position:absolute;top:-5px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--bone)}
+.ping{color:var(--verdigris);font-weight:700;font-variant-numeric:tabular-nums}
+.cred{flex:none;margin:0 30px 18px;padding:10px 14px;border-radius:9px;background:rgb(0 0 0 / .25);font-size:13.5px;color:var(--bone-dim);line-height:1.35}
+.cred b{font-family:var(--font-label);font-weight:400;color:var(--brass-hi);letter-spacing:.06em;text-transform:uppercase;margin-right:8px}
+
+/* how to play */
+.rules{left:90px;top:44px;width:1100px;height:632px}
+.rbd{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:auto 1fr;gap:16px;padding:20px 24px 22px}
+.rb{padding:14px 18px 16px;border-radius:12px;background:var(--leather);border:1px solid color-mix(in srgb,var(--brass) 30%,transparent)}
+.rb h4{margin:0 0 6px;font-family:var(--font-display);font-weight:600;font-size:25px;color:var(--brass-hi);line-height:1.1}
+.rb p{margin:0 0 6px;font-size:17px;line-height:1.36}
+.rb p:last-child{margin-bottom:0}
+.rb b{color:var(--bone)}
+.rb dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:16.5px;line-height:1.3}
+.rb dt{font-weight:700;color:var(--bone)}
+.rb dd{margin:0;color:var(--bone-dim)}
+.rb p{color:var(--bone-dim)}
+.ph .rbd{grid-template-rows:1fr;gap:8px;padding:8px 34px 4px}
+.ph .rb{padding:8px 10px;border-radius:8px}
+.ph .rb h4{font-size:17px;margin-bottom:3px}
+.ph .rb p{font-size:12.5px;line-height:1.3;margin-bottom:4px}
+.ph .rb dl{font-size:12px;gap:2px 7px;line-height:1.25}
+.arr{position:absolute;top:50%;width:26px;height:26px;margin-top:-4px;border-radius:50%;background:var(--brass-hi);display:grid;place-items:center;color:var(--ink)}
+.arr svg{width:12px;height:12px}
+.arr.lf{left:5px;opacity:.35}.arr.rt{right:5px}
+.dots{flex:none;display:flex;justify-content:center;gap:6px;padding:4px 0 7px}
+.dots i{width:7px;height:7px;border-radius:50%;background:var(--brass-dim)}
+.dots i.on{background:var(--brass-hi)}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></symbol>
+  <symbol id="i-q" viewBox="0 0 16 16"><path d="M5.2 5.6a2.9 2.9 0 1 1 4.4 2.5c-.9.6-1.6 1.1-1.6 2.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="8" cy="13.3" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.7 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.07.63-.07.94s.03.63.07.94L2.82 14.52a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.04.24.25.42.5.42h3.84c.25 0 .46-.18.5-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.09.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 16 16"><path d="M2 14l1-4 8-8 3 3-8 8z" fill="currentColor"/></symbol>
+  <symbol id="i-tick" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+  <symbol id="i-lf" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+  <symbol id="i-rt" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+  <symbol id="i-crest" viewBox="0 0 40 40"><path d="M20 3l14 5v11c0 9-6 15-14 18C12 34 6 28 6 19V8z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M20 12l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" fill="currentColor"/></symbol>
+</svg>
+
+<div class="page">
+  <div class="intro">
+    <h1>Profile revamp</h1>
+    <p>The profile and the three screens it opens, redrawn in the same look as the lobby, binder and shop. All numbers are examples.</p>
+    <div class="key"><span><i class="swatch"></i> Green dashed boxes are empty spots saved for titles and seasons. They get filled in the next step.</span></div>
+  </div>
+
+  <section>
+    <h2>1. Profile <small>computer</small></h2>
+    <div class="fit" data-w="1280" data-h="720"><div class="board pc">
+      <div class="pn prof">
+        <div class="hd">
+          <div class="l"><span class="btn"><svg><use href="#i-q"/></svg>How to play</span><span class="btn"><svg><use href="#i-gear"/></svg>Settings</span></div>
+          <h3>Profile</h3>
+          <div class="r"><span class="x"><svg><use href="#i-x"/></svg></span></div>
+        </div>
+        <div class="bd">
+          <div class="who">
+            <div class="pic"><img class="face" src="img/sorcerer.webp" alt="Sorcerer"><span class="chg"><svg><use href="#i-pen"/></svg>Change picture</span></div>
+            <div class="nm">Serpenthum</div>
+            <div class="ttl next">Your title goes here</div>
+            <div class="lvl"><span class="med">14</span><div class="bar"><small><span>Level 14</span><span>340 / 500 XP</span></small><div class="track"><i style="width:68%"></i></div></div></div>
+          </div>
+
+          <div class="mid">
+            <p class="lab">Record</p>
+            <div class="tiles">
+              <div class="tile"><b>128</b><span>Wins</span></div>
+              <div class="tile"><b>97</b><span>Losses</span></div>
+              <div class="tile"><b>57%</b><span>Win rate</span></div>
+              <div class="tile"><b>5</b><span>Best Survival run</span><div class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div></div>
+            </div>
+            <p class="lab" style="margin-top:24px">Collection</p>
+            <div class="coll" style="margin-top:0">
+              <div class="row"><span>Heroes</span><div class="track"><i style="width:82%"></i></div><em>61 of 74</em></div>
+              <div class="row"><span>Holographics</span><div class="track"><i style="width:16%"></i></div><em>12 of 74</em></div>
+              <div class="row"><span>Achievements</span><div class="track v"><i style="width:29%"></i></div><em>34 of 118</em></div>
+            </div>
+            <div class="season next"><svg><use href="#i-crest"/></svg><div><b>This season</b><span>Your rank, your place on the leaderboard and the season reward go here.</span></div></div>
+          </div>
+
+          <div class="most">
+            <p class="lab">Most played</p>
+            <div class="top1"><div class="ph1"><img class="face" src="img/monk.webp" alt="Monk"></div><b>Monk</b><span class="used">Played 86 times</span></div>
+            <div class="rest">
+              <div class="it"><div class="sq"><img class="face" src="img/reaper.webp" alt="Reaper"></div><div><b>Reaper</b><span class="used">Played 71 times</span></div></div>
+              <div class="it"><div class="sq"><img class="face" src="img/ranger.webp" alt="Ranger"></div><div><b>Ranger</b><span class="used">Played 64 times</span></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <ul class="notes">
+      <li><b>Gone:</b> Perfect Survival Runs.</li>
+      <li><b>Buttons:</b> How to play and Settings are real buttons with words, top left. The X stays top right, like the shop and binder.</li>
+      <li><b>Picture:</b> bigger, and you tap the picture itself to change it.</li>
+      <li><b>Most played</b> replaces "Favorite Hero" and shows your top three. The old name clashed with the favourites star in the binder, and its empty message talked about "ranked games", which don't exist.</li>
+      <li><b>Collection</b> is new: heroes, holographics and achievements, so the profile shows what you have earned, not only wins and losses.</li>
+      <li><b>Best Survival run</b> shows as dots out of 7.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Profile <small>phone, sideways</small></h2>
+    <div class="fit phone" data-w="640" data-h="360"><div class="board ph">
+      <div class="pn">
+        <div class="hd">
+          <div class="l"><span class="btn"><svg><use href="#i-q"/></svg>How to play</span><span class="btn"><svg><use href="#i-gear"/></svg>Settings</span></div>
+          <h3>Profile</h3>
+          <div class="r"><span class="x"><svg><use href="#i-x"/></svg></span></div>
+        </div>
+        <div class="pbd">
+          <div class="who">
+            <div class="pic"><img class="face" src="img/sorcerer.webp" alt="Sorcerer"><span class="chg"><svg><use href="#i-pen"/></svg>Change picture</span></div>
+            <div class="nm">Serpenthum</div>
+            <div class="ttl next">Your title goes here</div>
+            <div class="lvl"><span class="med">14</span><div class="bar"><small><span>Level 14</span><span>340 / 500</span></small><div class="track"><i style="width:68%"></i></div></div></div>
+          </div>
+          <div class="pright">
+            <div class="tiles">
+              <div class="tile"><b>128</b><span>Wins</span></div>
+              <div class="tile"><b>97</b><span>Losses</span></div>
+              <div class="tile"><b>57%</b><span>Win rate</span></div>
+              <div class="tile"><b>5</b><span>Best Survival</span><div class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div></div>
+            </div>
+            <div>
+              <p class="lab">Most played</p>
+              <div class="prow">
+                <div class="it"><div class="sq" style="border-color:var(--fav-gold)"><img class="face" src="img/monk.webp" alt="Monk"></div><div><b>Monk</b><span class="used">86 times</span></div></div>
+                <div class="it"><div class="sq"><img class="face" src="img/reaper.webp" alt="Reaper"></div><div><b>Reaper</b><span class="used">71 times</span></div></div>
+                <div class="it"><div class="sq"><img class="face" src="img/ranger.webp" alt="Ranger"></div><div><b>Ranger</b><span class="used">64 times</span></div></div>
+              </div>
+            </div>
+            <div class="pline"><span>Heroes <b>61 of 74</b></span><span>Holographics <b>12</b></span><span>Achievements <b>34 of 118</b></span></div>
+            <div class="season next"><svg><use href="#i-crest"/></svg><div><b>This season</b> <span>Rank, leaderboard place and reward go here.</span></div></div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <ul class="notes"><li>Same things in the same order, nothing scrolls.</li></ul>
+  </section>
+
+  <section>
+    <h2>2. Change picture</h2>
+    <div class="fit" data-w="1280" data-h="720"><div class="board pc">
+      <div class="pn icons">
+        <div class="hd"><div class="l"></div><h3>Choose your picture</h3><div class="r"><span class="x"><svg><use href="#i-x"/></svg></span></div></div>
+        <div class="grid" id="icongrid"></div>
+        <div class="foot">Tap a hero you own. New heroes show up here when you get them.</div>
+      </div>
+    </div></div>
+    <ul class="notes">
+      <li><b>Only heroes you own are shown.</b> Today the locked ones are listed too, greyed out with a padlock.</li>
+      <li>Your current picture has a gold ring and a tick. Tapping a hero picks it and closes the window, as it does now.</li>
+      <li>With more heroes than fit, it turns pages with the binder's side arrows. It never shrinks the pictures until the names fall off, which is what happens today.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>3. Settings</h2>
+    <div class="fit" data-w="1280" data-h="720"><div class="board pc">
+      <div class="pn sett">
+        <div class="hd"><div class="l"></div><h3>Settings</h3><div class="r"><span class="x"><svg><use href="#i-x"/></svg></span></div></div>
+        <div class="sbd">
+          <div class="grp">
+            <p class="lab">Battle</p>
+            <div class="srow"><div><b>Battle animations</b><small>Speed of attacks and abilities</small></div><div class="seg"><span>Off</span><span>Fast</span><span class="on">Normal</span></div></div>
+            <div class="srow"><div><b>Auto end turn</b><small>Ends your turn when nothing is left to do</small></div><span class="sw on"></span></div>
+            <div class="srow"><div><b>Holographic shine</b><small>Rainbow shine on holographic cards</small></div><span class="sw on"></span></div>
+          </div>
+          <div class="grp">
+            <p class="lab">Sound</p>
+            <div class="srow"><div><b>Sound effects</b><small>Battle and menu sounds</small></div><div class="vol"><div class="sl"><i style="width:70%"></i><u style="left:70%"></u></div><span class="sw on"></span></div></div>
+            <div class="srow"><div><b>Music</b><small>In menus and battles</small></div><div class="vol"><div class="sl"><i style="width:45%"></i><u style="left:45%"></u></div><span class="sw on"></span></div></div>
+            <div class="srow"><div><b>Connection</b><small>Good</small></div><span class="ping">48 ms</span></div>
+          </div>
+        </div>
+        <div class="cred"><b>Credits</b>Music: Soft Mysterious Harp Loop by VWolfdog (Jordy Hake), CC-BY 3.0. Woods by Axton Crolley, CC-BY 3.0. Sound effects: Kenney, lentikula, independent.nu, WobbleBoxx, untamedpixels and OpenGameArt contributors, CC0.</div>
+      </div>
+    </div></div>
+    <ul class="notes">
+      <li>Every setting that exists today is still here. Nothing added, nothing removed.</li>
+      <li>Sorted into <b>Battle</b> and <b>Sound</b>, side by side, so nothing scrolls on a computer. On a phone the two groups stack and scroll.</li>
+      <li>Each volume slider sits on the same line as its on/off switch (two lines each today).</li>
+      <li>Same header and X as the profile. Closing goes back to the profile, as now.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>4. How to play <small>the rules, rewritten</small></h2>
+    <div class="fit" data-w="1280" data-h="720"><div class="board pc">
+      <div class="pn rules">
+        <div class="hd"><div class="l"></div><h3>How to play</h3><div class="r"><span class="x"><svg><use href="#i-x"/></svg></span></div></div>
+        <div class="rbd">
+          <div class="rb"><h4>Win</h4><p>Defeat all three enemy heroes.</p></div>
+          <div class="rb"><h4>Your turn</h4><p>One of your heroes acts. It can <b>attack once</b> and <b>use its ability once</b>, in any order. Then end your turn.</p></div>
+          <div class="rb"><h4>Attacking</h4><p>Roll a 20-sided die and add your <b>Accuracy</b>. Reach the target's <b>Defense</b> and you hit. Then roll your damage dice.</p><p>Rolling a 20 is a <b>critical hit</b>: full damage, no roll.</p></div>
+          <div class="rb"><h4>Abilities and specials</h4><p>Every hero has one <b>ability</b> you choose to use and one <b>special</b> that works by itself. Tap any card to read them.</p><p>If you go first, your first hero can't use its ability on turn 1.</p></div>
+          <div class="rb"><h4>Words on cards</h4><dl>
+            <dt>Advantage</dt><dd>Roll twice, keep the higher.</dd>
+            <dt>Disadvantage</dt><dd>Roll twice, keep the lower.</dd>
+            <dt>Taunt</dt><dd>Enemies must target this hero.</dd>
+            <dt>Poison</dt><dd>Damage at the end of its turn.</dd>
+            <dt>Silence</dt><dd>No abilities.</dd>
+            <dt>Disarm</dt><dd>No attacks.</dd>
+            <dt>Stun</dt><dd>No attacks or abilities.</dd></dl></div>
+          <div class="rb"><h4>Modes</h4><dl>
+            <dt>Random</dt><dd>You both get a random team.</dd>
+            <dt>Draft</dt><dd>Ban one hero, then pick three.</dd>
+            <dt>Survival</dt><dd>Costs 20 coins. Win 7 battles before you lose 3. Heroes that win are used up for the run.</dd>
+            <dt>Friends</dt><dd>Challenge a friend to a Draft battle.</dd></dl></div>
+        </div>
+      </div>
+    </div></div>
+    <div class="pair">
+      <div class="fit phone" data-w="640" data-h="360"><div class="board ph">
+        <div class="pn">
+          <div class="hd"><div class="l"></div><h3>How to play</h3><div class="r"><span class="x"><svg><use href="#i-x"/></svg></span></div></div>
+          <div class="rbd">
+            <div class="rb"><h4>Win</h4><p>Defeat all three enemy heroes.</p><h4 style="margin-top:8px">Your turn</h4><p>One of your heroes acts. It can <b>attack once</b> and <b>use its ability once</b>, in any order. Then end your turn.</p></div>
+            <div class="rb"><h4>Attacking</h4><p>Roll a 20-sided die and add your <b>Accuracy</b>. Reach the target's <b>Defense</b> and you hit. Then roll your damage dice.</p><p>Rolling a 20 is a <b>critical hit</b>: full damage, no roll.</p></div>
+            <div class="rb"><h4>Abilities and specials</h4><p>Every hero has one <b>ability</b> you choose to use and one <b>special</b> that works by itself. Tap any card to read them.</p><p>If you go first, your first hero can't use its ability on turn 1.</p></div>
+          </div>
+          <span class="arr lf"><svg><use href="#i-lf"/></svg></span><span class="arr rt"><svg><use href="#i-rt"/></svg></span>
+          <div class="dots"><i class="on"></i><i></i></div>
+        </div>
+      </div></div>
+    </div>
+    <ul class="notes">
+      <li><b>About 150 words, down from about 330.</b> Six boxes, one screen on a computer. On a phone, two pages turned with the binder's arrows (page 2 is Words on cards and Modes).</li>
+      <li><b>Fixed:</b> the old rules say "Basic Attack OR an Ability". The game lets a hero do both in one turn.</li>
+      <li><b>Fixed:</b> Survival now says what it really is (20 coins, 7 wins before 3 losses).</li>
+      <li><b>Fixed:</b> friend battles no longer say "XP only". They pay coins like Random.</li>
+      <li><b>Cut:</b> the Tips section (five lines of general advice) and the lines that said the same thing twice.</li>
+      <li>Before building I will check every line against the game's code, word by word. Two I still need to confirm: whether matching Defense exactly counts as a hit, and how "whose hero acts next" should be said in one line.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Your call</h2>
+    <p class="ask"><b>Perfect Survival runs also show in one other place:</b> the pop-up after a 7-win run says "Seven wins! Your 4th perfect run." My plan is to cut that down to "Seven wins!" and stop counting perfect runs altogether. Say so if you want the pop-up left alone.</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  var heroes=['Sorcerer','Wizard','Monk','Ninja','Ranger','Reaper','Paladin','Knight','Cleric','Angel','Bard','Druid','Engineer','Mech','Shaman','Warlock','Pyromancer','Timekeeper','Berserker','Champion','Assassin','Necromancer','Hacker','Dragon Rider'];
+  var g=document.getElementById('icongrid');
+  heroes.forEach(function(n,i){
+    var d=document.createElement('div'); d.className='ic'+(i===0?' sel':'');
+    var sq=document.createElement('div'); sq.className='sq';
+    var im=document.createElement('img'); im.className='face'; im.alt=n; im.loading='lazy'; im.src='img/'+n.toLowerCase().replace(/[^a-z]/g,'')+'.webp';
+    sq.appendChild(im);
+    if(i===0){ sq.insertAdjacentHTML('beforeend','<span class="tick"><svg><use href="#i-tick"/></svg></span>'); }
+    var s=document.createElement('span'); s.textContent=n;
+    d.appendChild(sq); d.appendChild(s); g.appendChild(d);
+  });
+  function fit(){
+    document.querySelectorAll('.fit').forEach(function(f){
+      var w=+f.dataset.w,h=+f.dataset.h,s=f.clientWidth/w;
+      f.firstElementChild.style.transform='scale('+s+')';
+      f.style.height=(h*s)+'px';
+    });
+  }
+  fit(); window.addEventListener('resize',fit);
+  if(document.fonts&&document.fonts.ready){document.fonts.ready.then(fit);}
+})();
+</script>
