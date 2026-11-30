@@ -8,12 +8,9 @@ import {
   InspectedCard,
   turnFocus,
   readFocus,
-  attackGate,
   actionGate,
-  attackLabel,
   actionLabel,
   specialTargeting,
-  UNKNOWN_TARGETING,
   tauntTargetFor,
   blockedByVanish,
   focusButtonState,
@@ -31,8 +28,16 @@ import { isHeroAlive } from '../heroHealth';
 import { getBadges } from '../battle/badges';
 import BadgeSprite from './badges/BadgeSprite';
 import useCardGrid from '../hooks/useCardGrid';
-import { specialsOf } from '../cards/specials';
 import { boardControl, chronoBlockedLine, controlHeader, isHackAbility, sameSeat, type Seat } from '../battle/control';
+import {
+  abilitiesDisabled,
+  abilityButton,
+  attackButton,
+  chronoShiftBlock as chronoShiftBlockFor,
+  isDisarmed,
+  isSilenced as isSilencedHero,
+  isStunned,
+} from '../battle/actionButtons';
 import '../styles/BattlePhone.css';
 import '../styles/Hack.css';
 
@@ -247,8 +252,7 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
 
   // An ally Chrono Shift can't order now and why (Silenced, Stunned, Dismounted, Bribed by the focus...);
   // the server works it out and refuses the same allies
-  const chronoShiftBlock = (hero: Hero) =>
-    gameState.activeHero?.chronoShiftBlocks?.find(b => b.name === hero.name) ?? null;
+  const chronoShiftBlock = (hero: Hero) => chronoShiftBlockFor(gameState, hero);
 
   // Helper function to handle ally selection for abilities
   const handleAllyClick = (targetId: string) => {
@@ -261,42 +265,6 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
 
   // Helper function to format damage display with all dice and flat bonuses
   const formatDamageWithStacks = (hero: Hero) => getAttackDisplay(hero).text;
-
-  // Helper function to check if a hero can use multiple abilities
-  const canUseMultipleAbilities = (hero: Hero) => {
-    // Check if hero has special ability that allows multiple ability usage (a special lost to System Failure is off)
-    const specials = specialsOf(hero);
-    return specials.some(special =>
-      special.effects?.some((effect: any) => 
-        effect.type === 'modify_ability_usage' && effect.effect === 'use_twice_per_turn'
-      )
-    );
-  };
-
-  // Helper function to check if a hero can use multiple attacks (like Berserker Frenzy)
-  const canUseMultipleAttacks = (hero: Hero) => {
-    // A special lost to System Failure is off
-    const specials = specialsOf(hero);
-
-    // Check for Berserker Frenzy (conditional on HP < 10)
-    const hasFrenzy = specials.some(special => 
-      special.name === 'Frenzy' && 
-      special.effects?.some((effect: any) => effect.type === 'extra_attack_per_turn')
-    );
-    if (hasFrenzy && hero.currentHP && hero.currentHP < 10) {
-      return true;
-    }
-    
-    // Check for Brawler attack_twice (always active)
-    const hasAttackTwice = specials.some(special => 
-      special.effects?.some((effect: any) => effect.effect === 'attack_twice')
-    );
-    if (hasAttackTwice) {
-      return true;
-    }
-    
-    return false;
-  };
 
   const isMyTurn = (): boolean => {
     const playerIndex = gameState.players.findIndex(p => p.id === playerId);
@@ -821,7 +789,6 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
               );
             }
 
-            const NO_ONE = ' (No one to Focus)';
             // What the buttons send as the target: the focus (the server reads its own), none with no one to Focus
             const focusName = focus?.name ?? '';
 
@@ -837,184 +804,59 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                 </div>
                 
 
-                {/* Show basic attack button only if hero has basic attack */}
-                {activeHero.hero.BasicAttack !== "—" && (
-                  (() => {
-                    const canMultipleAttacks = canUseMultipleAttacks(activeHero.hero);
-                    const usedAttacks = myPlayerData.usedAttacks || 0;
-                    const gate = attackGate(focus);
-                    let attackButtonText = attackLabel(`Attack (${formatDamageWithStacks(activeHero.hero)})`, gate);
-                    // Disarmed (Dual Defender's Shield Bash) or Stunned: the server refuses both
-                    const isStunned = !!activeHero.hero.statusEffects?.stun?.active;
-                    const isDisarmed = activeHero.hero.statusEffects?.disableAttack === true ||
-                                     (typeof activeHero.hero.statusEffects?.disableAttack === 'object' &&
-                                      !!activeHero.hero.statusEffects.disableAttack?.active);
-                    const cantAttack = isStunned || isDisarmed;
-
-                    let isAttackDisabled = !gate.ok || cantAttack;
-
-                    // For heroes that can attack multiple times, check attack count instead of hasUsedAttack
-                    if (canMultipleAttacks) {
-                      isAttackDisabled = isAttackDisabled || usedAttacks >= 2;
-                    } else {
-                      isAttackDisabled = isAttackDisabled || myPlayerData.hasUsedAttack;
-                    }
-
-                    // Handle Monk's attack tracking
-                    if (activeHero.hero.name === 'Monk') {
-                      const monkAttacksRemaining = (myPlayerData as any).monkAttacksRemaining || 0;
-                      if (monkAttacksRemaining > 0) {
-                        attackButtonText += ` (${monkAttacksRemaining} left)`;
-                        isAttackDisabled = !gate.ok || cantAttack;
-                      } else {
-                        attackButtonText += ' (Used)';
-                        isAttackDisabled = true;
-                      }
-                    }
-                    else if (canMultipleAttacks) {
-                      // Show attack counter for Berserker Frenzy
-                      if (usedAttacks === 1) {
-                        attackButtonText += ' (1/2)';
-                      } else if (usedAttacks >= 2) {
-                        attackButtonText += ' (Used)';
-                      }
-                    } else {
-                      // Regular attack tracking
-                      if (myPlayerData.hasUsedAttack) {
-                        attackButtonText += ' (Used)';
-                      }
-                    }
-                    
-                    // Add the stunned / disarmed indicator
-                    if (isStunned) {
-                      attackButtonText += ' (Stunned)';
-                    } else if (isDisarmed) {
-                      attackButtonText += ' (Disarmed)';
-                    } else if (noOneToFocus) {
-                      // Hack (C6b): an attack always needs an enemy to Focus
-                      attackButtonText += NO_ONE;
-                    }
-
-                    return (
-                      <button
-                        className={`action-button ${cantAttack ? 'disable-attack' : ''}`}
-                        disabled={isAttackDisabled}
-                        data-tutorial="attack"
-                        onClick={() => {
-                          closeDetails();
-                          socketService.basicAttack(focusName);
-                        }}
-                      >
-                        {attackButtonText}
-                      </button>
-                    );
-                  })()
-                )}
+                {/* Show basic attack button only if hero has basic attack (rules: battle/actionButtons.ts) */}
+                {(() => {
+                  const attack = attackButton(gameState, playerId);
+                  if (!attack.show) return null;
+                  const cantAttack = isStunned(activeHero.hero) || isDisarmed(activeHero.hero);
+                  return (
+                    <button
+                      className={`action-button ${cantAttack ? 'disable-attack' : ''}`}
+                      disabled={attack.disabled}
+                      data-tutorial="attack"
+                      onClick={() => {
+                        closeDetails();
+                        socketService.basicAttack(focusName);
+                      }}
+                    >
+                      {attack.label}
+                    </button>
+                  );
+                })()}
                 
                 {/* Show abilities */}
                 {activeHero.hero.Ability?.map((ability, index) => {
-                  const canUseMultiple = canUseMultipleAbilities(activeHero.hero);
-                  const hasMultipleAbilities = activeHero.hero.Ability && activeHero.hero.Ability.length > 1;
-                  
-                  // Check if hero is silenced, or stunned (Stunned = Silenced and Disarmed)
-                  const isStunned = !!activeHero.hero.statusEffects?.stun?.active;
-                  const isSilenced = activeHero.hero.statusEffects?.silenced === true ||
-                                   (typeof activeHero.hero.statusEffects?.silenced === 'object' &&
-                                    activeHero.hero.statusEffects.silenced?.active) || isStunned;
-                  
-                  // Check if abilities are permanently disabled (Dragon Rider's Dismount)
-                  const isPermanentlyDisabled = (activeHero.hero as any).permanentDisables?.abilities;
-                  
-                  // Where the ability lands decides whether it needs a living focus (focus.ts actionGate)
-                  const targeting = gameState.activeHero?.abilityTargeting?.[index] ?? UNKNOWN_TARGETING;
-                  // Hack (C6b): with no one to Focus, a self-only ability needs no focus; the rest can't be used
-                  const selfWithoutFocus = noOneToFocus && targeting.kind === 'self';
-                  const gate = selfWithoutFocus ? { ok: true as const } : actionGate(targeting, focus);
+                  const button = abilityButton(gameState, playerId, index);
 
                   // Hack: a Hacker I control can't Hack in turn (no nesting, C13)
                   if (controlling && isHackAbility(ability)) {
                     return (
                       <button key={index} className="action-button" disabled data-tutorial="ability">
-                        {`${ability.name} (Can't Hack while hacked)`}
+                        {button.label}
                       </button>
                     );
                   }
 
-                  // For heroes with multiple abilities (like Blood Hunter), check individual ability usage
-                  let isDisabled;
-                  let buttonText = actionLabel(ability.name, gate);
-                  
-                  if (isPermanentlyDisabled) {
-                    isDisabled = true;
-                    buttonText += ' (Disabled)';
-                  } else if (canUseMultiple && hasMultipleAbilities) {
-                    // Check if this specific ability has been used
-                    isDisabled = myPlayerData.usedAbilities?.includes(ability.name) || false;
-                    if (isDisabled) buttonText += ' (Used)';
-                  } else if (canUseMultiple && !hasMultipleAbilities) {
-                    // For heroes like Assassin with one ability but can use it twice
-                    const usageCount = myPlayerData.usedAbilities?.filter(name => name === ability.name).length || 0;
-                    isDisabled = usageCount >= 2; // Can use the same ability twice
-                    if (usageCount === 1) buttonText += ' (1/2)';
-                    else if (usageCount >= 2) buttonText += ' (Used)';
-                  } else if (activeHero.hero.name === 'Sorcerer' && (myPlayerData as any).twinSpellActive) {
-                    // Special handling for Sorcerer Twin Spell active state
-                    const usageCount = myPlayerData.usedAbilities?.filter(name => name === ability.name).length || 0;
-                    isDisabled = usageCount >= 2; // Can use the ability twice when Twin Spell is active
-                    if (usageCount === 1) buttonText += ' (1/2)';
-                    else if (usageCount >= 2) buttonText += ' (Used)';
-                  } else {
-                    // Regular single ability usage
-                    isDisabled = myPlayerData.hasUsedAbility;
-                    if (isDisabled) buttonText += ' (Used)';
-                  }
-                  
-                  // Disable if silenced or stunned (but not if already permanently disabled)
-                  if (isSilenced && !isPermanentlyDisabled) {
-                    isDisabled = true;
-                    buttonText += isStunned ? ' (Stunned)' : ' (Silenced)';
-                  }
-                  
-                  // Disable if bribed and the Bribe leaves the ability no one to hit: the server says so per ability
-                  // (an area or splash ability skips the briber and stays usable while anyone else is left)
-                  const cannotTargetWith = activeHero.hero.statusEffects?.cannotTargetWithAbility;
-                  const bribedByServer = gameState.activeHero?.abilityBribed?.[index];
-                  const isBribed = bribedByServer !== undefined
-                    ? bribedByServer
-                    : !!cannotTargetWith && !!focus?.alive && focus.name === cannotTargetWith.owner && targeting.kind !== 'self';
-                  if (isBribed) {
-                    isDisabled = true;
-                    buttonText += ' (Bribed)';
-                  }
-
-                  // No focus yet, or a single-target damaging ability whose focus has fallen
-                  if (!gate.ok) isDisabled = true;
-                  // Hack (C6b): say why, unless a status already does
-                  if (noOneToFocus && !gate.ok && !isSilenced && !isPermanentlyDisabled && !isBribed) buttonText += NO_ONE;
-
+                  const isSilenced = isSilencedHero(activeHero.hero);
+                  const isPermanentlyDisabled = abilitiesDisabled(activeHero.hero);
                   return (
                     <button 
                       key={index}
                       className={`action-button ${isSilenced ? 'silenced' : ''} ${isPermanentlyDisabled ? 'permanently-disabled' : ''}`}
-                      disabled={isDisabled}
+                      disabled={button.disabled}
                       data-tutorial="ability"
                       onClick={() => {
                         closeDetails();
-                        // Special case for Timekeeper's Chrono Shift - needs to select ally to command
-                        if (activeHero.hero.name === 'Timekeeper' && ability.name === 'Chrono Shift') {
-                          setSelectingAllyForAbility({ abilityIndex: index, targetId: focusName });
-                        }
-                        // Check if this ability requires ally targeting (like Paladin's Divine Smite)
-                        else if (ability.requires_ally_target ||
-                                 (ability.secondary_effects &&
-                                  ability.secondary_effects.some((effect: any) => effect.target === 'selected_ally'))) {
+                        // Timekeeper's Chrono Shift and abilities aimed at an ally (like Paladin's Divine Smite) pick
+                        // the ally first
+                        if (button.needsAllyPick) {
                           setSelectingAllyForAbility({ abilityIndex: index, targetId: focusName });
                         } else {
                           socketService.useAbility(index, focusName);
                         }
                       }}
                     >
-                      {buttonText}
+                      {button.label}
                     </button>
                   );
                 })}
