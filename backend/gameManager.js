@@ -3378,8 +3378,13 @@ class GameManager {
       logMessage += ` and ${effectTexts.join(' and ')}`;
     }
     
+    // Vitality Drain's damage dice: its lifesteal result is not passed on, so the battle log reads them here
+    const drained = results.find(r => r.type === 'lifesteal_damage' && r.hit && r.target === target?.name && Array.isArray(r.damageRoll));
+    const drainDice = drained ? { damageRoll: drained.damageRoll, damageSides: drained.damageSides } : {};
+
     return {
       type: 'ability_comprehensive',
+      ...drainDice,
       caster: caster.name,
       abilityName: ability.name,
       target: target?.name || 'Multiple Targets',
@@ -3504,8 +3509,13 @@ class GameManager {
       };
     }
     
+    // The dice of its damage when one roll hit one hero (Deflect, Retaliation, Command Beast), for the battle log
+    const rolled = results.filter(r => r && r.type === 'damage' && r.damageRoll && Array.isArray(r.damageRoll.rolls));
+    const damageDice = rolled.length === 1 ? { damageRoll: rolled[0].damageRoll.rolls, damageSides: rolled[0].damageRoll.sides } : {};
+
     return {
       type: 'special_comprehensive',
+      ...damageDice,
       caster: hero.name,
       specialName: specialName,
       target: triggerContext?.target || (damageTargets.length > 0 ? damageTargets[0] : null),

@@ -364,8 +364,9 @@ function build(game, kind, before, result, meta) {
         if (!k) return;
         const dealt = damageDice[r.target];
         const healed = healDice[r.target];
+        // (no damage result: the entry's own dice, Vitality Drain's; the heal it gives back is that damage, not a roll)
         const piece = {
-          ...r, damageRoll: dealt && dealt.roll, damageSides: dealt && dealt.sides,
+          ...r, damageRoll: dealt ? dealt.roll : r.damageRoll, damageSides: dealt ? dealt.sides : r.damageSides,
           healRoll: healed && healed.rolls, healSides: healed && healed.sides
         };
         const row = rowFromPiece(piece, k, casterKey ? B[casterKey] : null, entry.action);
