@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import RequirementModal from '../RequirementModal';
 import SettingsModal from '../SettingsModal';
 import HowToPlayModal from '../HowToPlayModal';
+import ProfileModal from '../ProfileModal';
 import RewardsDisplay from '../RewardsDisplay';
 import PackOpening from '../packs/PackOpening';
 import type { PackCardKind, PackResult } from '../packs/packTypes';
@@ -674,6 +675,98 @@ const DevSurvival: React.FC<{ query: string }> = ({ query }) => {
   );
 };
 
+// A window in a fixed 1280x720 (vp=pc) or 640x360 (vp=ph) box, as the Survival table's; without vp it fills the
+// browser. The transform makes the box hold the window's fixed overlay, so the overlay fills the box, not the page.
+const DevFrame: React.FC<{ vp: string | null; children: React.ReactNode }> = ({ vp, children }) => {
+  const frame = DEV_SURVIVAL_VP[vp ?? ''];
+  if (!frame) return <>{children}</>;
+  return (
+    <div style={{ width: frame.w, height: frame.h, overflow: 'hidden', position: 'relative', transform: 'translateZ(0)', '--app-height': `${frame.h}px` } as React.CSSProperties}>
+      {children}
+    </div>
+  );
+};
+
+// The profile window with canned replies, so it can be looked at without signing in:
+// /#screens/profile?case=full&name=long&vp=ph and /#screens/picture?owned=12&vp=pc (the picture chooser open)
+// case: full (128 wins, level 14, the default), new (all zero, nothing played), one (one win, with Monk) or offline
+// (the achievements book answers 404, so the Collection counts are unknown). name=long: a 20-character username.
+// owned: 12, 40 (the default) or all of the enabled heroes. The picture is Sorcerer. vp: pc or ph, as above.
+const DEV_PROFILE_USAGE: Record<string, Record<string, number>> = {
+  full: { Monk: 86, Reaper: 71, Ranger: 64, Paladin: 48, Ninja: 37, Druid: 25, Wizard: 14, Ace: 6 },
+  new: {},
+  one: { Monk: 1 },
+};
+// Owned first: the picture and the most played heroes, then the rest in the file's order
+const DEV_PROFILE_FIRST = ['Sorcerer', 'Monk', 'Reaper', 'Ranger', 'Paladin', 'Ninja', 'Druid', 'Wizard', 'Ace'];
+
+const DevProfile: React.FC<{ query: string; chooser?: boolean }> = ({ query, chooser = false }) => {
+  const params = new URLSearchParams(query);
+  const kind = params.get('case') ?? 'full';
+  const ownedMode = params.get('owned') ?? '40';
+  const [heroes, setHeroes] = useState<Hero[] | null>(null);
+
+  useEffect(() => {
+    const realFetch = window.fetch;
+    const reply = (body: unknown, status = 200) =>
+      Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+    const full = kind !== 'new' && kind !== 'one';
+    const stats = {
+      id: 1, user_id: 1,
+      level: full ? 14 : 1,
+      xp: full ? 340 : 0,
+      total_wins: full ? 128 : kind === 'one' ? 1 : 0,
+      total_losses: full ? 97 : 0,
+      favorite_hero: full || kind === 'one' ? 'Monk' : null,
+      hero_usage_count: DEV_PROFILE_USAGE[full ? 'full' : kind],
+      highest_survival_run: full ? 5 : 0,
+      profile_icon: 'Sorcerer',
+    };
+    // The book as the binder's dev screen has it, with the mockup's Collection counts
+    const counts: Record<string, number> = { g_heroes: 61, g_holo: 12, g_enchanted: 3 };
+    const book = devAchievementBook();
+    const general = book.tabs.general.map(a => (a.id in counts && a.steps
+      ? devCareer(a.id, a.text, a.steps, counts[a.id]) : a));
+    if (!general.some(a => a.id === 'g_enchanted')) general.push(devCareer('g_enchanted', 'Own Enchanted cards', [1, 3, 10], counts.g_enchanted));
+    import('../../../../backend/heros.json').then(file => {
+      const list = (file.default as unknown as Hero[]).filter(h => !h.disabled);
+      window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url.includes('/api/heroes')) return reply(list);
+        if (url.includes('/api/player-stats/1')) return reply({ success: true, stats });
+        if (url.includes('/api/achievements')) {
+          return kind === 'offline' ? reply({ error: 'Not found' }, 404) : reply({ success: true, ...book, tabs: { ...book.tabs, general } });
+        }
+        if (url.includes('/api/update-profile-icon')) return reply({ success: true });
+        return realFetch(input, init);
+      };
+      setHeroes(list);
+    }).catch(() => undefined);
+    return () => { window.fetch = realFetch; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (!heroes) return null;
+  const names = heroes.map(h => h.name);
+  const ordered = [...DEV_PROFILE_FIRST.filter(n => names.includes(n)), ...names.filter(n => !DEV_PROFILE_FIRST.includes(n))];
+  const owned = ownedMode === 'all' ? names : ordered.slice(0, ownedMode === '12' ? 12 : 40);
+  const user = {
+    id: 1,
+    username: params.get('name') === 'long' ? 'Thunderclapperoo1234' : 'Dev',
+    victory_points: 120, survival_wins: 0, survival_losses: 0, survival_used_heroes: [],
+    available_heroes: owned,
+  };
+  return (
+    <DevFrame vp={params.get('vp')}>
+      <ProfileModal
+        user={user} allHeroes={heroes} isOpen onClose={() => undefined}
+        onIconChange={() => undefined} onOpenHowToPlay={() => undefined} onOpenSettings={() => undefined}
+        startWithChooser={chooser}
+      />
+    </DevFrame>
+  );
+};
+
 // Dev only: shows one rarely reached screen with sample data, e.g. /#screens/requirement
 const DevScreens: React.FC = () => {
   const [name, query = ''] = window.location.hash.replace('#screens/', '').split('?');
@@ -765,10 +858,18 @@ const DevScreens: React.FC = () => {
       return <DevBattleEnd query={query} />;
     case 'requirement':
       return <RequirementModal isOpen onClose={noop} message="You need at least 21 heroes to play Survival Mode." currentCount={12} requiredCount={21} type="heroes" />;
+    // The profile window and its picture chooser: /#screens/profile?case=full|new|one|offline&name=long&vp=pc|ph
+    // and /#screens/picture?owned=12|40|all&vp=pc|ph (see DevProfile)
+    case 'profile':
+      return <DevProfile query={query} />;
+    case 'picture':
+      return <DevProfile query={query} chooser />;
+    // /#screens/settings?vp=pc|ph
     case 'settings':
-      return <SettingsModal onClose={noop} />;
+      return <DevFrame vp={new URLSearchParams(query).get('vp')}><SettingsModal onClose={noop} /></DevFrame>;
+    // /#screens/how-to-play?vp=pc|ph&page=1|2 (page is not read yet: the window has no way to open on a page)
     case 'how-to-play':
-      return <HowToPlayModal onClose={noop} />;
+      return <DevFrame vp={new URLSearchParams(query).get('vp')}><HowToPlayModal onClose={noop} /></DevFrame>;
     case 'pack-opening':
       return packScreen(['new', 'repeat', 'new']);
     case 'pack-opening-holo':
@@ -806,7 +907,7 @@ const DevScreens: React.FC = () => {
     case 'tutorial':
       return <TutorialOverlay step={{ key: 'dev', text: 'This is your Binder. Every hero you own lives here.', showNext: true, nextLabel: 'Got it', anchor: 'center' }} onNext={noop} />;
     default:
-      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, survival, hack, tutorial</div>;
+      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, profile, picture, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, survival, hack, tutorial</div>;
   }
 };
 

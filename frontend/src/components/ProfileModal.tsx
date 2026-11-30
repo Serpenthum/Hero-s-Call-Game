@@ -40,12 +40,14 @@ interface ProfileModalProps {
   onIconChange?: (heroName: string) => void;
   onOpenHowToPlay?: () => void;
   onOpenSettings?: () => void;
+  // Dev screens only: the picture chooser is open from the start
+  startWithChooser?: boolean;
 }
 
-const ProfileModal: React.FC<ProfileModalProps> = ({ user, allHeroes, isOpen, onClose, onIconChange, onOpenHowToPlay, onOpenSettings }) => {
+const ProfileModal: React.FC<ProfileModalProps> = ({ user, allHeroes, isOpen, onClose, onIconChange, onOpenHowToPlay, onOpenSettings, startWithChooser = false }) => {
   const [playerStats, setPlayerStats] = useState<PlayerStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showIconSelector, setShowIconSelector] = useState(false);
+  const [showIconSelector, setShowIconSelector] = useState(startWithChooser);
   const [selectedIcon, setSelectedIcon] = useState<string>('Sorcerer');
   const favoriteGrid = useCardGrid({ fixedColumns: 1, gap: 0, frameSpace: 4 });
   const [iconGridEl, setIconGridEl] = useState<HTMLDivElement | null>(null);
