@@ -3382,6 +3382,9 @@ class GameManager {
     // dice here, and knows the caster's heal is that damage
     const drained = results.find(r => r.type === 'lifesteal_damage' && r.hit && r.target === target?.name && Array.isArray(r.damageRoll));
     const drainDice = drained ? { damageRoll: drained.damageRoll, damageSides: drained.damageSides, lifesteal: true } : {};
+    // Recoil (Reckless Swing, Crimson Rite): its result is not passed on either; the log needs the caster's own dice
+    const recoiled = results.find(r => r.type === 'recoil_damage' && r.hit && Array.isArray(r.recoilRoll) && r.recoilRoll.length);
+    if (recoiled) drainDice.recoil = { rolls: recoiled.recoilRoll, sides: recoiled.recoilSides };
 
     return {
       type: 'ability_comprehensive',
@@ -4165,6 +4168,8 @@ class GameManager {
               type: 'recoil_damage',
               target: caster.name,
               damage: recoilDamage,
+              recoilRoll: recoilRoll.rolls,
+              recoilSides: recoilRoll.sides,
               targetHP: caster.currentHP,
               hit: true
             });

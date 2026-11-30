@@ -197,6 +197,31 @@ describe('lifesteal (Vitality Drain, Sanguine Renewal)', () => {
   });
 });
 
+describe('recoil', () => {
+  const barbarian = { name: 'Barbarian', side: 0, slot: 0 };
+  const swing = (extra: Partial<LogEntry> = {}) => entry([
+    row(1, 1, { roll: roll(), outcome: 'hit', amount: -8, dice: [4, 4], sides: [6, 6] }),
+    row(0, 0, { outcome: 'hit', amount: -6, dice: [3, 3], sides: [4, 4], recoil: true, chips: [{ text: 'recoil', tone: 'bad' }] }),
+  ], { actor: barbarian, action: 'Reckless Swing', kind: 'ability', ...extra });
+
+  it("rolls in the acting hero's frame after the hit, dropping in from the top", () => {
+    const groups = rollGroups([swing()], PLAYERS);
+    expect(groups.map(g => g.map(s => [s.key, s.from, s.check ? 'check' : '-', s.amount?.kind]))).toEqual([
+      [['them:1', 'me:0', 'check', 'damage']],
+      [['me:0', null, '-', 'damage']],
+    ]);
+    expect(groups[1][0].amount).toEqual({ kind: 'damage', dice: [3, 3], sides: [4, 4], total: 6 });
+  });
+
+  it("comes after the entry's reactions, and the next entry's dice after it", () => {
+    const groups = rollGroups([
+      swing({ reactions: [{ actor: { name: 'Bomber', side: 1, slot: 1 }, action: 'Explosion', text: null, rows: [row(0, 0, { outcome: 'hit', amount: -3, dice: [3], sides: [6] })] }] }),
+      entry([row(1, 0, { roll: roll(), outcome: 'miss' })], { id: 2 }),
+    ], PLAYERS);
+    expect(groups.map(g => g[0].from)).toEqual(['me:0', 'them:1', null, 'me:0']);
+  });
+});
+
 describe('keyOf', () => {
   it('matches the cards: "<playerId>:<slot>" of the seat the hero sits in', () => {
     expect(keyOf({ name: 'Knight', side: 1, slot: 2 }, PLAYERS)).toBe('them:2');

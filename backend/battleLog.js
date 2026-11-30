@@ -15,6 +15,7 @@
 //     amount: HP change shown for the row (negative = damage)   parts: [{ label, value }] explains a bonus
 //     dice: the damage or healing dice rolled   sides: each die's size, same order (null when not known)
 //     drainedFrom: { name, side, slot } on a lifesteal heal: the hero whose damage it was (its dice are that damage's)
+//     recoil: true on the damage a hero's own ability rolled against it (Reckless Swing, Crimson Rite)
 //     chips: [{ text, tone }]    tone: 'poison' | 'bad' | 'good' | 'buff' | 'defense'
 //   reaction: { actor, action, text, rows }   a special that answered the action
 //
@@ -304,6 +305,7 @@ function build(game, kind, before, result, meta) {
   let sharedHeal = null; // one heal roll every healed hero got (Peace Treaty)
   const healDice = {}; // hero name -> { rolls, sides }: the dice an ability healed it with
   const drains = []; // { casterKey, row }: lifesteal hits; their caster heals for that damage
+  const recoils = []; // { casterKey, dice, sides }: what an ability's recoil rolled against its own caster
   const addPieces = (list, when) => (list || []).forEach(p => { if (p && typeof p === 'object') pieces.push({ raw: p, when }); });
 
   if (kind === 'attack') {
@@ -373,6 +375,8 @@ function build(game, kind, before, result, meta) {
         };
         const row = rowFromPiece(piece, k, casterKey ? B[casterKey] : null, entry.action);
         if (r.lifesteal && casterKey && row.dice && row.amount < 0) drains.push({ casterKey, row });
+        const recoil = r.recoil && diceOf(r.recoil.rolls, r.recoil.sides);
+        if (recoil && casterKey && !recoils.some(x => x.casterKey === casterKey)) recoils.push({ casterKey, ...recoil });
         entry.rows.push(row);
       } else if (r.type === 'attack' && r.attacker) {
         // An ally's basic attack on this hero's order (Diplomat's Declare War)
@@ -667,9 +671,15 @@ function build(game, kind, before, result, meta) {
       if (!drain) return null;
       return { dice: drain.row.dice.slice(), sides: drain.row.sides && drain.row.sides.slice(), from: { ...drain.row.target } };
     };
+    // The recoil an ability rolled against its own caster
+    const recoilOn = (k, taken) => {
+      const recoil = taken < 0 ? recoils.find(x => x.casterKey === k) : null;
+      return recoil ? { dice: recoil.dice.slice(), sides: recoil.sides && recoil.sides.slice(), recoil: true } : null;
+    };
     const withDice = (row, rolled) => {
       if (rolled) { row.dice = rolled.dice; row.sides = rolled.sides; }
       if (rolled && rolled.from) row.drainedFrom = rolled.from;
+      if (rolled && rolled.recoil) row.recoil = true;
       return row;
     };
     ledger.open().forEach(k => {
@@ -680,11 +690,11 @@ function build(game, kind, before, result, meta) {
         // The action cost or fed the hero that used it (recoil, lifesteal, Soul Harvest)
         const full = taken > 0 && A[k].hp >= A[k].maxHp && main.rows.some(r => A[key(r.target.side, r.target.slot)].hp <= 0);
         const row = makeRow(k, { outcome: taken > 0 ? 'heal' : 'hit', amount: taken, chips: [{ text: taken > 0 ? (full ? 'healed to full' : 'self heal') : 'recoil', tone: taken > 0 ? 'good' : 'bad' }] });
-        withDice(row, drainedHeal(k, taken) || healRolledOn(k, taken));
+        withDice(row, drainedHeal(k, taken) || recoilOn(k, taken) || healRolledOn(k, taken));
         attachChips(row, k);
         main.rows.push(row);
       } else {
-        const row = withDice(makeRow(k, { outcome: taken > 0 ? 'heal' : 'hit', amount: taken }), drainedHeal(k, taken) || healRolledOn(k, taken));
+        const row = withDice(makeRow(k, { outcome: taken > 0 ? 'heal' : 'hit', amount: taken }), drainedHeal(k, taken) || recoilOn(k, taken) || healRolledOn(k, taken));
         attachChips(row, k);
         main.rows.push(row);
       }

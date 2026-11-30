@@ -70,7 +70,8 @@ function groupOf(rows: LogRow[], actor: LogHero | null | undefined, players: Dic
   return group;
 }
 
-// Each entry's own rows roll together, then each reaction's rows, in log order. Groups with nothing to roll are left out.
+// Each entry's own rows roll together, then a lifesteal heal, then each reaction's rows, then a recoil, in that
+// order. Groups with nothing to roll are left out.
 // A deflected attack: the entry's check (stamped Deflected, no damage) on the hero it was aimed at, then Deflect's
 // damage on the attacker, thrown from the Monk with the 'deflect' intro. Retaliation and Command Beast are ordinary.
 export function rollGroups(entries: LogEntry[], players: DicePlayer[]): RollGroup[] {
@@ -80,11 +81,14 @@ export function rollGroups(entries: LogEntry[], players: DicePlayer[]): RollGrou
     // Lifesteal (Vitality Drain, Sanguine Renewal): the heal is the damage drained, so it rolls after that hit,
     // thrown from the hero it was drained from
     const drains = rows.filter(r => r.drainedFrom);
-    groups.push(groupOf(rows.filter(r => !r.drainedFrom), entry.actor, players));
+    groups.push(groupOf(rows.filter(r => !r.drainedFrom && !r.recoil), entry.actor, players));
     groups.push(drains.flatMap(r => groupOf([r], r.drainedFrom, players)));
     (entry.reactions || []).forEach(reaction => groups.push(
       groupOf(reaction.rows || [], reaction.actor, players, reaction.action === 'Deflect' ? 'deflect' : null),
     ));
+    // Recoil: the ability's cost to its own hero, rolled after the hit and what answered it (as in the engine),
+    // dropping in from the top (from null)
+    groups.push(groupOf(rows.filter(r => r.recoil), null, players));
   });
   return groups.filter(group => group.length > 0);
 }

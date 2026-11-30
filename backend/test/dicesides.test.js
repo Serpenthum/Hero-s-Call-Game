@@ -277,6 +277,50 @@ describe('Sanguine Renewal', () => {
   });
 });
 
+describe('recoil', () => {
+  const recoilRow = game => last(game).rows.find(r => r.recoil);
+
+  test("Reckless Swing: its 2D6 on the target, its 2D4 recoil on Barbarian, marked as recoil", () => {
+    const game = startBattle(gm, ['Barbarian', 'Fighter', 'Swordsman'], FOES);
+    ability('p0', 'Swordsman');
+    const rows = last(game).rows;
+    const hit = rows.find(r => r.target.name === 'Swordsman');
+    assert.deepEqual([hit.dice, hit.sides, hit.recoil], [[4, 4], [6, 6], undefined]);
+    const recoil = recoilRow(game);
+    assert.deepEqual(recoil.target, { name: 'Barbarian', side: 0, slot: 0 });
+    assert.equal(recoil.amount, -6);
+    assert.deepEqual([recoil.dice, recoil.sides], [[3, 3], [4, 4]]);
+    assert.ok(recoil.chips.some(c => c.text === 'recoil'));
+  });
+
+  test("Crimson Rite: its 3D4 on the target, its 2D4 recoil on Blood Hunter", () => {
+    const game = startBattle(gm, ['Blood Hunter', 'Fighter', 'Swordsman'], FOES);
+    ability('p0', 'Swordsman');
+    assert.deepEqual(last(game).rows.find(r => r.target.name === 'Swordsman').sides, [4, 4, 4]);
+    const recoil = recoilRow(game);
+    assert.equal(recoil.target.name, 'Blood Hunter');
+    assert.deepEqual([recoil.dice, recoil.sides], [[3, 3], [4, 4]]);
+  });
+
+  test('a miss costs nothing: no recoil row, no recoil dice', () => {
+    const game = startBattle(gm, ['Barbarian', 'Fighter', 'Swordsman'], FOES);
+    setD20(2);
+    ability('p0', 'Swordsman');
+    assert.equal(last(game).rows[0].outcome, 'miss');
+    assert.equal(recoilRow(game), undefined);
+    assert.ok(!last(game).rows.some(r => r.target.name === 'Barbarian'));
+  });
+
+  test('other damage on the acting hero is not marked as recoil', () => {
+    const game = startBattle(gm, ['Warden', 'Fighter', 'Swordsman'], FOES, { firstPlayer: 1 });
+    setD20(2);
+    gm.selectTarget('p1', 'Warden');
+    gm.basicAttack('p1', 'Warden');
+    const all = [...last(game).rows, ...last(game).reactions.flatMap(r => r.rows)];
+    assert.ok(all.every(r => !r.recoil));
+  });
+});
+
 describe('turn clock', () => {
   test('a turn lasts 40 s unless a test sets it', () => {
     assert.equal(require('../gameServer').DEFAULT_TURN_TIME_MS, 40000);
