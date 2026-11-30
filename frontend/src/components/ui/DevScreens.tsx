@@ -21,6 +21,9 @@ import type { SurvivalResult, SurvivalRun } from '../../survival/useSurvivalRun'
 import type { Hero, SurvivalBattleXP, SurvivalPackCard, SurvivalRunState, SurvivalSettlement } from '../../types';
 import '../../styles/HeroCard.css';
 
+// Loaded only when asked for, so the battle screen stays out of the main bundle
+const DevHack = React.lazy(() => import('./DevHack'));
+
 // The shop with canned replies, so it can be looked at without signing in: /#screens/shop?coins=12&owned=all
 // coins: the balance (23). shards: the shard balance (60). owned: none, some (default) or all of the pack heroes.
 // fail=1: packs are refused with a server error. A pack gives one random hero; a repeat pays 10 shards.
@@ -360,6 +363,8 @@ const BADGE_CARDS: Badge[][] = [
     b('rideDown', 'i-shoe', 'debuff', 'Ride Down', 'Attacks against this hero have advantage.'),
     b('healthLink', 'i-link', 'debuff', 'Health Link', 'The next time Angel takes damage, this hero takes it too.'),
     b('arcaneMark', 'i-mark', 'debuff', 'Arcane mark', 'Arcane Archer deals +1D4 to this hero.'),
+    b('hacked', 'i-hack', 'debuff', 'Hacked', 'Controlled by Hacker until it has used its actions.'),
+    b('specialLost', 'i-nospecial', 'debuff', 'No special', 'System Failure: this hero lost its special for the rest of the battle.'),
   ],
 ];
 const TOTEM_STEPS: Badge[] = [1, 2, 3].map(n =>
@@ -793,10 +798,13 @@ const DevScreens: React.FC = () => {
     // The Survival table: /#screens/survival?state=start|pick|ready|search|won|lost|tie|abandon|runwin|run6|runlost&vp=pc|ph
     case 'survival':
       return <DevSurvival query={query} />;
+    // Hacker's animations on a battle board with made-up events: /#screens/hack (see DevHack.tsx for the options)
+    case 'hack':
+      return <React.Suspense fallback={null}><DevHack query={query} /></React.Suspense>;
     case 'tutorial':
       return <TutorialOverlay step={{ key: 'dev', text: 'This is your Binder. Every hero you own lives here.', showNext: true, nextLabel: 'Got it', anchor: 'center' }} onNext={noop} />;
     default:
-      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, survival, tutorial</div>;
+      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, survival, hack, tutorial</div>;
   }
 };
 

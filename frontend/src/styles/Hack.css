@@ -81,3 +81,217 @@
   font-size: 13px;
   font-weight: 700;
 }
+
+/*
+ * ---- Hack and System Failure motion (battle/hackMotion.ts) ----
+ * Throwaway pieces on <body>, placed over the cards by the script and removed when the animation ends. They are
+ * invisible on their own (opacity 0): the script's animations show them, so a stalled one never leaves a mark.
+ * --hack-u is one hundredth of a card's width, set by the script, so everything keeps to card scale on a phone.
+ * The takeover is drawn in the holo mint (a screen's green), a refusal and System Failure in ember.
+ */
+.hack-fx-line,
+.hack-fx-lock,
+.hack-fx-ring,
+.hack-fx-denied,
+.hack-fx-slot,
+.hack-fx-static,
+.hack-fx-stamp {
+  --hack-u: 2.6px;
+  --hack-ink: var(--holo-mint);
+  --hack-ink-2: var(--holo-blue);
+  position: fixed;
+  z-index: 2550;
+  box-sizing: border-box;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The data line from Hacker to his target: a dashed beam in pieces, with a ghost line beside it and a bright head */
+.hack-fx-line {
+  height: 0;
+  transform-origin: 0 50%;
+}
+
+.hack-fx-line--fail,
+.hack-fx-line--denied {
+  --hack-ink: var(--ember-hi);
+  --hack-ink-2: var(--ember-spark);
+}
+
+.hack-fx-beam {
+  position: absolute;
+  top: calc(var(--hack-u) * -1);
+  right: 0;
+  left: 0;
+  display: flex;
+  gap: calc(var(--hack-u) * 0.9);
+  height: calc(var(--hack-u) * 2);
+}
+
+.hack-fx-piece {
+  position: relative;
+  flex: 1 1 0;
+  height: 100%;
+  border-radius: calc(var(--hack-u) * 0.4);
+  background: repeating-linear-gradient(90deg, var(--hack-ink) 0 calc(var(--hack-u) * 3), color-mix(in srgb, var(--hack-ink) 35%, transparent) calc(var(--hack-u) * 3) calc(var(--hack-u) * 4.2));
+  box-shadow: 0 0 calc(var(--hack-u) * 3.5) color-mix(in srgb, var(--hack-ink) 75%, transparent), 0 0 0 calc(var(--hack-u) * 0.4) color-mix(in srgb, var(--felt-deep) 70%, transparent);
+}
+
+.hack-fx-piece::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--hack-u) * 2.4);
+  right: 12%;
+  left: 6%;
+  height: calc(var(--hack-u) * 0.7);
+  background: var(--hack-ink-2);
+  opacity: 0.65;
+}
+
+.hack-fx-piece:nth-child(even)::before {
+  top: calc(var(--hack-u) * -1.6);
+  right: 30%;
+  left: 18%;
+}
+
+.hack-fx-line--fail .hack-fx-beam {
+  top: calc(var(--hack-u) * -1.2);
+  gap: calc(var(--hack-u) * 0.5);
+  height: calc(var(--hack-u) * 2.4);
+}
+
+.hack-fx-line--fail .hack-fx-piece {
+  background: repeating-linear-gradient(90deg, var(--hack-ink) 0 calc(var(--hack-u) * 1.2), var(--hack-ink-2) calc(var(--hack-u) * 1.2) calc(var(--hack-u) * 1.8), color-mix(in srgb, var(--hack-ink) 30%, transparent) calc(var(--hack-u) * 1.8) calc(var(--hack-u) * 3.1));
+}
+
+.hack-fx-head {
+  position: absolute;
+  top: calc(var(--hack-u) * -2.2);
+  left: calc(var(--hack-u) * -2.2);
+  width: calc(var(--hack-u) * 4.4);
+  height: calc(var(--hack-u) * 4.4);
+  background: var(--card-white);
+  box-shadow: 0 0 calc(var(--hack-u) * 5) calc(var(--hack-u) * 1.5) var(--hack-ink);
+  opacity: 0;
+}
+
+/* Hacker lighting up as the Hack goes out, and the flash where the stolen card lands */
+.hack-fx-ring {
+  border-radius: calc(var(--hack-u) * 4);
+  box-shadow:
+    0 0 0 calc(var(--hack-u) * 0.9) var(--hack-ink),
+    0 0 calc(var(--hack-u) * 11) calc(var(--hack-u) * 2) color-mix(in srgb, var(--hack-ink) 60%, transparent),
+    inset 0 0 calc(var(--hack-u) * 10) color-mix(in srgb, var(--hack-ink) 40%, transparent);
+}
+
+/* The lock-on frame over the target's card: four corners, scan lines, and a bar that runs down the card */
+.hack-fx-lock {
+  overflow: hidden;
+  border-radius: calc(var(--hack-u) * 4);
+  background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--hack-ink) 20%, transparent) 0 calc(var(--hack-u) * 0.7), transparent calc(var(--hack-u) * 0.7) calc(var(--hack-u) * 2.2));
+}
+
+.hack-fx-lock > i {
+  position: absolute;
+  width: 22%;
+  height: 15%;
+  border: calc(var(--hack-u) * 1.5) solid var(--hack-ink);
+}
+
+.hack-fx-lock > i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-top-left-radius: calc(var(--hack-u) * 4); }
+.hack-fx-lock > i:nth-child(2) { top: 0; right: 0; border-bottom: 0; border-left: 0; border-top-right-radius: calc(var(--hack-u) * 4); }
+.hack-fx-lock > i:nth-child(3) { bottom: 0; left: 0; border-top: 0; border-right: 0; border-bottom-left-radius: calc(var(--hack-u) * 4); }
+.hack-fx-lock > i:nth-child(4) { right: 0; bottom: 0; border-top: 0; border-left: 0; border-bottom-right-radius: calc(var(--hack-u) * 4); }
+
+.hack-fx-lock > b {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 10%;
+  border-bottom: calc(var(--hack-u) * 0.9) solid var(--hack-ink);
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--hack-ink) 50%, transparent));
+}
+
+/* A Hack that missed: the refusal mark on the target's card */
+.hack-fx-denied {
+  --hack-ink: var(--ember-hi);
+  border: calc(var(--hack-u) * 1.6) solid var(--hack-ink);
+  border-radius: calc(var(--hack-u) * 3);
+  background: color-mix(in srgb, var(--felt-deep) 82%, transparent);
+  box-shadow: 0 0 calc(var(--hack-u) * 7) color-mix(in srgb, var(--ember) 80%, transparent);
+}
+
+.hack-fx-denied::before,
+.hack-fx-denied::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 14%;
+  width: 72%;
+  height: calc(var(--hack-u) * 3.2);
+  margin-top: calc(var(--hack-u) * -1.6);
+  border-radius: calc(var(--hack-u) * 1.6);
+  background: var(--hack-ink);
+  transform: rotate(45deg);
+}
+
+.hack-fx-denied::after {
+  transform: rotate(-45deg);
+}
+
+/* The dashed outline of a slot whose card is on its way (the same look as .hack-empty-slot) */
+.hack-fx-slot {
+  border: max(1px, calc(var(--hack-u) * 0.77)) dashed var(--ember-hi);
+  border-radius: calc(var(--hack-u) * 3.75);
+  background: color-mix(in srgb, var(--ember) 8%, transparent);
+}
+
+/* System Failure: static over the killer's card, and the stamp over its special */
+.hack-fx-static {
+  border-radius: calc(var(--hack-u) * 4);
+  background:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--ember-hi) 55%, transparent) 0 calc(var(--hack-u) * 0.8), transparent calc(var(--hack-u) * 0.8) calc(var(--hack-u) * 2.6)),
+    color-mix(in srgb, var(--card-black) 30%, transparent);
+}
+
+.hack-fx-stamp {
+  padding: calc(var(--hack-u) * 2.6) calc(var(--hack-u) * 5) calc(var(--hack-u) * 2.2);
+  border: calc(var(--hack-u) * 1.3) solid var(--draft-stamp);
+  border-radius: calc(var(--hack-u) * 2.4);
+  background: color-mix(in srgb, var(--felt-deep) 88%, transparent);
+  box-shadow: 0 0 0 calc(var(--hack-u) * 0.8) var(--felt-deep), 0 calc(var(--hack-u) * 2) calc(var(--hack-u) * 7) var(--shade);
+  color: var(--draft-stamp);
+  font-family: var(--font-ui);
+  font-size: max(9px, calc(var(--hack-u) * 11));
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: 0.09em;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) rotate(-7deg);
+}
+
+/* On a card that shows only its art (a phone), the stamp has the card's width to itself */
+.hack-fx-stamp--art {
+  font-size: max(10px, calc(var(--hack-u) * 14));
+}
+
+.hack-fx-stamp > span {
+  display: block;
+  /* Balances the letter-spacing after each line's last letter */
+  margin-right: -0.09em;
+}
+
+/* Reduced motion: the script plays none of the moving pieces; this keeps them away whatever happens */
+@media (prefers-reduced-motion: reduce) {
+  .hack-fx-line,
+  .hack-fx-lock,
+  .hack-fx-ring,
+  .hack-fx-denied,
+  .hack-fx-slot,
+  .hack-fx-static {
+    display: none;
+  }
+}
