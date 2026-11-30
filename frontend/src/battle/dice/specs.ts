@@ -55,7 +55,8 @@ function amountOf(row: LogRow): AmountSpec | null {
   return { kind: amount > 0 ? 'heal' : 'damage', dice: [...dice], sides, total: Math.abs(amount) };
 }
 
-function groupOf(rows: LogRow[], actor: LogHero | null | undefined, players: DicePlayer[]): RollGroup {
+// intro: what plays before each spec's dice ('deflect': Monk's turned-aside blow flies to the attacker)
+function groupOf(rows: LogRow[], actor: LogHero | null | undefined, players: DicePlayer[], intro: RollSpec['intro'] = null): RollGroup {
   const from = keyOf(actor, players);
   const group: RollSpec[] = [];
   rows.forEach(row => {
@@ -64,29 +65,34 @@ function groupOf(rows: LogRow[], actor: LogHero | null | undefined, players: Dic
     if (!check && !amount) return;
     const key = keyOf(row.target, players);
     if (!key) return;
-    group.push({ key, from, check, amount });
+    group.push(intro ? { key, from, check, amount, intro } : { key, from, check, amount });
   });
   return group;
 }
 
 // Each entry's own rows roll together, then each reaction's rows, in log order. Groups with nothing to roll are left out.
+// A deflected attack: the entry's check (stamped Deflected, no damage) on the hero it was aimed at, then Deflect's
+// damage on the attacker, thrown from the Monk with the 'deflect' intro. Retaliation and Command Beast are ordinary.
 export function rollGroups(entries: LogEntry[], players: DicePlayer[]): RollGroup[] {
   const groups: RollGroup[] = [];
   entries.forEach(entry => {
     groups.push(groupOf(entry.rows || [], entry.actor, players));
-    (entry.reactions || []).forEach(reaction => groups.push(groupOf(reaction.rows || [], reaction.actor, players)));
+    (entry.reactions || []).forEach(reaction => groups.push(
+      groupOf(reaction.rows || [], reaction.actor, players, reaction.action === 'Deflect' ? 'deflect' : null),
+    ));
   });
   return groups.filter(group => group.length > 0);
 }
 
 // About how long playDice takes for these groups, in ms (normal speed: a check about 4.5 s at most, a roll about
-// 3 s; rolls on one card play one after another, cards in a group at the same time). Used for the gate's safety timer.
+// 3 s, an intro 0.7 s; rolls on one card play one after another, cards in a group at the same time). Used for the
+// gate's safety timer.
 export function diceTimeMs(groups: RollGroup[], speed: 'fast' | 'normal'): number {
   const f = speed === 'fast' ? 0.6 : 1;
   const total = groups.reduce((sum, group) => {
     const perCard = new Map<string, number>();
     group.forEach(spec => {
-      const ms = (spec.check ? 4500 : 0) + (spec.amount ? 3000 : 0);
+      const ms = (spec.intro ? 700 : 0) + (spec.check ? 4500 : 0) + (spec.amount ? 3000 : 0);
       perCard.set(spec.key, (perCard.get(spec.key) || 0) + ms);
     });
     return sum + Math.max(0, ...perCard.values());
