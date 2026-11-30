@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import GameWindow from './ui/GameWindow';
-import CloseButton from './CloseButton';
+import PictureChooser from './profile/PictureChooser';
 import { Hero } from '../types';
-import config from '../config';
 import useProfileData from '../profile/useProfileData';
-import { pictureChoices, winRate } from '../profile/profileRules';
+import { heroPicture, winRate } from '../profile/profileRules';
 import '../styles/ProfileModal.css';
 
 interface User {
@@ -30,9 +29,6 @@ interface ProfileModalProps {
 }
 
 const BEST_RUN_DOTS = 7; // a Survival run ends at seven wins
-
-const heroPicture = (name: string) =>
-  `${config.IMAGE_BASE_URL}/hero-images/${name.toLowerCase().replace(/[^a-z0-9]/g, '')}.webp`;
 
 // A picture that fails to load leaves its leather frame empty
 const hideBroken = (e: React.SyntheticEvent<HTMLImageElement>) => { e.currentTarget.style.visibility = 'hidden'; };
@@ -94,126 +90,114 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ user, allHeroes, isOpen, on
     { value: bestRun, label: <>Best Survival<span className="prof-pc"> run</span></>, dots: true },
   ];
 
+  // A saved pick goes back to the profile; a failed one leaves the chooser open
   const pickPicture = async (name: string) => {
-    if (await saveIcon(name)) {
+    const saved = await saveIcon(name);
+    if (saved) {
       onIconChange?.(name);
       setShowChooser(false);
     }
+    return saved;
   };
 
   return (
-    <GameWindow title="Profile" onClose={onClose} tools={tools} className="profile-window">
-      <div className="prof">
-        <div className="prof-who">
-          <button type="button" className="prof-pic" aria-label="Change picture" onClick={() => setShowChooser(true)}>
-            <img src={heroPicture(picture)} alt={picture} onError={hideBroken} />
-            <span className="prof-pic-strip"><PenIcon />Change picture</span>
-          </button>
-          <div
-            className="prof-name"
-            title={user.username}
-            style={{ ['--name-len' as string]: Math.max(1, user.username.length) }}
-          >
-            {user.username}
-          </div>
-          {/* Room kept for the player's title: nothing is drawn here yet */}
-          <div className="prof-title-room" aria-hidden="true" />
-          <div className="prof-level">
-            <span className="prof-medal">{level.level}</span>
-            <div className="prof-level-bar">
-              <div className="prof-level-text">
-                <span>Level {level.level}</span>
-                <span>{level.xp} / {level.needed}<span className="prof-pc"> XP</span></span>
-              </div>
-              <div className="prof-track">
-                <i style={{ width: `${Math.max(0, Math.min(100, (level.xp / level.needed) * 100))}%` }} />
-              </div>
+    <>
+      <GameWindow title="Profile" onClose={onClose} tools={tools} className="profile-window">
+        <div className="prof">
+          <div className="prof-who">
+            <button type="button" className="prof-pic" aria-label="Change picture" onClick={() => setShowChooser(true)}>
+              <img src={heroPicture(picture)} alt={picture} onError={hideBroken} />
+              <span className="prof-pic-strip"><PenIcon />Change picture</span>
+            </button>
+            <div
+              className="prof-name"
+              title={user.username}
+              style={{ ['--name-len' as string]: Math.max(1, user.username.length) }}
+            >
+              {user.username}
             </div>
-          </div>
-        </div>
-
-        <div className="prof-mid">
-          <h3 className="prof-label prof-label-record">Record</h3>
-          <div className="prof-tiles">
-            {tiles.map((tile, i) => (
-              <div className="prof-tile" key={i}>
-                <b>{tile.value}</b>
-                <span>{tile.label}</span>
-                {tile.dots && (
-                  <div className="prof-dots" aria-hidden="true">
-                    {Array.from({ length: BEST_RUN_DOTS }, (_, d) => <i key={d} className={d < bestRun ? 'on' : undefined} />)}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-          <h3 className="prof-label prof-label-coll">Collection</h3>
-          <div className="prof-coll">
-            {collection.map(row => (
-              <div className={`prof-row prof-row-${row.key}`} key={row.key}>
-                <span className="prof-row-name">{row.label}</span>
+            {/* Room kept for the player's title: nothing is drawn here yet */}
+            <div className="prof-title-room" aria-hidden="true" />
+            <div className="prof-level">
+              <span className="prof-medal">{level.level}</span>
+              <div className="prof-level-bar">
+                <div className="prof-level-text">
+                  <span>Level {level.level}</span>
+                  <span>{level.xp} / {level.needed}<span className="prof-pc"> XP</span></span>
+                </div>
                 <div className="prof-track">
-                  <i style={{ width: row.have !== null && row.of ? `${Math.min(100, (row.have / row.of) * 100)}%` : 0 }} />
+                  <i style={{ width: `${Math.max(0, Math.min(100, (level.xp / level.needed) * 100))}%` }} />
                 </div>
-                <em>
-                  {row.have === null ? '–' : (
-                    <>{row.have}{row.of !== null && <span className="prof-of"> of {row.of}</span>}</>
-                  )}
-                </em>
               </div>
-            ))}
+            </div>
           </div>
-          {/* Room kept for the "This season" box: nothing is drawn here yet */}
-          <div className="prof-season-room" aria-hidden="true" />
-        </div>
 
-        <div className="prof-most">
-          <h3 className="prof-label">Most played</h3>
-          {mostPlayed.length === 0 ? (
-            <p className="prof-most-none">Play a battle to see your most played heroes.</p>
-          ) : (
-            <div className="prof-most-list">
-              {mostPlayed.map(({ hero, times }, i) => (
-                <div className={`prof-mp${i === 0 ? ' prof-mp-top' : ''}`} key={hero.name}>
-                  <div className="prof-mp-pic"><img src={heroPicture(hero.name)} alt="" onError={hideBroken} /></div>
-                  <div className="prof-mp-text">
-                    <b>{hero.name}</b>
-                    <span className="prof-used"><span className="prof-pc">Played </span>{times} {times === 1 ? 'time' : 'times'}</span>
-                  </div>
+          <div className="prof-mid">
+            <h3 className="prof-label prof-label-record">Record</h3>
+            <div className="prof-tiles">
+              {tiles.map((tile, i) => (
+                <div className="prof-tile" key={i}>
+                  <b>{tile.value}</b>
+                  <span>{tile.label}</span>
+                  {tile.dots && (
+                    <div className="prof-dots" aria-hidden="true">
+                      {Array.from({ length: BEST_RUN_DOTS }, (_, d) => <i key={d} className={d < bestRun ? 'on' : undefined} />)}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
-          )}
-        </div>
-      </div>
-
-      {/* The picture chooser, in its plain form: the next step redraws it as its own window */}
-      {showChooser && (
-        <div className="icon-selector-overlay">
-          <div className="icon-selector">
-            <div className="icon-selector-header">
-              <h3>Choose your picture</h3>
-              <CloseButton onClick={() => setShowChooser(false)} />
-            </div>
-            <div className="available-icons">
-              {pictureChoices(allHeroes, user.available_heroes, picture).map(hero => (
-                <button
-                  type="button"
-                  key={hero.name}
-                  className={`icon-option${hero.name === picture ? ' selected' : ''}`}
-                  onClick={() => pickPicture(hero.name)}
-                >
-                  <span className="icon-option-image">
-                    <img src={heroPicture(hero.name)} alt="" decoding="async" loading="lazy" onError={hideBroken} />
-                  </span>
-                  <span className="icon-option-name">{hero.name}</span>
-                </button>
+            <h3 className="prof-label prof-label-coll">Collection</h3>
+            <div className="prof-coll">
+              {collection.map(row => (
+                <div className={`prof-row prof-row-${row.key}`} key={row.key}>
+                  <span className="prof-row-name">{row.label}</span>
+                  <div className="prof-track">
+                    <i style={{ width: row.have !== null && row.of ? `${Math.min(100, (row.have / row.of) * 100)}%` : 0 }} />
+                  </div>
+                  <em>
+                    {row.have === null ? '–' : (
+                      <>{row.have}{row.of !== null && <span className="prof-of"> of {row.of}</span>}</>
+                    )}
+                  </em>
+                </div>
               ))}
             </div>
+            {/* Room kept for the "This season" box: nothing is drawn here yet */}
+            <div className="prof-season-room" aria-hidden="true" />
+          </div>
+
+          <div className="prof-most">
+            <h3 className="prof-label">Most played</h3>
+            {mostPlayed.length === 0 ? (
+              <p className="prof-most-none">Play a battle to see your most played heroes.</p>
+            ) : (
+              <div className="prof-most-list">
+                {mostPlayed.map(({ hero, times }, i) => (
+                  <div className={`prof-mp${i === 0 ? ' prof-mp-top' : ''}`} key={hero.name}>
+                    <div className="prof-mp-pic"><img src={heroPicture(hero.name)} alt="" onError={hideBroken} /></div>
+                    <div className="prof-mp-text">
+                      <b>{hero.name}</b>
+                      <span className="prof-used"><span className="prof-pc">Played </span>{times} {times === 1 ? 'time' : 'times'}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
+      </GameWindow>
+      {/* The picture chooser is a window of its own over the profile; closing it comes back here */}
+      {showChooser && (
+        <PictureChooser
+          heroes={allHeroes}
+          owned={user.available_heroes}
+          current={picture}
+          onPick={pickPicture}
+          onClose={() => setShowChooser(false)}
+        />
       )}
-    </GameWindow>
+    </>
   );
 };
 

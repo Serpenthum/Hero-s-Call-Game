@@ -1,5 +1,10 @@
 // The profile window's numbers and the picture chooser's pages: pure functions, no React.
 import type { AchievementsView, Hero } from '../types';
+import config from '../config';
+
+// Where a hero's square picture lives
+export const heroPicture = (name: string) =>
+  `${config.IMAGE_BASE_URL}/hero-images/${name.toLowerCase().replace(/[^a-z0-9]/g, '')}.webp`;
 
 // Whole percent of games won; "0%" before any game
 export function winRate(wins: number, losses: number): string {

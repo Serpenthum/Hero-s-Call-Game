@@ -1,0 +1,108 @@
+/* Page arrows and dots (components/ui/Pager.tsx), shared by every window that turns pages.
+   The arrows sit at the sides of the nearest positioned box, halfway down it. A window may set, on that box:
+     --pg-arrow      the button's size          (40px; 28px on a sideways phone)
+     --pg-arrow-in   its distance from the side (8px; 5px on a sideways phone)
+     --pg-arrow-y    a nudge down from the middle (0px)
+     --pg-arrow-bg / --pg-arrow-ink / --pg-arrow-edge   its colours */
+
+.pg-arrow {
+  --pg-size: var(--pg-arrow, 40px);
+  position: absolute;
+  top: calc(50% + var(--pg-arrow-y, 0px));
+  z-index: 2;
+  width: var(--pg-size);
+  height: var(--pg-size);
+  margin-top: calc(var(--pg-size) / -2);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--pg-arrow-edge, var(--brass));
+  background: var(--pg-arrow-bg, color-mix(in srgb, var(--walnut) 88%, transparent));
+  color: var(--pg-arrow-ink, var(--brass-hi));
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--card-black) 45%, transparent);
+  transition: border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.pg-arrow--prev {
+  left: var(--pg-arrow-in, 8px);
+}
+
+.pg-arrow--next {
+  right: var(--pg-arrow-in, 8px);
+}
+
+.pg-arrow svg {
+  width: 46%;
+  height: 46%;
+}
+
+/* The site-wide button:hover lift (index.css) would make the arrow jump; it only brightens */
+.pg-arrow:hover {
+  transform: none;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--card-black) 45%, transparent);
+  border-color: var(--pg-arrow-edge, var(--brass-hi));
+  color: var(--pg-arrow-ink, var(--bone));
+}
+
+.pg-arrow:active {
+  transform: none;
+}
+
+.pg-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+  border-color: var(--pg-arrow-edge, var(--brass));
+  color: var(--pg-arrow-ink, var(--brass-hi));
+}
+
+.pg-arrow:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.pg-dots {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 0 7px;
+}
+
+.pg-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brass-dim);
+}
+
+.pg-dots i.pg-dot-on {
+  background: var(--brass-hi);
+}
+
+/* Sideways phone: smaller arrows with a tap area that reaches past them */
+@media (max-height: 500px) {
+  .pg-arrow {
+    --pg-size: var(--pg-arrow, 28px);
+  }
+
+  .pg-arrow--prev {
+    left: var(--pg-arrow-in, 5px);
+  }
+
+  .pg-arrow--next {
+    right: var(--pg-arrow-in, 5px);
+  }
+
+  .pg-arrow::after {
+    content: "";
+    position: absolute;
+    inset: -8px -5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-arrow {
+    transition: none;
+  }
+}

@@ -10,14 +10,14 @@
   z-index: 1000;
 }
 .shop-overlay, .profile-modal-overlay, .friends-overlay-backdrop, .requirement-modal-overlay,
-.quest-reward-overlay, .pack-opening-overlay, .icon-selector-overlay, .modal-overlay {
+.quest-reward-overlay, .pack-opening-overlay, .modal-overlay {
   background: var(--scrim);
   backdrop-filter: none;
 }
 
 /* The frame: walnut, brass hairline, inset frame */
 .shop-container, .profile-modal, .friends-overlay, .message-chat-window, .settings-modal, .rules-modal,
-.requirement-modal-container, .quest-reward-modal, .icon-selector {
+.requirement-modal-container, .quest-reward-modal {
   background: var(--walnut);
   border: 1px solid var(--brass-dim);
   border-radius: var(--radius-panel);
@@ -28,7 +28,7 @@
 
 /* Titles in the display face. Grenze Gotisch loads at 500 and 600 only, so ask for 500 (400 rendered as 500 anyway). */
 .profile-header h2, .friends-overlay-header h3, .rules-modal-header h3, .chat-title,
-.requirement-title, .quest-reward-modal h3, .icon-selector-header h3 {
+.requirement-title, .quest-reward-modal h3 {
   font-family: var(--font-display);
   font-weight: 500;
   color: var(--bone);
@@ -122,7 +122,7 @@ button:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
   .profile-modal, .rules-modal, .requirement-modal-container, .quest-reward-modal { max-height: 100%; }
   /* Close buttons: a 40px tap target */
   .profile-modal .game-close-btn, .rules-modal .game-close-btn, .friends-overlay .game-close-btn,
-  .message-chat-window .game-close-btn, .icon-selector .game-close-btn { width: 40px; height: 40px; }
+  .message-chat-window .game-close-btn { width: 40px; height: 40px; }
   /* The friends and messages dock sits over the bottom-left corner of a modal; hide it while one is open */
   body:has(.profile-modal-overlay, .modal-overlay, .requirement-modal-overlay, .quest-reward-overlay) :is(.friends-icon, .message-icon) {
     visibility: hidden;

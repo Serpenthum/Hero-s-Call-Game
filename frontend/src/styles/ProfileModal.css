@@ -622,98 +622,208 @@
   }
 }
 
-/* ---- the picture chooser, in its plain form (the next step redraws it as its own window) ---- */
-.icon-selector-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  display: flex;
-  padding: 8px;
+/* ---- the picture chooser (profile/PictureChooser.tsx): a window of its own over the profile ----
+   The squares never shrink; PictureChooser counts how many fit in .pic-grid and pages the rest.
+   Its cell sizes (92 / 56px squares, the gaps, one line of name) are repeated in PictureChooser.tsx. */
+.picture-window {
+  --gw-w: 960px;
+  --gw-h: 620px;
 }
 
-.icon-selector {
+/* Room at the sides for the page arrows, whether or not there are any */
+.pic-stage {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
-  flex-direction: column;
-  padding: 10px 14px;
+  padding: 14px 54px 0;
+  --pg-arrow-y: 7px;
 }
 
-.icon-selector-header {
-  flex: none;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.icon-selector-header h3 {
-  margin: 0;
-  font-size: 22px;
-  color: var(--brass-hi);
-}
-
-.available-icons {
+.pic-grid {
   flex: 1;
+  min-width: 0;
   min-height: 0;
-  overflow-y: auto;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  align-content: start;
-  gap: 8px;
+  grid-template-columns: repeat(var(--pic-cols, 8), 1fr);
+  gap: 14px 12px;
+  align-content: center;
 }
 
-.icon-option {
+.pic-choice {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border: 2px solid transparent;
-  border-radius: 10px;
+  gap: 5px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   background: none;
-  color: var(--bone-dim);
-  font: 400 13px / 1.2 var(--font-ui);
-}
-
-.icon-option:hover {
-  transform: none;
   box-shadow: none;
-  border-color: var(--brass-dim);
+  color: var(--bone-dim);
+  font: 400 15px / 1.2 var(--font-ui);
 }
 
-.icon-option.selected {
-  border-color: var(--fav-gold);
-  color: var(--fav-gold);
-}
-
-.icon-option-image {
-  display: block;
-  width: 64px;
-  height: 64px;
-  border-radius: 9px;
+.pic-square {
+  position: relative;
+  flex: none;
+  width: 92px;
+  height: 92px;
+  border-radius: 12px;
+  border: 2px solid var(--brass-dim);
   overflow: hidden;
   background: var(--leather);
+  transition: border-color var(--dur) var(--ease);
 }
 
-.icon-option-image img {
+.pic-square img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
+.pic-name {
+  white-space: nowrap;
+}
+
+/* The site-wide button:hover lift (index.css) would make the picture jump; its border brightens instead */
+.pic-choice:hover,
+.pic-choice:active {
+  transform: none;
+  box-shadow: none;
+}
+
+.pic-choice:hover {
+  color: var(--bone);
+}
+
+.pic-choice:hover .pic-square {
+  border-color: var(--brass-hi);
+}
+
+.pic-choice:focus-visible {
+  outline: none;
+}
+
+.pic-choice:focus-visible .pic-square {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+/* The picture in use: gold ring, glow, tick, gold name */
+.pic-choice--current,
+.pic-choice--current:hover {
+  color: var(--fav-gold);
+  font-weight: 700;
+}
+
+.pic-choice--current .pic-square,
+.pic-choice--current:hover .pic-square {
+  border: 3px solid var(--fav-gold);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--fav-gold) 25%, transparent),
+    0 0 18px color-mix(in srgb, var(--fav-gold) 35%, transparent);
+}
+
+.pic-choice--saving .pic-square {
+  border-color: var(--fav-gold);
+}
+
+.pic-tick {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--fav-gold);
+  display: grid;
+  place-items: center;
+  color: var(--mode-ink);
+}
+
+.pic-tick svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pic-dots-room {
+  flex: none;
+  height: 18px;
+}
+
+.pic-foot {
+  flex: none;
+  margin: 0;
+  padding: 6px 26px 14px;
+  text-align: center;
+  font-family: var(--font-label);
+  font-style: italic;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--bone-dim);
+}
+
 @media (max-height: 500px) {
-  .available-icons {
-    grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  .pic-stage {
+    padding: 6px 38px 0;
+    --pg-arrow-y: 3px;
   }
 
-  .icon-option-image {
-    width: 44px;
-    height: 44px;
+  .pic-grid {
+    gap: 8px;
   }
 
-  .icon-option {
-    font-size: 11px;
+  .pic-choice {
+    gap: 3px;
+    font-size: 11.5px;
+  }
+
+  .pic-square {
+    width: 56px;
+    height: 56px;
+    border-radius: 9px;
+  }
+
+  .pic-choice--current .pic-square,
+  .pic-choice--current:hover .pic-square {
+    border-width: 2px;
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--fav-gold) 25%, transparent),
+      0 0 10px color-mix(in srgb, var(--fav-gold) 35%, transparent);
+  }
+
+  .pic-tick {
+    right: 2px;
+    top: 2px;
+    width: 15px;
+    height: 15px;
+  }
+
+  .pic-tick svg {
+    width: 9px;
+    height: 9px;
+  }
+
+  .pic-dots-room {
+    height: 15px;
+  }
+
+  .pic-dots-room .pg-dots {
+    padding: 4px 0;
+  }
+
+  .pic-foot {
+    padding: 1px 12px 6px;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pic-square {
+    transition: none;
   }
 }
