@@ -44,7 +44,10 @@ const CONFETTI = ['#facc15', '#f87171', '#60a5fa', '#4ade80', '#c084fc'];
 // Total input-lock time per event, in ms at normal speed.
 const LOCK_MS = { attack: 650, ability: 800, tick: 600 };
 
-const POISON_GREEN = '#84cc16';
+// Colour tokens (tokens.css) for the canvas sparks and the WAAPI glows, which cannot use var()
+const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const reducedMotion = () =>
+  typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Battle numbers, from the card's width: hit and heal 0.44, crit 0.62, poison and other unrolled ticks 0.32.
 const NUMBER_SIZE: Record<ImpactKind, number> = { hit: 0.44, heal: 0.44, crit: 0.62, poison: 0.32 };
@@ -54,8 +57,21 @@ const TICK_NUMBER_SIZE = 0.32;
 // The hang and flight live in battle/hpImpact.ts (the defeat sound is timed to the landing). Times f.
 const NUMBER_POP_MS = 90;
 const NUMBER_SETTLE_MS = 200;
-// A second number on a card already showing one starts this far sideways (times the card's width).
+// A second number on a card already showing one starts this far sideways (times the card's width), and this far
+// down (a third one up), tilted a little, so they read as separate numbers and not as one long one.
 const NUMBER_SIDE_OFFSET = 0.2;
+const NUMBER_SIDE_DROP = 0.3;
+const NUMBER_SIDE_TILT = 5;
+// Around the number, at Normal (ms, times f): the picture's colour wash, the crit ring, the spark on the health
+// gem, the gem's bump (HeroCard holds the hp-bump class this long), the defeated card's fall and its settle.
+const WASH_MS = 900;
+const RING_MS = 600;
+const SPARK_MS = 450;
+const BUMP_MS = 360;
+const FALL_MS = 500;
+const FALL_SETTLE_MS = 300;
+// A fall never holds its card longer than this (the card's defeated look normally takes over well before).
+const FALL_HOLD_MAX_MS = 3000;
 
 const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -64,6 +80,8 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   const flying = useRef(new Map<string, number>());
   // Bumped on every resetFlights(): numbers and impacts from before it stop (their flights are already gone).
   const numbersGen = useRef(0);
+  // Fallen cards held in their fall until the card's own defeated look takes over; each entry lets go at once.
+  const falls = useRef(new Set<() => void>());
   const particles = useRef<Particle[]>([]);
   const rafRef = useRef<number | null>(null);
   const lastTime = useRef(0);
@@ -172,26 +190,20 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     later(() => div.remove(), 1500);
   };
 
+  // The struck card's shake: 320 ms, a critical 450 ms at double the swing with a twist. The colour flash is the
+  // number's wash on the picture (flyNumber). None under reduced motion.
   const shake = (el: HTMLElement, f: number, strong: boolean) => {
-    const d = strong ? 10 : 6;
+    if (reducedMotion()) return;
+    const m = strong ? 2 : 1;
     el.animate(
       [
-        { transform: 'translateX(0)' },
-        { transform: `translateX(${-d}px)` },
-        { transform: `translateX(${d}px)` },
-        { transform: `translateX(${-d * 0.6}px)` },
-        { transform: `translateX(${d * 0.6}px)` },
-        { transform: 'translateX(0)' }
+        { transform: 'translate(0, 0) rotate(0deg)' },
+        { transform: `translate(${-6 * m}px, ${2 * m}px) rotate(${-(m - 1)}deg)` },
+        { transform: `translate(${5 * m}px, ${-2 * m}px) rotate(${m - 1}deg)` },
+        { transform: `translate(${-3 * m}px, ${m}px) rotate(0deg)` },
+        { transform: 'translate(0, 0) rotate(0deg)' }
       ],
-      { duration: 320 * f, easing: 'ease-out' }
-    );
-    el.animate(
-      [
-        { filter: 'brightness(1)' },
-        { filter: 'brightness(1.8) sepia(1) hue-rotate(-50deg) saturate(5)', offset: 0.3 },
-        { filter: 'brightness(1)' }
-      ],
-      { duration: 380 * f }
+      { duration: (strong ? 450 : 320) * f }
     );
   };
 
@@ -217,23 +229,67 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     later(() => { el.style.zIndex = prev; }, ms);
   };
 
-  // The defeated hero's fall: plays when its number lands on the health (HeroCard's dead look follows the count).
+  // The defeated hero's fall: plays when its number lands on the health. The card stays down (fill) until
+  // HeroCard's defeated look arrives at the end of the health count, then eases into it; without the hold the
+  // card would stand back up for a moment in between.
   const fall = (el: HTMLElement, f: number) => {
-    el.animate(
-      [
-        { opacity: 1, transform: 'scale(1)', filter: 'none' },
-        { opacity: 0.5, transform: 'scale(0.9) rotate(-2deg)', filter: 'grayscale(1) brightness(0.6)' }
-      ],
-      { duration: 500 * f }
+    // Down, grey and a little faint: the card's own defeated look brings the dark, so the two never stack up black
+    const down = { opacity: 0.7, transform: 'scale(0.9) rotate(-2deg)', filter: 'grayscale(1) brightness(0.9)' };
+    const held = el.animate(
+      [{ opacity: 1, transform: 'scale(1) rotate(0deg)', filter: 'grayscale(0) brightness(1)' }, down],
+      { duration: FALL_MS * f, easing: 'ease-in', fill: 'forwards' }
     );
     const { x, y } = center(el);
     burst(x, y, ['#6b7280', '#9ca3af', '#374151'], 18, { speed: 120, gravity: 200, life: 0.9 });
+
+    let isDown = false;
+    let over = false;
+    let observer: MutationObserver | null = null;
+    const letGo = (settle: boolean) => {
+      if (over) return;
+      over = true;
+      observer?.disconnect();
+      falls.current.delete(drop);
+      // The settle starts before the hold is cancelled, so no frame shows the card standing
+      if (settle) {
+        el.animate(
+          [down, { opacity: 1, transform: 'scale(1) rotate(0deg)', filter: 'grayscale(1) brightness(1)' }],
+          { duration: FALL_SETTLE_MS * f, easing: 'ease-out' }
+        );
+      }
+      held.cancel?.();
+    };
+    const drop = () => letGo(false);
+    const check = () => { if (isDown && el.classList.contains('dead')) letGo(true); };
+    if (typeof MutationObserver === 'function') {
+      observer = new MutationObserver(check);
+      observer.observe(el, { attributes: true, attributeFilter: ['class'] });
+    }
+    falls.current.add(drop);
+    later(() => { isDown = true; check(); }, FALL_MS * f);
+    later(drop, FALL_HOLD_MAX_MS);
+  };
+
+  // One of a number's effects in the fixed layer: a box at viewport px, removed after `ms`.
+  const effect = (cls: string, left: number, top: number, width: number, height: number, ms: number) => {
+    const layer = numbersRef.current;
+    if (!layer) return null;
+    const div = document.createElement('div');
+    div.className = cls;
+    div.style.left = `${left}px`;
+    div.style.top = `${top}px`;
+    div.style.width = `${width}px`;
+    div.style.height = `${height}px`;
+    layer.appendChild(div);
+    later(() => div.remove(), ms);
+    return div;
   };
 
   // A damage or healing number: slams onto the card's picture (or where its dice came to rest), hangs, then flies
-  // into the card's health gem; onLand runs when it arrives (hang + 300 ms, times f). Placeholder look: Task 10
-  // draws the real one (wash, ring, spark, shake). The number lives in the fixed layer, so the card's clip and
-  // shake do not move it, and the layer never takes input. `small`: an unrolled tick other than poison (0.32).
+  // into the card's health gem and hits it; onLand runs when it arrives (hang + 300 ms, times f). With it: a
+  // colour wash over the picture, a gold ring on a critical, and a spark on the gem (HeroCard bumps the gem and
+  // counts). Everything lives in the fixed layer, so the card's clip and shake do not move it and it never takes
+  // input. `small`: an unrolled tick other than poison (0.32).
   const flyNumber = (
     card: HTMLElement, key: string, amount: number, kind: ImpactKind, f: number, side: -1 | 0 | 1,
     onLand: () => void, small = false
@@ -245,14 +301,11 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     const cw = card.getBoundingClientRect().width;
     const art = card.querySelector<HTMLElement>('.card-art');
     const start = takeNumberStart(key) ?? center(art || card);
-    const x0 = start.x + side * NUMBER_SIDE_OFFSET * cw;
-    const y0 = start.y;
     const hang = crit ? NUMBER_HANG_CRIT_MS : NUMBER_HANG_MS;
     const pop = crit ? 1.7 : 1.45;
     const endScale = crit ? 0.16 : 0.2;
     const at = (x: number, y: number, scale: number, rot = 0) =>
       `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${scale}) rotate(${rot}deg)`;
-    const hangAt = at(x0, y0 - cw * 0.03, 1.04);
 
     const num = document.createElement('div');
     num.className = `battle-fx-number ${kind}`;
@@ -260,12 +313,46 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     num.style.setProperty('--num-size', `${(small ? TICK_NUMBER_SIZE : NUMBER_SIZE[kind]) * cw}px`);
     layer.appendChild(num);
 
+    // The slam point, kept on the screen so a number on an edge card is never cut off
+    const halfW = num.offsetWidth / 2 + 4;
+    const halfH = num.offsetHeight / 2 + 4;
+    const keep = (v: number, half: number, size: number) => (size > half * 2 ? Math.min(Math.max(v, half), size - half) : v);
+    const x0 = keep(start.x + side * NUMBER_SIDE_OFFSET * cw, halfW, window.innerWidth);
+    const y0 = keep(start.y + side * NUMBER_SIDE_DROP * cw, halfH, window.innerHeight);
+    const tilt = side * NUMBER_SIDE_TILT;
+    const hangAt = at(x0, y0 - cw * 0.03, 1.04, tilt);
+
+    // The picture flashes the number's colour: a copy of the picture's box in the layer, lit from the slam point
+    const box = (art || card).getBoundingClientRect();
+    const wash = effect(`battle-fx-wash ${kind}`, box.left, box.top, box.width, box.height, WASH_MS * f + 50);
+    if (wash) {
+      wash.style.borderRadius = getComputedStyle(card).borderRadius;
+      wash.style.setProperty('--wash-x', `${x0 - box.left}px`);
+      wash.style.setProperty('--wash-y', `${y0 - box.top}px`);
+      wash.animate(
+        [{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 0 }],
+        { duration: WASH_MS * f, easing: 'ease-out', fill: 'both' }
+      );
+    }
+    // A critical bursts a gold ring out from the number
+    if (crit) {
+      const d = cw * 0.5;
+      const ring = effect('battle-fx-ring', x0 - d / 2, y0 - d / 2, d, d, RING_MS * f + 50);
+      if (ring) {
+        ring.style.setProperty('--ring-w', `${cw * 0.03}px`);
+        ring.animate(
+          [{ transform: 'scale(0.3)', opacity: 1 }, { transform: 'scale(3.2)', opacity: 0 }],
+          { duration: RING_MS * f, easing: 'ease-out', fill: 'both' }
+        );
+      }
+    }
+
     // Slam and hang, on the start point
     num.animate(
       [
         { transform: at(x0, y0, 0.2, crit ? -14 : -8), opacity: 0, offset: 0 },
         { transform: at(x0, y0, pop, crit ? 6 : 0), opacity: 1, offset: NUMBER_POP_MS / hang },
-        { transform: at(x0, y0, 1), opacity: 1, offset: NUMBER_SETTLE_MS / hang },
+        { transform: at(x0, y0, 1, tilt), opacity: 1, offset: NUMBER_SETTLE_MS / hang },
         { transform: hangAt, opacity: 1, offset: 1 }
       ],
       { duration: hang * f, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }
@@ -287,6 +374,18 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     later(() => {
       if (gen !== numbersGen.current) return;
       num.remove();
+      // The hit on the health: a spark of the number's colour over the gem, and the gem's bump at this speed
+      const gem = card.querySelector<HTMLElement>('.card-gem-hp');
+      if (gem) {
+        const g = gem.getBoundingClientRect();
+        const d = g.width * 2.6;
+        const spark = effect(`battle-fx-spark ${kind}`, g.left + g.width / 2 - d / 2, g.top + g.height / 2 - d / 2, d, d, SPARK_MS * f + 50);
+        spark?.animate(
+          [{ transform: 'scale(0.2)', opacity: 1 }, { transform: 'scale(1.5)', opacity: 0 }],
+          { duration: SPARK_MS * f, easing: 'ease-out', fill: 'both' }
+        );
+        gem.style.setProperty('--hp-bump-ms', `${BUMP_MS * speedFactor(getAnimSpeed())}ms`);
+      }
       onLand();
     }, numberLandMs(kind) * f);
   };
@@ -408,8 +507,10 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
 
         if (t.delta < 0 && t.poisoned) {
           anyDamage = true;
-          glow(el, hexToRgb(POISON_GREEN), f);
-          burst(x, y + 40, [POISON_GREEN, '#22c55e', '#a3e635'], 14, { speed: 70, gravity: -70, up: true, life: 0.9 });
+          // Poison is purple, like its number
+          const poison = token('--num-poison');
+          glow(el, hexToRgb(poison), f);
+          burst(x, y + 40, [poison, token('--poison'), token('--num-poison-deep')], 14, { speed: 70, gravity: -70, up: true, life: 0.9 });
         } else if (t.delta < 0) {
           anyDamage = true;
           shake(el, f, ev.crit);
@@ -448,7 +549,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       });
 
       if (anyDamage) {
-        if (ev.crit) {
+        if (ev.crit && !reducedMotion()) {
           // Shake .game-board, not .battle-layout: a transform on the layout would drag the fixed action bar with it.
           // Offsets stay negative so the scrollable overflow never grows (no scrollbar flash).
           document.querySelector('.game-board')?.animate(
@@ -472,6 +573,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     numbersGen.current += 1;
     flying.current.clear();
     numbersRef.current?.replaceChildren();
+    Array.from(falls.current).forEach(drop => drop());
   }), []);
   // Hack steal / return / miss and System Failure motion (battle/hackMotion.ts: the plug-in point for Task 12)
   useEffect(() => battleEventBus.subscribe(playHackMotion), []);
@@ -500,6 +602,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
 
   useEffect(() => () => {
     timers.current.forEach(t => window.clearTimeout(t));
+    Array.from(falls.current).forEach(drop => drop());
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
   }, []);
 

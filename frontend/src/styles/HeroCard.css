@@ -332,6 +332,52 @@
   white-space: normal;
 }
 
+/* The health gem when a battle number hits it (battle cards only). While the health counts, the gem's inside goes
+   black and its rim, heart and number take the number's colour: red going down, green going up. The gem is red
+   to begin with, so the dark inside and the lit number are what make the change readable. */
+.hero-card .card-gem-hp .card-gem-value {
+  transition: color 0.12s;
+}
+
+.hero-card .card-gem-hp.hp-down { --gem-c: var(--num-hit); }
+.hero-card .card-gem-hp.hp-up { --gem-c: var(--num-heal); }
+
+.hero-card .card-gem-hp:is(.hp-down, .hp-up) {
+  filter: drop-shadow(0 0 0.2em var(--gem-c)) drop-shadow(0 0 0.55em color-mix(in srgb, var(--gem-c) 70%, transparent));
+}
+
+.hero-card .card-gem-hp:is(.hp-down, .hp-up)::before {
+  background: linear-gradient(160deg, var(--gem-c), color-mix(in srgb, var(--gem-c) 45%, var(--card-ink)));
+}
+
+.hero-card .card-gem-hp:is(.hp-down, .hp-up)::after {
+  background: var(--card-black);
+}
+
+.hero-card .card-gem-hp:is(.hp-down, .hp-up) .card-gem-value {
+  color: var(--gem-c);
+}
+
+/* The hit itself: the gem jumps. It grows from its top-left corner region, so it stays inside the card's edge,
+   and a transform moves no other gem. --hp-bump-ms is set by BattleFX to the animation speed. */
+.hero-card .card-gem-hp.hp-bump {
+  z-index: 6;
+  transform-origin: 22% 22%;
+  animation: hp-gem-bump var(--hp-bump-ms, 360ms) cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes hp-gem-bump {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.7); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-card .card-gem-hp.hp-bump {
+    animation: none;
+  }
+}
+
 /* Name and rules text over a light tint, so the art (and the holo foil) shows through. */
 .hero-card .card-lower {
   position: absolute;
@@ -970,6 +1016,11 @@
 .hero-card.dead .card-lower,
 .hero-card.dead .card-status {
   filter: grayscale(1) brightness(0.62);
+}
+
+/* On the battle board the defeated look eases in, so it meets the end of the fall (BattleFX) without a jump */
+.hero-card.dead[data-anim-key] :is(.card-art, .card-stats, .card-lower, .card-status) {
+  transition: filter 0.3s ease-out;
 }
 
 /* Banned: grey with a red cross through it. */

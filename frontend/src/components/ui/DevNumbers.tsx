@@ -115,7 +115,8 @@ const setBody = (name: string, value: string | null) => {
   else document.body.dataset[name] = value;
 };
 
-// Pauses every animation on the page and keeps a still copy of the flying numbers (their landing timer removes the
+// Pauses every animation on the page and keeps a still copy of the flying numbers and their effects (the wash, the
+// ring, the spark: everything in the number layer; their timers remove the
 // real ones even while paused)
 const freeze = (t: number) => {
   document.getAnimations().forEach(a => a.pause());
@@ -125,7 +126,7 @@ const freeze = (t: number) => {
     copy.className = 'battle-fx-numbers';
     copy.dataset.numbersFrozenCopy = '';
     copy.setAttribute('aria-hidden', 'true');
-    layer.querySelectorAll<HTMLElement>('.battle-fx-number').forEach(num => {
+    Array.from(layer.children as HTMLCollectionOf<HTMLElement>).forEach(num => {
       const still = num.cloneNode(true) as HTMLElement;
       const look = getComputedStyle(num);
       still.style.transform = look.transform;
