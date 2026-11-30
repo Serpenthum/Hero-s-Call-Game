@@ -103,7 +103,7 @@ const percentile = (xs, p) => {
 };
 
 test('average player reaches Survival in 15-30 battles and the full collection in 100-170', t => {
-  assert.equal(enabled.length, 40);
+  assert.equal(enabled.length, 41);
   const random = mulberry32(SEED);
   const runs = Array.from({ length: ACCOUNTS }, () => playAccount(random));
   const survival = runs.map(r => r.toSurvival);
@@ -112,7 +112,7 @@ test('average player reaches Survival in 15-30 battles and the full collection i
   const summary = (label, xs) =>
     `${label}: mean ${mean(xs).toFixed(1)}, p10 ${percentile(xs, 10)}, p90 ${percentile(xs, 90)}`;
   t.diagnostic(summary('battles to 21 heroes', survival));
-  t.diagnostic(summary('battles to all 40 heroes', full));
+  t.diagnostic(summary('battles to all 41 heroes', full));
 
   const survivalMean = mean(survival);
   const fullMean = mean(full);

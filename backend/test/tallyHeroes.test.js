@@ -451,7 +451,7 @@ describe('hero achievements', () => {
 
   test('heroTally covers every hero achievement', () => {
     const heroes = ACHIEVEMENTS.filter(a => a.id.startsWith('h_'));
-    assert.equal(heroes.length, 40);
+    assert.equal(heroes.length, 41);
     heroes.forEach(a => {
       const rule = HERO_RULES[a.hero];
       assert.ok(rule, a.id);

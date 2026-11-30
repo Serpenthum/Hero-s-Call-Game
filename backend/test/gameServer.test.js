@@ -833,10 +833,10 @@ test('a finished game whose result is handled twice pays XP once', async () => {
   assert.equal((await testDb.database.getPlayerStats(winnerId)).total_wins, 1, 'the win is counted once');
 });
 
-test('an account with all 40 heroes, 500 coins and level 20 loads unchanged, buys a pack and gains XP', async () => {
+test('an account with all 41 heroes, 500 coins and level 20 loads unchanged, buys a pack and gains XP', async () => {
   const run = (sql, params) => new Promise((resolve, reject) => testDb.database.db.run(sql, params, e => (e ? reject(e) : resolve())));
   const allHeroes = require('../heros.json').filter(h => !h.disabled).map(h => h.name);
-  assert.equal(allHeroes.length, 40);
+  assert.equal(allHeroes.length, 41);
   const holo = allHeroes.slice(0, 3);
   await api('POST', '/api/register', { username: 'veteran1', password: 'secret1' });
   const id = (await testDb.database.authenticateUser('veteran1', 'secret1')).id;
@@ -892,8 +892,8 @@ test('an account with all 40 heroes, 500 coins and level 20 loads unchanged, buy
   const after = (await api('GET', `/api/user/${id}`)).json.user;
   assert.equal(after.level, 21);
   assert.equal(after.victory_points, 500);
-  assert.equal(after.available_heroes.length, 40);
-  // The pack ran the day-one credit (40 heroes, 3 holographics, level 20): its shards land after the pack reply
+  assert.equal(after.available_heroes.length, 41);
+  // The pack ran the day-one credit (41 heroes, 3 holographics, level 20): its shards land after the pack reply
   const credited = (await testDb.database.getReveals(id)).reduce((n, r) => n + (r.payload.shards || 0), 0);
   assert.ok(credited > 0);
   assert.equal(after.shards, pack.shards + credited);
@@ -1075,7 +1075,7 @@ test('the first login after go-live credits old progress once', async () => {
   assert.equal((await testDb.database.getCounters(acct.id)).wins, 12);
 });
 
-test('/api/achievements needs a login and answers 22, 40 and 7 entries', async () => {
+test('/api/achievements needs a login and answers 22, 41 and 7 entries', async () => {
   const acct = await account('achView1');
   const other = await account('achView2');
   const get = async (path, token) => {
@@ -1092,9 +1092,9 @@ test('/api/achievements needs a login and answers 22, 40 and 7 entries', async (
   assert.equal(res.status, 200);
   assert.equal(res.json.success, true);
   assert.equal(res.json.tabs.general.length, 22);
-  assert.equal(res.json.tabs.heroes.length, 40);
+  assert.equal(res.json.tabs.heroes.length, 41);
   assert.equal(res.json.tabs.rare.length, 7);
-  assert.equal(res.json.stepsTotal, 176);
+  assert.equal(res.json.stepsTotal, 179);
 });
 
 // ---- Hacker: Return control over the socket, and the activate-special battle event (plan Task 7) ----

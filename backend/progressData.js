@@ -95,6 +95,7 @@ const HEROES = [
   career('Elementalist', 'Hit 2 enemies with one Thunderclap', [10, 40, 150]),
   feat('Engineer', 'Turrets deal 10 damage in one battle', 'hard'),
   feat('Fighter', 'Defeat 2 heroes with one Cleave', 'hard'),
+  career('Hacker', 'Defeat heroes with hacked heroes', [3, 15, 60]),
   career('Hoarder', 'Collect Weapons', [10, 40, 150]),
   feat('Mech', 'Defeat 2 enemies with Self Destruct', 'hard'),
   career('Medic', 'Heal HP with Emergency Heal', [30, 150, 600]),
