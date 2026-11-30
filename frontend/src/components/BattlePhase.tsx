@@ -31,7 +31,10 @@ import { isHeroAlive } from '../heroHealth';
 import { getBadges } from '../battle/badges';
 import BadgeSprite from './badges/BadgeSprite';
 import useCardGrid from '../hooks/useCardGrid';
+import { specialsOf } from '../cards/specials';
+import { boardControl, chronoBlockedLine, controlHeader, isHackAbility, sameSeat, type Seat } from '../battle/control';
 import '../styles/BattlePhone.css';
+import '../styles/Hack.css';
 
 interface BattlePhaseProps {
   gameState: GameState;
@@ -151,9 +154,23 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
     if (gameState.phase === 'ended') setInspected(null);
   }, [gameState.phase]);
 
+  // Hack: who is controlled and by whom, drawn from the state alone (null when no hero is controlled)
+  const control = boardControl(gameState);
+  // A hero's seat (side = player index, slot = place in its team), for the Hacked badge
+  const seatOf = (owner: Player | null | undefined, hero: Hero): Seat | undefined => {
+    if (!owner) return undefined;
+    const side = gameState.players.findIndex(p => p.id === owner.id);
+    const slot = owner.team.indexOf(hero);
+    return side === -1 || slot === -1 ? undefined : { side, slot };
+  };
+
+  // The hero Hacker controls right now (by seat, safe when both teams field the same hero)
+  const isControlledHero = (owner: Player | null | undefined, hero: Hero): boolean =>
+    !!control && sameSeat(seatOf(owner, hero), control.hero);
+
   // Badges see both teams (a dead taunter, a dead Arcane Archer) and the queued taunts (absent on an old server)
-  const badgesFor = (hero: Hero, allies: Hero[], enemies: Hero[]) =>
-    getBadges(hero, { allies, enemies, pendingTaunts: gameState.pendingTaunts });
+  const badgesFor = (hero: Hero, allies: Hero[], enemies: Hero[], seat?: Seat) =>
+    getBadges(hero, { allies, enemies, pendingTaunts: gameState.pendingTaunts, ...(control ? { control, seat } : {}) });
 
   const renderDetailsPanel = () => {
     if (!inspected || gameState.phase === 'ended') return null;
@@ -170,7 +187,7 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
         hero={hero}
         side={inspected.side}
         isFocused={isFocused}
-        badges={badgesFor(hero, owner.team, otherTeam)}
+        badges={badgesFor(hero, owner.team, otherTeam, seatOf(owner, hero))}
         onClose={closeDetails}
       />,
       slot
@@ -247,11 +264,9 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
 
   // Helper function to check if a hero can use multiple abilities
   const canUseMultipleAbilities = (hero: Hero) => {
-    // Check if hero has special ability that allows multiple ability usage
-    if (!hero.Special) return false;
-    
-    const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
-    return specials.some(special => 
+    // Check if hero has special ability that allows multiple ability usage (a special lost to System Failure is off)
+    const specials = specialsOf(hero);
+    return specials.some(special =>
       special.effects?.some((effect: any) => 
         effect.type === 'modify_ability_usage' && effect.effect === 'use_twice_per_turn'
       )
@@ -260,10 +275,9 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
 
   // Helper function to check if a hero can use multiple attacks (like Berserker Frenzy)
   const canUseMultipleAttacks = (hero: Hero) => {
-    if (!hero.Special) return false;
-    
-    const specials = Array.isArray(hero.Special) ? hero.Special : [hero.Special];
-    
+    // A special lost to System Failure is off
+    const specials = specialsOf(hero);
+
     // Check for Berserker Frenzy (conditional on HP < 10)
     const hasFrenzy = specials.some(special => 
       special.name === 'Frenzy' && 
@@ -297,8 +311,12 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
     const activePlayer = gameState.players[activePlayerIndex];
     if (!activePlayer || !activePlayer.team) return null;
     
-    // Find the hero by name (more reliable than index after deaths)
-    const hero = activePlayer.team.find(h => h.name === gameState.activeHero!.name);
+    // The hero at the server's slot (safe when both teams field the same hero, and for a hero Hacker controls,
+    // which is sent at its own seat); by name only if the slot doesn't hold it
+    const atSlot = activePlayer.team[gameState.activeHero.heroIndex];
+    const hero = atSlot && atSlot.name === gameState.activeHero.name
+      ? atSlot
+      : activePlayer.team.find(h => h.name === gameState.activeHero!.name);
     if (!hero) return null;
     
     return {
@@ -314,6 +332,14 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
     return activeHero ? activeHero.hero : null;
   };
 
+  // My turn with an enemy hero under my Hacker's control: it is the hero acting now
+  const iControl = (): boolean => !!control && isMyTurn() && !!gameState.activeHero?.controlled;
+
+  // The enemy the acting hero must Focus. A taunt on a hero Hacker controls is ignored while it is controlled
+  // ("they switched sides", rule 15); it binds again on its own next turn.
+  const activeTauntTarget = (active: Hero): string | null =>
+    iControl() ? null : tauntTargetFor(active, opponent);
+
 
 
   // My turn: an enemy the active hero could not focus right now (taunted elsewhere, or untargetable)
@@ -321,7 +347,9 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
     if (isSpectating || !isMyTurn() || !isHeroAlive(enemy)) return false;
     const active = getCurrentHero();
     if (!active) return false;
-    const tauntTarget = tauntTargetFor(active, opponent);
+    // Hack: a controlled hero never Focuses itself (it now fights for my side)
+    if (isControlledHero(opponent, enemy)) return true;
+    const tauntTarget = activeTauntTarget(active);
     // The server forces a taunted hero's focus onto a living taunter, even an untargetable one
     if (tauntTarget) return tauntTarget !== enemy.name;
     return blockedByVanish(enemy.statusEffects, active);
@@ -452,6 +480,65 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
       (hero.name !== 'Timekeeper' && !!hero.Ability && hero.Ability.length > 0 && !chronoShiftBlock(hero))
     );
 
+    // Hack: while a hero is controlled, its card sits over Hacker's (offset so Hacker's edge shows) and its own
+    // slot shows a dashed "Hacked" outline. Drawn from gameState.control alone, so a reconnect or a spectator sees
+    // the same board. Placeholder for plan Task 12: the swap is instant; the motion plugs in at battle/hackMotion.ts.
+    const mySide = gameState.players.findIndex(p => p.id === currentPlayer.id);
+    const theirSide = opponent ? gameState.players.findIndex(p => p.id === opponent.id) : -1;
+    const renderStolenCard = (rowIsOpponent: boolean) => {
+      if (!control) return null;
+      const owner = gameState.players[control.hero.side];
+      const stolen = owner.team[control.hero.slot];
+      const otherTeam = gameState.players[control.by.side]?.team ?? [];
+      const viewerOwnsIt = owner.id === currentPlayer.id;
+      return (
+        <div className="hack-stolen">
+          <HeroCard
+            animKey={`${owner.id}:${control.hero.slot}`}
+            hero={stolen}
+            holo={!!stolen.holo}
+            isCurrentTurn={!!gameState.activeHero?.controlled}
+            isEnemy={rowIsOpponent}
+            badges={badgesFor(stolen, owner.team, otherTeam, control.hero)}
+            badgeResetKey={badgeResetKey}
+            onInspect={() => setInspected({ name: stolen.name, side: viewerOwnsIt ? 'ally' : 'enemy' })}
+          />
+        </div>
+      );
+    };
+    // One slot of a row: the card as it is, Hacker's card with the stolen card over it, or the stolen hero's
+    // empty slot. With no hero controlled this is always the card itself, unchanged.
+    const placeSlot = (side: number, slot: number, hero: Hero, rowIsOpponent: boolean, card: React.ReactElement) => {
+      if (!control) return card;
+      const owner = gameState.players[side];
+      if (sameSeat({ side, slot }, control.hero)) {
+        return (
+          <div
+            key={card.key ?? `${hero.name}-${slot}`}
+            className="hack-empty-slot hero-layout-card"
+            data-hack-empty={`${owner?.id}:${slot}`}
+            role="img"
+            aria-label={`${hero.name}: hacked`}
+          >
+            <span className="hack-empty-label">Hacked</span>
+          </div>
+        );
+      }
+      if (sameSeat({ side, slot }, control.by)) {
+        return (
+          <div
+            key={card.key ?? `${hero.name}-${slot}`}
+            className={`hack-stack${selectingAllyForAbility ? ' hack-stack--picking' : ''}`}
+            data-hack-stack={`${owner?.id}:${slot}`}
+          >
+            {card}
+            {renderStolenCard(rowIsOpponent)}
+          </div>
+        );
+      }
+      return card;
+    };
+
     return (
       <div className="battle-layout">
         <div className="game-board">
@@ -462,9 +549,10 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
             </div>
 
             <div className="team-display" ref={opponentGrid.ref} style={opponentGrid.style}>
-              {opponent?.team.map((hero, heroIndex) => (
+              {opponent?.team.map((hero, heroIndex) => placeSlot(theirSide, heroIndex, hero, true,
                 <HeroCard
                   key={`${hero.name}-${heroIndex}`}
+                  className={sameSeat({ side: theirSide, slot: heroIndex }, control?.by) ? 'hack-under' : undefined}
                   animKey={`${opponent?.id}:${heroIndex}`}
                   tutorialReveal={revealFor(true, heroIndex)}
                   hero={hero}
@@ -496,9 +584,10 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
               {renderPlayerBadge(currentPlayer, false)}
             </div>
             <div className="team-display" ref={playerGrid.ref} style={playerGrid.style}>
-              {currentPlayer.team.map((hero, heroIndex) => (
+              {currentPlayer.team.map((hero, heroIndex) => placeSlot(mySide, heroIndex, hero, false,
                 <HeroCard
                   key={`${hero.name}-${heroIndex}`}
+                  className={sameSeat({ side: mySide, slot: heroIndex }, control?.by) ? 'hack-under' : undefined}
                   animKey={`${currentPlayer.id}:${heroIndex}`}
                   tutorialReveal={revealFor(false, heroIndex)}
                   hero={hero}
@@ -589,6 +678,10 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                 return (
                   <div className="action-prompt">
                     <div>Waiting for {activeHero.hero.name}</div>
+                    {/* Hack: the acting hero is one of mine, controlled by their Hacker (no buttons for me) */}
+                    {control && gameState.activeHero?.controlled && (
+                      <div className="hack-bar-note">{controlHeader(activeHero.hero.name, control)}</div>
+                    )}
                     <div className="action-prompt-sub">
                       Opponent's Turn
                     </div>
@@ -631,8 +724,23 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
 
             // My focus (null until an enemy is focused) and the Focus button for the enemy in the details panel
             const focus = readFocus(myPlayerData, opponent);
-            const tauntTarget = tauntTargetFor(activeHero.hero, opponent);
-            const inspectedEnemy = inspected?.side === 'enemy' ? opponent?.team.find(h => h.name === inspected.name) : undefined;
+            const tauntTarget = activeTauntTarget(activeHero.hero);
+            // Hack: the hero I control can't be Focused (it fights for me now), so its card offers no Focus button
+            const shownEnemy = inspected?.side === 'enemy' ? opponent?.team.find(h => h.name === inspected.name) : undefined;
+            const inspectedEnemy = shownEnemy && !isControlledHero(opponent, shownEnemy) ? shownEnemy : undefined;
+            // Hack: an enemy hero under my Hacker's control is acting (its bar, Return control instead of End Turn)
+            const controlling = iControl() && control ? control : null;
+            const returnControlButton = (
+              <button
+                className="action-button end-turn-button return-control-button"
+                onClick={() => {
+                  closeDetails();
+                  socketService.returnControl();
+                }}
+              >
+                Return control
+              </button>
+            );
             const focusButton = inspectedEnemy
               ? focusButtonState({
                   isMyTurn: true,
@@ -657,7 +765,7 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                   {isTimekeeperChronoShift() && currentPlayer.team
                     .filter(h => (h.currentHP ?? 0) > 0 && chronoShiftBlock(h)?.label)
                     .map(h => (
-                      <div key={h.name} className="ui-hint chrono-blocked">{h.name}: {chronoShiftBlock(h)?.label}, can't be ordered</div>
+                      <div key={h.name} className="ui-hint chrono-blocked">{chronoBlockedLine(h.name, chronoShiftBlock(h)?.label ?? '')}</div>
                     ))}
                   <button 
                     className="action-button"
@@ -671,10 +779,13 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
             }
 
             // Before a focus the sidebar holds only the Focus button (or how to get it): nothing else can be done yet
-            if (!focus) {
+            const canFocusAny = !!opponent?.team.some(h => isHeroAlive(h) && !isEnemyBlocked(h));
+            // Hack (C6b): a hero I control with no enemy it can Focus (the last of its team) still gets its bar: what
+            // needs no enemy (a self-only ability, Peace Treaty, Self Destruct) stays usable, the rest says so
+            const noOneToFocus = !!controlling && !focus && !canFocusAny;
+            if (!focus && !noOneToFocus) {
               // Safety net: with no enemy that can be focused the server normally ends the turn itself, but it
               // doesn't in gauntlet or with auto end-turn switched off, so End Turn is offered then
-              const canFocusAny = !!opponent?.team.some(h => isHeroAlive(h) && !isEnemyBlocked(h));
               if (!canFocusAny) {
                 return (
                   <div className="action-buttons focus-step">
@@ -694,6 +805,10 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
               }
               return (
                 <div className="action-buttons focus-step">
+                  {/* Hack: which hero I am Focusing for, and the way to hand it back without acting */}
+                  {controlling && (
+                    <div className="hack-bar-note">{controlHeader(activeHero.hero.name, controlling)}</div>
+                  )}
                   {focusButton.show && inspectedEnemy ? (
                     <FocusButton state={focusButton} onFocus={() => socketService.selectTarget(inspectedEnemy.name)} />
                   ) : (
@@ -701,14 +816,19 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                       {tauntTarget ? `Taunted: tap ${tauntTarget} to focus` : 'Tap an enemy to focus'}
                     </div>
                   )}
+                  {controlling && returnControlButton}
                 </div>
               );
             }
 
+            const NO_ONE = ' (No one to Focus)';
+            // What the buttons send as the target: the focus (the server reads its own), none with no one to Focus
+            const focusName = focus?.name ?? '';
+
             return (
               <div className="action-buttons">
                 <div className="hero-info">
-                  <strong>{activeHero.hero.name}</strong>
+                  <strong>{controlling ? controlHeader(activeHero.hero.name, controlling) : activeHero.hero.name}</strong>
                   <div style={{ fontSize: '12px', color: '#ccc' }}>
                     HP: {activeHero.hero.currentHP || activeHero.hero.HP} | 
                     Defense: {(activeHero.hero as any).modifiedDefense || activeHero.hero.Defense} | 
@@ -770,6 +890,9 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                       attackButtonText += ' (Stunned)';
                     } else if (isDisarmed) {
                       attackButtonText += ' (Disarmed)';
+                    } else if (noOneToFocus) {
+                      // Hack (C6b): an attack always needs an enemy to Focus
+                      attackButtonText += NO_ONE;
                     }
 
                     return (
@@ -779,7 +902,7 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                         data-tutorial="attack"
                         onClick={() => {
                           closeDetails();
-                          socketService.basicAttack(focus.name);
+                          socketService.basicAttack(focusName);
                         }}
                       >
                         {attackButtonText}
@@ -804,7 +927,18 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                   
                   // Where the ability lands decides whether it needs a living focus (focus.ts actionGate)
                   const targeting = gameState.activeHero?.abilityTargeting?.[index] ?? UNKNOWN_TARGETING;
-                  const gate = actionGate(targeting, focus);
+                  // Hack (C6b): with no one to Focus, a self-only ability needs no focus; the rest can't be used
+                  const selfWithoutFocus = noOneToFocus && targeting.kind === 'self';
+                  const gate = selfWithoutFocus ? { ok: true as const } : actionGate(targeting, focus);
+
+                  // Hack: a Hacker I control can't Hack in turn (no nesting, C13)
+                  if (controlling && isHackAbility(ability)) {
+                    return (
+                      <button key={index} className="action-button" disabled data-tutorial="ability">
+                        {`${ability.name} (Can't Hack while hacked)`}
+                      </button>
+                    );
+                  }
 
                   // For heroes with multiple abilities (like Blood Hunter), check individual ability usage
                   let isDisabled;
@@ -855,6 +989,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
 
                   // No focus yet, or a single-target damaging ability whose focus has fallen
                   if (!gate.ok) isDisabled = true;
+                  // Hack (C6b): say why, unless a status already does
+                  if (noOneToFocus && !gate.ok && !isSilenced && !isPermanentlyDisabled && !isBribed) buttonText += NO_ONE;
 
                   return (
                     <button 
@@ -866,15 +1002,15 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                         closeDetails();
                         // Special case for Timekeeper's Chrono Shift - needs to select ally to command
                         if (activeHero.hero.name === 'Timekeeper' && ability.name === 'Chrono Shift') {
-                          setSelectingAllyForAbility({ abilityIndex: index, targetId: focus.name });
+                          setSelectingAllyForAbility({ abilityIndex: index, targetId: focusName });
                         }
                         // Check if this ability requires ally targeting (like Paladin's Divine Smite)
                         else if (ability.requires_ally_target ||
                                  (ability.secondary_effects &&
                                   ability.secondary_effects.some((effect: any) => effect.target === 'selected_ally'))) {
-                          setSelectingAllyForAbility({ abilityIndex: index, targetId: focus.name });
+                          setSelectingAllyForAbility({ abilityIndex: index, targetId: focusName });
                         } else {
-                          socketService.useAbility(index, focus.name);
+                          socketService.useAbility(index, focusName);
                         }
                       }}
                     >
@@ -933,13 +1069,16 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                   // Check if permanently disabled (persists through resurrection)
                   const isPermanentlyDisabled = (activeHero.hero as any).permanentDisables?.special || false;
                   const isUsed = isPermanentlyDisabled || myPlayerData.hasUsedSpecial || false;
+                  // Lost to Hacker's System Failure: off for the rest of the battle (cards/specials.ts reads it the same way)
+                  const isLost = !!activeHero.hero.specialLost;
                   const specialName = activeHero.hero.name === 'Bomber' ? 'Explosion' : (special as any).name;
-                  // Activated specials are area effects: they need a focus first, but survive its fall
+                  // Activated specials are area effects: they need a focus first, but survive its fall. Hack (C6b): a
+                  // hero I control with no one to Focus may still use it (Peace Treaty, Self Destruct).
                   const targeting = specialTargeting((special as any)?.category);
-                  const gate = actionGate(targeting, focus);
-                  const isDisabled = isUsed || !gate.ok;
+                  const gate = noOneToFocus ? { ok: true as const } : actionGate(targeting, focus);
+                  const isDisabled = isLost || isUsed || !gate.ok;
                   const label = actionLabel(specialName, gate);
-                  const buttonText = isUsed ? `${label} (Used)` : label;
+                  const buttonText = isLost ? `${label} (Lost)` : isUsed ? `${label} (Used)` : label;
                   
                   return (
                     <button 
@@ -954,8 +1093,10 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                     </button>
                   );
                 })()}
-                
-                <button 
+
+                {/* Hack: Return control replaces End Turn while a hero is controlled (rule 20) */}
+                {controlling ? returnControlButton : (
+                <button
                   className="action-button end-turn-button"
                   data-tutorial="end-turn"
                   onClick={() => {
@@ -965,6 +1106,7 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                 >
                   End Turn
                 </button>
+                )}
               </div>
             );
           })()

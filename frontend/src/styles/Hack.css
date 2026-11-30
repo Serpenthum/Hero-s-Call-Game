@@ -1,0 +1,83 @@
+/*
+ * Hack (Hacker) on the battle board. While a hero is controlled its card sits over Hacker's, offset to the right
+ * and down so Hacker's top and left edges still show, and its own slot shows a dashed "Hacked" outline.
+ * Everything is at card scale (the cards' own --hero-card-scale), so it works the same at phone width.
+ * Placeholder for plan Task 12: no motion here; the steal and return animations plug in at battle/hackMotion.ts.
+ */
+
+/* Hacker's slot: Hacker's card in the flow, the stolen card over it */
+.battle-layout .game-board .hack-stack {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+}
+
+/* A hovered card rises for its tooltips; here the whole stack rises, and Hacker stays under the stolen card */
+.battle-layout .game-board .hack-stack:hover {
+  z-index: 15;
+}
+
+/* Hacker dims under the card he controls */
+.battle-layout .game-board .hack-stack > .hero-card.hack-under,
+.battle-layout .game-board .hack-stack > .hero-card.hack-under:hover {
+  z-index: 0;
+  filter: brightness(0.55) saturate(0.6);
+}
+
+/* The stolen card: the same size as Hacker's, scaled down from the bottom-right corner, so 12% of Hacker's card
+   shows along the top and the left. The scale is on this wrapper, not on the card, so the battle animations can
+   still move the card itself. */
+.battle-layout .game-board .hack-stolen {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  transform: scale(0.88);
+  transform-origin: 100% 100%;
+}
+
+.battle-layout .game-board .hack-stolen > .hero-card {
+  box-shadow: 0 0 0 0.12em var(--ember-hi), 0 0.6em 1.4em var(--shade);
+}
+
+/* Choosing an ally (Divine Smite, Chrono Shift): Hacker may be the one, so the stolen card lets taps through */
+.battle-layout .game-board .hack-stack--picking .hack-stolen {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* The stolen hero's own slot: a dashed outline the size of a card, marked "Hacked" */
+.battle-layout .game-board .hack-empty-slot {
+  --card-w: calc(260px * min(var(--hero-card-scale, 1), var(--hero-card-height-scale, var(--hero-card-scale, 1))));
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--card-w);
+  height: calc(var(--card-w) * 391 / 260);
+  margin: 0;
+  border: max(1px, calc(var(--card-w) / 130)) dashed var(--ember-hi);
+  border-radius: calc(var(--card-w) / 20 * 0.75);
+  background: color-mix(in srgb, var(--ember) 8%, transparent);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.battle-layout .game-board .hack-empty-label {
+  color: var(--ember-hi);
+  font-family: var(--font-ui);
+  font-size: max(10px, calc(var(--card-w) / 13));
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* The action bar line "Paladin · hacked by Hacker" (the focus step and the opponent's waiting prompt) */
+.battle-layout .hack-bar-note {
+  color: var(--ember-hi);
+  font-size: 13px;
+  font-weight: 700;
+}

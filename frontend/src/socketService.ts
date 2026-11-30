@@ -208,6 +208,11 @@ class SocketService {
     this.socket?.emit('end-turn');
   }
 
+  // Hack: hand the stolen hero back (Return control replaces End Turn while a hero is controlled)
+  returnControl() {
+    this.socket?.emit('return-control');
+  }
+
   surrenderGame() {
     this.socket?.emit('surrender-game');
   }

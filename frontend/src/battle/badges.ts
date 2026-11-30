@@ -1,6 +1,6 @@
 // Battle badges, pure: which round tokens a hero card shows and their helper texts.
 // Spec: docs/superpowers/specs/2026-11-22-badges-wording-design.md, "Every badge". Texts are the spec's, verbatim.
-import type { Hero, PendingTaunt } from '../types';
+import type { ControlState, Hero, PendingTaunt } from '../types';
 import { isHeroAlive } from '../heroHealth';
 
 export type BadgeRim = 'buff' | 'debuff' | 'poison';
@@ -20,6 +20,8 @@ export interface BadgeContext {
   allies?: Hero[];       // the hero's own team
   enemies?: Hero[];      // the other team
   pendingTaunts?: PendingTaunt[];
+  control?: ControlState | null; // Hack: who is controlled (gameState.control)
+  seat?: { side: number; slot: number }; // the hero's own seat, matched against control.hero
 }
 
 const clamp = (n: number, max: number) => Math.max(1, Math.min(max, Math.floor(n)));

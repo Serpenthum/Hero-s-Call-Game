@@ -20,7 +20,7 @@ import FriendsIcon from './components/FriendsIcon';
 import MessageIcon from './components/MessageIcon';
 import config from './config';
 import { saveSession, restoreSession, clearSession } from './authSession';
-import { battleEventBus } from './battleAnimations';
+import { battleEventBus, hackOnlyEvent } from './battleAnimations';
 import { installAudioUnlock, loadSoundGroup, onAudioUnlocked, playRewardSounds, playSound, setMusicMode, soundForSpecial, startBattleSound } from './sound';
 import { watchedPlayerLeft, spectatorReactionToLeaver } from './spectating';
 import { countdownFrom, deadlinesFromState, staleGameAfterLogin, DisconnectCountdown } from './reconnect';
@@ -767,6 +767,15 @@ function App() {
     socket.on('special-activated', (data) => {
       const heroName = data.results?.[0]?.source || data.results?.[0]?.caster;
       if (heroName) playSound(soundForSpecial(heroName));
+      // The special's own event is not played (as before); only its Hack parts are: a stolen Mech's Self Destruct
+      // or Peace Treaty handing it back, or a kill that sets off System Failure
+      battleEventBus.emit(hackOnlyEvent(data.battleEvent));
+      setState(prev => ({ ...prev, gameState: data.gameState || prev.gameState }));
+    });
+
+    // Hack: Return control worked. Like an ability reply: the event (the return) and the new state
+    socket.on('control-returned', (data) => {
+      battleEventBus.emit(data.battleEvent);
       setState(prev => ({ ...prev, gameState: data.gameState || prev.gameState }));
     });
 

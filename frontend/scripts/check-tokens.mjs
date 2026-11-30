@@ -133,6 +133,9 @@ const MIGRATED = [
   'lobby/shardFlight.ts',
   'lobby/fxPieces.ts',
   'components/ui/Medal.tsx',
+  'styles/Hack.css',
+  'battle/control.ts',
+  'battle/hackMotion.ts',
 ];
 
 const RAW_COLOUR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g;

@@ -87,6 +87,8 @@ export interface Hero {
   resurrected?: boolean; // Flag for resurrection animation
   conditionalEffects?: { [specialName: string]: boolean }; // Low-HP specials now on (Frenzy, Desperate Blows)
   damagedEnemies?: string[]; // Arcane Archer: names of the enemies it has damaged
+  damagedEnemyIds?: string[]; // Arcane Archer: ids of the enemies it has damaged (newer servers; safe in mirror matches)
+  permanentDisables?: { special?: boolean; abilities?: boolean }; // A used one-time special; Dragon Rider's Dismount
   // Set by Hacker's System Failure: the special is off for the rest of the battle (by = Hacker's id). Read it
   // through cards/specials.ts, never directly.
   specialLost?: { by: string; special: string };
@@ -194,7 +196,13 @@ export interface GameState {
     abilityBribed?: boolean[]; // One per ability: a Bribe leaves it no one to hit at the current focus
     // Timekeeper only: living allies Chrono Shift can't order now. label: the picker's word (null: own message)
     chronoShiftBlocks?: { name: string; error: string; label: string | null }[];
+    // Hack: true while this is an enemy hero Hacker controls (playerIndex / heroIndex are then its own seat;
+    // currentTurn stays Hacker's side)
+    controlled?: boolean;
   } | null;
+  // Hack: who is controlled and by whom, or null (absent on an old server). The board is drawn from this alone, so
+  // a reconnect or a spectator sees the stolen card in place with no animation.
+  control?: ControlState | null;
   currentDraftPhase: number;
   draftTurn: number;
   winner: string | null;
@@ -206,6 +214,19 @@ export interface GameState {
   };
   log?: import('./battle/log').LogEntry[]; // The battle log's newest entries (backend/battleLog.js)
   pendingTaunts?: PendingTaunt[]; // Paladin taunts that land at end of turn; absent on older servers
+}
+
+// One hero's seat in a match: side = player index, slot = its place in the team
+export interface ControlSeat {
+  side: number;
+  slot: number;
+  name: string | null;
+}
+
+// Hack: `by` is the Hacker in control, `hero` the enemy hero it controls, both at their own seats
+export interface ControlState {
+  by: ControlSeat;
+  hero: ControlSeat;
 }
 
 // A Shield of Faith taunt queued for end of turn (hero ids are "<playerIndex>-<heroIndex>")
@@ -481,6 +502,7 @@ export interface SocketEvents {
   'use-ability': (data: { abilityIndex: number; targetId: string; allyTargetId?: string }) => void;
   'use-timekeeper-selected-ability': (data: { timekeeperTargetId: string; allyTargetId: string; selectedAbilityIndex: number }) => void;
   'activate-special': () => void;
+  'return-control': () => void;
   'end-turn': () => void;
   'auto-draft': () => void;
   'reconnect-game': (data: { gameId?: string; playerName?: string }) => void;
@@ -547,6 +569,8 @@ export interface SocketEvents {
   'attack-result': (data: AttackResult) => void;
   'ability-result': (data: any) => void;
   'special-activated': (data: any) => void;
+  // Hack: Return control worked; the stolen hero is back with its team (carries battleEvent and gameState)
+  'control-returned': (data: any) => void;
   'turn-ended': (data: any) => void;
   // paused: the clock is stopped while a player is disconnected, with remainingMs left on it
   'turn-timer': (data: { gameId: string; playerId: string; durationMs: number; remainingMs: number; paused?: boolean }) => void;

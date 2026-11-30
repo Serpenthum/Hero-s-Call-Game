@@ -33,6 +33,46 @@ export interface BattleEvent {
   commands?: BattleEventCommand[];
   triggers?: BattleEventTrigger[];
   turretKeys?: string[];
+  // Hack (Hacker), in the order it happened: a steal, a missed Hack, or the stolen hero going back. Absent when
+  // nothing of the kind happened (and on older servers). Played by battle/hackMotion.ts.
+  control?: BattleEventControl[];
+  // System Failure: heroes that lost their special in this event. Played by battle/hackMotion.ts.
+  specialLost?: BattleEventSpecialLost[];
+}
+
+// One Hack moment. heroKey: the hero Hack took (or missed); hackerKey: the Hacker. Both are real seats
+// ("<playerId>:<slot>"), the same keys the hero cards carry in data-anim-key.
+// reason (return only): 'done' | 'button' | 'hero_fell' | 'hacker_fell' | 'turn_end' | 'game_over'
+export interface BattleEventControl {
+  kind: 'steal' | 'return' | 'miss';
+  heroKey: string;
+  hackerKey: string | null;
+  reason?: string;
+}
+
+// A hero that lost its special to System Failure: its card key and the special's name
+export interface BattleEventSpecialLost {
+  key: string;
+  special: string | null;
+}
+
+// Only the Hack parts of an event, as a 'tick' with nothing else in it: for a reply whose own event the site
+// does not otherwise play (activate-special), so a steal, return or System Failure in it still animates and
+// sounds, while the rest of what the screen does for that reply stays as it was. null when there are none.
+export function hackOnlyEvent(event: BattleEvent | undefined | null): BattleEvent | null {
+  if (!event || (!event.control?.length && !event.specialLost?.length)) return null;
+  return {
+    id: event.id,
+    kind: 'tick',
+    cast: null,
+    actor: null,
+    hit: false,
+    crit: false,
+    targetName: null,
+    targets: [],
+    ...(event.control?.length ? { control: event.control } : {}),
+    ...(event.specialLost?.length ? { specialLost: event.specialLost } : {}),
+  };
 }
 
 // A hero made to act by another hero's ability (Declare War, Chrono Shift), in order.

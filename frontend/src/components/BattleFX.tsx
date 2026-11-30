@@ -7,6 +7,7 @@ import {
   speedFactor,
   sfx
 } from '../battleAnimations';
+import { playHackMotion } from '../battle/hackMotion';
 import '../styles/BattleFX.css';
 
 interface BattleFXProps {
@@ -350,6 +351,8 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   }, [burst]);
 
   useEffect(() => battleEventBus.subscribe(play), [play]);
+  // Hack steal / return / miss and System Failure motion (battle/hackMotion.ts: the plug-in point for Task 12)
+  useEffect(() => battleEventBus.subscribe(playHackMotion), []);
 
   // ---- Victory / defeat cinematic ----
   useEffect(() => {
