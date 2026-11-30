@@ -30,6 +30,7 @@ import BattleTutorial from './components/tutorial/BattleTutorial';
 import SidebarBattleInfo from './components/SidebarBattleInfo';
 import BattleLog from './components/BattleLog';
 import { mergeLog, tutorialEntry } from './battle/log';
+import { createDiceGate } from './battle/dice/gate';
 import type { LogEntry } from './battle/log';
 import LobbyTutorial from './components/tutorial/LobbyTutorial';
 import './App.css';
@@ -276,6 +277,8 @@ function App() {
   // The game on screen, for socket listeners (registered once) that must compare against it
   const gameStateRef = useRef<GameState | null>(null);
   gameStateRef.current = state.gameState;
+  // Battle replies with new rolls wait for their dice before they reach the board (battle/dice/gate.ts)
+  const [diceGate] = useState(() => createDiceGate({ currentGameId: () => gameStateRef.current?.id }));
   // Our player id, for the same listeners. join-result also sets it directly, since game-start can
   // follow before React has rendered the new state.
   const playerIdRef = useRef<string | null>(null);
@@ -402,6 +405,8 @@ function App() {
       if (gameState.phase !== 'setup') sawSetupRef.current = false;
       // ...and a reveal that was up is over: it never plays (again) after a reconnect
       setRevealing(false);
+      // A full resync: whatever waited for its dice goes on now, and the rolls missed meanwhile are not replayed
+      diceGate.flush(gameState);
       setRejoins(n => n + 1);
       setState(prev => ({
         ...prev,
@@ -743,10 +748,10 @@ function App() {
     });
 
     socket.on('battle-start', (data) => {
-      setState(prev => ({
+      diceGate.run(data.gameState, () => setState(prev => ({
         ...prev,
         gameState: data.gameState
-      }));
+      })));
     });
 
     socket.on('turn-timer', (data) => {
@@ -758,28 +763,29 @@ function App() {
       setDraftTimer({ round: data.round, durationMs: data.durationMs, deadline: Date.now() + data.remainingMs });
     });
 
-    // The battle log comes with the game state (gameState.log); these only pass the state on
-    socket.on('attack-result', (data) => {
+    // The battle log comes with the game state (gameState.log); these only pass the state on.
+    // Each goes through the dice gate: its dice (if any) play first, then the event and the state, in arrival order.
+    socket.on('attack-result', (data) => diceGate.run(data.gameState, () => {
       battleEventBus.emit(data.battleEvent);
       setState(prev => ({ ...prev, gameState: data.gameState || prev.gameState }));
-    });
+    }));
 
-    socket.on('special-activated', (data) => {
+    socket.on('special-activated', (data) => diceGate.run(data.gameState, () => {
       const heroName = data.results?.[0]?.source || data.results?.[0]?.caster;
       if (heroName) playSound(soundForSpecial(heroName));
       // The special's own event is not played (as before); only its Hack parts are: a stolen Mech's Self Destruct
       // or Peace Treaty handing it back, or a kill that sets off System Failure
       battleEventBus.emit(hackOnlyEvent(data.battleEvent));
       setState(prev => ({ ...prev, gameState: data.gameState || prev.gameState }));
-    });
+    }));
 
     // Hack: Return control worked. Like an ability reply: the event (the return) and the new state
-    socket.on('control-returned', (data) => {
+    socket.on('control-returned', (data) => diceGate.run(data.gameState, () => {
       battleEventBus.emit(data.battleEvent);
       setState(prev => ({ ...prev, gameState: data.gameState || prev.gameState }));
-    });
+    }));
 
-    socket.on('ability-result', (data) => {
+    socket.on('ability-result', (data) => diceGate.run(data.gameState, () => {
       battleEventBus.emit(data.battleEvent);
       setState(prev => {
         // Timekeeper's Chrono Shift first asks which of the ally's abilities to trigger
@@ -797,17 +803,17 @@ function App() {
         }
         return { ...prev, gameState: data.gameState || prev.gameState };
       });
-    });
+    }));
 
     socket.on('target-selected', (data) => {
       console.log('🎯 Target selected response from server:', data);
-      setState(prev => ({
+      diceGate.run(data.gameState, () => setState(prev => ({
         ...prev,
         gameState: data.gameState || prev.gameState
-      }));
+      })));
     });
 
-    socket.on('turn-ended', (data) => {
+    socket.on('turn-ended', (data) => diceGate.run(data.gameState, () => {
       battleEventBus.emit(data.battleEvent);
       setState(prev => {
         // Award Victory Points if player won the game
@@ -837,7 +843,7 @@ function App() {
           victoryPoints: newVictoryPoints
         };
       });
-    });
+    }));
 
     socket.on('auto-draft-complete', (data) => {
       setState(prev => ({
@@ -849,6 +855,7 @@ function App() {
 
     socket.on('game-surrendered', (data) => {
       console.log('🏳️ Game surrendered:', data);
+      diceGate.flush(data.gameState); // the game is over: no waiting for dice
       setState(prev => ({
         ...prev,
         gameState: data.gameState
@@ -914,6 +921,7 @@ function App() {
       console.log('👁️ Spectate result:', data);
       if (data.success && data.gameState) {
         setDisconnectDeadlines(deadlinesFromState(data.gameState, Date.now()));
+        diceGate.flush(data.gameState); // a full state: nothing before it is replayed
 
         setState(prev => ({
           ...prev,
@@ -959,7 +967,7 @@ function App() {
         delete next[data.oldPlayerId];
         return next;
       });
-      setState(prev => {
+      diceGate.run(data.gameState, () => setState(prev => {
         if (!prev.gameState || prev.gameState.id !== data.gameId) return prev;
         const watched = prev.isSpectating && prev.spectatingPlayerId === data.oldPlayerId;
         return {
@@ -967,13 +975,14 @@ function App() {
           gameState: data.gameState,
           spectatingPlayerId: watched ? data.playerId : prev.spectatingPlayerId
         };
-      });
+      }));
     });
 
     // The countdown ran out. A forfeit's result screen comes with 'game-surrendered' (in any phase);
     // spectators of an abandoned game are sent home separately.
     socket.on('game-ended-by-disconnection', (data) => {
       setDisconnectDeadlines({});
+      diceGate.flush();
       if (data.outcome === 'forfeit' && data.gameState) {
         setState(prev => (prev.gameState && prev.gameState.id === data.gameState.id ? { ...prev, gameState: data.gameState } : prev));
       }
@@ -1260,6 +1269,7 @@ function App() {
     });
 
     return () => {
+      diceGate.clear();
       socket.off('reconnect-success');
       socket.off('reconnect-failed');
       socketService.disconnect();

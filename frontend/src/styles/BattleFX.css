@@ -15,6 +15,12 @@
   background: transparent;
 }
 
+/* While dice roll (battle/dice/gate.ts) the board and the action bar wait. Not a full-screen shield like the one
+   above: the dice take seconds, and chat, Surrender and the menus must keep working meanwhile. */
+body.battle-dice-busy .battle-layout {
+  pointer-events: none;
+}
+
 .battle-fx-float {
   position: fixed;
   z-index: 2600;
