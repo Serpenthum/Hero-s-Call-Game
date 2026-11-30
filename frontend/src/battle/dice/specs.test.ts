@@ -117,6 +117,53 @@ describe('rollGroups', () => {
   });
 });
 
+describe('Deflect, Retaliation, Command Beast, heals', () => {
+  // Monk's Deflect as the server logs it: the attack's row on the hero it was aimed at, then Deflect's damage on the attacker
+  const deflected = entry([row(0, 1, { roll: roll({ d20: 5, total: 7, vs: 9 }), outcome: 'deflected', amount: 0 })], {
+    actor: { name: 'Fighter', side: 1, slot: 0 },
+    reactions: [{ actor: { name: 'Monk', side: 0, slot: 2 }, action: 'Deflect', text: null, rows: [row(1, 0, { outcome: 'hit', amount: -3, dice: [3], sides: [4] })] }],
+  });
+
+  it('a deflected attack: the Deflected check first, then the deflect damage on the attacker with the intro', () => {
+    const groups = rollGroups([deflected], PLAYERS);
+    expect(groups).toEqual([
+      [{ key: 'me:1', from: 'them:0', check: expect.objectContaining({ outcome: 'deflected', kept: 5 }), amount: null }],
+      [{ key: 'them:0', from: 'me:2', check: null, amount: { kind: 'damage', dice: [3], sides: [4], total: 3 }, intro: 'deflect' }],
+    ]);
+  });
+
+  it('Retaliation rolls on the attacker from the Warden, with no intro', () => {
+    const groups = rollGroups([entry([row(0, 0, { roll: roll({ d20: 2, total: 4 }), outcome: 'miss' })], {
+      actor: { name: 'Fighter', side: 1, slot: 0 },
+      reactions: [{ actor: { name: 'Warden', side: 0, slot: 0 }, action: 'Retaliation', text: null, rows: [row(1, 0, { outcome: 'hit', amount: -4, dice: [4], sides: [6] })] }],
+    })], PLAYERS);
+    expect(groups[1]).toEqual([{ key: 'them:0', from: 'me:0', check: null, amount: { kind: 'damage', dice: [4], sides: [6], total: 4 } }]);
+  });
+
+  it('Command Beast: its check and its 2D8 on the target', () => {
+    const [[spec]] = rollGroups([entry([row(1, 1, { roll: roll(), outcome: 'hit', amount: -10, dice: [5, 5], sides: [8, 8] })], { action: 'Command Attack' })], PLAYERS);
+    expect(spec.check?.outcome).toBe('hit');
+    expect(spec.amount).toEqual({ kind: 'damage', dice: [5, 5], sides: [8, 8], total: 10 });
+  });
+
+  it("every heal rolls in the frame of the hero it healed, thrown from the healer", () => {
+    const healer = { name: 'Paladin', side: 0, slot: 0 };
+    const groups = rollGroups([
+      // Divine Smite: damage on the enemy, the heal on an ally
+      entry([row(1, 0, { roll: roll(), outcome: 'hit', amount: -3, dice: [3], sides: [4] }), row(0, 1, { outcome: 'heal', amount: 3, dice: [3], sides: [4] })], { actor: healer }),
+      // a self heal
+      entry([row(0, 0, { outcome: 'heal', amount: 4, dice: [4], sides: [6] })], { id: 2, actor: healer }),
+      // Healing Word / Emergency Heal: an entry of the healer at the end of its turn, the row on the ally
+      entry([row(0, 2, { outcome: 'heal', amount: 6, dice: [3, 3], sides: [4, 4] })], { id: 3, actor: { name: 'Medic', side: 0, slot: 1 }, kind: 'special', when: 'end' }),
+    ], PLAYERS);
+    expect(groups.map(g => g.map(s => [s.key, s.from, s.amount?.kind]))).toEqual([
+      [['them:0', 'me:0', 'damage'], ['me:1', 'me:0', 'heal']],
+      [['me:0', 'me:0', 'heal']],
+      [['me:2', 'me:1', 'heal']],
+    ]);
+  });
+});
+
 describe('keyOf', () => {
   it('matches the cards: "<playerId>:<slot>" of the seat the hero sits in', () => {
     expect(keyOf({ name: 'Knight', side: 1, slot: 2 }, PLAYERS)).toBe('them:2');
@@ -129,6 +176,11 @@ describe('keyOf', () => {
 });
 
 describe('diceTimeMs', () => {
+  it('an intro adds 0.7 s', () => {
+    const amount = { kind: 'damage' as const, dice: [1], sides: [4 as const], total: 1 };
+    expect(diceTimeMs([[{ key: 'a', from: 'b', check: null, amount, intro: 'deflect' as const }]], 'normal')).toBe(3700);
+  });
+
   it('cards in a group roll together, rolls on one card one after another, Fast is 0.6x', () => {
     const check = { rolls: [10], kept: 10, mod: 0, total: 10, vs: 10, outcome: 'hit' as const, auto: null };
     const amount = { kind: 'damage' as const, dice: [1], sides: [4 as const], total: 1 };

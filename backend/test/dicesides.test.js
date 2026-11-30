@@ -119,3 +119,101 @@ describe('battle log rows', () => {
     assert.equal(last(game).rows[0].sides, null);
   });
 });
+
+describe('round two: Deflect, Retaliation, Command Beast, who a heal lands on', () => {
+  const attack = (pid, target) => { gm.selectTarget(pid, target); return gm.basicAttack(pid, target); };
+  const reaction = (entry, name) => entry.reactions.find(r => r.action === name);
+
+  test("a deflected attack: a Deflected roll on the hero it was aimed at, Deflect's D4 on the attacker", () => {
+    const game = startBattle(gm, ['Wizard', 'Monk', 'Swordsman'], FOES, { firstPlayer: 1 });
+    setD20(5);
+    attack('p1', 'Wizard');
+    const entry = last(game);
+    assert.deepEqual(entry.rows[0].target, { name: 'Wizard', side: 0, slot: 0 });
+    assert.equal(entry.rows[0].outcome, 'deflected');
+    assert.equal(entry.rows[0].roll.d20, 5);
+    assert.equal(entry.rows[0].dice, null);
+    const deflect = reaction(entry, 'Deflect');
+    assert.deepEqual(deflect.actor, { name: 'Monk', side: 0, slot: 1 });
+    assert.deepEqual(deflect.rows[0].target, { name: 'Fighter', side: 1, slot: 0 });
+    assert.deepEqual(deflect.rows[0].dice, [3]);
+    assert.deepEqual(deflect.rows[0].sides, [4]);
+  });
+
+  test("Retaliation shows the Warden's D6", () => {
+    const game = startBattle(gm, ['Warden', 'Fighter', 'Swordsman'], FOES, { firstPlayer: 1 });
+    setD20(2);
+    attack('p1', 'Warden');
+    const row = reaction(last(game), 'Retaliation').rows[0];
+    assert.equal(row.target.name, 'Fighter');
+    assert.deepEqual(row.dice, [4]);
+    assert.deepEqual(row.sides, [6]);
+  });
+
+  test("Command Beast: its roll and its 2D8", () => {
+    const game = startBattle(gm, ['Beast Tamer', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Beast Tamer').statusEffects.beast_active = true;
+    ability('p0', 'Swordsman');
+    const row = last(game).rows[0];
+    assert.equal(last(game).action, 'Command Attack');
+    assert.equal(row.roll.d20, 15);
+    assert.deepEqual(row.dice, [5, 5]);
+    assert.deepEqual(row.sides, [8, 8]);
+  });
+
+  test("Vitality Drain: its damage dice on the target; the heal is that damage, not a roll", () => {
+    const game = startBattle(gm, ['Warlock', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Warlock').currentHP = 3;
+    ability('p0', 'Swordsman');
+    const rows = last(game).rows;
+    const hit = rows.find(r => r.target.name === 'Swordsman');
+    assert.deepEqual(hit.dice, [4]);
+    assert.deepEqual(hit.sides, [6]);
+    const healed = rows.find(r => r.outcome === 'heal');
+    assert.equal(healed.target.name, 'Warlock');
+    assert.equal(healed.dice, null);
+  });
+
+  test('every rolled heal sits on the hero that was healed', () => {
+    // Divine Smite: only the Fighter is hurt, so it is the one healed
+    let game = startBattle(gm, ['Paladin', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Fighter').currentHP = 5;
+    ability('p0', 'Swordsman');
+    let heals = last(game).rows.filter(r => r.outcome === 'heal');
+    assert.deepEqual(heals.map(r => [r.target.name, r.target.side, r.dice]), [['Fighter', 0, [3]]]);
+
+    // Druid's self heal
+    game = startBattle(gm, ['Druid', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Druid').currentHP = 3;
+    ability('p0', 'Swordsman');
+    heals = last(game).rows.filter(r => r.outcome === 'heal');
+    assert.deepEqual(heals.map(r => [r.target.name, r.dice]), [['Druid', [3]]]);
+
+    // Champion's Inspiring Crowd (1D6 below 11 HP)
+    game = startBattle(gm, ['Champion', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Champion').currentHP = 3;
+    ability('p0', 'Swordsman');
+    heals = last(game).rows.filter(r => r.outcome === 'heal');
+    assert.deepEqual(heals.map(r => [r.target.name, r.dice, r.sides]), [['Champion', [4], [6]]]);
+
+    // Emergency Heal: two med bots, two D4 on the hurt ally
+    game = startBattle(gm, ['Medic', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Medic').statusEffects.med_bot_count = 2;
+    hero(game, 0, 'Fighter').currentHP = 3;
+    gm.endTurn('p0');
+    const emergency = game.log.find(e => e.action === 'Emergency Heal');
+    assert.deepEqual(emergency.rows.map(r => [r.target.name, r.target.side, r.dice, r.sides]), [['Fighter', 0, [3, 3], [4, 4]]]);
+
+    // Healing Word: the hurt ally
+    game = startBattle(gm, ['Druid', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Fighter').currentHP = 5;
+    gm.endTurn('p0');
+    assert.deepEqual(last(game).rows.map(r => [r.target.name, r.target.side, r.dice]), [['Fighter', 0, [3]]]);
+  });
+});
+
+describe('turn clock', () => {
+  test('a turn lasts 40 s unless a test sets it', () => {
+    assert.equal(require('../gameServer').DEFAULT_TURN_TIME_MS, 40000);
+  });
+});

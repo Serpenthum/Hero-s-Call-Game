@@ -6,7 +6,10 @@ import { playDice } from './playDice';
 import { getAnimSpeed } from '../../battleAnimations';
 
 vi.mock('./playDice', () => ({ playDice: vi.fn() }));
-vi.mock('../../battleAnimations', () => ({ getAnimSpeed: vi.fn(() => 'normal') }));
+vi.mock('../../battleAnimations', () => ({
+  getAnimSpeed: vi.fn(() => 'normal'),
+  speedFactor: (s: string) => (s === 'fast' ? 0.6 : 1),
+}));
 
 const play = vi.mocked(playDice);
 const speed = vi.mocked(getAnimSpeed);
@@ -24,7 +27,7 @@ const entry = (id: number, rolls = true): LogEntry => ({
   }] : [],
 });
 
-const state = (log: LogEntry[], id = 'g1'): GatedState => ({ id, log, players: PLAYERS });
+const state = (log: LogEntry[], id = 'g1', extra: Partial<GatedState> = {}): GatedState => ({ id, log, players: PLAYERS, phase: 'battle', ...extra });
 
 // A playDice call the test finishes by hand
 function deferPlays() {
@@ -37,6 +40,8 @@ const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(
 
 let current: string | null;
 let gate: ReturnType<typeof createDiceGate>;
+// Most tests only care when a reply lands: one callback for its event and state
+const run = (gameState: GatedState | null | undefined, apply: () => unknown) => gate.run(gameState, { state: () => { apply(); } });
 beforeEach(() => {
   play.mockReset();
   play.mockResolvedValue(undefined);
@@ -45,7 +50,7 @@ beforeEach(() => {
   gate = createDiceGate({ currentGameId: () => current });
   // What this client has already seen: entry 1 (taken in with the dice Off)
   speed.mockReturnValueOnce('off');
-  gate.run(state([entry(1)]), () => {});
+  run(state([entry(1)]), () => {});
 });
 afterEach(() => {
   gate.clear();
@@ -56,7 +61,7 @@ describe('the dice gate', () => {
   it('Off: applies at once and plays nothing', () => {
     speed.mockReturnValue('off');
     const apply = vi.fn();
-    gate.run(state([entry(1), entry(2)]), apply);
+    run(state([entry(1), entry(2)]), apply);
     expect(apply).toHaveBeenCalledTimes(1);
     expect(play).not.toHaveBeenCalled();
     expect(gate.busy()).toBe(false);
@@ -64,9 +69,9 @@ describe('the dice gate', () => {
 
   it('nothing new that rolls: applies at once', () => {
     const apply = vi.fn();
-    gate.run(state([entry(1)]), apply); // already seen
-    gate.run(state([entry(1), entry(2, false)]), apply); // new, but no roll
-    gate.run(undefined, apply); // no game state at all
+    run(state([entry(1)]), apply); // already seen
+    run(state([entry(1), entry(2, false)]), apply); // new, but no roll
+    run(undefined, apply); // no game state at all
     expect(apply).toHaveBeenCalledTimes(3);
     expect(play).not.toHaveBeenCalled();
   });
@@ -74,7 +79,7 @@ describe('the dice gate', () => {
   it('new rolls: the dice play first, the state after, the board locked meanwhile', async () => {
     const finish = deferPlays();
     const apply = vi.fn();
-    gate.run(state([entry(1), entry(2)]), apply);
+    run(state([entry(1), entry(2)]), apply);
     await settle();
     expect(play).toHaveBeenCalledTimes(1);
     expect(play.mock.calls[0][1]).toBe('normal');
@@ -91,7 +96,7 @@ describe('the dice gate', () => {
 
   it('passes the Fast setting on', async () => {
     speed.mockReturnValue('fast');
-    gate.run(state([entry(1), entry(2)]), () => {});
+    run(state([entry(1), entry(2)]), () => {});
     await settle();
     expect(play.mock.calls[0][1]).toBe('fast');
   });
@@ -99,9 +104,9 @@ describe('the dice gate', () => {
   it('later messages wait their turn, in arrival order', async () => {
     const finish = deferPlays();
     const order: string[] = [];
-    gate.run(state([entry(1), entry(2)]), () => order.push('attack'));
-    gate.run(state([entry(1), entry(2), entry(3, false)]), () => order.push('turn-ended'));
-    gate.run(state([entry(1), entry(2), entry(3, false), entry(4)]), () => order.push('ability'));
+    run(state([entry(1), entry(2)]), () => order.push('attack'));
+    run(state([entry(1), entry(2), entry(3, false)]), () => order.push('turn-ended'));
+    run(state([entry(1), entry(2), entry(3, false), entry(4)]), () => order.push('ability'));
     await settle();
     expect(order).toEqual([]);
     finish[0]();
@@ -114,8 +119,8 @@ describe('the dice gate', () => {
   });
 
   it('each entry is rolled once, even when later states repeat it', async () => {
-    gate.run(state([entry(1), entry(2)]), () => {});
-    gate.run(state([entry(1), entry(2)]), () => {});
+    run(state([entry(1), entry(2)]), () => {});
+    run(state([entry(1), entry(2)]), () => {});
     await settle();
     expect(play).toHaveBeenCalledTimes(1);
   });
@@ -124,7 +129,7 @@ describe('the dice gate', () => {
     vi.useFakeTimers();
     play.mockImplementation(() => new Promise<void>(() => {}));
     const apply = vi.fn();
-    gate.run(state([entry(1), entry(2)]), apply);
+    run(state([entry(1), entry(2)]), apply);
     await vi.advanceTimersByTimeAsync(7000);
     expect(apply).not.toHaveBeenCalled(); // check + roll is about 7.5 s, plus the margin
     await vi.advanceTimersByTimeAsync(5000);
@@ -136,7 +141,7 @@ describe('the dice gate', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     play.mockRejectedValue(new Error('no canvas'));
     const apply = vi.fn();
-    gate.run(state([entry(1), entry(2)]), apply);
+    run(state([entry(1), entry(2)]), apply);
     await settle();
     expect(apply).toHaveBeenCalledTimes(1);
   });
@@ -144,8 +149,8 @@ describe('the dice gate', () => {
   it('flush: everything queued applies now, once, and the resync log counts as seen', async () => {
     const finish = deferPlays();
     const order: string[] = [];
-    gate.run(state([entry(1), entry(2)]), () => order.push('attack'));
-    gate.run(state([entry(1), entry(2), entry(3)]), () => order.push('ability'));
+    run(state([entry(1), entry(2)]), () => order.push('attack'));
+    run(state([entry(1), entry(2), entry(3)]), () => order.push('ability'));
     await settle();
     gate.flush(state([entry(1), entry(2), entry(3), entry(4)]));
     expect(order).toEqual(['attack', 'ability']);
@@ -156,7 +161,7 @@ describe('the dice gate', () => {
     expect(order).toEqual(['attack', 'ability']);
     // Entry 4 came with the resync: not rolled again
     const apply = vi.fn();
-    gate.run(state([entry(1), entry(2), entry(3), entry(4)]), apply);
+    run(state([entry(1), entry(2), entry(3), entry(4)]), apply);
     expect(apply).toHaveBeenCalledTimes(1);
     expect(play).toHaveBeenCalledTimes(1);
   });
@@ -164,8 +169,8 @@ describe('the dice gate', () => {
   it('left the battle while the dice played: what waited for that game is dropped', async () => {
     const finish = deferPlays();
     const order: string[] = [];
-    gate.run(state([entry(1), entry(2)]), () => order.push('attack'));
-    gate.run(state([entry(1), entry(2), entry(3, false)]), () => order.push('turn-ended'));
+    run(state([entry(1), entry(2)]), () => order.push('attack'));
+    run(state([entry(1), entry(2), entry(3, false)]), () => order.push('turn-ended'));
     await settle();
     current = null;
     finish[0]();
@@ -175,23 +180,23 @@ describe('the dice gate', () => {
   });
 
   it('a new game or a log that started over: its entries are all new', async () => {
-    gate.run(state([entry(1)], 'g2'), () => {});
+    run(state([entry(1)], 'g2'), () => {});
     await settle();
     expect(play).toHaveBeenCalledTimes(1);
-    gate.run(state([entry(5)], 'g2'), () => {});
+    run(state([entry(5)], 'g2'), () => {});
     await settle();
-    gate.run(state([entry(1)], 'g2'), () => {}); // ids went down: a new battle
+    run(state([entry(1)], 'g2'), () => {}); // ids went down: a new battle
     await settle();
     expect(play).toHaveBeenCalledTimes(3);
     const apply = vi.fn();
-    gate.run(state([], 'g2'), apply); // an empty log: start over, nothing to roll
+    run(state([], 'g2'), apply); // an empty log: start over, nothing to roll
     expect(apply).toHaveBeenCalledTimes(1);
   });
 
   it('a hidden tab gets no dice', () => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
     const apply = vi.fn();
-    gate.run(state([entry(1), entry(2)]), apply);
+    run(state([entry(1), entry(2)]), apply);
     expect(apply).toHaveBeenCalledTimes(1);
     expect(play).not.toHaveBeenCalled();
     delete (document as { hidden?: boolean }).hidden; // back to the prototype's getter
@@ -200,12 +205,103 @@ describe('the dice gate', () => {
   it('clear: drops what waits without applying it', async () => {
     const finish = deferPlays();
     const apply = vi.fn();
-    gate.run(state([entry(1), entry(2)]), apply);
+    run(state([entry(1), entry(2)]), apply);
     await settle();
     gate.clear();
     finish[0]();
     await settle();
     expect(apply).not.toHaveBeenCalled();
+    expect(gate.busy()).toBe(false);
+  });
+});
+
+describe('the end of the battle', () => {
+  // The reply with the final blow: its game state has a winner
+  const won = (log: LogEntry[]) => state(log, 'g1', { phase: 'ended', winner: 'me' });
+
+  it('the final blow plays on a board that has not ended, then the finished game follows', async () => {
+    vi.useFakeTimers();
+    speed.mockReturnValue('off');
+    const shown: Array<GatedState | null> = [];
+    const event = vi.fn();
+    gate.run(won([entry(1), entry(2, false)]), { event, state: s => shown.push(s) });
+    expect(event).toHaveBeenCalledTimes(1);
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({ phase: 'battle', winner: null });
+    expect(document.body.classList.contains('battle-dice-busy')).toBe(true);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(shown).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(200); // Off: about 0.6 s at 0 HP
+    expect(shown).toHaveLength(2);
+    expect(shown[1]).toMatchObject({ phase: 'ended', winner: 'me' });
+    expect(event).toHaveBeenCalledTimes(1);
+    expect(gate.busy()).toBe(false);
+    expect(document.body.classList.contains('battle-dice-busy')).toBe(false);
+  });
+
+  it('after the dice, held about 1.5 s at normal speed and 0.9 s on Fast', async () => {
+    vi.useFakeTimers();
+    const order: string[] = [];
+    gate.run(won([entry(1), entry(2)]), { event: () => order.push('event'), state: s => order.push(s.phase as string) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['event', 'battle']);
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(order).toEqual(['event', 'battle']);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(order).toEqual(['event', 'battle', 'ended']);
+
+    speed.mockReturnValue('fast');
+    gate.clear();
+    speed.mockReturnValueOnce('off'); // entry 1 seen again, without dice
+    run(state([entry(1)]), () => {});
+    const shown: string[] = [];
+    gate.run(won([entry(1), entry(2, false)]), { state: s => shown.push(s.phase as string) });
+    await vi.advanceTimersByTimeAsync(850);
+    expect(shown).toEqual(['battle']);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(shown).toEqual(['battle', 'ended']);
+  });
+
+  it('later messages wait behind the hold', async () => {
+    vi.useFakeTimers();
+    speed.mockReturnValue('off');
+    const order: string[] = [];
+    gate.run(won([entry(1), entry(2, false)]), { state: s => order.push(`end:${s.phase}`) });
+    run(won([entry(1), entry(2, false)]), () => order.push('after'));
+    expect(order).toEqual(['end:battle']);
+    await vi.advanceTimersByTimeAsync(700);
+    expect(order).toEqual(['end:battle', 'end:ended', 'after']);
+  });
+
+  it('a surrender during the hold shows the finished game at once, without replaying the event', () => {
+    speed.mockReturnValue('off');
+    const shown: string[] = [];
+    const event = vi.fn();
+    gate.run(won([entry(1), entry(2, false)]), { event, state: s => shown.push(s.phase as string) });
+    gate.flush(won([entry(1), entry(2, false)]));
+    expect(shown).toEqual(['battle', 'ended']);
+    expect(event).toHaveBeenCalledTimes(1);
+    expect(gate.busy()).toBe(false);
+  });
+
+  it('a game seen finished, or first seen finished, just shows', () => {
+    speed.mockReturnValue('off');
+    const shown: string[] = [];
+    gate.flush(won([entry(1)])); // the surrender's own state
+    gate.run(won([entry(1)]), { state: s => shown.push(s.phase as string) }); // a resend afterwards
+    gate.run(state([], 'g9', { phase: 'ended', winner: 'them' }), { state: s => shown.push(s.phase as string) });
+    expect(shown).toEqual(['ended', 'ended']);
+  });
+
+  it('left the battle during the hold: the finished state is not put back', async () => {
+    vi.useFakeTimers();
+    speed.mockReturnValue('off');
+    const shown: string[] = [];
+    gate.run(won([entry(1), entry(2, false)]), { state: s => shown.push(s.phase as string) });
+    current = null;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(shown).toEqual(['battle']);
     expect(gate.busy()).toBe(false);
   });
 });
