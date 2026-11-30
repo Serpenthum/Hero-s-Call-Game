@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { socketService } from '../socketService';
-import CloseButton from './CloseButton';
+import GameWindow from './ui/GameWindow';
 import '../styles/SettingsModal.css';
-import '../styles/RulesModal.css';
 import {
   AnimSpeed,
   getAnimSpeed,
@@ -102,153 +101,104 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
     socketService.setAutoEndTurn(!autoEnd);
   };
 
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="rules-modal settings-modal" onClick={e => e.stopPropagation()}>
-        <div className="rules-modal-header">
-          <h3>Settings</h3>
-          <CloseButton onClick={onClose} />
-        </div>
+  // How far along its track a slider is filled, for the CSS that draws the track
+  const fill = (percent: number) => ({ '--sett-fill': `${percent}%` }) as React.CSSProperties;
 
-        <div className="settings-content">
-          <div className="settings-row">
-            <div className="settings-label">
-              <span>Connection</span>
-              <small>{pingHint}</small>
-            </div>
-            <span className={`settings-ping ${pingLevel}`}>
-              {ping === undefined ? '...' : ping === null ? 'No signal' : `${ping} ms`}
-            </span>
-          </div>
-          <div className="settings-row">
-            <div className="settings-label">
-              <span>Battle animations</span>
-              <small>Speed of attack and ability effects</small>
-            </div>
-            <div className="settings-segmented" role="group" aria-label="Animation speed">
-              {SPEED_OPTIONS.map(option => (
-                <button
-                  key={option.value}
-                  className={speed === option.value ? 'active' : ''}
-                  onClick={() => changeSpeed(option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="settings-row">
-            <div className="settings-label">
-              <span>Show holographic effects</span>
-              <small>Rainbow shine on holographic cards</small>
-            </div>
-            <button
-              className={`settings-switch${holoOn ? ' on' : ''}`}
-              role="switch"
-              aria-checked={holoOn}
-              aria-label="Show holographic effects"
-              onClick={toggleHolo}
-            >
-              <span className="settings-switch-knob" />
-            </button>
-          </div>
-
-          <div className="settings-row">
-            <div className="settings-label">
-              <span>Auto end turn</span>
-              <small>End your turn when no attack, ability or special is left</small>
-            </div>
-            <button
-              className={`settings-switch${autoEnd ? ' on' : ''}`}
-              role="switch"
-              aria-checked={autoEnd}
-              aria-label="Auto end turn"
-              onClick={toggleAutoEnd}
-            >
-              <span className="settings-switch-knob" />
-            </button>
-          </div>
-
-          <div className="settings-row">
-            <div className="settings-label">
-              <span>Sound effects</span>
-              <small>Battle and menu sounds</small>
-            </div>
-            <button
-              className={`settings-switch${sfxOn ? ' on' : ''}`}
-              role="switch"
-              aria-checked={sfxOn}
-              aria-label="Sound effects"
-              onClick={toggleSfx}
-            >
-              <span className="settings-switch-knob" />
-            </button>
-          </div>
-
-          <div className={`settings-row${sfxOn ? '' : ' disabled'}`}>
-            <div className="settings-label">
-              <span>Effects volume</span>
-              <small>{volume}%</small>
-            </div>
-            <input
-              className="settings-slider"
-              type="range"
-              min={0}
-              max={100}
-              step={1}
-              value={volume}
-              disabled={!sfxOn}
-              aria-label="Sound effects volume"
-              onChange={e => changeVolume(Number(e.target.value))}
-              onPointerUp={() => sfx.hit(false)}
-              onKeyUp={() => sfx.hit(false)}
-              style={{ background: `linear-gradient(90deg, var(--verdigris) ${volume}%, color-mix(in srgb, var(--bone) 15%, transparent) ${volume}%)` }}
-            />
-          </div>
-
-          <div className="settings-row">
-            <div className="settings-label">
-              <span>Music</span>
-              <small>Background music in menus and battles</small>
-            </div>
-            <button
-              className={`settings-switch${musicOn ? ' on' : ''}`}
-              role="switch"
-              aria-checked={musicOn}
-              aria-label="Music"
-              onClick={toggleMusic}
-            >
-              <span className="settings-switch-knob" />
-            </button>
-          </div>
-
-          <div className={`settings-row${musicOn ? '' : ' disabled'}`}>
-            <div className="settings-label">
-              <span>Music volume</span>
-              <small>{musicVolume}%</small>
-            </div>
-            <input
-              className="settings-slider"
-              type="range"
-              min={0}
-              max={100}
-              step={1}
-              value={musicVolume}
-              disabled={!musicOn}
-              aria-label="Music volume"
-              onChange={e => changeMusicVolume(Number(e.target.value))}
-              style={{ background: `linear-gradient(90deg, var(--verdigris) ${musicVolume}%, color-mix(in srgb, var(--bone) 15%, transparent) ${musicVolume}%)` }}
-            />
-          </div>
-
-          <div className="settings-credits">
-            <h4>Credits</h4>
-            <p>{CREDITS_TEXT}</p>
-          </div>
-        </div>
+  const row = (title: string, line: string, control: React.ReactNode) => (
+    <div className="sett-row">
+      <div className="sett-text">
+        <b>{title}</b>
+        <small>{line}</small>
       </div>
+      {control}
     </div>
+  );
+
+  const onOff = (label: string, on: boolean, toggle: () => void) => (
+    <button
+      type="button"
+      className={`sett-switch${on ? ' on' : ''}`}
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={toggle}
+    />
+  );
+
+  return (
+    <GameWindow title="Settings" onClose={onClose} className="settings-window">
+      <div className="sett">
+        <div className="sett-groups">
+          <section className="sett-group">
+            <h3 className="sett-lab">Battle</h3>
+            {row('Battle animations', 'Speed of attacks and abilities', (
+              <div className="sett-seg" role="group" aria-label="Animation speed">
+                {SPEED_OPTIONS.map(option => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={speed === option.value ? 'on' : ''}
+                    aria-pressed={speed === option.value}
+                    onClick={() => changeSpeed(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            ))}
+            {row('Auto end turn', 'Ends your turn when nothing is left to do', onOff('Auto end turn', autoEnd, toggleAutoEnd))}
+            {row('Holographic shine', 'Rainbow shine on holographic cards', onOff('Holographic shine', holoOn, toggleHolo))}
+          </section>
+
+          <section className="sett-group">
+            <h3 className="sett-lab">Sound</h3>
+            {row('Sound effects', 'Battle and menu sounds', (
+              <div className="sett-vol">
+                <input
+                  className="sett-slider"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={volume}
+                  disabled={!sfxOn}
+                  aria-label="Sound effects volume"
+                  onChange={e => changeVolume(Number(e.target.value))}
+                  onPointerUp={() => sfx.hit(false)}
+                  onKeyUp={() => sfx.hit(false)}
+                  style={fill(volume)}
+                />
+                {onOff('Sound effects', sfxOn, toggleSfx)}
+              </div>
+            ))}
+            {row('Music', 'In menus and battles', (
+              <div className="sett-vol">
+                <input
+                  className="sett-slider"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={musicVolume}
+                  disabled={!musicOn}
+                  aria-label="Music volume"
+                  onChange={e => changeMusicVolume(Number(e.target.value))}
+                  style={fill(musicVolume)}
+                />
+                {onOff('Music', musicOn, toggleMusic)}
+              </div>
+            ))}
+            {row('Connection', pingHint, (
+              <span className={`sett-ping ${pingLevel}`.trim()}>
+                {ping === undefined ? '...' : ping === null ? 'No signal' : `${ping} ms`}
+              </span>
+            ))}
+          </section>
+        </div>
+
+        <p className="sett-cred"><b>Credits</b>{CREDITS_TEXT}</p>
+      </div>
+    </GameWindow>
   );
 };
 

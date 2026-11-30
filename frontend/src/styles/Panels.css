@@ -16,7 +16,7 @@
 }
 
 /* The frame: walnut, brass hairline, inset frame */
-.shop-container, .profile-modal, .friends-overlay, .message-chat-window, .settings-modal, .rules-modal,
+.shop-container, .profile-modal, .friends-overlay, .message-chat-window, .rules-modal,
 .requirement-modal-container, .quest-reward-modal {
   background: var(--walnut);
   border: 1px solid var(--brass-dim);
