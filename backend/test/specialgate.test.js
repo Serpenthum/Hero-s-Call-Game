@@ -48,7 +48,13 @@ function stripComments(src) {
 function bodyRange(src, header) {
   const at = src.indexOf(header);
   if (at < 0) return null;
-  const open = src.indexOf('{', at);
+  // Skip the parameter list first: a default like `{ includeLost = false } = {}` has braces of its own
+  let open = -1;
+  for (let i = at + header.length, parens = 1; i < src.length; i++) {
+    if (src[i] === '(') parens++;
+    else if (src[i] === ')' && --parens === 0) { open = src.indexOf('{', i); break; }
+  }
+  if (open < 0) return null;
   let depth = 0;
   for (let i = open; i < src.length; i++) {
     if (src[i] === '{') depth++;
