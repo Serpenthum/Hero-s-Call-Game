@@ -156,6 +156,8 @@ test('a silenced hero with a fallen focus is told it is silenced', () => {
 test('a stunned hero is refused its ability', () => {
   const game = battle('Barbarian');
   hero(game, 0, 'Barbarian').statusEffects.stun = { active: true, duration: 1 };
+  // Focus comes first on every turn, so the stun is what refuses the ability
+  select(gm, 'p0', 'Warlock');
   assert.deepEqual(pick(gm.useAbility('p0', 0, 'Warlock')),
     { success: false, error: 'This hero is stunned and cannot use abilities' });
 });
