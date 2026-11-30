@@ -301,6 +301,7 @@ function build(game, kind, before, result, meta) {
   let main = null;
   const pieces = []; // named things the engine says also happened: { caster, special, target, damage, healing, raw }
   let sharedHeal = null; // one heal roll every healed hero got (Peace Treaty)
+  const healDice = {}; // hero name -> { rolls, sides }: the dice an ability healed it with
   const addPieces = (list, when) => (list || []).forEach(p => { if (p && typeof p === 'object') pieces.push({ raw: p, when }); });
 
   if (kind === 'attack') {
@@ -326,7 +327,6 @@ function build(game, kind, before, result, meta) {
     const damageDice = {};
     results.forEach(r => { if (r.type === 'damage' && r.target && r.damageRoll) damageDice[r.target] = { roll: r.damageRoll, sides: r.damageSides }; });
     // The healing dice each hero was healed with (two heals on one hero: all their dice)
-    const healDice = {};
     results.forEach(r => {
       if (r.type !== 'heal' || !r.target || !(r.healing > 0)) return;
       const rolled = diceOf(r.healRoll, r.healSides);
@@ -649,6 +649,15 @@ function build(game, kind, before, result, meta) {
         main.rows.forEach(row => { if (row.outcome === 'miss' && row.roll && row.roll.vs !== null && row.roll.total >= row.roll.vs) row.outcome = 'deflected'; });
       }
     });
+    // A heal the ability rolled on this hero (Divine Smite's ally, a self heal), or Peace Treaty's one roll
+    const healRolledOn = (k, taken) => {
+      if (taken <= 0) return null;
+      const own = healDice[A[k].name];
+      if (!own) return sharedHeal;
+      delete healDice[A[k].name];
+      return { dice: own.rolls, sides: own.sides };
+    };
+    const withDice = (row, rolled) => { if (rolled) { row.dice = rolled.dice; row.sides = rolled.sides; } return row; };
     ledger.open().forEach(k => {
       const taken = ledger.takeAll(k);
       const already = main.rows.some(row => row.target.side === A[k].side && row.target.slot === A[k].slot && row.amount);
@@ -657,11 +666,11 @@ function build(game, kind, before, result, meta) {
         // The action cost or fed the hero that used it (recoil, lifesteal, Soul Harvest)
         const full = taken > 0 && A[k].hp >= A[k].maxHp && main.rows.some(r => A[key(r.target.side, r.target.slot)].hp <= 0);
         const row = makeRow(k, { outcome: taken > 0 ? 'heal' : 'hit', amount: taken, chips: [{ text: taken > 0 ? (full ? 'healed to full' : 'self heal') : 'recoil', tone: taken > 0 ? 'good' : 'bad' }] });
+        withDice(row, healRolledOn(k, taken));
         attachChips(row, k);
         main.rows.push(row);
       } else {
-        const row = makeRow(k, { outcome: taken > 0 ? 'heal' : 'hit', amount: taken });
-        if (taken > 0 && sharedHeal) { row.dice = sharedHeal.dice; row.sides = sharedHeal.sides; }
+        const row = withDice(makeRow(k, { outcome: taken > 0 ? 'heal' : 'hit', amount: taken }), healRolledOn(k, taken));
         attachChips(row, k);
         main.rows.push(row);
       }
