@@ -20,7 +20,7 @@ import FriendsIcon from './components/FriendsIcon';
 import MessageIcon from './components/MessageIcon';
 import config from './config';
 import { saveSession, restoreSession, clearSession } from './authSession';
-import { battleEventBus, hackOnlyEvent } from './battleAnimations';
+import { battleEventBus, hackOnlyEvent, type BattleEvent } from './battleAnimations';
 import { installAudioUnlock, loadSoundGroup, onAudioUnlocked, playRewardSounds, playSound, setMusicMode, soundForSpecial, startBattleSound } from './sound';
 import { watchedPlayerLeft, spectatorReactionToLeaver } from './spectating';
 import { countdownFrom, deadlinesFromState, staleGameAfterLogin, DisconnectCountdown } from './reconnect';
@@ -31,6 +31,8 @@ import SidebarBattleInfo from './components/SidebarBattleInfo';
 import BattleLog from './components/BattleLog';
 import { mergeLog, tutorialEntry } from './battle/log';
 import { createDiceGate } from './battle/dice/gate';
+import { bindDiceGate } from './battle/dice/press';
+import { resetFlights, whenAllLanded } from './battle/hpImpact';
 import type { LogEntry } from './battle/log';
 import LobbyTutorial from './components/tutorial/LobbyTutorial';
 import './App.css';
@@ -278,7 +280,20 @@ function App() {
   const gameStateRef = useRef<GameState | null>(null);
   gameStateRef.current = state.gameState;
   // Battle replies with new rolls wait for their dice before they reach the board (battle/dice/gate.ts)
-  const [diceGate] = useState(() => createDiceGate({ currentGameId: () => gameStateRef.current?.id }));
+  // Keep-up (an action reply rushing the dice before it) never happens in the tutorial; the player's own presses still rush
+  const [diceGate] = useState(() => createDiceGate({
+    currentGameId: () => gameStateRef.current?.id,
+    keepUp: () => gameStateRef.current?.mode !== 'tutorial',
+  }));
+  // A press on Attack, an ability or End turn while dice play is kept and carried out after them (battle/dice/press.ts)
+  useEffect(() => { bindDiceGate(diceGate); return () => bindDiceGate(null); }, [diceGate]);
+  // Hero keys are reused from battle to battle: a number still flying never lands on the next battle's card
+  const battleGameId = state.gameState?.id;
+  const battleOver = !!state.gameState?.winner || state.gameState?.phase === 'ended';
+  useEffect(() => { resetFlights(); }, [battleGameId, battleOver]);
+  // The tutorial bot waits ('anim' hold) until this tutorial action's dice and numbers have played. The server keeps
+  // one shared hold, so only the latest action reply may release it: an earlier reply still waiting sends nothing.
+  const tutorialAnimSeqRef = useRef(0);
   // Our player id, for the same listeners. join-result also sets it directly, since game-start can
   // follow before React has rendered the new state.
   const playerIdRef = useRef<string | null>(null);
@@ -764,11 +779,32 @@ function App() {
     // Each goes through the dice gate: its dice (if any) play first, then the event and the state, in arrival order.
     // The state is the one the gate hands over: for the final blow, first the board before the battle is called.
     const showState = (gameState: GameState | undefined) => setState(prev => ({ ...prev, gameState: gameState || prev.gameState }));
+    // A reply whose dice were rushed plays its numbers at the Fast pace and skips the input shield
+    const paced = (battleEvent: BattleEvent | undefined, pace: { rushed: boolean }) =>
+      (battleEvent && pace.rushed ? { ...battleEvent, pace: 'rushed' as const } : battleEvent);
+    // Tutorial: once this action reply is on the board and its numbers have landed, release the bot's 'anim' hold.
+    // Called right after diceGate.run; idle() resolves at once when the reply went straight through (Off, hidden tab).
+    const releaseTutorialAnim = (data: { success?: boolean; gameState?: GameState }) => {
+      const gameId = data.gameState?.id;
+      if (!data.success || !gameId || (data.gameState?.mode ?? gameStateRef.current?.mode) !== 'tutorial') return;
+      const seq = ++tutorialAnimSeqRef.current;
+      diceGate.idle()
+        .then(() => whenAllLanded(4000))
+        .then(() => {
+          // A later action reply came meanwhile (it sends its own), or the tutorial is gone
+          if (seq !== tutorialAnimSeqRef.current || gameStateRef.current?.id !== gameId) return;
+          socketService.tutorialContinue('anim');
+        });
+    };
 
-    socket.on('attack-result', (data) => diceGate.run(data.gameState, {
-      event: () => battleEventBus.emit(data.battleEvent),
-      state: showState,
-    }));
+    socket.on('attack-result', (data) => {
+      diceGate.run(data.gameState, {
+        event: pace => battleEventBus.emit(paced(data.battleEvent, pace)),
+        state: showState,
+        action: true,
+      });
+      releaseTutorialAnim(data as any);
+    });
 
     socket.on('special-activated', (data) => diceGate.run(data.gameState, {
       event: () => {
@@ -783,29 +819,33 @@ function App() {
 
     // Hack: Return control worked. Like an ability reply: the event (the return) and the new state
     socket.on('control-returned', (data) => diceGate.run(data.gameState, {
-      event: () => battleEventBus.emit(data.battleEvent),
+      event: pace => battleEventBus.emit(paced(data.battleEvent, pace)),
       state: showState,
     }));
 
-    socket.on('ability-result', (data) => diceGate.run(data.gameState, {
-      event: () => battleEventBus.emit(data.battleEvent),
-      state: gameState => setState(prev => {
-        // Timekeeper's Chrono Shift first asks which of the ally's abilities to trigger
-        const selection = (data.results || []).find((result: any) => result.type === 'ability_selection_required');
-        if (selection) {
-          return {
-            ...prev,
-            timekeeperAbilitySelection: {
-              ally: selection.ally,
-              target: selection.timekeeperTarget,
-              availableAbilities: selection.availableAbilities
-            },
-            gameState: gameState || prev.gameState
-          };
-        }
-        return { ...prev, gameState: gameState || prev.gameState };
-      }),
-    }));
+    socket.on('ability-result', (data) => {
+      diceGate.run(data.gameState, {
+        event: pace => battleEventBus.emit(paced(data.battleEvent, pace)),
+        action: true,
+        state: gameState => setState(prev => {
+          // Timekeeper's Chrono Shift first asks which of the ally's abilities to trigger
+          const selection = (data.results || []).find((result: any) => result.type === 'ability_selection_required');
+          if (selection) {
+            return {
+              ...prev,
+              timekeeperAbilitySelection: {
+                ally: selection.ally,
+                target: selection.timekeeperTarget,
+                availableAbilities: selection.availableAbilities
+              },
+              gameState: gameState || prev.gameState
+            };
+          }
+          return { ...prev, gameState: gameState || prev.gameState };
+        }),
+      });
+      releaseTutorialAnim(data);
+    });
 
     socket.on('target-selected', (data) => {
       console.log('🎯 Target selected response from server:', data);
@@ -813,7 +853,7 @@ function App() {
     });
 
     socket.on('turn-ended', (data) => diceGate.run(data.gameState, {
-      event: () => battleEventBus.emit(data.battleEvent),
+      event: pace => battleEventBus.emit(paced(data.battleEvent, pace)),
       state: gameState => setState(prev => {
         // Award Victory Points if player won the game
         let newVictoryPoints = prev.victoryPoints;
