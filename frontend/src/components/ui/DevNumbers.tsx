@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import BattlePhase from '../BattlePhase';
 import { battleEventBus, getAnimSpeed, setAnimSpeed, type AnimSpeed, type BattleEvent, type CastType } from '../../battleAnimations';
 import { createDiceGate } from '../../battle/dice/gate';
-import { bindDiceGate, rememberPress } from '../../battle/dice/press';
+import { bindDiceGate, boundDiceGate, rememberPress } from '../../battle/dice/press';
 import { whenAllLanded } from '../../battle/hpImpact';
 import type { LogEntry, LogHero, LogOutcome, LogRoll, LogRow } from '../../battle/log';
 import type { GameState, Hero, Player } from '../../types';
@@ -177,15 +177,18 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
     return () => setAnimSpeed(before);
   }, [speedParam]);
 
-  // As App: the gate is bound for presses; leaving clears it (numbers in the air snap) and unbinds it
+  // As App: the gate is bound for presses; leaving clears it (numbers in the air snap) and binds back the gate
+  // that was bound before (App's), so the app's presses keep working without a reload
   useEffect(() => {
+    const before = boundDiceGate();
     bindDiceGate(gate);
     setBody('numbersPhase', 'loading');
     return () => {
       run.current.gen++;
       run.current.timers.forEach(id => window.clearTimeout(id));
       gate.clear();
-      bindDiceGate(null);
+      bindDiceGate(before === gate ? null : before);
+      delete (window as unknown as { __numbers?: NumbersApi }).__numbers;
       ['numbersPhase', 'numbersEventAt', 'numbersFrozen', 'numbersRushAt'].forEach(name => setBody(name, null));
     };
   }, [gate]);

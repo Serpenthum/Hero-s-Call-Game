@@ -1101,6 +1101,9 @@ async function handleTutorialCompletion(result) {
   const t = game && game.tutorial;
   if (!t || t.completed || !result.gameState || !result.gameState.winner) return;
   t.completed = true;
+  // The game is over: no 'anim' hold timer may wake the bot again
+  clearTimeout(t.animTimer);
+  t.animTimer = null;
 
   // Fake numbers for the no-account test run so the reward screen can be previewed
   let rewards = { xpGained: 25, newXP: 0, newLevel: 2, levelsGained: 1, oldVP: 0, newVP: TUTORIAL_REWARD_COINS };

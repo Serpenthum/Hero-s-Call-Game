@@ -213,7 +213,8 @@ async function playAmount(key: string, o: Overlay, amount: AmountSpec, from: Thr
   await wait(380 * f);
   const centre = o.stage.restCentre();
   const box = o.canvas.getBoundingClientRect();
-  if (centre && box.width > 0) noteNumberStart(key, box.left + centre[0] * box.width, box.top + centre[1] * box.height);
+  // An abandoned sequence (stopped, its card gone) leaves no start point behind
+  if (centre && box.width > 0 && o.root.isConnected) noteNumberStart(key, box.left + centre[0] * box.width, box.top + centre[1] * box.height);
   o.stage.leaveAll();
 }
 

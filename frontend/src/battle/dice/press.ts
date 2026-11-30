@@ -36,6 +36,11 @@ export function bindDiceGate(next: DiceGate | null): void {
   if (gate) unsubscribe = gate.onIdle(notifyIdle);
 }
 
+// The gate bound now (null with none), so a screen that binds its own can put it back
+export function boundDiceGate(): DiceGate | null {
+  return gate;
+}
+
 // Dice play, or replies wait behind them
 export function diceBusy(): boolean {
   return !!gate && gate.busy();

@@ -82,6 +82,8 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   const numbersGen = useRef(0);
   // Fallen cards held in their fall until the card's own defeated look takes over; each entry lets go at once.
   const falls = useRef(new Set<() => void>());
+  // The same holds by card key, so a later healing landing on that card (a revive) lets its fall go.
+  const fallsByKey = useRef(new Map<string, () => void>());
   const particles = useRef<Particle[]>([]);
   const rafRef = useRef<number | null>(null);
   const lastTime = useRef(0);
@@ -162,6 +164,14 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     return nodes;
   };
 
+  // A card that may have been replaced since it was found (a hacked hero returning remounts in its own row):
+  // the element if still on the page, otherwise the card now under the same key, otherwise null.
+  const liveCard = (el: HTMLElement | null | undefined, key: string): HTMLElement | null => {
+    if (el && el.isConnected) return el;
+    const esc = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(key) : key.replace(/"/g, '\\"');
+    return document.querySelector<HTMLElement>(`[data-anim-key="${esc}"]`);
+  };
+
   const center = (el: HTMLElement) => {
     const r = el.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top };
@@ -232,7 +242,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   // The defeated hero's fall: plays when its number lands on the health. The card stays down (fill) until
   // HeroCard's defeated look arrives at the end of the health count, then eases into it; without the hold the
   // card would stand back up for a moment in between.
-  const fall = (el: HTMLElement, f: number) => {
+  const fall = (el: HTMLElement, key: string, f: number) => {
     // Down, grey and a little faint: the card's own defeated look brings the dark, so the two never stack up black
     const down = { opacity: 0.7, transform: 'scale(0.9) rotate(-2deg)', filter: 'grayscale(1) brightness(0.9)' };
     const held = el.animate(
@@ -250,6 +260,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       over = true;
       observer?.disconnect();
       falls.current.delete(drop);
+      if (fallsByKey.current.get(key) === drop) fallsByKey.current.delete(key);
       // The settle starts before the hold is cancelled, so no frame shows the card standing
       if (settle) {
         el.animate(
@@ -266,6 +277,8 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       observer.observe(el, { attributes: true, attributeFilter: ['class'] });
     }
     falls.current.add(drop);
+    fallsByKey.current.get(key)?.();
+    fallsByKey.current.set(key, drop);
     later(() => { isDown = true; check(); }, FALL_MS * f);
     later(drop, FALL_HOLD_MAX_MS);
   };
@@ -289,13 +302,15 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   // into the card's health gem and hits it; onLand runs when it arrives (hang + 300 ms, times f). With it: a
   // colour wash over the picture, a gold ring on a critical, and a spark on the gem (HeroCard bumps the gem and
   // counts). Everything lives in the fixed layer, so the card's clip and shake do not move it and it never takes
-  // input. `small`: an unrolled tick other than poison (0.32).
+  // input. `small`: an unrolled tick other than poison (0.32). The card is looked up again by its key at the
+  // flight's start and at landing if it was replaced; onLand gets the card then, or null when none is left (the
+  // number then lands without flying).
   const flyNumber = (
     card: HTMLElement, key: string, amount: number, kind: ImpactKind, f: number, side: -1 | 0 | 1,
-    onLand: () => void, small = false
+    onLand: (card: HTMLElement | null) => void, small = false
   ) => {
     const layer = numbersRef.current;
-    if (!layer) { onLand(); return; }
+    if (!layer) { onLand(card); return; }
     const gen = numbersGen.current;
     const crit = kind === 'crit';
     const cw = card.getBoundingClientRect().width;
@@ -358,10 +373,18 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       { duration: hang * f, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }
     );
     // The flight: the health gem's position is read when it starts
+    let lost = false;
     later(() => {
       if (gen !== numbersGen.current) return;
-      const gem = card.querySelector<HTMLElement>('.card-gem-hp');
-      const end = center(gem || card);
+      const now = liveCard(card, key);
+      if (!now) {
+        lost = true;
+        num.remove();
+        onLand(null);
+        return;
+      }
+      const gem = now.querySelector<HTMLElement>('.card-gem-hp');
+      const end = center(gem || now);
       num.animate(
         [
           { transform: hangAt, opacity: 1, offset: 0 },
@@ -372,10 +395,11 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       );
     }, hang * f);
     later(() => {
-      if (gen !== numbersGen.current) return;
+      if (gen !== numbersGen.current || lost) return;
       num.remove();
+      const now = liveCard(card, key);
       // The hit on the health: a spark of the number's colour over the gem, and the gem's bump at this speed
-      const gem = card.querySelector<HTMLElement>('.card-gem-hp');
+      const gem = now?.querySelector<HTMLElement>('.card-gem-hp');
       if (gem) {
         const g = gem.getBoundingClientRect();
         const d = g.width * 2.6;
@@ -386,7 +410,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
         );
         gem.style.setProperty('--hp-bump-ms', `${BUMP_MS * speedFactor(getAnimSpeed())}ms`);
       }
-      onLand();
+      onLand(now);
     }, numberLandMs(kind) * f);
   };
 
@@ -500,10 +524,16 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
 
       let anyDamage = false;
       ev.targets.forEach((t, i) => {
-        const el = nodes.get(t.key);
-        if (!el) return;
-        const { x, y } = center(el);
         const flightId = flights[i];
+        const el = liveCard(nodes.get(t.key), t.key);
+        if (!el) {
+          // The card left the page before its impact: its number lands without flying
+          if (flightId !== null && gen === numbersGen.current) {
+            landFlight(t.key, flightId, t.hpAfter, t.poisoned ? 'poison' : t.delta > 0 ? 'heal' : ev.crit ? 'crit' : 'hit');
+          }
+          return;
+        }
+        const { x, y } = center(el);
 
         if (t.delta < 0 && t.poisoned) {
           anyDamage = true;
@@ -526,13 +556,15 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
           const already = flying.current.get(t.key) ?? 0;
           const side = already === 0 ? 0 : already % 2 === 1 ? 1 : -1;
           flying.current.set(t.key, already + 1);
-          flyNumber(el, t.key, Math.abs(t.delta), kind, numberF, side, () => {
+          flyNumber(el, t.key, Math.abs(t.delta), kind, numberF, side, landed => {
             const left = (flying.current.get(t.key) ?? 1) - 1;
             if (left > 0) flying.current.set(t.key, left); else flying.current.delete(t.key);
             landFlight(t.key, flightId, t.hpAfter, kind);
-            // The hero falls when its number lands. The death sound plays from the battle sound listener
-            // (sound/battleSound.ts), so it sounds with animations off.
-            if (t.died) fall(el, f);
+            // A healing landing (a revive) lets an earlier fall on this card go
+            if (kind === 'heal') fallsByKey.current.get(t.key)?.();
+            // The hero falls when its number lands, only if it ends defeated (not revived in the same event). The
+            // death sound plays from the battle sound listener (sound/battleSound.ts), so it sounds with animations off.
+            if (landed && t.died && t.hpAfter <= 0 && !t.revived) fall(landed, t.key, f);
           }, ev.kind === 'tick');
         }
 

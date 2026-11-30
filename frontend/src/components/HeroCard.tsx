@@ -81,12 +81,13 @@ const REVIVE_HOLD_MS = 500;
 const REVIVE_STEP_MS = 50;
 const REVIVE_CALM_MS = 1000;
 
-/** Step time and points per step for a count over `gap` points: clamp(600 / gap, 25, 90) ms, one point per step;
- *  past 24 points a step moves more than one point so the count stays within 0.6 s. */
+/** Step time and points per step for a count over `gap` points: one point per step up to 24 points, more past
+ *  that; the step time is clamp(600 / steps, 25, 90) ms, so every count ends within about 0.6 s. */
 function hpCountPlan(gap: number): { stepMs: number; points: number } {
   const g = Math.max(1, Math.abs(gap));
-  const stepMs = Math.max(HP_STEP_MIN_MS, Math.min(HP_STEP_MAX_MS, HP_COUNT_TOTAL_MS / g));
   const points = Math.max(1, Math.ceil(g / Math.floor(HP_COUNT_TOTAL_MS / HP_STEP_MIN_MS)));
+  const steps = Math.ceil(g / points);
+  const stepMs = Math.max(HP_STEP_MIN_MS, Math.min(HP_STEP_MAX_MS, HP_COUNT_TOTAL_MS / steps));
   return { stepMs, points };
 }
 

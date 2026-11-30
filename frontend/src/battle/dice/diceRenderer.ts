@@ -239,11 +239,14 @@ export class DiceStage {
     return this.dice.reduce((ms, d) => Math.max(ms, d.t0 + d.dur - now), 0);
   }
 
-  // Where the dice rest: the centre of their rest spots, as fractions of the canvas (null with no dice)
+  // Where the dice rest: the centre of their rest spots, as fractions of the canvas (null with no dice). Dice
+  // fading out (a rushed D20) are left out, unless every die is fading.
   restCentre(): [number, number] | null {
-    const n = this.dice.length;
+    const staying = this.dice.filter(d => !d.outAt);
+    const dice = staying.length ? staying : this.dice;
+    const n = dice.length;
     if (!n || !this.w || !this.h) return null;
-    const sum = this.dice.reduce((s, d) => { const end = d.path[d.path.length - 1]; return [s[0] + end[0], s[1] + end[1]]; }, [0, 0]);
+    const sum = dice.reduce((s, d) => { const end = d.path[d.path.length - 1]; return [s[0] + end[0], s[1] + end[1]]; }, [0, 0]);
     return [sum[0] / n / this.w, sum[1] / n / this.h];
   }
 
