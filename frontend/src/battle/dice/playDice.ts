@@ -125,7 +125,6 @@ async function playCheck(card: HTMLElement, o: Overlay, check: CheckSpec, from: 
 
   o.stamp.textContent = STAMP[check.outcome];
   o.stamp.className = `dice-stamp ${check.outcome} on`;
-  if (check.outcome === 'miss') kept.dim();
   await wait(750 * f);
 
   card.querySelector('.card-gem-defense')?.classList.remove('dice-gem-pulse');

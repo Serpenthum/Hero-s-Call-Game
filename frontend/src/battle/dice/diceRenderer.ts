@@ -172,7 +172,7 @@ export class DiceStage {
   private h = 0;
   private dpr = 1;
 
-  constructor(private canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d');
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.w = canvas.clientWidth;
