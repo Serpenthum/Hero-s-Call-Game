@@ -873,9 +873,15 @@ const DevScreens: React.FC = () => {
     // /#screens/settings?vp=pc|ph
     case 'settings':
       return <DevFrame vp={new URLSearchParams(query).get('vp')}><SettingsModal onClose={noop} /></DevFrame>;
-    // /#screens/how-to-play?vp=pc|ph&page=1|2 (page is not read yet: the window has no way to open on a page)
-    case 'how-to-play':
-      return <DevFrame vp={new URLSearchParams(query).get('vp')}><HowToPlayModal onClose={noop} /></DevFrame>;
+    // /#screens/how-to-play?vp=pc|ph&page=1|2 (page: the phone page to open on)
+    case 'how-to-play': {
+      const params = new URLSearchParams(query);
+      return (
+        <DevFrame vp={params.get('vp')}>
+          <HowToPlayModal onClose={noop} initialPage={Number(params.get('page') ?? 1)} />
+        </DevFrame>
+      );
+    }
     case 'pack-opening':
       return packScreen(['new', 'repeat', 'new']);
     case 'pack-opening-holo':

@@ -1,0 +1,141 @@
+/* How to play (HowToPlayModal.tsx), inside the shared window frame (GameWindow.css).
+   Computer: six boxes, three columns by two rows, nothing scrolls.
+   Sideways phone: pages of boxes side by side, with the shared page arrows at the sides (Pager.css) and the
+   dots under them. The words come from rules/howToPlayText.ts. */
+
+.rules-window {
+  --gw-w: 1100px;
+  --gw-h: 632px;
+}
+
+.htp-boxes {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: auto 1fr;
+  gap: 16px;
+  padding: 20px 24px 22px;
+}
+
+.htp-box {
+  min-width: 0;
+  padding: 14px 18px 16px;
+  border-radius: 12px;
+  background: var(--leather);
+  border: 1px solid color-mix(in srgb, var(--brass) 30%, transparent);
+}
+
+.htp-box h3 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 25px;
+  line-height: 1.1;
+  letter-spacing: 0;
+  color: var(--brass-hi);
+  text-shadow: none;
+}
+
+.htp-box p {
+  margin: 0 0 6px;
+  font-size: 17px;
+  line-height: 1.36;
+  color: var(--bone-dim);
+}
+
+.htp-box p:last-child {
+  margin-bottom: 0;
+}
+
+.htp-box b {
+  font-weight: 700;
+  color: var(--bone);
+}
+
+.htp-box dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  font-size: 16.5px;
+  line-height: 1.3;
+}
+
+.htp-box dt {
+  font-weight: 700;
+  color: var(--bone);
+}
+
+.htp-box dd {
+  margin: 0;
+  color: var(--bone-dim);
+}
+
+/* Sideways phone */
+@media (max-height: 500px) {
+  /* Holds the page arrows at its sides. The type grows a little with the window's width (a wider phone), from
+     the mockup's sizes at 640 wide; a browser without container units keeps the mockup's sizes. */
+  .htp-stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    container-type: inline-size;
+    --pg-arrow-y: 2px;
+  }
+
+  .htp-boxes {
+    grid-template-rows: minmax(0, 1fr);
+    gap: 8px;
+    padding: 8px 38px 4px;
+  }
+
+  /* Two boxes fill the width. Words on cards gets the wider one, so its short lines stay on one line each */
+  .htp-boxes--2 {
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  }
+
+  .htp-box {
+    padding: 8px 10px;
+    border-radius: 8px;
+  }
+
+  .htp-box h3 {
+    margin-bottom: 3px;
+    font-size: 17px;
+    font-size: clamp(17px, 2.72cqw, 21px);
+  }
+
+  /* Your turn, under Win in the same box */
+  .htp-box h3:not(:first-child) {
+    margin-top: 8px;
+  }
+
+  .htp-box p {
+    margin-bottom: 4px;
+    font-size: 12.5px;
+    font-size: clamp(12.5px, 2cqw, 15px);
+    line-height: 1.3;
+  }
+
+  .htp-box dl {
+    gap: 2px 7px;
+    font-size: 12px;
+    font-size: clamp(12px, 1.92cqw, 14.5px);
+    line-height: 1.25;
+  }
+
+  /* The two lists have a whole box each and few lines, so they are set larger and looser than the mockup's */
+  .htp-boxes--2 .htp-box {
+    padding: 10px 14px;
+  }
+
+  .htp-boxes--2 dl {
+    gap: 6px 10px;
+    font-size: 13px;
+    font-size: clamp(13px, 2.08cqw, 16.5px);
+    line-height: 1.3;
+  }
+}

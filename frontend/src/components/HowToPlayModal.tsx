@@ -1,128 +1,103 @@
-import React from 'react';
-import CloseButton from './CloseButton';
-import '../styles/RulesModal.css';
+import React, { useEffect, useState } from 'react';
+import GameWindow from './ui/GameWindow';
+import { PagerArrows, PagerDots } from './ui/Pager';
+import { PHONE_PAGES, RULE_BOXES, type RichText, type RuleBox } from '../rules/howToPlayText';
+import '../styles/HowToPlay.css';
 
 interface HowToPlayModalProps {
   onClose: () => void;
+  // Dev screen only: the phone page to open on, from 1
+  initialPage?: number;
 }
 
-const HowToPlayModal: React.FC<HowToPlayModalProps> = ({ onClose }) => (
-  <div className="modal-overlay">
-    <div className="rules-modal" role="dialog" aria-modal="true" aria-label="How to play">
-      <div className="rules-modal-header">
-        <h3>How to play</h3>
-        <CloseButton onClick={onClose} />
-      </div>
+const PHONE = '(max-height: 500px)';
 
-      <div className="rules-modal-content">
-        <div className="rules-category">
-          <h4>Game objective</h4>
-          <div className="rule-text">Defeat all enemy heroes to win the battle</div>
-          <div className="rule-text">Last team standing wins</div>
-        </div>
+function useMatches(query: string): boolean {
+  const get = () => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches;
+  const [matches, setMatches] = useState(get);
+  useEffect(() => {
+    const list = window.matchMedia?.(query);
+    if (!list) return;
+    const onChange = () => setMatches(list.matches);
+    onChange();
+    list.addEventListener?.('change', onChange);
+    return () => list.removeEventListener?.('change', onChange);
+  }, [query]);
+  return matches;
+}
 
-        <div className="rules-category">
-          <h4>Combat basics</h4>
-          <div className="rule-item">
-            <span className="rule-label">Turn structure:</span>
-            <span className="rule-value">Each turn you can use a Basic Attack OR an Ability, then End Turn</span>
-          </div>
-          <div className="rule-item">
-            <span className="rule-label">First turn restriction:</span>
-            <span className="rule-value">The player who starts CANNOT use their first hero's ability on turn 1</span>
-          </div>
-          <div className="rule-item">
-            <span className="rule-label">Attack rolls:</span>
-            <span className="rule-value">Roll 1D20 + Accuracy vs enemy Defense to hit</span>
-          </div>
-          <div className="rule-item">
-            <span className="rule-label">Critical hits:</span>
-            <span className="rule-value">Natural 20 = Critical (max damage)</span>
-          </div>
-          <div className="rule-item">
-            <span className="rule-label">Damage:</span>
-            <span className="rule-value">Roll dice for damage (e.g., 2D6 = roll two 6-sided dice)</span>
-          </div>
-          <div className="rule-item">
-            <span className="rule-label">Defense:</span>
-            <span className="rule-value">Higher Defense = harder to hit</span>
-          </div>
-        </div>
-
-        <div className="rules-category">
-          <h4>Special mechanics</h4>
-          <div className="rule-item">
-            <span className="rule-label">Advantage:</span>
-            <span className="rule-value">Roll twice, take the higher result</span>
-          </div>
-          <div className="rule-item">
-            <span className="rule-label">Disadvantage:</span>
-            <span className="rule-value">Roll twice, take the lower result</span>
-          </div>
-          <div className="rule-item">
-            <span className="rule-label">Taunt:</span>
-            <span className="rule-value">Forces enemy to target a specific hero</span>
-          </div>
-          <div className="rule-item">
-            <span className="rule-label">Poison:</span>
-            <span className="rule-value">Takes damage at the end of its turn.</span>
-          </div>
-          <div className="rule-item">
-            <span className="rule-label">Silence:</span>
-            <span className="rule-value">Cannot use abilities</span>
-          </div>
-          <div className="rule-item">
-            <span className="rule-label">Disarm:</span>
-            <span className="rule-value">Cannot make basic attacks</span>
-          </div>
-          <div className="rule-item">
-            <span className="rule-label">Stun:</span>
-            <span className="rule-value">Cannot attack or use abilities</span>
-          </div>
-        </div>
-
-        <div className="rules-category">
-          <h4>Game modes</h4>
-          <div className="rule-item">
-            <span className="rule-label">Draft mode:</span>
-            <span className="rule-value">Take turns picking heroes (ban 1, pick 3)</span>
-          </div>
-          <div className="rule-item">
-            <span className="rule-label">Random mode:</span>
-            <span className="rule-value">Both players get random teams instantly</span>
-          </div>
-          <div className="rule-item">
-            <span className="rule-label">Survival mode:</span>
-            <span className="rule-value">Fight other players using Survival Mode decks. Heroes that win in this battle cannot be used again</span>
-          </div>
-          <div className="rule-item">
-            <span className="rule-label">Friend challenges:</span>
-            <span className="rule-value">Challenge an online friend from your friends list to a draft battle. XP only</span>
-          </div>
-        </div>
-
-        <div className="rules-category">
-          <h4>Hero abilities</h4>
-          <div className="rule-text">Each hero has a unique <strong>Ability</strong> and <strong>Special</strong></div>
-          <div className="rule-text">Abilities cost your action for the turn</div>
-          <div className="rule-text">Specials are passive or triggered automatically</div>
-          <div className="rule-text">Check the Binder to learn each hero's abilities</div>
-        </div>
-
-        <div className="rules-category">
-          <h4>Tips</h4>
-          <div className="rule-item">
-            <span className="rule-label">Team composition:</span>
-            <span className="rule-value">Build your team carefully - synergy between heroes is crucial</span>
-          </div>
-          <div className="rule-text">Position matters - some abilities affect adjacent allies/enemies</div>
-          <div className="rule-text">Team synergy is key - combine hero abilities strategically</div>
-          <div className="rule-text">Pay attention to turn order - some heroes shine when going first/second</div>
-          <div className="rule-text">Read enemy abilities carefully to plan your strategy</div>
-        </div>
-      </div>
-    </div>
-  </div>
+const Rich: React.FC<{ text: RichText }> = ({ text }) => (
+  <>{text.map((part, i) => (typeof part === 'string' ? part : <b key={i}>{part.bold}</b>))}</>
 );
+
+// One rule: its title, then its sentences or its list of words
+const Rule: React.FC<{ rule: RuleBox }> = ({ rule }) => (
+  <>
+    <h3>{rule.title}</h3>
+    {rule.paragraphs?.map((text, i) => <p key={i}><Rich text={text} /></p>)}
+    {rule.terms && (
+      <dl>
+        {rule.terms.map(({ term, text }) => (
+          <React.Fragment key={term}>
+            <dt>{term}</dt>
+            <dd>{text}</dd>
+          </React.Fragment>
+        ))}
+      </dl>
+    )}
+  </>
+);
+
+// A phone page's rules, sorted into the boxes that hold them: Your turn goes under Win, in the same box
+function phoneBoxes(ids: RuleBox['id'][]): RuleBox[][] {
+  const boxes: RuleBox[][] = [];
+  for (const id of ids) {
+    const rule = RULE_BOXES.find(box => box.id === id);
+    if (!rule) continue;
+    const last = boxes[boxes.length - 1];
+    if (id === 'turn' && last?.[0].id === 'win') last.push(rule);
+    else boxes.push([rule]);
+  }
+  return boxes;
+}
+
+// The rules of the game, in the shared window frame. A computer shows all six boxes at once, three columns by
+// two rows. A sideways phone shows them as pages of boxes side by side, turned with the page arrows.
+// The words come from rules/howToPlayText.ts and nowhere else.
+const HowToPlayModal: React.FC<HowToPlayModalProps> = ({ onClose, initialPage = 1 }) => {
+  const phone = useMatches(PHONE);
+  const pages = PHONE_PAGES.length;
+  const [turnedTo, setTurnedTo] = useState(initialPage - 1);
+  const page = Math.max(0, Math.min(pages - 1, Number.isFinite(turnedTo) ? Math.trunc(turnedTo) : 0));
+
+  if (!phone) {
+    return (
+      <GameWindow title="How to play" onClose={onClose} className="rules-window">
+        <div className="htp-boxes">
+          {RULE_BOXES.map(rule => (
+            <section key={rule.id} className={`htp-box htp-box--${rule.id}`}><Rule rule={rule} /></section>
+          ))}
+        </div>
+      </GameWindow>
+    );
+  }
+
+  const boxes = phoneBoxes(PHONE_PAGES[page]);
+  return (
+    <GameWindow title="How to play" onClose={onClose} className="rules-window">
+      <div className="htp-stage">
+        <div className={`htp-boxes htp-boxes--${boxes.length}`}>
+          {boxes.map(rules => (
+            <section key={rules[0].id} className={`htp-box htp-box--${rules[0].id}`}>
+              {rules.map(rule => <Rule key={rule.id} rule={rule} />)}
+            </section>
+          ))}
+        </div>
+        <PagerArrows page={page} pages={pages} onTurn={setTurnedTo} />
+      </div>
+      <PagerDots page={page} pages={pages} />
+    </GameWindow>
+  );
+};
 
 export default HowToPlayModal;
