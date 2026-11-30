@@ -349,7 +349,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
 
   // The card shows the middle of a square picture. Dragon Rider's dragon looks off to the right, so its picture
   // is shown from further right to keep the snout in the frame (the dismounted picture is centred as usual).
-  const artPosition = hero.name === 'Dragon Rider' && !isDismounted ? '80% 12%' : undefined;
+  const artPosition = hero.name === 'Dragon Rider' && !isDismounted ? '74% 12%' : undefined;
 
   const getImagePath = () => {
     // Show dismounted version when Dragon Rider's special triggers
