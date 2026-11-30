@@ -1075,7 +1075,7 @@ test('the first login after go-live credits old progress once', async () => {
   assert.equal((await testDb.database.getCounters(acct.id)).wins, 12);
 });
 
-test('/api/achievements needs a login and answers 22, 41 and 7 entries', async () => {
+test('/api/achievements needs a login and answers 23, 41 and 7 entries', async () => {
   const acct = await account('achView1');
   const other = await account('achView2');
   const get = async (path, token) => {

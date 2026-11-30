@@ -9,14 +9,14 @@
   justify-content: center;
   z-index: 1000;
 }
-.shop-overlay, .profile-modal-overlay, .friends-overlay-backdrop, .requirement-modal-overlay,
+.shop-overlay, .friends-overlay-backdrop, .requirement-modal-overlay,
 .quest-reward-overlay, .pack-opening-overlay, .modal-overlay {
   background: var(--scrim);
   backdrop-filter: none;
 }
 
 /* The frame: walnut, brass hairline, inset frame */
-.shop-container, .profile-modal, .friends-overlay, .message-chat-window,
+.shop-container, .friends-overlay, .message-chat-window,
 .requirement-modal-container, .quest-reward-modal {
   background: var(--walnut);
   border: 1px solid var(--brass-dim);
@@ -27,7 +27,7 @@
 }
 
 /* Titles in the display face. Grenze Gotisch loads at 500 and 600 only, so ask for 500 (400 rendered as 500 anyway). */
-.profile-header h2, .friends-overlay-header h3, .chat-title,
+.friends-overlay-header h3, .chat-title,
 .requirement-title, .quest-reward-modal h3 {
   font-family: var(--font-display);
   font-weight: 500;
@@ -35,14 +35,14 @@
   text-shadow: none;
   letter-spacing: 0;
 }
-.online-players-header h3, .favorite-hero-section h3 { font-family: var(--font-display); font-weight: 500; color: var(--bone); text-shadow: none; }
-.friends-overlay-header, .chat-header, .profile-header {
+.online-players-header h3 { font-family: var(--font-display); font-weight: 500; color: var(--bone); text-shadow: none; }
+.friends-overlay-header, .chat-header {
   background: var(--leather);
   border-bottom: 1px solid var(--brass-dim);
 }
 
 /* Primary actions are brass */
-.change-icon-btn, .send-request-button, .accept-button, .add-friend-button,
+.send-request-button, .accept-button, .add-friend-button,
 .requirement-modal-button, .quest-reward-ok, .send-button {
   background: var(--brass);
   color: var(--felt-deep);
@@ -52,7 +52,6 @@
   box-shadow: none;
   text-shadow: none;
 }
-.change-icon-btn:hover:not(:disabled),
 .send-request-button:hover:not(:disabled), .accept-button:hover:not(:disabled), .add-friend-button:hover:not(:disabled),
 .requirement-modal-button:hover:not(:disabled), .quest-reward-ok:hover:not(:disabled), .send-button:hover:not(:disabled) {
   background: var(--brass-hi);
@@ -60,7 +59,7 @@
   box-shadow: none;
 }
 /* Secondary actions are outlines */
-.cancel-button, .profile-tool-btn, .tooltip-action {
+.cancel-button, .tooltip-action {
   background: transparent;
   color: var(--bone);
   border: 1px solid var(--brass);
@@ -69,7 +68,7 @@
   box-shadow: none;
   text-shadow: none;
 }
-.cancel-button:hover:not(:disabled), .profile-tool-btn:hover:not(:disabled),
+.cancel-button:hover:not(:disabled),
 .tooltip-action:hover:not(:disabled) { background: var(--leather); transform: none; box-shadow: none; }
 /* Destructive actions are ember outlines */
 .reject-button, .remove-friend-action {
@@ -119,12 +118,12 @@ button:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
 /* Sideways phone (short screen): every modal fits the screen height and scrolls inside its body only
    (the overlays' margin is set with the safe areas in index.css). */
 @media (max-height: 500px) {
-  .profile-modal, .requirement-modal-container, .quest-reward-modal { max-height: 100%; }
+  .requirement-modal-container, .quest-reward-modal { max-height: 100%; }
   /* Close buttons: a 40px tap target */
-  .profile-modal .game-close-btn, .friends-overlay .game-close-btn,
+  .friends-overlay .game-close-btn,
   .message-chat-window .game-close-btn { width: 40px; height: 40px; }
   /* The friends and messages dock sits over the bottom-left corner of a modal; hide it while one is open */
-  body:has(.profile-modal-overlay, .modal-overlay, .requirement-modal-overlay, .quest-reward-overlay) :is(.friends-icon, .message-icon) {
+  body:has(.modal-overlay, .requirement-modal-overlay, .quest-reward-overlay) :is(.friends-icon, .message-icon) {
     visibility: hidden;
   }
 }
