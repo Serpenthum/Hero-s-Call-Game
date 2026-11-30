@@ -17,7 +17,7 @@ export interface ActorSeat {
   name: string;
 }
 
-// Shown with no focus and someone to Focus is not reached by the buttons; with no one at all (Hack C6b) it is
+// Hack (C6b): added when a hero I control has no enemy it can Focus
 const NO_ONE = ' (No one to Focus)';
 
 // Whether a hero can use its abilities twice per turn (a special lost to System Failure is off)
