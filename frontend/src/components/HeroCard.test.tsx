@@ -3,12 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../config', () => ({ default: { IMAGE_BASE_URL: 'http://img.test', API_BASE_URL: '', SOCKET_URL: '' } }));
 
-import { act } from 'react';
+import { act, type ComponentProps, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import HeroCard from './HeroCard';
 import type { Hero, StatusEffects } from '../types';
 import type { Badge } from '../battle/badges';
 import { cleanup, click, render, stubBrowserApis } from '../testing/dom';
+import { expectFlight, landFlight, resetFlights } from '../battle/hpImpact';
 
 const monk: Hero = { name: 'Monk', HP: 18, Defense: 8, Accuracy: '+2', BasicAttack: '1D6', Ability: [], Special: [] };
 
@@ -196,5 +197,153 @@ describe('HeroCard: a special lost to System Failure', () => {
   it('draws the special as before while it is on', () => {
     const root = render(<HeroCard hero={paladin} readable="none" disableHPAnimations />);
     expect(root.querySelector('.special-lost, .special-lost-line')).toBeNull();
+  });
+});
+
+// Battle-board cards (an animKey, HP animations on) wait for the flying number (battle/hpImpact.ts).
+describe('HeroCard health waits for the number', () => {
+  const KEY = 'p1:0';
+  let container: HTMLElement;
+  let root: ReturnType<typeof createRoot>;
+  const show = (el: ReactElement) => act(() => { root.render(el); });
+  const battle = (hp: number, extra: Partial<ComponentProps<typeof HeroCard>> = {}) =>
+    show(<HeroCard hero={{ ...monk, currentHP: hp }} animKey={KEY} readable="none" {...extra} />);
+  const hpText = () => container.querySelector('.card-gem-hp .card-gem-value')!.textContent;
+  const gem = () => container.querySelector('.card-gem-hp')!;
+  const card = () => container.querySelector('.hero-card')!;
+  const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    stubBrowserApis();
+    localStorage.clear();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    resetFlights();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('a card without an animKey counts at once with an inline colour, as before', () => {
+    show(<HeroCard hero={{ ...monk, currentHP: 18 }} readable="none" />);
+    show(<HeroCard hero={{ ...monk, currentHP: 15 }} readable="none" />);
+    expect(hpText()).toBe('17/18');
+    expect((container.querySelector('.card-gem-hp .card-gem-value span') as HTMLElement).style.color).not.toBe('');
+    expect(gem().classList.contains('hp-down')).toBe(false);
+  });
+
+  it('waits while a number is on its way, then counts down in red from the landing', () => {
+    battle(18);
+    const id = expectFlight(KEY);
+    battle(15);
+    expect(hpText()).toBe('18/18');
+    expect(gem().classList.contains('hp-down')).toBe(false);
+    act(() => landFlight(KEY, id, 15, 'hit'));
+    expect(gem().classList.contains('hp-down')).toBe(true);
+    expect(gem().classList.contains('hp-bump')).toBe(true);
+    wait(600);
+    expect(hpText()).toBe('15/18');
+    expect(gem().classList.contains('hp-bump')).toBe(false);
+    wait(800);
+    expect(gem().classList.contains('hp-down')).toBe(false);
+    expect((container.querySelector('.card-gem-hp .card-gem-value span') as HTMLElement).style.color).toBe('');
+  });
+
+  it('a change with no number counts at once, up in green, within 0.6 s whatever the amount', () => {
+    battle(1);
+    battle(18);
+    expect(gem().classList.contains('hp-up')).toBe(true);
+    wait(600);
+    expect(hpText()).toBe('18/18');
+    show(<HeroCard hero={{ ...monk, HP: 200, currentHP: 200 }} animKey={KEY} readable="none" />);
+    wait(600);
+    expect(hpText()).toBe('200/200');
+    show(<HeroCard hero={{ ...monk, HP: 200, currentHP: 20 }} animKey={KEY} readable="none" />);
+    wait(600);
+    expect(hpText()).toBe('20/200');
+  });
+
+  it('falls when the number lands; choosing uses the real health', () => {
+    const onClick = vi.fn();
+    battle(4, { isSelectable: true, onClick });
+    const id = expectFlight(KEY);
+    battle(0, { isSelectable: true, onClick });
+    expect(card().classList.contains('dead')).toBe(false);
+    click(card());
+    expect(onClick).not.toHaveBeenCalled();
+    act(() => landFlight(KEY, id, 0, 'hit'));
+    wait(600);
+    expect(hpText()).toBe('0/18');
+    expect(card().classList.contains('dead')).toBe(true);
+  });
+
+  it('a lost number snaps to the real health after 2.5 s', () => {
+    battle(18);
+    expectFlight(KEY);
+    battle(12);
+    wait(2499);
+    expect(hpText()).toBe('18/18');
+    wait(1 + 600);
+    expect(hpText()).toBe('12/18');
+  });
+
+  it('with more numbers on their way a landing counts to its own amount, the last to the real health', () => {
+    battle(18);
+    const a = expectFlight(KEY);
+    const b = expectFlight(KEY);
+    battle(10);
+    act(() => landFlight(KEY, a, 14, 'hit'));
+    wait(600);
+    expect(hpText()).toBe('14/18');
+    act(() => landFlight(KEY, b, 99, 'hit'));
+    wait(600);
+    expect(hpText()).toBe('10/18');
+  });
+
+  it('a revive number counts from 0 at landing', () => {
+    battle(0);
+    const id = expectFlight(KEY);
+    show(<HeroCard hero={{ ...monk, currentHP: 9, resurrected: true }} animKey={KEY} readable="none" />);
+    expect(hpText()).toBe('0/18');
+    act(() => landFlight(KEY, id, 9, 'heal'));
+    expect(gem().classList.contains('hp-up')).toBe(true);
+    wait(600);
+    expect(hpText()).toBe('9/18');
+  });
+
+  it('a revive with no number keeps the resurrection animation', () => {
+    battle(0);
+    show(<HeroCard hero={{ ...monk, currentHP: 3, resurrected: true }} animKey={KEY} readable="none" />);
+    expect(hpText()).toBe('0/18');
+    wait(500);
+    expect(gem().classList.contains('hp-up')).toBe(true);
+    wait(200);
+    expect(hpText()).toBe('3/18');
+  });
+
+  it('an unmounted card stops listening and leaves no timers', () => {
+    battle(18);
+    const id = expectFlight(KEY);
+    battle(15);
+    act(() => landFlight(KEY, id, 15, 'hit'));
+    act(() => root.unmount());
+    root = createRoot(container);
+    const id2 = expectFlight(KEY);
+    landFlight(KEY, id2, 10, 'hit');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('with animations Off the card still counts, at once', () => {
+    localStorage.setItem('heroscall.animSpeed', 'off');
+    battle(18);
+    battle(16);
+    expect(gem().classList.contains('hp-down')).toBe(true);
+    wait(600);
+    expect(hpText()).toBe('16/18');
   });
 });
