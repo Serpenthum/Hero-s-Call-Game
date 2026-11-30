@@ -8,6 +8,9 @@ const { rollDice, shuffleArray, rig, specialsOf } = require('./utils');
 const { battleXP, TUTORIAL_REWARD_COINS, SURVIVAL_ENTRY } = require('./economy');
 const heroes = require('./heros.json');
 
+// A turn's clock: 40 s (it was 30 s until the dice rolls of 2026-11-30 took a few seconds of every turn)
+const DEFAULT_TURN_TIME_MS = 40000;
+
 // timing overrides the clocks for tests: { turnTimeMs, reconnectGraceMs }
 async function createGameServer({ io, router, database, env = {}, timing = {} }) {
 const ADMIN_PASSWORD = env.ADMIN_PASSWORD;
@@ -768,7 +771,7 @@ function withBattleEvent(socketId, kind, abilityIndex, run, options = {}) {
   return result;
 }
 
-const TURN_TIME_MS = timing.turnTimeMs || 30000;
+const TURN_TIME_MS = timing.turnTimeMs || DEFAULT_TURN_TIME_MS;
 const turnTimers = new Map(); // gameId -> { timeout, deadline }
 // A turn clock stopped while a player is disconnected: gameId -> ms that were left on it
 const pausedTurnTimers = new Map();
@@ -3277,4 +3280,4 @@ function stop() {
 return { gameManager, stop };
 }
 
-module.exports = { createGameServer };
+module.exports = { createGameServer, DEFAULT_TURN_TIME_MS };

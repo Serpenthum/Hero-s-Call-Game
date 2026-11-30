@@ -66,7 +66,7 @@ Then, depending on the damage path: Arcane Arrows +1D4, damage reduction (Arcane
 - **"Round"** is informal. Most "once per round" flags reset at the start/end of the owning player's turn, not on a global round counter. Monk Deflect resets only when the Monk itself ends a turn.
 - **First player penalty**: the first player's leftmost hero starts **silenced for its first turn** ("First Pick Disadvantage", [gameManager.js:1421](../backend/gameManager.js#L1421)). One daily quest rewards winning while going 2nd, which suggests going 2nd is considered harder.
 - **Initiative**: each side rolls 1d20 (ties re-rolled up to 10 times). The winner chooses first or second; the server rejects a choice from anyone else. Draft/Random do this automatically after setup.
-- **Turn timer**: 30 s, then auto end-turn ([server.js:932](../backend/server.js#L932)). **Disabled in Gauntlet and Tutorial.** A 3 s auto-end fires when the active hero has nothing left to do (opt-out per player).
+- **Turn timer**: 40 s (30 s before 2026-11-30), then auto end-turn ([server.js:932](../backend/server.js#L932)). **Disabled in Gauntlet and Tutorial.** A 3 s auto-end fires when the active hero has nothing left to do (opt-out per player).
 - **Disconnect**: 30 s grace, then forfeit (battle phase only).
 - **Win**: the side with no living heroes loses. Both sides dead at once = `'TIE'`. Surrender is allowed only in the battle phase.
 
