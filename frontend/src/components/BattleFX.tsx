@@ -8,6 +8,7 @@ import {
   sfx
 } from '../battleAnimations';
 import { playHackMotion } from '../battle/hackMotion';
+import { expectFlight, landFlight, takeNumberStart, type ImpactKind } from '../battle/hpImpact';
 import '../styles/BattleFX.css';
 
 interface BattleFXProps {
@@ -35,8 +36,24 @@ const LOCK_MS = { attack: 650, ability: 800, tick: 600 };
 
 const POISON_GREEN = '#84cc16';
 
+// Battle numbers, from the card's width: hit and heal 0.44, crit 0.62, poison and other unrolled ticks 0.32.
+const NUMBER_SIZE: Record<ImpactKind, number> = { hit: 0.44, heal: 0.44, crit: 0.62, poison: 0.32 };
+const TICK_NUMBER_SIZE = 0.32;
+// Timing at Normal (ms): pop at 90 (scale 1.45, crit 1.7), settle at 200, hang until 460 (crit 620), then the
+// 300 ms flight into the health gem, ending at scale 0.2 (crit 0.16). Every time is multiplied by f.
+const NUMBER_POP_MS = 90;
+const NUMBER_SETTLE_MS = 200;
+const NUMBER_HANG_MS = 460;
+const NUMBER_HANG_CRIT_MS = 620;
+const NUMBER_FLIGHT_MS = 300;
+// A second number on a card already showing one starts this far sideways (times the card's width).
+const NUMBER_SIDE_OFFSET = 0.2;
+
 const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const numbersRef = useRef<HTMLDivElement>(null);
+  // Numbers on their way per card key (slammed, not yet landed): picks the side of the next one on that card.
+  const flying = useRef(new Map<string, number>());
   const particles = useRef<Particle[]>([]);
   const rafRef = useRef<number | null>(null);
   const lastTime = useRef(0);
@@ -122,7 +139,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top };
   };
 
-  const floatText = (el: HTMLElement, text: string, color: string, big: boolean, f: number, drift = 0) => {
+  const floatText = (el: HTMLElement, text: string, color: string, f: number, drift = 0) => {
     const { x, top } = center(el);
     const div = document.createElement('div');
     div.className = 'battle-fx-float';
@@ -130,7 +147,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     div.style.left = `${x}px`;
     div.style.top = `${top + 24}px`;
     div.style.color = color;
-    div.style.fontSize = big ? '36px' : '24px';
+    div.style.fontSize = '24px';
     document.body.appendChild(div);
     const anim = div.animate(
       [
@@ -190,12 +207,92 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     later(() => { el.style.zIndex = prev; }, ms);
   };
 
+  // The defeated hero's fall: plays when its number lands on the health (HeroCard's dead look follows the count).
+  const fall = (el: HTMLElement, f: number) => {
+    el.animate(
+      [
+        { opacity: 1, transform: 'scale(1)', filter: 'none' },
+        { opacity: 0.5, transform: 'scale(0.9) rotate(-2deg)', filter: 'grayscale(1) brightness(0.6)' }
+      ],
+      { duration: 500 * f }
+    );
+    const { x, y } = center(el);
+    burst(x, y, ['#6b7280', '#9ca3af', '#374151'], 18, { speed: 120, gravity: 200, life: 0.9 });
+  };
+
+  // A damage or healing number: slams onto the card's picture (or where its dice came to rest), hangs, then flies
+  // into the card's health gem; onLand runs when it arrives (hang + 300 ms, times f). Placeholder look: Task 10
+  // draws the real one (wash, ring, spark, shake). The number lives in the fixed layer, so the card's clip and
+  // shake do not move it, and the layer never takes input. `small`: an unrolled tick other than poison (0.32).
+  const flyNumber = (
+    card: HTMLElement, key: string, amount: number, kind: ImpactKind, f: number, side: -1 | 0 | 1,
+    onLand: () => void, small = false
+  ) => {
+    const layer = numbersRef.current;
+    if (!layer) { onLand(); return; }
+    const crit = kind === 'crit';
+    const cw = card.getBoundingClientRect().width;
+    const art = card.querySelector<HTMLElement>('.card-art');
+    const start = takeNumberStart(key) ?? center(art || card);
+    const x0 = start.x + side * NUMBER_SIDE_OFFSET * cw;
+    const y0 = start.y;
+    const hang = crit ? NUMBER_HANG_CRIT_MS : NUMBER_HANG_MS;
+    const pop = crit ? 1.7 : 1.45;
+    const endScale = crit ? 0.16 : 0.2;
+    const at = (x: number, y: number, scale: number, rot = 0) =>
+      `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${scale}) rotate(${rot}deg)`;
+    const hangAt = at(x0, y0 - cw * 0.03, 1.04);
+
+    const num = document.createElement('div');
+    num.className = `battle-fx-number ${kind}`;
+    num.textContent = String(amount);
+    num.style.setProperty('--num-size', `${(small ? TICK_NUMBER_SIZE : NUMBER_SIZE[kind]) * cw}px`);
+    layer.appendChild(num);
+
+    // Slam and hang, on the start point
+    num.animate(
+      [
+        { transform: at(x0, y0, 0.2, crit ? -14 : -8), opacity: 0, offset: 0 },
+        { transform: at(x0, y0, pop, crit ? 6 : 0), opacity: 1, offset: NUMBER_POP_MS / hang },
+        { transform: at(x0, y0, 1), opacity: 1, offset: NUMBER_SETTLE_MS / hang },
+        { transform: hangAt, opacity: 1, offset: 1 }
+      ],
+      { duration: hang * f, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }
+    );
+    // The flight: the health gem's position is read when it starts
+    later(() => {
+      const gem = card.querySelector<HTMLElement>('.card-gem-hp');
+      const end = center(gem || card);
+      num.animate(
+        [
+          { transform: hangAt, opacity: 1, offset: 0 },
+          { transform: at((x0 + end.x) / 2 + cw * 0.12, (y0 + end.y) / 2 - cw * 0.1, 0.6, -8), opacity: 1, offset: 0.5, easing: 'ease-in' },
+          { transform: at(end.x, end.y, endScale), opacity: 0.9, offset: 1 }
+        ],
+        { duration: NUMBER_FLIGHT_MS * f, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }
+      );
+    }, hang * f);
+    later(() => {
+      num.remove();
+      onLand();
+    }, (hang + NUMBER_FLIGHT_MS) * f);
+  };
+
   // ---- Event playback ----
   const play = useCallback((ev: BattleEvent) => {
     const currentSpeed = getAnimSpeed();
-    if (currentSpeed === 'off') return;
+    // Off or a hidden tab: nothing plays and no number is announced, so the cards count at once.
+    if (currentSpeed === 'off' || document.hidden) return;
     const f = speedFactor(currentSpeed);
+    const rushed = ev.pace === 'rushed';
+    // After a rush the numbers play at the Fast factor, whatever the setting.
+    const numberF = rushed ? speedFactor('fast') : f;
     const nodes = collectNodes();
+
+    // Announce every number now, before the state with the new health renders (the gate emits the event, then
+    // applies the state), so each card waits for its number. Only for cards on screen: a flight nobody can fly
+    // would leave its card waiting until the registry's snap.
+    const flights = ev.targets.map(t => (t.delta !== 0 && nodes.has(t.key) ? expectFlight(t.key) : null));
     const actorEl = ev.actor ? nodes.get(ev.actor.key) : undefined;
     const cast: CastType = ev.cast || 'generic';
     const color = CAST_COLORS[cast];
@@ -213,8 +310,11 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       }
     }
 
-    setLocked(true);
-    later(() => setLocked(false), LOCK_MS[ev.kind] * f);
+    // The input shield; a rushed event skips it (the player is pressing through). The numbers never extend it.
+    if (!rushed) {
+      setLocked(true);
+      later(() => setLocked(false), LOCK_MS[ev.kind] * f);
+    }
 
     let impactDelay: number;
 
@@ -282,54 +382,55 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
         burst(x, y, ['#ffffff', '#cbd5e1', '#94a3b8'], 10, {
           speed: 380, gravity: 0, life: 0.35, angle: Math.atan2(y - from.y, x - from.x), spread: 0.25
         });
-        floatText(primaryEl, 'Miss', '#94a3b8', false, f, dodgeDir * 30);
+        floatText(primaryEl, 'Miss', '#94a3b8', f, dodgeDir * 30);
       }
 
       let anyDamage = false;
-      for (const t of ev.targets) {
+      ev.targets.forEach((t, i) => {
         const el = nodes.get(t.key);
-        if (!el) continue;
+        if (!el) return;
         const { x, y } = center(el);
+        const flightId = flights[i];
 
         if (t.delta < 0 && t.poisoned) {
           anyDamage = true;
           glow(el, hexToRgb(POISON_GREEN), f);
           burst(x, y + 40, [POISON_GREEN, '#22c55e', '#a3e635'], 14, { speed: 70, gravity: -70, up: true, life: 0.9 });
-          floatText(el, `${t.delta}`, POISON_GREEN, false, f);
         } else if (t.delta < 0) {
           anyDamage = true;
           shake(el, f, ev.crit);
           burst(x, y, ev.kind === 'attack' ? ['#ffffff', '#fde68a'] : [color, '#ffffff'], sparkCount, { speed: 220 });
-          floatText(el, `${t.delta}${ev.crit ? '!' : ''}`, '#ff4d4d', ev.crit, f);
         } else if (t.delta > 0) {
           glow(el, hexToRgb(CAST_COLORS.heal), f);
           burst(x, y + 40, [CAST_COLORS.heal, '#ffffff'], 12, { speed: 80, gravity: -80, up: true, life: 0.9 });
-          floatText(el, `+${t.delta}`, CAST_COLORS.heal, false, f);
+        }
+
+        if (flightId !== null) {
+          const kind: ImpactKind = t.poisoned ? 'poison' : t.delta > 0 ? 'heal' : ev.crit ? 'crit' : 'hit';
+          const already = flying.current.get(t.key) ?? 0;
+          const side = already === 0 ? 0 : already % 2 === 1 ? 1 : -1;
+          flying.current.set(t.key, already + 1);
+          flyNumber(el, t.key, Math.abs(t.delta), kind, numberF, side, () => {
+            const left = (flying.current.get(t.key) ?? 1) - 1;
+            if (left > 0) flying.current.set(t.key, left); else flying.current.delete(t.key);
+            landFlight(t.key, flightId, t.hpAfter, kind);
+            // The hero falls when its number lands. The death sound plays from the battle sound listener
+            // (sound/battleSound.ts), so it sounds with animations off.
+            if (t.died) fall(el, f);
+          }, ev.kind === 'tick');
         }
 
         if (cast === 'buff' || cast === 'debuff') {
           if (t.statusesAdded.length > 0) {
             glow(el, hexToRgb(color), f);
-            floatText(el, t.statusesAdded[0].replace(/_/g, ' '), color, false, f);
+            floatText(el, t.statusesAdded[0].replace(/_/g, ' '), color, f);
           }
         }
 
-        if (t.died) {
-          // The death sound plays from the battle sound listener (sound/battleSound.ts), so it sounds with animations off.
-          later(() => {
-            el.animate(
-              [
-                { opacity: 1, transform: 'scale(1)', filter: 'none' },
-                { opacity: 0.5, transform: 'scale(0.9) rotate(-2deg)', filter: 'grayscale(1) brightness(0.6)' }
-              ],
-              { duration: 500 * f }
-            );
-            burst(x, y, ['#6b7280', '#9ca3af', '#374151'], 18, { speed: 120, gravity: 200, life: 0.9 });
-          }, 250 * f);
-        } else if (t.revived) {
+        if (t.revived) {
           burst(x, y, ['#fde047', '#ffffff'], 24, { speed: 150, gravity: -100, up: true, life: 1 });
         }
-      }
+      });
 
       if (anyDamage) {
         if (ev.crit) {
@@ -384,6 +485,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   return (
     <>
       <canvas ref={canvasRef} className="battle-fx-canvas" />
+      <div ref={numbersRef} className="battle-fx-numbers" aria-hidden="true" />
       {locked && <div className="battle-fx-lock" />}
     </>
   );

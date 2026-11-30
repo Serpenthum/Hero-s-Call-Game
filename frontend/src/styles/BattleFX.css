@@ -36,6 +36,35 @@ body.battle-dice-busy .battle-layout .action-button[data-press] {
   will-change: transform, opacity;
 }
 
+/* Battle numbers (BattleFX flyNumber). The layer covers the screen above the board and never takes input; each
+   number is placed by its animation's transform (viewport px). Placeholder look: Task 10 draws the real one. */
+.battle-fx-numbers {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2550;
+}
+
+.battle-fx-number {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  font-family: var(--font-display);
+  font-size: var(--num-size, 32px);
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 0 2px 4px #000, 0 0 6px #000;
+  will-change: transform, opacity;
+}
+
+.battle-fx-number.hit { color: #ff4d4d; }
+.battle-fx-number.crit { color: #ffd24a; }
+.battle-fx-number.heal { color: #5fe39a; }
+.battle-fx-number.poison { color: #b79cf0; }
+
 /* Victory / defeat title entrance */
 .game-over-modal {
   animation: gameOverPop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.8s both;

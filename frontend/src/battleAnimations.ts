@@ -38,6 +38,9 @@ export interface BattleEvent {
   control?: BattleEventControl[];
   // System Failure: heroes that lost their special in this event. Played by battle/hackMotion.ts.
   specialLost?: BattleEventSpecialLost[];
+  // Client only (never from the server): 'rushed' when the dice gate rushed the drain this event played in.
+  // BattleFX then plays its numbers at the Fast factor and skips its input shield.
+  pace?: 'rushed';
 }
 
 // One Hack moment. heroKey: the hero Hack took (or missed); hackerKey: the Hacker. Both are real seats
