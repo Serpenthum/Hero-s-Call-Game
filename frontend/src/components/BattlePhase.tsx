@@ -32,14 +32,21 @@ import { boardControl, chronoBlockedLine, controlHeader, isHackAbility, sameSeat
 import {
   abilitiesDisabled,
   abilityButton,
+  actionAllowed,
   attackButton,
   chronoShiftBlock as chronoShiftBlockFor,
   isDisarmed,
   isSilenced as isSilencedHero,
   isStunned,
+  type ActorSeat,
+  type Press,
 } from '../battle/actionButtons';
+import { diceBusy, dropPress, onDiceIdle, rememberPress, takePress } from '../battle/dice/press';
 import '../styles/BattlePhone.css';
 import '../styles/Hack.css';
+
+// A second press of the same button on the same board within this time sends nothing (see firstSend)
+const DOUBLE_PRESS_MS = 1000;
 
 interface BattlePhaseProps {
   gameState: GameState;
@@ -322,6 +329,75 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
     if (tauntTarget) return tauntTarget !== enemy.name;
     return blockedByVanish(enemy.statusEffects, active);
   };
+
+  // Attack, an ability and End Turn. Pressed while dice play (battle/dice/press.ts), the press hurries the dice and
+  // is kept; it is carried out below once the result is on the board, only if it is still allowed then.
+  const actorSeat = (): ActorSeat | null => {
+    const active = gameState.activeHero;
+    return active ? { playerIndex: active.playerIndex, heroIndex: active.heroIndex, name: active.name } : null;
+  };
+  const heldForDice = (press: Press): boolean => {
+    if (isSpectating || !diceBusy() || !isMyTurn()) return false;
+    const actor = actorSeat();
+    if (!actor) return false;
+    rememberPress(press, actor);
+    return true;
+  };
+  // A second press of the same button on the same board within DOUBLE_PRESS_MS (a double tap, or a kept press
+  // carried out just as the player taps again) sends nothing: the server's reply has not arrived yet
+  const lastSend = useRef<{ key: string; state: GameState; at: number } | null>(null);
+  const firstSend = (key: string): boolean => {
+    const now = Date.now();
+    const last = lastSend.current;
+    if (last && last.key === key && last.state === gameState && now - last.at < DOUBLE_PRESS_MS) return false;
+    lastSend.current = { key, state: gameState, at: now };
+    return true;
+  };
+  // What the buttons send as the target: the focus (the server reads its own), none with no one to Focus
+  const focusNameNow = () => readFocus(gameState.players.find(p => p.id === playerId), opponent)?.name ?? '';
+
+  const doAttack = () => {
+    if (heldForDice({ action: 'attack' })) return;
+    dropPress();
+    if (!firstSend('attack')) return;
+    closeDetails();
+    socketService.basicAttack(focusNameNow());
+  };
+  const doAbility = (index: number) => {
+    const name = getCurrentActiveHero()?.hero.Ability?.[index]?.name ?? '';
+    if (heldForDice({ action: 'ability', index, name })) return;
+    dropPress();
+    // Timekeeper's Chrono Shift and abilities aimed at an ally (like Paladin's Divine Smite) pick the ally first
+    if (abilityButton(gameState, playerId, index).needsAllyPick) {
+      closeDetails();
+      setSelectingAllyForAbility({ abilityIndex: index, targetId: focusNameNow() });
+      return;
+    }
+    if (!firstSend(`ability:${index}`)) return;
+    closeDetails();
+    socketService.useAbility(index, focusNameNow());
+  };
+  const doEndTurn = () => {
+    if (heldForDice({ action: 'end-turn' })) return;
+    dropPress();
+    if (!firstSend('end-turn')) return;
+    closeDetails();
+    socketService.endTurn();
+  };
+
+  // A kept press, once the dice are done and the result is on the board: as if pressed now, if still allowed
+  const [diceIdleCount, setDiceIdleCount] = useState(0);
+  useEffect(() => onDiceIdle(() => setDiceIdleCount(count => count + 1)), []);
+  useEffect(() => () => dropPress(), []); // leaving the battle screen forgets it
+  useEffect(() => {
+    if (diceBusy()) return;
+    const kept = takePress();
+    if (!kept || !actionAllowed(gameState, playerId, kept.press, kept.actor)) return;
+    if (kept.press.action === 'attack') doAttack();
+    else if (kept.press.action === 'ability') doAbility(kept.press.index);
+    else doEndTurn();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameState, diceIdleCount]);
 
   const revealFor = (isOpponentSide: boolean, heroIndex: number): 'hidden' | 'grow' | undefined => {
     if (tutorialReveal === null) return undefined;
@@ -761,10 +837,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                     <button
                       className="action-button end-turn-button"
                       data-tutorial="end-turn"
-                      onClick={() => {
-                        closeDetails();
-                        socketService.endTurn();
-                      }}
+                      data-press="end-turn"
+                      onClick={doEndTurn}
                     >
                       End Turn
                     </button>
@@ -789,9 +863,6 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
               );
             }
 
-            // What the buttons send as the target: the focus (the server reads its own), none with no one to Focus
-            const focusName = focus?.name ?? '';
-
             return (
               <div className="action-buttons">
                 <div className="hero-info">
@@ -814,10 +885,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                       className={`action-button ${cantAttack ? 'disable-attack' : ''}`}
                       disabled={attack.disabled}
                       data-tutorial="attack"
-                      onClick={() => {
-                        closeDetails();
-                        socketService.basicAttack(focusName);
-                      }}
+                      data-press="attack"
+                      onClick={doAttack}
                     >
                       {attack.label}
                     </button>
@@ -845,16 +914,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                       className={`action-button ${isSilenced ? 'silenced' : ''} ${isPermanentlyDisabled ? 'permanently-disabled' : ''}`}
                       disabled={button.disabled}
                       data-tutorial="ability"
-                      onClick={() => {
-                        closeDetails();
-                        // Timekeeper's Chrono Shift and abilities aimed at an ally (like Paladin's Divine Smite) pick
-                        // the ally first
-                        if (button.needsAllyPick) {
-                          setSelectingAllyForAbility({ abilityIndex: index, targetId: focusName });
-                        } else {
-                          socketService.useAbility(index, focusName);
-                        }
-                      }}
+                      data-press="ability"
+                      onClick={() => doAbility(index)}
                     >
                       {button.label}
                     </button>
@@ -941,10 +1002,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                 <button
                   className="action-button end-turn-button"
                   data-tutorial="end-turn"
-                  onClick={() => {
-                    closeDetails();
-                    socketService.endTurn();
-                  }}
+                  data-press="end-turn"
+                  onClick={doEndTurn}
                 >
                   End Turn
                 </button>

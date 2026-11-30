@@ -21,6 +21,11 @@ body.battle-dice-busy .battle-layout {
   pointer-events: none;
 }
 
+/* ...except Attack, the abilities and End Turn: a press hurries the dice and is carried out after (dice/press.ts) */
+body.battle-dice-busy .battle-layout .action-button[data-press] {
+  pointer-events: auto;
+}
+
 .battle-fx-float {
   position: fixed;
   z-index: 2600;
