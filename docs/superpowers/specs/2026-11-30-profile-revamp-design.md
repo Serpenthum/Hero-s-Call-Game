@@ -1,6 +1,6 @@
 # Profile revamp: profile, picture chooser, settings, rules, and the 7-win achievement
 
-Date: 2026-11-30. Branch `profile-revamp` (from main 298635e). Owner: David.
+Date: 2026-11-30. Branch `profile-revamp` (from main 298635e). Owner: David. **Approved by the owner 2026-11-30**, including every rule marked (my call).
 Approved mockup: https://claude.ai/artifact/9Mo6adoRRyrXL4g61qrnMv (source saved beside this file as
 `2026-11-30-profile-revamp-mockup.html`; its hero pictures only load on the published page). Where this document and
 the mockup disagree, this document wins.
@@ -102,9 +102,9 @@ be added without moving anything else), but players see no dashed boxes and no "
 ## Change picture
 
 Window title "Choose your picture". A grid of the heroes the player owns, and only those (today unowned heroes are
-listed greyed with a padlock). Owned heroes in name order. The current picture has a gold ring and a tick. If the current picture is a
-hero the player does not own (new accounts start with Sorcerer whether they own it or not), it is shown first, ringed,
-so there is always a ring **(my call)**; once they pick another it is gone from the grid. Tapping a
+listed greyed with a padlock). Owned heroes in name order. The current picture has a gold ring and a tick. Sorcerer, the picture new
+accounts start with, is a starting hero that everyone owns (owner, 2026-11-30), so the current picture is always in
+the grid. Tapping a
 hero saves it and closes the chooser, as today. Foot line: "Tap a hero you own. New heroes show up here when you get
 them."
 
