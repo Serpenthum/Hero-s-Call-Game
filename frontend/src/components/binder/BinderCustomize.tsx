@@ -269,6 +269,7 @@ export const BinderCustomize: React.FC<BinderCustomizeProps> = ({
           <div className="binder-large-cardwrap custom-cardwrap">
             <div className="binder-forge-card">
               <HeroCard
+                eagerArt
                 hero={hero as unknown as HeroCardData}
                 readable="none"
                 showFullInfo={false}

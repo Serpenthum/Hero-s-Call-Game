@@ -34,6 +34,9 @@ interface HeroCardProps {
   tutorialReveal?: 'hidden' | 'grow'; // Tutorial: card is invisible, or grows in from nothing
   className?: string;
   children?: React.ReactNode;
+  // Load the picture at once instead of when it scrolls into view. For cards on a turning binder leaf, where
+  // some browsers never notice a lazy picture has come into view and leave the card black.
+  eagerArt?: boolean;
   holo?: boolean; // Holographic foil: rainbow sheen and sparkle on the face; the frame is a normal card's
   // Hero looks (cards/looks.ts). Each defaults to the hero object's own mark (match heroes carry them).
   enchanted?: boolean; // Enchanted: a glow round the card and rising motes, silver-white or the legacy's colour
@@ -103,6 +106,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
   tutorialReveal,
   className = '',
   children,
+  eagerArt = false,
   holo: holoProp,
   enchanted: enchantedProp,
   gilded: gildedProp,
@@ -722,7 +726,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
       <img
         src={getImagePath()}
         decoding="async"
-        loading="lazy"
+        loading={eagerArt ? "eager" : "lazy"}
         alt={hero.name}
         className={`card-art ${isFlipping ? 'card-flip' : ''}`}
         onError={(e) => {

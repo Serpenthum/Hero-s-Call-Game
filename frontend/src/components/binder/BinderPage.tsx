@@ -39,6 +39,7 @@ export const BinderPage = React.memo<BinderPageProps>(({ heroes, collection, spo
           }}
         >
           <HeroCard
+            eagerArt
             hero={hero as unknown as HeroCardData}
             tiny
             readable="none"

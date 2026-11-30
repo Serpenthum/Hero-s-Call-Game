@@ -135,6 +135,7 @@ const BinderCardView: React.FC<BinderLargeViewProps> = ({
 
   const card = (
     <HeroCard
+      eagerArt
       hero={hero as unknown as HeroCardData}
       readable="none"
       showFullInfo={false}
