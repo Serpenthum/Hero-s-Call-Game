@@ -9,10 +9,11 @@
 // Entry: { id, turn: { n, side, hero }, actor, action, kind, when, note, rows, reactions, falls, revives }
 //   actor / target: { name, side, slot }          side = player index, slot = position in the team
 //   kind: 'attack' | 'ability' | 'special' | 'effect'      when: 'start' | 'end' | null
-//   row: { target, roll, outcome, amount, dice, parts, chips, killed }
+//   row: { target, roll, outcome, amount, dice, sides, parts, chips, killed }
 //     outcome: 'hit' | 'crit' | 'miss' | 'blocked' | 'deflected' | 'heal' | 'effect'
 //     roll: { d20, mod, total, vs, adv, rolls, why, auto }    adv = 'advantage' | 'disadvantage' | null
 //     amount: HP change shown for the row (negative = damage)   parts: [{ label, value }] explains a bonus
+//     dice: the damage or healing dice rolled   sides: each die's size, same order (null when not known)
 //     chips: [{ text, tone }]    tone: 'poison' | 'bad' | 'good' | 'buff' | 'defense'
 //   reaction: { actor, action, text, rows }   a special that answered the action
 //
@@ -180,6 +181,23 @@ function summonNote(b, a) {
   return notes;
 }
 
+// The dice a piece rolled and their sizes, or null. The engine hands them over as a list of values with the sizes
+// beside it (damageSides / healSides), as a roll object { rolls, sides }, or (Elemental Strike) as a list of roll
+// objects, one per Totem.
+function diceOf(roll, sides) {
+  if (!roll) return null;
+  let dice = Array.isArray(roll) ? roll : roll.rolls;
+  let size = Array.isArray(roll) ? sides : roll.sides;
+  if (!Array.isArray(dice) || dice.length === 0) return null;
+  if (dice.every(d => d && typeof d === 'object' && Array.isArray(d.rolls))) {
+    size = dice.every(d => Array.isArray(d.sides)) ? dice.flatMap(d => d.sides) : null;
+    dice = dice.flatMap(d => d.rolls);
+  }
+  if (dice.length === 0 || !dice.every(d => typeof d === 'number')) return null;
+  const known = Array.isArray(size) && size.length === dice.length && size.every(n => Number.isInteger(n) && n > 0);
+  return { dice, sides: known ? size : null };
+}
+
 // Why a basic attack or ability did more than its dice show
 const BONUS_LABEL = {
   'Piercing Strike': 'high Defense', 'Far Shot': 'full HP', 'Stacked Deck': 'crit', 'Iron Will': 'last one standing',
@@ -232,7 +250,7 @@ function build(game, kind, before, result, meta) {
   const makeRow = (k, fields = {}) => {
     ledger.claimed.add(k);
     return {
-      target: ref(A[k]), roll: null, outcome: 'effect', amount: null, dice: null, parts: null, chips: [], killed: false,
+      target: ref(A[k]), roll: null, outcome: 'effect', amount: null, dice: null, sides: null, parts: null, chips: [], killed: false,
       hpBefore: B[k] ? B[k].hp : null, maxHpBefore: B[k] ? B[k].maxHp : null, ...fields
     };
   };
@@ -258,16 +276,19 @@ function build(game, kind, before, result, meta) {
       row.outcome = piece.isCritical ? 'crit' : 'hit';
       row.amount = -reported;
       if (taken === 0 && B[k].hp > 0 && A[k].hp === B[k].hp) { row.outcome = 'blocked'; row.amount = 0; }
-      const dice = Array.isArray(piece.damageRoll) ? piece.damageRoll : (piece.damageRoll && piece.damageRoll.rolls) || null;
-      if (dice && dice.length && dice.every(d => typeof d === 'number')) {
-        row.dice = dice;
-        if (actorBefore) row.parts = bonusParts(actorBefore, dice, reported, action);
+      const rolled = diceOf(piece.damageRoll, piece.damageSides);
+      if (rolled) {
+        row.dice = rolled.dice;
+        row.sides = rolled.sides;
+        if (actorBefore) row.parts = bonusParts(actorBefore, rolled.dice, reported, action);
       }
       if (row.roll && piece.isCritical && row.roll.d20 < 20 && row.roll.d20 !== 1 && !row.roll.why) row.roll.why = 'Critical Strikes';
     } else if (healed > 0) {
       ledger.take(k, healed);
       row.outcome = 'heal';
       row.amount = healed;
+      const rolled = diceOf(piece.healRoll, piece.healSides);
+      if (rolled) { row.dice = rolled.dice; row.sides = rolled.sides; }
     } else if (row.roll && piece.hit !== false && piece.damage === 0) {
       row.outcome = 'blocked';
       row.amount = 0;
@@ -279,6 +300,7 @@ function build(game, kind, before, result, meta) {
   // ---- the action itself ----
   let main = null;
   const pieces = []; // named things the engine says also happened: { caster, special, target, damage, healing, raw }
+  let sharedHeal = null; // one heal roll every healed hero got (Peace Treaty)
   const addPieces = (list, when) => (list || []).forEach(p => { if (p && typeof p === 'object') pieces.push({ raw: p, when }); });
 
   if (kind === 'attack') {
@@ -287,7 +309,8 @@ function build(game, kind, before, result, meta) {
     if (k) {
       const piece = {
         attackRoll: result.attackRoll, attackTotal: result.attackTotal, advantageInfo: result.advantageInfo,
-        hit: result.hit, isCritical: result.isCritical, damage: result.monkDeflected ? 0 : result.damage, damageRoll: result.damageRoll
+        hit: result.hit, isCritical: result.isCritical, damage: result.monkDeflected ? 0 : result.damage,
+        damageRoll: result.damageRoll, damageSides: result.damageSides
       };
       const row = rowFromPiece(piece, k, B[actorKey]);
       if (result.monkDeflected) { row.outcome = 'deflected'; row.amount = 0; }
@@ -301,7 +324,19 @@ function build(game, kind, before, result, meta) {
     main = makeEntry(actor, meta.abilityName || result.ability || 'Ability', 'ability');
     entries.push(main);
     const damageDice = {};
-    results.forEach(r => { if (r.type === 'damage' && r.target && r.damageRoll) damageDice[r.target] = r.damageRoll; });
+    results.forEach(r => { if (r.type === 'damage' && r.target && r.damageRoll) damageDice[r.target] = { roll: r.damageRoll, sides: r.damageSides }; });
+    // The healing dice each hero was healed with (two heals on one hero: all their dice)
+    const healDice = {};
+    results.forEach(r => {
+      if (r.type !== 'heal' || !r.target || !(r.healing > 0)) return;
+      const rolled = diceOf(r.healRoll, r.healSides);
+      if (!rolled) return;
+      const was = healDice[r.target] || { rolls: [], sides: [] };
+      healDice[r.target] = {
+        rolls: [...was.rolls, ...rolled.dice],
+        sides: was.sides && rolled.sides ? [...was.sides, ...rolled.sides] : null
+      };
+    });
     let commanded = null;
     results.forEach(r => {
       if (r.type === 'ability_comprehensive') {
@@ -327,7 +362,12 @@ function build(game, kind, before, result, meta) {
           entry = commanded;
         }
         if (!k) return;
-        const piece = { ...r, damageRoll: damageDice[r.target] };
+        const dealt = damageDice[r.target];
+        const healed = healDice[r.target];
+        const piece = {
+          ...r, damageRoll: dealt && dealt.roll, damageSides: dealt && dealt.sides,
+          healRoll: healed && healed.rolls, healSides: healed && healed.sides
+        };
         const row = rowFromPiece(piece, k, casterKey ? B[casterKey] : null, entry.action);
         entry.rows.push(row);
       } else if (r.type === 'attack' && r.attacker) {
@@ -377,6 +417,8 @@ function build(game, kind, before, result, meta) {
         if (k) main.rows.push(rowFromPiece({ ...r, hit: r.type === 'damage' && r.hit !== false }, k, null, null, actorKey ? B[actorKey] : null));
       }
     });
+    const treaty = (result.results || []).find(r => r.type === 'special_comprehensive' && r.healingRoll);
+    if (treaty) sharedHeal = diceOf(treaty.healingRoll, treaty.healingSides);
     addPieces(result.deathTriggerEffects, null);
   } else if (kind === 'turn') {
     addPieces(result.endTurnEffects, 'end');
@@ -497,6 +539,9 @@ function build(game, kind, before, result, meta) {
         const row = makeRow(k, { outcome: amount > 0 ? 'heal' : 'hit', amount: taken || amount, taken });
         // Damage that moved no HP on a standing hero was stopped (Protective Gear): it reads as blocked, like a main row
         if (amount < 0 && taken === 0 && B[k].hp > 0 && A[k].hp === B[k].hp) { row.outcome = 'blocked'; row.amount = 0; }
+        // The dice it rolled (a Turret's shot, Healing Word, Emergency Heal, Explosion)
+        const rolled = amount < 0 ? diceOf(p.damageRoll, p.damageSides) : diceOf(p.healRoll, p.healSides);
+        if (rolled) { row.dice = rolled.dice; row.sides = rolled.sides; }
         attachChips(row, k);
         reaction.rows.push(row);
       }
@@ -616,6 +661,7 @@ function build(game, kind, before, result, meta) {
         main.rows.push(row);
       } else {
         const row = makeRow(k, { outcome: taken > 0 ? 'heal' : 'hit', amount: taken });
+        if (taken > 0 && sharedHeal) { row.dice = sharedHeal.dice; row.sides = sharedHeal.sides; }
         attachChips(row, k);
         main.rows.push(row);
       }

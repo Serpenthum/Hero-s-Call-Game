@@ -23,7 +23,8 @@ function rollMultipleDice(count, sides) {
     rolls.push(roll);
     total += roll;
   }
-  return { total, rolls };
+  // sides: the size of each die, same order as rolls (the battle log shows the real dice)
+  return { total, rolls, sides: Array(count).fill(sides) };
 }
 
 function parseDiceString(diceStr) {
@@ -46,11 +47,11 @@ function parseDiceString(diceStr) {
 
 function rollDiceString(diceStr, advantage = false) {
   const parsed = parseDiceString(diceStr);
-  if (!parsed) return { total: 0, rolls: [], isCritical: false };
+  if (!parsed) return { total: 0, rolls: [], sides: [], isCritical: false };
 
   // Handle fixed damage
   if (parsed.count === 0) {
-    return { total: parsed.modifier, rolls: [], isCritical: false };
+    return { total: parsed.modifier, rolls: [], sides: [], isCritical: false };
   }
 
   let bestResult = null;
@@ -139,7 +140,7 @@ function calculateAttackRoll(accuracy, advantage = false, disadvantage = false, 
 
 function calculateDamage(damageStr, isCritical = false, advantage = false, caster = null, isBasicAttack = false) {
   const parsed = parseDiceString(damageStr);
-  if (!parsed) return { total: 0, rolls: [] };
+  if (!parsed) return { total: 0, rolls: [], sides: [] };
 
   let baseDamage;
   if (isCritical && parsed.count > 0) {
@@ -147,6 +148,7 @@ function calculateDamage(damageStr, isCritical = false, advantage = false, caste
     baseDamage = {
       total: (parsed.count * parsed.sides) + parsed.modifier,
       rolls: Array(parsed.count).fill(parsed.sides),
+      sides: Array(parsed.count).fill(parsed.sides),
       isCritical: true
     };
   } else {
@@ -175,6 +177,7 @@ function calculateDamage(damageStr, isCritical = false, advantage = false, caste
       const extraDamage = isCritical ? 6 : rollDice(6); // Max damage on crit
       baseDamage.total += extraDamage;
       baseDamage.rolls.push(extraDamage);
+      baseDamage.sides.push(6);
     }
   }
   
@@ -188,13 +191,16 @@ function calculateDamage(damageStr, isCritical = false, advantage = false, caste
         if (parsed) {
           baseDamage.total += (parsed.count * parsed.sides) + parsed.modifier;
           baseDamage.rolls.push(...Array(parsed.count).fill(parsed.sides));
+          baseDamage.sides.push(...Array(parsed.count).fill(parsed.sides));
         } else {
           baseDamage.total += collectedDamage.total;
           baseDamage.rolls.push(...collectedDamage.rolls);
+          baseDamage.sides.push(...collectedDamage.sides);
         }
       } else {
         baseDamage.total += collectedDamage.total;
         baseDamage.rolls.push(...collectedDamage.rolls);
+        baseDamage.sides.push(...collectedDamage.sides);
       }
     }
   }

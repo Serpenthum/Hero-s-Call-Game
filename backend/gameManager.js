@@ -2174,6 +2174,7 @@ class GameManager {
                 hit: true,
                 damage: actualDamage,
                 damageRoll: damageRoll.rolls,
+                damageSides: damageRoll.sides,
                 isSpecial: true
               };
               
@@ -2873,6 +2874,7 @@ class GameManager {
       attackTotal: attackRoll.displayTotal || attackRoll.total,
       advantageInfo: attackRoll.advantageInfo,
       damageRoll: damageRollResult ? damageRollResult.rolls : undefined,
+      damageSides: damageRollResult ? damageRollResult.sides : undefined,
       damageTotal: damage,
       isCritical: attackRoll.isCritical,
       targetHP: target.currentHP,
@@ -3734,6 +3736,7 @@ class GameManager {
               hit: true,
               isCritical: attackRoll?.isCritical || false,
               damageRoll: damageRoll.rolls,
+              damageSides: damageRoll.sides,
               damageTotal: damage,
               attackRoll: attackRoll?.roll || null,
               attackTotal: attackRoll?.displayTotal || attackRoll?.total || null,
@@ -3787,6 +3790,7 @@ class GameManager {
               hit: true,
               isCritical: attackRoll.isCritical,
               damageRoll: damageRoll.rolls,
+              damageSides: damageRoll.sides,
               damageTotal: damage,
               attackRoll: attackRoll.roll,
               attackTotal: attackRoll.displayTotal || attackRoll.total,
@@ -3833,7 +3837,8 @@ class GameManager {
               oldHP,
               newHP: target.currentHP,
               hit: abilityHit || !needsAttackRoll,
-              healRoll: healRoll.rolls
+              healRoll: healRoll.rolls,
+              healSides: healRoll.sides
             });
           } else if (needsAttackRoll && !abilityHit && target) {
             // Healing missed because the ability missed
@@ -3981,6 +3986,7 @@ class GameManager {
                 newHP: target.currentHP,
                 hit: abilityHit || !needsAttackRoll,
                 healRoll: healRoll.rolls,
+                healSides: healRoll.sides,
                 condition: effect.condition,
                 conditionMet: conditionMet
               });
@@ -5445,6 +5451,7 @@ class GameManager {
           isSpecial: true,
           healing: healingAmount,
           healingRoll: healingRoll.rolls,
+          healingSides: healingRoll.sides,
           message: `${currentHero.name} used ${special.name} and healed all heroes for ${healingAmount} HP`,
           hit: true,
           timestamp: Date.now()
@@ -5681,6 +5688,8 @@ class GameManager {
               caster: currentTurnInfo.hero.name,
               target: lowestHealthAlly.name,
               healing: healingAmount,
+              healRoll: healingRoll.rolls,
+              healSides: healingRoll.sides,
               newHP: lowestHealthAlly.currentHP,
               maxHP: lowestHealthAlly.HP,
               message: `${currentTurnInfo.hero.name} used Healing Word and healed ${lowestHealthAlly.name} for ${healingAmount}`,
@@ -5728,6 +5737,8 @@ class GameManager {
               caster: currentTurnInfo.hero.name,
               target: randomEnemy.name,
               damage: damageAmount,
+              damageRoll: damageRoll.rolls,
+              damageSides: damageRoll.sides,
               newHP: randomEnemy.currentHP,
               maxHP: randomEnemy.HP,
               message: `${currentTurnInfo.hero.name} used Deploy Turret - Turret attacked ${randomEnemy.name} for ${damageAmount} damage`,
@@ -5756,11 +5767,15 @@ class GameManager {
           const { rollDiceString } = require('./utils');
           let totalHealing = 0;
           const healRolls = [];
+          const healDice = []; // every die and its size, for the battle log
+          const healSides = [];
           
           for (let i = 0; i < medBotCount; i++) {
             const healRoll = rollDiceString('1D4');
             totalHealing += healRoll.total;
             healRolls.push(healRoll.total);
+            healDice.push(...healRoll.rolls);
+            healSides.push(...healRoll.sides);
           }
           
           const oldHP = lowestHealthAlly.currentHP;
@@ -5777,6 +5792,8 @@ class GameManager {
             target: lowestHealthAlly.name,
             healing: actualHealing,
             totalRolled: totalHealing,
+            healRoll: healDice,
+            healSides,
             medBotCount: medBotCount,
             newHP: lowestHealthAlly.currentHP,
             maxHP: lowestHealthAlly.HP,
@@ -8343,6 +8360,7 @@ class GameManager {
           hit: true,
           isCritical: attackRoll.isCritical,
           damageRoll: damageRoll.rolls,
+          damageSides: damageRoll.sides,
           damageTotal: damage,
           attackRoll: attackRoll.roll,
           attackTotal: attackRoll.displayTotal || attackRoll.total,
