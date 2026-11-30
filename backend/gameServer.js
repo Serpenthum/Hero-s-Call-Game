@@ -4,7 +4,7 @@ const { snapshotBattle, buildBattleEvent, classifyCast, heroKey } = require('./b
 const { ProgressService } = require('./progress');
 const { createAuth } = require('./auth');
 const { createShopRouter } = require('./shop');
-const { rollDice, shuffleArray, rig } = require('./utils');
+const { rollDice, shuffleArray, rig, specialsOf } = require('./utils');
 const { battleXP, TUTORIAL_REWARD_COINS, SURVIVAL_ENTRY } = require('./economy');
 const heroes = require('./heros.json');
 
@@ -681,7 +681,9 @@ function userIdOf(playerId) {
 
 // Runs a battle action and attaches a `battleEvent` (HP/status diff) for client animations.
 // Failures here must never affect gameplay, so all event work is wrapped in try/catch.
-function withBattleEvent(socketId, kind, abilityIndex, run) {
+// The actor is the acting hero: while Hacker controls an enemy hero, that hero (at its own seat) acts.
+// options.special: the action is the acting hero's activated special (abilityName is the special's name).
+function withBattleEvent(socketId, kind, abilityIndex, run, options = {}) {
   const game = gameManager.games.get(gameManager.playerGameMap.get(socketId));
   let before = null;
   let actor = null;
@@ -693,14 +695,22 @@ function withBattleEvent(socketId, kind, abilityIndex, run) {
     before = snapshotBattle(game);
     const turn = game && game.phase === 'battle' ? gameManager.getCurrentTurnInfo(game) : null;
     if (turn && kind !== 'tick') {
-      actor = { playerId: turn.player.id, playerIndex: turn.playerIndex, heroIndex: turn.player.team.indexOf(turn.hero), name: turn.hero.name };
-      ability = abilityIndex != null ? turn.hero.Ability?.[abilityIndex] : null;
+      const hero = gameManager.getActingHero(game, turn) || turn.hero;
+      const seat = hero === turn.hero ? turn.playerIndex : gameManager.getTeamIndex(game, hero);
+      const owner = game.players[seat];
+      // fightsFor: the side whose enemies it hits (Hacker's side for a controlled hero)
+      actor = { playerId: owner.id, playerIndex: seat, fightsFor: gameManager.sideOf(game, hero), heroIndex: owner.team.indexOf(hero), name: hero.name };
+      ability = abilityIndex != null ? hero.Ability?.[abilityIndex] : null;
       // The Chrono Shift pick follow-up has no ability index; the Timekeeper is still casting Chrono Shift
       abilityName = ability?.name
-        || (kind === 'ability' && turn.hero.name === 'Timekeeper' ? turn.hero.Ability?.find(a => a.name === 'Chrono Shift')?.name : null)
+        || (kind === 'ability' && hero.name === 'Timekeeper' ? hero.Ability?.find(a => a.name === 'Chrono Shift')?.name : null)
         || null;
+      if (options.special) {
+        const special = specialsOf(hero).find(s => s && String(s.category || '').startsWith('activated'));
+        abilityName = special ? special.name : null;
+      }
       // Classified before the action runs, since casting changes the hero's status (e.g. beast_active).
-      if (kind === 'ability') ({ cast, variant } = classifyCast(ability, turn.hero));
+      if (kind === 'ability') ({ cast, variant } = classifyCast(ability, hero));
     }
   } catch (err) {
     console.error('battleEvent snapshot failed:', err.message);
@@ -731,7 +741,7 @@ function withBattleEvent(socketId, kind, abilityIndex, run) {
       // Resolve the attacked hero's exact slot (enemy team first) so the client never guesses by damage order.
       let targetKey = null;
       if (actor && targetName) {
-        const sides = [game.players[1 - actor.playerIndex], game.players[actor.playerIndex]];
+        const sides = [game.players[1 - actor.fightsFor], game.players[actor.fightsFor]];
         for (const side of sides) {
           const idx = side ? (side.team || []).findIndex(h => h.name === targetName) : -1;
           if (idx !== -1) { targetKey = heroKey(side.id, idx); break; }
@@ -912,6 +922,8 @@ function scheduleAutoEndTurn(gameId) {
   if (!game || game.phase !== 'battle' || game.mode === 'gauntlet' || game.mode === 'tutorial') return;
   // Turns don't end on their own while a player is disconnected (resumeTurnTimer reschedules this)
   if (gameManager.hasDisconnectedPlayer(game)) return;
+  // Never while Hacker controls a hero: control returns first (Return control replaces End Turn, rule 20)
+  if (game.control) return;
   if (!gameManager.hasNoActionsLeft(game)) return;
   const info = gameManager.getCurrentTurnInfo(game);
   if (!info || autoEndTurnPrefs.get(info.player.id) === false) return;
@@ -922,7 +934,7 @@ function scheduleAutoEndTurn(gameId) {
     const current = gameManager.games.get(gameId);
     if (!current || current.phase !== 'battle') return;
     const now = gameManager.getCurrentTurnInfo(current);
-    if (!now || now.player.id !== playerId || !gameManager.hasNoActionsLeft(current)) return;
+    if (!now || now.player.id !== playerId || current.control || !gameManager.hasNoActionsLeft(current)) return;
     processEndTurn(playerId).catch(err => console.error('Auto end-turn failed:', err.message));
   }, AUTO_END_DELAY_MS));
 }
@@ -2366,7 +2378,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('activate-special', async (data) => {
-    const result = gameManager.activateSpecial(socket.id);
+    const result = withBattleEvent(socket.id, 'ability', null, () => gameManager.activateSpecial(socket.id), { special: true });
     if (result.success) {
       io.to(result.gameId).emit('special-activated', result);
       scheduleAutoEndTurn(result.gameId);
@@ -2379,6 +2391,17 @@ io.on('connection', (socket) => {
       } else {
         await handleRegularGameCompletion(result);
       }
+    } else {
+      socket.emit('error', { message: result.error });
+    }
+  });
+
+  // Hacker's Return control button: the stolen hero goes back to its team, Hacker's own actions come back with
+  // Hack used. It never ends the turn and schedules no automatic end of turn.
+  socket.on('return-control', () => {
+    const result = withBattleEvent(socket.id, 'tick', null, () => gameManager.returnControl(socket.id));
+    if (result.success) {
+      io.to(result.gameId).emit('control-returned', result);
     } else {
       socket.emit('error', { message: result.error });
     }

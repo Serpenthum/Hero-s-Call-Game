@@ -1096,3 +1096,91 @@ test('/api/achievements needs a login and answers 22, 40 and 7 entries', async (
   assert.equal(res.json.tabs.rare.length, 7);
   assert.equal(res.json.stepsTotal, 176);
 });
+
+// ---- Hacker: Return control over the socket, and the activate-special battle event (plan Task 7) ----
+const { rig: d20Rig } = require('../utils');
+
+// A friend room put into battle with set teams, the host to act first with slot 0. Hacker is switched off in
+// heros.json, but gm.allHeroes holds every hero.
+async function setBattle(tag, hostNames, guestNames) {
+  const { host, guest, hostId, game, guestIndex } = await friendBattle(tag);
+  const gm = server.gameManager;
+  const hostIndex = 1 - guestIndex;
+  game.players[hostIndex].team = hostNames.map(n => gm.resetHeroToOriginalState(gm.allHeroes.find(h => h.name === n)));
+  game.players[guestIndex].team = guestNames.map(n => gm.resetHeroToOriginalState(gm.allHeroes.find(h => h.name === n)));
+  game.players.forEach((p, side) => p.team.forEach((h, slot) => { h.id = `${side}-${slot}`; }));
+  game.currentPlayerTurn = hostIndex;
+  game.playerHeroIndex = [0, 0];
+  Object.assign(game.players[hostIndex], {
+    hasUsedAttack: false, usedAttacks: 0, hasUsedAbility: false, usedAbilities: [], selectedTarget: null, focusLocked: false
+  });
+  gm.applyPassiveEffects(game);
+  return { host, guest, hostId, game, hostSeat: game.players[hostIndex], guestSeat: game.players[guestIndex] };
+}
+
+test('return-control: control-returned goes to the room with the return in its battle event; the turn stays', async () => {
+  const { host, guest, game, hostSeat, guestSeat } = await setBattle('HK1', ['Hacker', 'Swordsman', 'Druid'], ['Wizard', 'Mech', 'Warden']);
+  d20Rig.value = 15;
+  try {
+    host.send('select-target', { targetId: 'Wizard' });
+    await host.waitFor('target-selected');
+    host.send('use-ability', { abilityIndex: 0, targetId: 'Wizard' });
+    const hacked = await host.waitFor('ability-result', r => (r.results || []).some(x => x.type === 'hack'));
+    assert.deepEqual(hacked.battleEvent.control, [{ kind: 'steal', heroKey: `${guestSeat.id}:0`, hackerKey: `${hostSeat.id}:0` }]);
+    assert.equal(hacked.battleEvent.actor.name, 'Hacker');
+    assert.ok(game.control, 'precondition: the Wizard is controlled');
+
+    host.send('return-control');
+    const back = await host.waitFor('control-returned');
+    await guest.waitFor('control-returned');
+    assert.equal(back.success, true);
+    assert.deepEqual(back.battleEvent.control, [{ kind: 'return', heroKey: `${guestSeat.id}:0`, hackerKey: `${hostSeat.id}:0`, reason: 'button' }]);
+    assert.equal(back.gameState.control, null);
+    assert.equal(game.control, null);
+    assert.equal(game.players[game.currentPlayerTurn], hostSeat, 'still the Hacker\'s turn');
+  } finally {
+    d20Rig.value = null;
+  }
+});
+
+test('return-control with no hero under control is refused', async () => {
+  const { host } = await setBattle('HK2', ['Hacker', 'Swordsman', 'Druid'], ['Wizard', 'Mech', 'Warden']);
+  host.send('return-control');
+  const err = await host.waitFor('error');
+  assert.match(err.message, /No hero is under your control/);
+});
+
+test('an action under control: the battle event actor is the stolen hero at its own seat', async () => {
+  const { host, game, guestSeat } = await setBattle('HK3', ['Hacker', 'Swordsman', 'Druid'], ['Wizard', 'Mech', 'Warden']);
+  d20Rig.value = 15;
+  try {
+    host.send('select-target', { targetId: 'Wizard' });
+    await host.waitFor('target-selected');
+    host.send('use-ability', { abilityIndex: 0, targetId: 'Wizard' });
+    await host.waitFor('ability-result', r => (r.results || []).some(x => x.type === 'hack'));
+    assert.ok(game.control, 'precondition');
+    host.send('select-target', { targetId: 'Warden' });
+    await host.waitFor('target-selected', r => r.gameState && r.gameState.control);
+    host.send('basic-attack', { targetId: 'Warden' });
+    const hit = await host.waitFor('attack-result');
+    assert.deepEqual(
+      { playerId: hit.battleEvent.actor.playerId, heroIndex: hit.battleEvent.actor.heroIndex, name: hit.battleEvent.actor.name },
+      { playerId: guestSeat.id, heroIndex: 0, name: 'Wizard' }
+    );
+    assert.equal(hit.battleEvent.targetKey, `${guestSeat.id}:2`, 'the Warden on its own old team');
+  } finally {
+    d20Rig.value = null;
+  }
+});
+
+test('activate-special results carry a battleEvent', async () => {
+  const { host } = await setBattle('HK4', ['Diplomat', 'Swordsman', 'Druid'], ['Wizard', 'Mech', 'Warden']);
+  host.send('select-target', { targetId: 'Wizard' });
+  await host.waitFor('target-selected');
+  host.send('activate-special');
+  const done = await host.waitFor('special-activated');
+  assert.equal(done.success, true);
+  assert.ok(done.battleEvent, 'battleEvent attached');
+  assert.equal(done.battleEvent.abilityName, 'Peace Treaty');
+  assert.equal(done.battleEvent.actor.name, 'Diplomat');
+});

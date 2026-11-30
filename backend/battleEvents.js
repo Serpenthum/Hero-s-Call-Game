@@ -52,8 +52,9 @@ function classifyCast(ability, hero) {
 // note: { type: 'command', hero, playerId, kind, abilityName?, hit, crit }
 //     | { type: 'trigger', hero, playerId, special }
 //     | { type: 'turret', targetHero, targetPlayerId }
-//     | { type: 'special_lost', hero, playerId, special }  (System Failure took hero's special; loseSpecial in
-//       gameManager.js pushes it. soundFields does not turn it into an event field yet: the Hack events add that.)
+//     | { type: 'special_lost', hero, playerId, special }  (System Failure took hero's special: loseSpecial)
+//     | { type: 'control', kind: 'steal' | 'return' | 'miss', hero, playerId, hacker, hackerPlayerId, reason? }
+//       (Hack took the enemy hero, it went back, or Hack missed: startControl, endControl, processHackAbility)
 function noteSound(game, note) {
   if (game && Array.isArray(game.soundNotes) && note) game.soundNotes.push(note);
 }
@@ -71,6 +72,8 @@ function soundFields(game) {
   const commands = [];
   const triggers = [];
   const turretKeys = [];
+  const control = [];
+  const specialLost = [];
   game.soundNotes.forEach(note => {
     if (note.type === 'command') {
       const key = noteKey(game, note.playerId, note.hero);
@@ -86,11 +89,23 @@ function soundFields(game) {
     } else if (note.type === 'turret') {
       const key = noteKey(game, note.targetPlayerId, note.targetHero);
       if (key && !turretKeys.includes(key)) turretKeys.push(key);
+    } else if (note.type === 'control') {
+      // heroKey: the hero Hack took (or missed); hackerKey: the Hacker. Both are real seats (side and slot).
+      const heroKey = noteKey(game, note.playerId, note.hero);
+      if (!heroKey) return;
+      const item = { kind: note.kind, heroKey, hackerKey: noteKey(game, note.hackerPlayerId, note.hacker) };
+      if (note.reason) item.reason = note.reason;
+      control.push(item);
+    } else if (note.type === 'special_lost') {
+      const key = noteKey(game, note.playerId, note.hero);
+      if (key) specialLost.push({ key, special: note.special });
     }
   });
   if (commands.length) fields.commands = commands;
   if (triggers.length) fields.triggers = triggers;
   if (turretKeys.length) fields.turretKeys = turretKeys;
+  if (control.length) fields.control = control;
+  if (specialLost.length) fields.specialLost = specialLost;
   return fields;
 }
 
