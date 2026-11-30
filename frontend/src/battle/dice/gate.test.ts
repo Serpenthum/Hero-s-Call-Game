@@ -2,10 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LogEntry } from '../log';
 import { createDiceGate, type GatedState } from './gate';
-import { playDice } from './playDice';
+import { playDice, setDiceRush } from './playDice';
 import { getAnimSpeed } from '../../battleAnimations';
+import { resetFlights } from '../hpImpact';
 
-vi.mock('./playDice', () => ({ playDice: vi.fn() }));
+vi.mock('./playDice', () => ({ playDice: vi.fn(), setDiceRush: vi.fn() }));
+vi.mock('../hpImpact', () => ({ resetFlights: vi.fn(), whenAllLanded: vi.fn(() => Promise.resolve()) }));
 vi.mock('../../battleAnimations', () => ({
   getAnimSpeed: vi.fn(() => 'normal'),
   speedFactor: (s: string) => (s === 'fast' ? 0.6 : 1),
@@ -13,6 +15,8 @@ vi.mock('../../battleAnimations', () => ({
 
 const play = vi.mocked(playDice);
 const speed = vi.mocked(getAnimSpeed);
+const hurry = vi.mocked(setDiceRush);
+const reset = vi.mocked(resetFlights);
 
 const PLAYERS = [{ id: 'me', team: [{}, {}] }, { id: 'them', team: [{}, {}] }];
 
@@ -42,15 +46,21 @@ let current: string | null;
 let gate: ReturnType<typeof createDiceGate>;
 // Most tests only care when a reply lands: one callback for its event and state
 const run = (gameState: GatedState | null | undefined, apply: () => unknown) => gate.run(gameState, { state: () => { apply(); } });
+// A gate that has already seen entry 1 (taken in with the dice Off)
+const makeGate = (extra: Partial<Parameters<typeof createDiceGate>[0]> = {}) => {
+  gate = createDiceGate({ currentGameId: () => current, landed: () => Promise.resolve(), ...extra });
+  speed.mockReturnValueOnce('off');
+  run(state([entry(1)]), () => {});
+  return gate;
+};
 beforeEach(() => {
   play.mockReset();
   play.mockResolvedValue(undefined);
+  hurry.mockReset();
+  reset.mockReset();
   speed.mockReturnValue('normal');
   current = 'g1';
-  gate = createDiceGate({ currentGameId: () => current });
-  // What this client has already seen: entry 1 (taken in with the dice Off)
-  speed.mockReturnValueOnce('off');
-  run(state([entry(1)]), () => {});
+  makeGate();
 });
 afterEach(() => {
   gate.clear();
@@ -239,14 +249,14 @@ describe('the end of the battle', () => {
     expect(document.body.classList.contains('battle-dice-busy')).toBe(false);
   });
 
-  it('after the dice, held about 1.5 s at normal speed and 0.9 s on Fast', async () => {
+  it('after the dice and the landing, held about 1 s at normal speed and 0.6 s on Fast', async () => {
     vi.useFakeTimers();
     const order: string[] = [];
     gate.run(won([entry(1), entry(2)]), { event: () => order.push('event'), state: s => order.push(s.phase as string) });
     await vi.advanceTimersByTimeAsync(0);
     expect(play).toHaveBeenCalledTimes(1);
     expect(order).toEqual(['event', 'battle']);
-    await vi.advanceTimersByTimeAsync(1400);
+    await vi.advanceTimersByTimeAsync(900);
     expect(order).toEqual(['event', 'battle']);
     await vi.advanceTimersByTimeAsync(200);
     expect(order).toEqual(['event', 'battle', 'ended']);
@@ -257,10 +267,41 @@ describe('the end of the battle', () => {
     run(state([entry(1)]), () => {});
     const shown: string[] = [];
     gate.run(won([entry(1), entry(2, false)]), { state: s => shown.push(s.phase as string) });
-    await vi.advanceTimersByTimeAsync(850);
+    await vi.advanceTimersByTimeAsync(550);
     expect(shown).toEqual(['battle']);
     await vi.advanceTimersByTimeAsync(100);
     expect(shown).toEqual(['battle', 'ended']);
+  });
+
+  it("the final blow's hold starts after landed()", async () => {
+    vi.useFakeTimers();
+    let land: () => void = () => {};
+    const landed = vi.fn(() => new Promise<void>(resolve => { land = resolve; }));
+    makeGate({ landed });
+    const shown: string[] = [];
+    gate.run(won([entry(1), entry(2, false)]), { state: s => shown.push(s.phase as string) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(landed).toHaveBeenCalledWith(3000);
+    expect(shown).toEqual(['battle']);
+    await vi.advanceTimersByTimeAsync(2000); // the number is still flying
+    expect(shown).toEqual(['battle']);
+    land();
+    await vi.advanceTimersByTimeAsync(900);
+    expect(shown).toEqual(['battle']);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(shown).toEqual(['battle', 'ended']);
+  });
+
+  it('a number that never lands holds the final blow at most 3 s before the hold', async () => {
+    vi.useFakeTimers();
+    makeGate({ landed: () => new Promise<void>(() => {}) });
+    const shown: string[] = [];
+    gate.run(won([entry(1), entry(2, false)]), { state: s => shown.push(s.phase as string) });
+    await vi.advanceTimersByTimeAsync(3900);
+    expect(shown).toEqual(['battle']);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(shown).toEqual(['battle', 'ended']);
+    expect(gate.busy()).toBe(false);
   });
 
   it('later messages wait behind the hold', async () => {
@@ -302,6 +343,134 @@ describe('the end of the battle', () => {
     current = null;
     await vi.advanceTimersByTimeAsync(1000);
     expect(shown).toEqual(['battle']);
+    expect(gate.busy()).toBe(false);
+  });
+});
+
+describe('rush and keep-up', () => {
+  // A reply whose newest entry is n: it rolls (or not)
+  const action = (n: number, rolls = true) => state([...Array.from({ length: n - 1 }, (_, i) => entry(i + 1)), entry(n, rolls)]);
+
+  it('an action reply with rolls behind playing dice rushes them', async () => {
+    const finish = deferPlays();
+    const order: string[] = [];
+    run(state([entry(1), entry(2)]), () => order.push('attack'));
+    await settle();
+    gate.run(action(3), { action: true, state: () => { order.push('opponent attack'); } });
+    expect(hurry).toHaveBeenCalledTimes(1);
+    expect(hurry).toHaveBeenLastCalledWith(true);
+    finish[0]();
+    await settle();
+    expect(order).toEqual(['attack']);
+    finish[1]();
+    await settle();
+    expect(order).toEqual(['attack', 'opponent attack']);
+    expect(hurry).toHaveBeenCalledTimes(2);
+    expect(hurry).toHaveBeenLastCalledWith(false);
+  });
+
+  it('a turn-ended behind playing dice does not rush', async () => {
+    const finish = deferPlays();
+    run(state([entry(1), entry(2)]), () => {});
+    await settle();
+    run(action(3, false), () => {}); // turn-ended: no action flag, nothing rolls
+    gate.run(action(4, false), { action: true, state: () => {} }); // an action that rolled nothing
+    expect(hurry).not.toHaveBeenCalled();
+    finish[0]();
+    await settle();
+    expect(hurry).not.toHaveBeenCalled();
+    expect(gate.busy()).toBe(false);
+  });
+
+  it('keepUp false: nothing rushes on its own', async () => {
+    makeGate({ keepUp: () => false });
+    deferPlays();
+    run(state([entry(1), entry(2)]), () => {});
+    await settle();
+    gate.run(action(3), { action: true, state: () => {} });
+    expect(hurry).not.toHaveBeenCalled();
+    gate.rush(); // the player's own press still does
+    expect(hurry).toHaveBeenCalledWith(true);
+  });
+
+  it("rush(): the rushed items' events get { rushed: true }", async () => {
+    gate.rush(); // nothing is draining: nothing happens
+    expect(hurry).not.toHaveBeenCalled();
+    const finish = deferPlays();
+    const event = vi.fn();
+    gate.run(state([entry(1), entry(2)]), { event, state: () => {} });
+    await settle();
+    gate.rush();
+    gate.rush(); // once is enough
+    expect(hurry).toHaveBeenCalledTimes(1);
+    finish[0]();
+    await settle();
+    expect(event).toHaveBeenCalledWith({ rushed: true });
+    expect(hurry).toHaveBeenLastCalledWith(false);
+    // The next reply starts unrushed
+    const next = vi.fn();
+    gate.run(action(3), { event: next, state: () => {} });
+    await settle();
+    finish[1]();
+    await settle();
+    expect(next).toHaveBeenCalledWith({ rushed: false });
+    // Straight through: never rushed
+    const direct = vi.fn();
+    gate.run(action(4, false), { event: direct, state: () => {} });
+    expect(direct).toHaveBeenCalledWith({ rushed: false });
+  });
+
+  it('idle() resolves at once when nothing waits, else after the drain', async () => {
+    let done = false;
+    void gate.idle().then(() => { done = true; });
+    await settle();
+    expect(done).toBe(true);
+
+    const finish = deferPlays();
+    const listener = vi.fn();
+    const off = gate.onIdle(listener);
+    run(state([entry(1), entry(2)]), () => {});
+    done = false;
+    void gate.idle().then(() => { done = true; });
+    await settle();
+    expect(done).toBe(false);
+    expect(listener).not.toHaveBeenCalled();
+    finish[0]();
+    await settle();
+    expect(done).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    off();
+    run(action(3), () => {});
+    await settle();
+    finish[1]();
+    await settle();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('flush and clear end a rush and resolve idle()', async () => {
+    deferPlays();
+    let done = false;
+    run(state([entry(1), entry(2)]), () => {});
+    await settle();
+    gate.rush();
+    void gate.idle().then(() => { done = true; });
+    gate.flush();
+    expect(hurry).toHaveBeenLastCalledWith(false);
+    expect(reset).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(done).toBe(true);
+
+    run(action(3), () => {});
+    await settle();
+    gate.rush();
+    done = false;
+    void gate.idle().then(() => { done = true; });
+    gate.clear();
+    expect(hurry).toHaveBeenCalledTimes(4); // true, false, true, false
+    expect(hurry).toHaveBeenLastCalledWith(false);
+    expect(reset).toHaveBeenCalledTimes(2);
+    await settle();
+    expect(done).toBe(true);
     expect(gate.busy()).toBe(false);
   });
 });

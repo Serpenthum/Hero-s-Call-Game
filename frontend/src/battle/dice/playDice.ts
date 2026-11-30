@@ -15,7 +15,27 @@ const STAMP: Record<CheckSpec['outcome'], string> = {
   hit: 'Hit!', miss: 'Miss', crit: 'Critical!', blocked: 'Blocked', deflected: 'Deflected',
 };
 
-const wait = (ms: number) => new Promise<void>(resolve => window.setTimeout(resolve, ms));
+const RUSH_K = 0.12; // while rushed, every wait takes this share of its time
+
+let rushOn = false;
+const pendingWaits = new Set<() => void>();
+
+const wait = (ms: number) => new Promise<void>(resolve => {
+  const done = () => {
+    window.clearTimeout(timer);
+    pendingWaits.delete(done);
+    resolve();
+  };
+  const timer = window.setTimeout(done, rushOn ? ms * RUSH_K : ms);
+  pendingWaits.add(done);
+});
+
+// Rushed dice (a press during the dice, or a later action waiting behind them): the waits in progress end now and
+// every later one is short. The gate turns it off when its drain ends.
+export function setDiceRush(on: boolean): void {
+  rushOn = on;
+  if (on) Array.from(pendingWaits).forEach(done => done());
+}
 
 function findCard(key: string): HTMLElement | null {
   for (const node of Array.from(document.querySelectorAll<HTMLElement>('[data-anim-key]'))) {

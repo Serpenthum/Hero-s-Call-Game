@@ -7,13 +7,19 @@
 // - Otherwise the message joins a queue. A queued message with rolls locks input, plays its dice, then applies;
 //   the messages behind it wait their turn, so a turn-ended never overtakes the attack-result before it.
 // - The reply that ends the battle first goes on the board as if the battle went on (the fallen hero at 0 HP, its
-//   fall playing), and only after END_HOLD_MS does the finished game (and with it the result screen) follow.
+//   fall playing); once every flying number has landed and END_HOLD_MS more has passed, the finished game (and with
+//   it the result screen) follows.
+// rush() makes the dice of the current drain finish in a fraction of their time (a press on Attack, an ability or
+// End turn). An action reply with rolls that arrives while dice still play rushes them on its own, unless keepUp()
+// says no (the tutorial). A reply without rolls (a turn-ended) never does.
+// idle() and onIdle() tell when everything queued is on the board.
 // flush(gameState) is for a full resync or a surrender/forfeit: everything queued applies now, in order, and
 // the log in gameState counts as seen (a reconnect never replays the rolls it missed).
 // The gate always opens: a safety timer applies the state even if the dice never finish (hidden tab, error).
 import { getAnimSpeed, speedFactor } from '../../battleAnimations';
+import { resetFlights, whenAllLanded } from '../hpImpact';
 import { mergeLog, type LogEntry } from '../log';
-import { playDice } from './playDice';
+import { playDice, setDiceRush } from './playDice';
 import { diceTimeMs, rollGroups, type DicePlayer } from './specs';
 import type { RollGroup } from './types';
 
@@ -27,8 +33,10 @@ export interface GatedState {
 }
 
 export interface GateStep<S> {
-  event?: () => void; // the reply's battle event: lunge, shake, floating numbers, sounds
+  // the reply's battle event: lunge, shake, floating numbers, sounds; rushed when its drain was rushed
+  event?: (pace: { rushed: boolean }) => void;
   state: (gameState: S) => void; // puts this game state on the board
+  action?: boolean; // an attack-result or ability-result: may rush dice still playing (keep-up)
 }
 
 export interface DiceGate {
@@ -36,6 +44,9 @@ export interface DiceGate {
   flush(gameState?: GatedState | null): void;
   clear(): void;
   busy(): boolean;
+  rush(): void; // the dice of the current drain finish fast; nothing happens when nothing is draining
+  idle(): Promise<void>; // resolves when nothing waits (at once if nothing does)
+  onIdle(listener: () => void): () => void; // called after the last state of a drain is applied
 }
 
 interface Waiting {
@@ -48,11 +59,12 @@ interface Waiting {
 }
 
 const SAFETY_MS = 4000; // added to the dice's expected length before the gate opens on its own
-// How long the finished battle waits after the final blow: the event's lock (BattleFX LOCK_MS, up to 800 ms) and
-// the fall (250 ms + 500 ms after the impact), with a little to spare. Scaled by the Fast factor; Off still shows
-// the hero at 0 HP for a moment.
-const END_HOLD_MS = 1500;
+// How long the finished battle waits after the final blow's numbers have landed (the landing waits at most
+// LAND_MAX_MS): the fall that starts at the landing, with a little to spare. Scaled by the Fast factor; Off still
+// shows the hero at 0 HP for a moment.
+const END_HOLD_MS = 1000;
 const END_HOLD_OFF_MS = 600;
+const LAND_MAX_MS = 3000; // the longest the final blow waits for its flying numbers
 const BUSY_CLASS = 'battle-dice-busy'; // on <body> while dice play: the battle board ignores the pointer
 
 const lockBoard = (on: boolean) => {
@@ -72,9 +84,15 @@ export function createDiceGate(opts: {
   currentGameId: () => string | null | undefined; // the game on screen
   play?: (groups: RollGroup[], speed: 'fast' | 'normal') => Promise<void>;
   lock?: (on: boolean) => void;
+  keepUp?: () => boolean; // may an action reply rush the dice before it (false in the tutorial)
+  hurry?: (on: boolean) => void; // makes the dice playing now and later fast, or normal again
+  landed?: (maxMs: number) => Promise<void>; // every flying number has landed, or maxMs passed
 }): DiceGate {
   const play = opts.play ?? playDice;
   const lock = opts.lock ?? lockBoard;
+  const keepUp = opts.keepUp ?? (() => true);
+  const hurry = opts.hurry ?? setDiceRush;
+  const landed = opts.landed ?? whenAllLanded;
   // The log as this client will have it once everything accepted is applied (the same merge as the battle log),
   // and whether that game is over
   let seen: { gameId: string | null; log: LogEntry[]; ended: boolean } = { gameId: null, log: [], ended: false };
@@ -82,6 +100,10 @@ export function createDiceGate(opts: {
   let draining = false;
   let generation = 0; // flush() and clear() start a new one: a drain from before stops where it is
   let release: (() => void) | null = null; // ends the current wait early
+  let rolling = false; // the current drain is waiting for dice
+  let rushed = false; // the current drain was rushed
+  let idleWaiters: Array<() => void> = [];
+  const idleListeners = new Set<() => void>();
 
   // Takes a state in: the log entries it brings that the client has not seen yet, and whether it ends the battle
   const accept = (state: GatedState): { fresh: LogEntry[]; ending: boolean } => {
@@ -131,9 +153,11 @@ export function createDiceGate(opts: {
       const item = queue[0];
       if (item.groups.length > 0) {
         lock(true);
+        rolling = true;
         await waitForDice(item.groups);
         release = null;
         if (mine !== generation) return; // flushed or cleared meanwhile: that already handled the queue
+        rolling = false;
         rolledFor = item.gameId;
       }
       // Left the battle while its dice played: what was waiting for it would put it back on screen
@@ -143,8 +167,12 @@ export function createDiceGate(opts: {
         // The final blow plays out on a board that has not ended yet, input still locked
         lock(true);
         const finalState = item.gameState;
-        safely(() => { item.step.event?.(); item.step.state(stillPlaying(finalState)); });
+        safely(() => { item.step.event?.({ rushed }); item.step.state(stillPlaying(finalState)); });
         item.shown = true;
+        // The hero falls when the number lands: the hold starts from there
+        await waitAtMost(LAND_MAX_MS, Promise.resolve().then(() => landed(LAND_MAX_MS)));
+        release = null;
+        if (mine !== generation) return;
         await waitAtMost(endHoldMs(), null);
         release = null;
         if (mine !== generation) return;
@@ -153,10 +181,27 @@ export function createDiceGate(opts: {
         continue;
       }
       queue.shift();
-      safely(() => { item.step.event?.(); item.step.state(item.gameState as GatedState); });
+      safely(() => { item.step.event?.({ rushed }); item.step.state(item.gameState as GatedState); });
     }
     draining = false;
+    if (rushed) hurry(false);
+    rushed = false;
     lock(false);
+    wakeIdle();
+    idleListeners.forEach(listener => safely(listener));
+  };
+
+  const wakeIdle = () => {
+    const waiters = idleWaiters;
+    idleWaiters = [];
+    waiters.forEach(resolve => resolve());
+  };
+
+  // Idempotent: a second rush in the same drain changes nothing; the drain's end (or stop) undoes it
+  const rush = () => {
+    if (!draining || rushed) return;
+    rushed = true;
+    hurry(true);
   };
 
   // Stops waiting: hands back what was queued and resets the drain
@@ -165,8 +210,13 @@ export function createDiceGate(opts: {
     const waiting = queue;
     queue = [];
     draining = false;
+    rolling = false;
     if (release) { release(); release = null; }
+    if (rushed) hurry(false);
+    rushed = false;
     lock(false);
+    resetFlights(); // numbers still in the air: their cards go straight to their health
+    wakeIdle();
     return waiting;
   };
 
@@ -176,17 +226,19 @@ export function createDiceGate(opts: {
       const groups = taken.fresh.length > 0 && settingNow() !== 'off' ? rollGroups(taken.fresh, gameState?.players || []) : [];
       const gated = step as GateStep<GatedState>;
       if (!draining && queue.length === 0 && groups.length === 0 && !taken.ending) {
-        gated.event?.();
+        gated.event?.({ rushed: false });
         gated.state(gameState as GatedState);
         return;
       }
       queue.push({ step: gated, gameState, groups, ending: taken.ending, shown: false, gameId: gameState?.id ?? null });
+      // Keep up: an action with its own dice behind dice still playing hurries them along
+      if (gated.action && groups.length > 0 && draining && rolling && keepUp()) rush();
       if (!draining) void drain();
     },
     flush(gameState) {
       stop().forEach(item => safely(() => {
         // A final blow already on the board only needs its finished state
-        if (!item.shown) item.step.event?.();
+        if (!item.shown) item.step.event?.({ rushed: false });
         item.step.state(item.gameState as GatedState);
       }));
       if (gameState && gameState.id) accept(gameState);
@@ -196,5 +248,11 @@ export function createDiceGate(opts: {
       seen = { gameId: null, log: [], ended: false };
     },
     busy: () => draining || queue.length > 0,
+    rush,
+    idle: () => (draining || queue.length > 0 ? new Promise<void>(resolve => { idleWaiters.push(resolve); }) : Promise.resolve()),
+    onIdle(listener) {
+      idleListeners.add(listener);
+      return () => { idleListeners.delete(listener); };
+    },
   };
 }
