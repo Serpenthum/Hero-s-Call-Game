@@ -292,8 +292,17 @@ function App() {
   const battleOver = !!state.gameState?.winner || state.gameState?.phase === 'ended';
   useEffect(() => { resetFlights(); }, [battleGameId, battleOver]);
   // The tutorial bot waits ('anim' hold) until this tutorial action's dice and numbers have played. The server keeps
-  // one shared hold, so only the latest action reply may release it: an earlier reply still waiting sends nothing.
+  // one shared hold, so only the chain of the latest action, sent or received, may release it: the number moves on
+  // at every send and every reply, and a chain that is no longer the latest sends nothing.
   const tutorialAnimSeqRef = useRef(0);
+  // Actions this site sent whose reply (a result or an error) has not come back yet; no release while any is out
+  const tutorialSendsOutRef = useRef(0);
+  useEffect(() => socketService.onActionSent(() => {
+    tutorialAnimSeqRef.current++;
+    tutorialSendsOutRef.current++;
+  }), []);
+  // A reply that never came (a dropped connection, a game left) must not block the next game's releases
+  useEffect(() => { tutorialSendsOutRef.current = 0; }, [battleGameId]);
   // Our player id, for the same listeners. join-result also sets it directly, since game-start can
   // follow before React has rendered the new state.
   const playerIdRef = useRef<string | null>(null);
@@ -422,6 +431,7 @@ function App() {
       setRevealing(false);
       // A full resync: whatever waited for its dice goes on now, and the rolls missed meanwhile are not replayed
       diceGate.flush(gameState);
+      tutorialSendsOutRef.current = 0; // replies lost with the old connection never come
       setRejoins(n => n + 1);
       setState(prev => ({
         ...prev,
@@ -780,21 +790,27 @@ function App() {
     // The state is the one the gate hands over: for the final blow, first the board before the battle is called.
     const showState = (gameState: GameState | undefined) => setState(prev => ({ ...prev, gameState: gameState || prev.gameState }));
     // A reply whose dice were rushed plays its numbers at the Fast pace and skips the input shield
-    const paced = (battleEvent: BattleEvent | undefined, pace: { rushed: boolean }) =>
+    const paced = (battleEvent: BattleEvent | undefined | null, pace: { rushed: boolean }) =>
       (battleEvent && pace.rushed ? { ...battleEvent, pace: 'rushed' as const } : battleEvent);
     // Tutorial: once this action reply is on the board and its numbers have landed, release the bot's 'anim' hold.
     // Called right after diceGate.run; idle() resolves at once when the reply went straight through (Off, hidden tab).
-    const releaseTutorialAnim = (data: { success?: boolean; gameState?: GameState }) => {
-      const gameId = data.gameState?.id;
-      if (!data.success || !gameId || (data.gameState?.mode ?? gameStateRef.current?.mode) !== 'tutorial') return;
+    const runAnimRelease = (gameId: string) => {
       const seq = ++tutorialAnimSeqRef.current;
       diceGate.idle()
         .then(() => whenAllLanded(4000))
         .then(() => {
-          // A later action reply came meanwhile (it sends its own), or the tutorial is gone
-          if (seq !== tutorialAnimSeqRef.current || gameStateRef.current?.id !== gameId) return;
+          // A later action was sent or came back meanwhile (its own chain releases), or the tutorial is gone
+          if (seq !== tutorialAnimSeqRef.current || tutorialSendsOutRef.current > 0) return;
+          if (gameStateRef.current?.id !== gameId) return;
           socketService.tutorialContinue('anim');
         });
+    };
+    // An action reply: one of ours came back (the server answers in order, and the bot only acts once ours are in)
+    const releaseTutorialAnim = (data: { success?: boolean; gameState?: GameState }) => {
+      if (tutorialSendsOutRef.current > 0) tutorialSendsOutRef.current--;
+      const gameId = data.gameState?.id;
+      if (!data.success || !gameId || (data.gameState?.mode ?? gameStateRef.current?.mode) !== 'tutorial') return;
+      runAnimRelease(gameId);
     };
 
     socket.on('attack-result', (data) => {
@@ -803,16 +819,16 @@ function App() {
         state: showState,
         action: true,
       });
-      releaseTutorialAnim(data as any);
+      releaseTutorialAnim(data);
     });
 
     socket.on('special-activated', (data) => diceGate.run(data.gameState, {
-      event: () => {
+      event: pace => {
         const heroName = data.results?.[0]?.source || data.results?.[0]?.caster;
         if (heroName) playSound(soundForSpecial(heroName));
         // The special's own event is not played (as before); only its Hack parts are: a stolen Mech's Self Destruct
         // or Peace Treaty handing it back, or a kill that sets off System Failure
-        battleEventBus.emit(hackOnlyEvent(data.battleEvent));
+        battleEventBus.emit(paced(hackOnlyEvent(data.battleEvent), pace));
       },
       state: showState,
     }));
@@ -918,6 +934,12 @@ function App() {
     socket.on('error', (data) => {
       console.log('❌ Server error:', data);
       setState(prev => ({ ...prev, error: data.message }));
+      // A sent action was refused: the hold of the action before it still needs its release
+      if (tutorialSendsOutRef.current > 0) {
+        tutorialSendsOutRef.current--;
+        const game = gameStateRef.current;
+        if (game && game.mode === 'tutorial') runAnimRelease(game.id);
+      }
     });
 
     socket.on('connect', () => {

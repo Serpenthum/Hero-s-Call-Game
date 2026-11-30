@@ -263,6 +263,7 @@ export interface AttackResult {
   deflectingMonk?: string;
   deflectCounterDamage?: number;
   gameState?: GameState;
+  success?: boolean;
 }
 
 export interface DiceRoll {
