@@ -26,6 +26,7 @@ export interface LogRow {
   outcome: LogOutcome;
   amount: number | null; // negative = damage
   dice: number[] | null;
+  sides?: number[] | null; // each die's size, same order as dice (missing from servers before 2026-11-30)
   parts: Array<{ label: string; value: number }> | null;
   chips: Array<{ text: string; tone: LogTone }>;
   killed: boolean;
