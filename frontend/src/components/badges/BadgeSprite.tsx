@@ -178,13 +178,20 @@ const BadgeSprite: React.FC = () => (
         <path d="M16 2.5v7M16 22.5v7M2.5 16h7M22.5 16h7" stroke="var(--badge-mark)" strokeWidth="2.4" strokeLinecap="round" fill="none"/>
         <circle cx="16" cy="16" r="2.6" fill="var(--card-white)"/>
       </symbol>
-      {/* Hacker's badges. PLACEHOLDERS until plan Task 12 draws them: Hacked borrows the Disarmed/Stunned drawing,
-          No special the Silenced one. Replace each <use> with the real drawing; keep the ids. */}
+      {/* Hacker's badges. Hacked: a screen taken over, with the intruder's prompt on it. No special: the star a
+          special is, struck out the way Silenced strikes out speech. */}
       <symbol id="i-hack" viewBox="0 0 32 32">
-        <use href="#i-stun" width="32" height="32"/>
+        <rect x="12.5" y="22" width="7" height="4.5" fill="var(--bone-dim)"/>
+        <rect x="8" y="25.8" width="16" height="3.2" rx="1.4" fill="var(--bone-dim)"/>
+        <rect x="2.5" y="3.5" width="27" height="20" rx="3" fill="var(--bone)"/>
+        <rect x="5.3" y="6.3" width="21.4" height="14.4" rx="1.2" fill="var(--felt-deep)"/>
+        <path d="M9 9.6l5.2 3.9L9 17.4" stroke="var(--ember-hi)" strokeWidth="2.8" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+        <path d="M16.8 17.4h6.2" stroke="var(--ember-hi)" strokeWidth="2.8" fill="none" strokeLinecap="round"/>
       </symbol>
       <symbol id="i-nospecial" viewBox="0 0 32 32">
-        <use href="#i-silence" width="32" height="32"/>
+        <path d="M16 2.5l3.6 9.2 9.9.6-7.7 6.3 2.5 9.6L16 22.9l-8.3 5.3 2.5-9.6-7.7-6.3 9.9-.6z" fill="var(--bone)" stroke="var(--bone)" strokeWidth="1.2" strokeLinejoin="round"/>
+        <path d="M5.5 28L26.5 3" stroke="var(--felt-deep)" strokeWidth="6" strokeLinecap="round" fill="none"/>
+        <path d="M5.5 28L26.5 3" stroke="var(--ember-hi)" strokeWidth="3.2" strokeLinecap="round" fill="none"/>
       </symbol>
     </defs>
   </svg>
