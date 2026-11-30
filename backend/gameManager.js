@@ -143,6 +143,7 @@ class GameManager {
     
     // Clear enemies tracked for Arcane Arrows
     delete resetHero.damagedEnemies;
+    delete resetHero.damagedEnemyIds;
     
     // Clear any battle-specific flags
     delete resetHero.diedFromBomberExplosion;
@@ -1948,8 +1949,8 @@ class GameManager {
     if (isAbility && target && target.name === 'Silencer' && target.currentHP > 0 && isSpecialOn(target) && game) {
       // Check if attacker is an enemy of this Silencer (compare the heroes' actual owners, not names:
       // both players may have a Silencer)
-      const silencerPlayer = this.getOwner(game, target);
-      const attackerPlayer = this.getOwner(game, attacker);
+      const silencerPlayer = this.getOwnerForRules(game, target);
+      const attackerPlayer = this.getOwnerForRules(game, attacker);
       
       debugLog(` Anti-Magic Field check: ${attacker.name} → ${target.name}`);
       debugLog(` Silencer player: ${silencerPlayer?.id}, Attacker player: ${attackerPlayer?.id}`);
@@ -1972,16 +1973,18 @@ class GameManager {
 
     // Check for advantage from adjacent allies with team auras (like Timekeeper's Haste)
     if (game) {
-      const attackerPlayer = this.getOwner(game, attacker);
+      // Where it stands: a controlled hero stands in Hacker's slot, among Hacker's team (C7)
+      const attackerPlayer = this.getOwnerForRules(game, attacker);
       if (attackerPlayer) {
-        const attackerIndex = attackerPlayer.team.indexOf(attacker);
+        const standing = this.standingTeam(game, game.players.indexOf(attackerPlayer));
+        const attackerIndex = standing.indexOf(attacker);
         
         // Check adjacent allies (left and right)
         const adjacentIndices = [attackerIndex - 1, attackerIndex + 1];
         adjacentIndices.forEach(index => {
-          if (index >= 0 && index < attackerPlayer.team.length) {
-            const adjacentAlly = attackerPlayer.team[index];
-            if (adjacentAlly.currentHP > 0) {
+          if (index >= 0 && index < standing.length) {
+            const adjacentAlly = standing[index];
+            if (adjacentAlly && adjacentAlly.currentHP > 0) {
               // Skip if this ally is explicitly excluded from granting advantage
               if (excludeAdvantageFrom && adjacentAlly.name === excludeAdvantageFrom.name) {
                 return;
@@ -2422,8 +2425,10 @@ class GameManager {
           }
         }
         
-        // Remove Cavalier's Ride Down debuff if the Cavalier died
-        if (heroOnOpposingSide && hero.statusEffects?.rideDownDebuff && hero.statusEffects.rideDownDebuff.source === deadHero.name) {
+        // Remove Cavalier's Ride Down debuff if the Cavalier died. Keyed by id, on both sides: a Cavalier under
+        // Hack control can mark its own teammates (marks made before ids were stored match by name, enemies only)
+        const rideDown = hero.statusEffects?.rideDownDebuff;
+        if (rideDown && (rideDown.sourceId ? rideDown.sourceId === deadHero.id : heroOnOpposingSide && rideDown.source === deadHero.name)) {
           debugLog(` Removing Cavalier's Ride Down debuff from ${hero.name} (Cavalier ${deadHero.name} died)`);
           delete hero.statusEffects.rideDownDebuff;
         }
@@ -2496,7 +2501,7 @@ class GameManager {
     // Read straight from the turn fields (getCurrentTurnInfo would move on past a hero that just fell).
     const turnPlayer = game.players?.[game.currentPlayerTurn];
     const turnHero = turnPlayer?.team?.[game.playerHeroIndex?.[game.currentPlayerTurn]];
-    const actingPlayer = game.phase === 'battle' && (turnHero === hero || (game.control && game.control.heroId === hero.id))
+    const actingPlayer = game.phase === 'battle' && (turnHero === hero || this.isControlled(game, hero))
       ? turnPlayer : null;
 
     specials.forEach(s => {
@@ -2590,11 +2595,14 @@ class GameManager {
    */
   tryMonkDeflect(game, attacker, target, attackTotal) {
     if (!game || !attacker || !target) return null;
-    const defendingPlayer = this.getOwner(game, target);
+    // Sides follow Hack control: a controlled attacker is the old team's enemy (C8), and a controlled Monk
+    // stands with Hacker's team, so it never deflects for its old team
+    const defendingPlayer = this.getOwnerForRules(game, target);
     if (!defendingPlayer || defendingPlayer.monkDeflectUsed) return null;
+    if (game.control && this.sideOf(game, attacker) === this.sideOf(game, target)) return null;
 
     // A Monk that lost Deflect to System Failure can't deflect; with two Monks, the one whose special is on does
-    const monk = defendingPlayer.team.find(h => h.name === 'Monk' && h.currentHP > 0 && isSpecialOn(h));
+    const monk = this.alliesOf(game, target).find(h => h.name === 'Monk' && h.currentHP > 0 && isSpecialOn(h));
     if (!monk || monk === attacker) return null;
     // Attackers like Barbarian's Break the Line ignore deflection
     if (this.hasPassiveModifier(attacker, 'ignore_deflect')) return null;
@@ -2686,7 +2694,7 @@ class GameManager {
     }
 
     // Validate target against taunt restrictions
-    const tauntValidation = this.validateTargetAgainstTaunt(currentHero, player.selectedTarget);
+    const tauntValidation = this.validateTargetAgainstTaunt(currentHero, player.selectedTarget, game);
     if (!tauntValidation.valid) {
       return { success: false, error: tauntValidation.error };
     }
@@ -2758,7 +2766,7 @@ class GameManager {
       const dealt = this.dealDamage(game, target, rolledDamage, currentHero, { source: 'Basic Attack', isAttack: true });
       damage = dealt.final;
       statusEffects.push(...dealt.effects);
-      this.recordArcaneArrowsTarget(currentHero, target, damage);
+      this.recordArcaneArrowsTarget(currentHero, target, damage, game);
       
       // Cavalier's Ride Down: Apply debuff to enemies hit by Cavalier (basic attacks and abilities).
       // A hero Angel revived from this hit starts clean, so it gets none.
@@ -2766,6 +2774,7 @@ class GameManager {
         if (!target.statusEffects) target.statusEffects = {};
         target.statusEffects.rideDownDebuff = {
           source: currentHero.name,
+          sourceId: currentHero.id,
           maxHP: target.HP // Store original max HP to detect full healing
         };
         debugLog(` ${target.name} debuffed by Cavalier's Ride Down (basic attack) - all attacks against them have advantage until healed to full HP`);
@@ -3005,7 +3014,7 @@ class GameManager {
 
     if (!isSelfAbility) {
       // Validate target against taunt restrictions
-      const tauntValidation = this.validateTargetAgainstTaunt(currentHero, player.selectedTarget);
+      const tauntValidation = this.validateTargetAgainstTaunt(currentHero, player.selectedTarget, game);
       if (!tauntValidation.valid) {
         return { success: false, error: tauntValidation.error };
       }
@@ -3036,7 +3045,7 @@ class GameManager {
       results = this.processAbilityEffects(ability, currentHero, currentHero, player, opponent, game, null, allyTargetId, null, null);
     } else if (isAOEAbility) {
       // For AOE abilities, process all enemy targets (never a Hoarder whose Bribe the caster is under)
-      const allEnemyTargets = opponent.team.filter(h => h.currentHP > 0 && !this.isBribeProtected(currentHero, h));
+      const allEnemyTargets = this.withoutControlled(game, opponent.team).filter(h => h.currentHP > 0 && !this.isBribeProtected(currentHero, h));
       
       if (allEnemyTargets.length === 0) {
         return { success: false, error: 'No valid targets available' };
@@ -3643,7 +3652,7 @@ class GameManager {
     
     // Splash-on-kill (Pyromancer's Incinerate) needs the enemy line-up and primary HP as they were before damage
     const killSplashEffect = allEffects.find(effect => effect.type === 'on_kill_splash');
-    const enemyOrderBeforeDamage = killSplashEffect ? opponent.team.filter(hero => hero.currentHP > 0) : null;
+    const enemyOrderBeforeDamage = killSplashEffect ? this.withoutControlled(game, opponent.team).filter(hero => hero.currentHP > 0) : null;
     const primaryWasAlive = primaryTarget.currentHP > 0;
     
     for (const effect of allEffects) {
@@ -3700,13 +3709,14 @@ class GameManager {
             const dealt = this.dealDamage(game, target, damage, caster, { source: ability.name, isAttack: true });
             damage = dealt.final;
             results.push(...dealt.effects);
-            this.recordArcaneArrowsTarget(caster, target, damage);
+            this.recordArcaneArrowsTarget(caster, target, damage, game);
             
             // Cavalier's Ride Down: Apply debuff to enemies hit by Cavalier (none if Angel revived them from this hit)
             if (caster.name === 'Cavalier' && isSpecialOn(caster) && damage > 0 && !dealt.revived) {
               if (!target.statusEffects) target.statusEffects = {};
               target.statusEffects.rideDownDebuff = {
                 source: caster.name,
+                sourceId: caster.id,
                 maxHP: target.HP // Store original max HP to detect full healing
               };
               debugLog(` ${target.name} debuffed by Cavalier's Ride Down - all attacks against them have advantage until healed to full HP`);
@@ -3989,6 +3999,9 @@ class GameManager {
           break;
 
         case 'apply_debuff':
+          // Rule 25: a hero under Hack control deals its damage, but the Taunt part (Compel Duel, Charged Fist)
+          // is skipped: it would point its own teammates at it
+          if (effect.effect === 'taunt' && this.isControlled(game, caster)) break;
           if (abilityHit && target && effect.effect) {
             console.log(`✅ Applying debuff ${effect.effect} to ${target.name} (ability hit)`);
             
@@ -4185,7 +4198,7 @@ class GameManager {
         
         casterPlayer.twinSpellUsed = true; // Mark as used this round
         casterPlayer.twinSpellActive = true; // Grant extra ability use
-        noteSound(game, { type: 'trigger', hero: caster, playerId: casterPlayer.id, special: 'Twin Spell' });
+        noteSound(game, { type: 'trigger', hero: caster, playerId: (this.getOwner(game, caster) || casterPlayer).id, special: 'Twin Spell' });
         
         // Add comprehensive special log entry for Twin Spell
         const twinSpellLogEntry = this.createSpecialLogEntry(
@@ -4433,7 +4446,7 @@ class GameManager {
       
       case 'adjacent_enemy_left':
         // Find the enemy adjacent to the primary target (to the left only)
-        const enemyTeamLeft = opponent.team.filter(hero => hero.currentHP > 0);
+        const enemyTeamLeft = this.withoutControlled(game, opponent.team).filter(hero => hero.currentHP > 0);
         const primaryTargetIndexLeft = enemyTeamLeft.findIndex(hero => hero.name === primaryTarget.name);
         
         if (primaryTargetIndexLeft === -1) return null;
@@ -4450,7 +4463,7 @@ class GameManager {
       
       case 'enemy_right_of_target':
         // Find the enemy to the right of the primary target (for Elementalist's Thunderclap)
-        const enemyTeamRight = opponent.team.filter(hero => hero.currentHP > 0);
+        const enemyTeamRight = this.withoutControlled(game, opponent.team).filter(hero => hero.currentHP > 0);
         const primaryTargetIndexRight = enemyTeamRight.findIndex(hero => hero.name === primaryTarget.name);
         
         if (primaryTargetIndexRight === -1) return null;
@@ -4468,7 +4481,7 @@ class GameManager {
       case 'adjacent_enemy_right':
         // Find the enemy adjacent to the primary target (to the right only) - consistent with adjacent_enemy naming
         debugLog(` Resolving adjacent_enemy_right for primary target: ${primaryTarget.name}`);
-        const enemyTeamAdjacentRight = opponent.team.filter(hero => hero.currentHP > 0);
+        const enemyTeamAdjacentRight = this.withoutControlled(game, opponent.team).filter(hero => hero.currentHP > 0);
         debugLog(` Alive enemy team:`, enemyTeamAdjacentRight.map(h => h.name));
         const primaryTargetIndexAdjacentRight = enemyTeamAdjacentRight.findIndex(hero => hero.name === primaryTarget.name);
         debugLog(` Primary target index: ${primaryTargetIndexAdjacentRight}`);
@@ -5129,6 +5142,9 @@ class GameManager {
     if (!attacker || !damagedAlly || damage <= 0) return;
     
     debugLog(` Shield of Faith check: ${attacker.name} damaged ${damagedAlly.name} for ${damage} HP`);
+
+    // Rule 25: Paladin never taunts a hero under Hack control (the taunt would bind its own next turn)
+    if (this.isControlled(game, attacker)) return;
     
     // Find which team each hero belongs to (by identity: both teams may have a hero with the same name)
     const damagedAllyPlayerIndex = this.getTeamIndex(game, damagedAlly);
@@ -5211,9 +5227,10 @@ class GameManager {
 
 
 
-  validateTargetAgainstTaunt(currentHero, selectedTarget) {
-    // Check if hero can ignore taunts (like Barbarian's Break the Line)
-    const canIgnoreTaunt = this.hasPassiveModifier(currentHero, 'ignore_taunt');
+  validateTargetAgainstTaunt(currentHero, selectedTarget, game = null) {
+    // Check if hero can ignore taunts (like Barbarian's Break the Line). A taunt on a hero under Hack control is
+    // ignored while it is controlled ("they switched sides", rule 15); it is still there on its own next turn.
+    const canIgnoreTaunt = this.hasPassiveModifier(currentHero, 'ignore_taunt') || (!!game && this.isControlled(game, currentHero));
     
     // If hero is taunted and cannot ignore taunts, they must target the taunting hero
     if (currentHero.statusEffects?.taunt?.target && !canIgnoreTaunt) {
@@ -6632,6 +6649,8 @@ class GameManager {
     
     // Check if the defender has any counter-attack abilities
     if (!isSpecialOn(defender) || defender.currentHP <= 0) return results;
+    // Under Hack control a counter only answers an enemy (the controlled hero is its old team's enemy, C8)
+    if (game.control && this.sideOf(game, attacker) === this.sideOf(game, defender)) return results;
 
     const specials = specialsOf(defender);
     
@@ -6787,8 +6806,9 @@ class GameManager {
     for (const special of specials) {
       if (special.trigger === 'on_take_damage_after') {
         // Vanish: only enemy damage triggers it, once per round (until Ninja's next turn starts)
-        const targetTeam = this.getTeamIndex(game, target);
-        const attackerTeam = this.getTeamIndex(game, attacker);
+        // (Sides follow Hack control: a controlled attacker is its old team's enemy, C8)
+        const targetTeam = this.sideOf(game, target);
+        const attackerTeam = this.sideOf(game, attacker);
         if (attackerTeam === -1 || attackerTeam === targetTeam) break;
         if (target.statusEffects?.vanishUsedThisRound) break;
 
@@ -6931,7 +6951,7 @@ class GameManager {
   rollArcaneArrowsBonus(attacker, target, isCritical = false) {
     const special = this.getArcaneArrowsSpecial(attacker, { includeLost: true });
     const effect = special?.effects?.find(e => e.type === 'damage_modifier');
-    if (!effect || !target || !attacker.damagedEnemies?.includes(target.name)) return 0;
+    if (!effect || !target || !this.hasArcaneMark(attacker, target)) return 0;
     
     // No caster passed so damage stacks and passive buffs are not applied a second time
     const bonus = calculateDamage(String(effect.value).replace('+', ''), isCritical, false, null).total;
@@ -6939,10 +6959,25 @@ class GameManager {
     return bonus;
   }
 
-  recordArcaneArrowsTarget(attacker, target, damage) {
+  // A mark is kept by hero id (damagedEnemyIds), so in a mirror match it never points at the other team's hero
+  // of the same name. damagedEnemies (names) is still written for the card badge; it is read only for marks made
+  // before ids were kept.
+  hasArcaneMark(attacker, target) {
+    if (!attacker || !target) return false;
+    if (Array.isArray(attacker.damagedEnemyIds) && target.id) return attacker.damagedEnemyIds.includes(target.id);
+    return !!attacker.damagedEnemies?.includes(target.name);
+  }
+
+  // game: while the Archer is under Hack control it records no marks (its "enemies" are its own teammates)
+  recordArcaneArrowsTarget(attacker, target, damage, game = null) {
     if (damage <= 0 || !target || !this.getArcaneArrowsSpecial(attacker)) return;
+    if (game && this.isControlled(game, attacker)) return;
     if (!attacker.damagedEnemies) attacker.damagedEnemies = [];
     if (!attacker.damagedEnemies.includes(target.name)) attacker.damagedEnemies.push(target.name);
+    if (target.id) {
+      if (!attacker.damagedEnemyIds) attacker.damagedEnemyIds = [];
+      if (!attacker.damagedEnemyIds.includes(target.id)) attacker.damagedEnemyIds.push(target.id);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -7028,6 +7063,34 @@ class GameManager {
       if (side === control.hackerSide && slot === control.hackerSlot) return stolen;
       return hero;
     });
+  }
+
+  // The player whose side a hero fights for in the rules (reactions, targeting, allies): Hacker's player for the
+  // controlled hero, its owner for everyone else. The raw getOwner stays for the win check, snapshots, auras
+  // and death bookkeeping.
+  getOwnerForRules(game, hero) {
+    return game.players[this.sideOf(game, hero)] || null;
+  }
+
+  // The living heroes standing on the other side from `hero` (never the hero itself)
+  enemiesOf(game, hero) {
+    const side = this.sideOf(game, hero);
+    if (side === -1) return [];
+    return this.standingTeam(game, 1 - side).filter(h => h && h !== hero && h.currentHP > 0);
+  }
+
+  // The living heroes standing on `hero`'s side, itself included
+  alliesOf(game, hero) {
+    const side = this.sideOf(game, hero);
+    if (side === -1) return [];
+    return this.standingTeam(game, side).filter(h => h && h.currentHP > 0);
+  }
+
+  // `team` without the controlled hero (a hero never hits itself); the same array when no one is controlled
+  withoutControlled(game, team) {
+    if (!game || !game.control || !Array.isArray(team)) return team;
+    const stolen = this.controlledHero(game);
+    return team.includes(stolen) ? team.filter(h => h !== stolen) : team;
   }
 
   // Fresh turn fields for the stolen hero, as if its own turn had just started (C1)
@@ -7227,11 +7290,12 @@ class GameManager {
     };
   }
 
-  // Hero with this name on the opposite side from `viewer` (taunters, Timekeeper targets)
+  // Hero with this name on the opposite side from `viewer` (taunters, Timekeeper targets). Sides follow Hack
+  // control: a controlled viewer's enemies are its old team, never itself
   findEnemyHeroByName(game, viewer, name) {
-    const index = this.getTeamIndex(game, viewer);
+    const index = this.sideOf(game, viewer);
     if (index === -1) return null;
-    return game.players[1 - index].team.find(h => h.name === name) || null;
+    return this.withoutControlled(game, game.players[1 - index].team).find(h => h.name === name) || null;
   }
 
   // Why Timekeeper's Chrono Shift can't order this ally at this focus, or null: { error, label }. `error` is the
@@ -7244,6 +7308,10 @@ class GameManager {
     if (!ally) return null;
     if (ally.name === 'Timekeeper') {
       return { error: 'Timekeeper cannot command another Timekeeper to avoid paradoxes!', label: null };
+    }
+    // No nesting (C13): Chrono Shift never orders Hacker to Hack
+    if ((ally.Ability || []).some(a => this.isHackAbility(a))) {
+      return { error: "Hacker can't be ordered to Hack", label: "Can't be ordered" };
     }
     if (!Array.isArray(ally.Ability) || ally.Ability.length === 0) {
       return { error: `${ally.name} has no abilities to copy`, label: null };
@@ -7285,12 +7353,13 @@ class GameManager {
   abilityEnemyTargets(game, caster, ability, focus) {
     const targeting = classifyAbility(ability, caster);
     if (targeting.kind === 'self') return null;
-    const owner = this.getOwner(game, caster);
+    // Sides follow Hack control: a controlled caster's enemies are its old team, without itself
+    const owner = this.getOwnerForRules(game, caster);
     const opponent = owner ? game.players.find(p => p !== owner) : null;
     if (!opponent) return [];
     let targets = [];
     if (targeting.kind === 'all') {
-      targets = opponent.team.filter(h => h.currentHP > 0);
+      targets = this.withoutControlled(game, opponent.team).filter(h => h.currentHP > 0);
     } else if (focus) {
       targets = [focus];
       if (ability.target_type === 'multi_target' || ability.category === 'multi_target_damage') {
@@ -7325,9 +7394,9 @@ class GameManager {
       .map(({ hero, refusal }) => ({ name: hero.name, error: refusal.error, label: refusal.label }));
   }
 
-  // Hero with this name on the same side as `viewer`
+  // Hero with this name on the same side as `viewer` (a controlled viewer's side is Hacker's: Chrono Shift)
   findAllyHeroByName(game, viewer, name) {
-    const owner = this.getOwner(game, viewer);
+    const owner = this.getOwnerForRules(game, viewer);
     return owner ? owner.team.find(h => h.name === name) || null : null;
   }
 
@@ -7791,7 +7860,7 @@ class GameManager {
     const commandResults = [];
 
     if (isAOEAbility) {
-      const allEnemyTargets = opponent.team.filter(h => h.currentHP > 0 && !this.isBribeProtected(ally, h));
+      const allEnemyTargets = this.withoutControlled(game, opponent.team).filter(h => h.currentHP > 0 && !this.isBribeProtected(ally, h));
       if (allEnemyTargets.length === 0) return null;
       for (const target of allEnemyTargets) {
         commandResults.push(...this.processAbilityEffects(allyAbility, ally, target, casterPlayer, opponent, game, null, null, null, commandContext));
@@ -8152,8 +8221,10 @@ class GameManager {
     };
     results.push(declareWarEntry);
     
-    // Find Diplomat's position in the team
-    const diplomatIndex = casterPlayer.team.findIndex(h => h.name === caster.name);
+    // Find Diplomat's position in the team: where it stands, by object (a Diplomat under Hack control stands in
+    // Hacker's slot, so Hacker's neighbours attack, C7 / C12; mirror matches can't mix up two Diplomats)
+    const standing = this.standingTeam(game, game.players.indexOf(casterPlayer));
+    const diplomatIndex = standing.indexOf(caster);
     console.log(`🤝 Diplomat position: ${diplomatIndex}`);
     
     // Find adjacent allies (position ±1)
@@ -8161,17 +8232,17 @@ class GameManager {
     
     // Check left ally (index - 1)
     if (diplomatIndex > 0) {
-      const leftAlly = casterPlayer.team[diplomatIndex - 1];
-      if (leftAlly && leftAlly.currentHP > 0 && leftAlly.name !== caster.name) {
+      const leftAlly = standing[diplomatIndex - 1];
+      if (leftAlly && leftAlly.currentHP > 0 && leftAlly !== caster) {
         adjacentAllies.push({ ally: leftAlly, position: 'left' });
         console.log(`🤝 Found left ally: ${leftAlly.name}`);
       }
     }
     
     // Check right ally (index + 1)
-    if (diplomatIndex < casterPlayer.team.length - 1) {
-      const rightAlly = casterPlayer.team[diplomatIndex + 1];
-      if (rightAlly && rightAlly.currentHP > 0 && rightAlly.name !== caster.name) {
+    if (diplomatIndex < standing.length - 1) {
+      const rightAlly = standing[diplomatIndex + 1];
+      if (rightAlly && rightAlly.currentHP > 0 && rightAlly !== caster) {
         adjacentAllies.push({ ally: rightAlly, position: 'right' });
         console.log(`🤝 Found right ally: ${rightAlly.name}`);
       }
@@ -8245,7 +8316,7 @@ class GameManager {
         const dealt = this.dealDamage(game, primaryTarget, damage, ally, { source: 'Basic Attack', isAttack: true });
         damage = dealt.final;
         const onDamageTriggers = dealt.effects;
-        this.recordArcaneArrowsTarget(ally, primaryTarget, damage);
+        this.recordArcaneArrowsTarget(ally, primaryTarget, damage, game);
         
         debugLog(` ${ally.name} deals ${damage} damage to ${primaryTarget.name} (${oldHP} → ${primaryTarget.currentHP})`);
         
@@ -8254,6 +8325,7 @@ class GameManager {
           if (!primaryTarget.statusEffects) primaryTarget.statusEffects = {};
           primaryTarget.statusEffects.rideDownDebuff = {
             source: ally.name,
+            sourceId: ally.id,
             maxHP: primaryTarget.HP
           };
           debugLog(` ${primaryTarget.name} debuffed by Cavalier's Ride Down`);
@@ -8282,7 +8354,7 @@ class GameManager {
         };
         
         results.push(allyAttackLog);
-        noteSound(game, { type: 'command', hero: ally, playerId: casterPlayer.id, kind: 'attack', hit: true, crit: !!attackRoll.isCritical });
+        noteSound(game, { type: 'command', hero: ally, playerId: (this.getOwner(game, ally) || casterPlayer).id, kind: 'attack', hit: true, crit: !!attackRoll.isCritical });
         
         // Also add to battle log for immediate visibility
         if (game.battleLog) {
@@ -8313,7 +8385,7 @@ class GameManager {
         };
         
         results.push(allyMissLog);
-        noteSound(game, { type: 'command', hero: ally, playerId: casterPlayer.id, kind: 'attack', hit: false, crit: false });
+        noteSound(game, { type: 'command', hero: ally, playerId: (this.getOwner(game, ally) || casterPlayer).id, kind: 'attack', hit: false, crit: false });
         
         // Also add to battle log for immediate visibility
         if (game.battleLog) {

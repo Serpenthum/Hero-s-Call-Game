@@ -183,6 +183,9 @@ Hack:
 - **H1.** Hack rolls d20 + Hacker's Accuracy against the focus's Defense, with the normal advantage and
   disadvantage. For example, Silencer's Anti-Magic Field gives disadvantage, and Guiding Bolt and Haste give
   advantage. A crit does nothing extra. A miss uses up Hack and nothing else happens.
+- **H1b (our call).** Hack is not a damaging hit, so Monk's Deflect does not stop it and does not counter
+  Hacker, and a missed Hack does not trigger Warden's Retaliation (that only answers basic attacks). David can
+  change this.
 - **H2.** Hack goes on Hacker's focus, like every single-target ability. A Vanished Ninja can't be focused, so it
   can't be Hacked. A taunted Hacker must Hack its taunter.
 - **H3.** Hacker may attack before or after Hacking. If he attacks first, Hack must still go on the same locked
