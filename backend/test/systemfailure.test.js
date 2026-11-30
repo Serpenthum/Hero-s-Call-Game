@@ -37,8 +37,9 @@ describe('System Failure fires', () => {
     assert.deepEqual(fighter.specialLost, { by: hacker.id, special: 'Desperate Blows' });
     const failure = (result.deathTriggerEffects || []).find(e => e.type === 'system_failure');
     assert.ok(failure, 'the death trigger is reported');
-    assert.equal(failure.hacker, hacker);
-    assert.equal(failure.killer, fighter);
+    // The action's result names both heroes by their place (side and slot), not as hero objects
+    assert.deepEqual(failure.hacker, { name: 'Hacker', side: 1, slot: 0 });
+    assert.deepEqual(failure.killer, { name: 'Fighter', side: 0, slot: 0 });
     assert.equal(failure.special, 'Desperate Blows');
   });
 
