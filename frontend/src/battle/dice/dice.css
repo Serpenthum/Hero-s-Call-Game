@@ -3,8 +3,6 @@
 .dice-overlay {
   --dice-crit: #ff4a3a;
   --dice-crit-glow: rgb(255 60 20 / 0.9);
-  --dice-dmg: #ff7a5c;
-  --dice-heal: #7df59b;
   position: absolute;
   inset: 0;
   z-index: 16; /* over the art, foil and status chips; the scrim leaves the stat gems clear */
@@ -115,14 +113,6 @@
   text-shadow: 0 0 0.15em var(--card-black);
 }
 
-.dice-chip-dmg,
-.dice-chip-heal {
-  font-size: 3.4em;
-}
-
-.dice-chip-dmg { color: var(--dice-dmg); text-shadow: 0 0 0.3em color-mix(in srgb, var(--stat-hp) 60%, transparent); }
-.dice-chip-heal { color: var(--dice-heal); text-shadow: 0 0 0.3em color-mix(in srgb, var(--dice-heal) 50%, transparent); }
-
 /* ---- Hit! / Miss / Critical! ---- */
 .dice-stamp {
   position: absolute;
@@ -144,6 +134,15 @@
 .dice-stamp.on {
   opacity: 1;
   transform: translateX(-50%) rotate(-7deg) scale(1);
+}
+
+/* Rushed (a press during the dice): the sum and the stamp snap in, so they read in the moment they are up */
+.dice-overlay.rushed .dice-chip {
+  transition: opacity 0.05s, transform 0.07s ease-out;
+}
+
+.dice-overlay.rushed .dice-stamp {
+  transition: opacity 0.05s, transform 0.08s ease-out;
 }
 
 .dice-stamp.miss { color: var(--bone-dim); }

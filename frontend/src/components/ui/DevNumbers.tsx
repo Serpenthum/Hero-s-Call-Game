@@ -12,6 +12,8 @@ import type { GameState, Hero, Player } from '../../types';
 // case:  hit | crit | miss | heal | poison | two | final | revive | rush (default hit). Played once, 600 ms after the
 //        board is drawn. rush: the hit, then 800 ms later a press on the acting hero's first ability (rememberPress),
 //        which rushes the dice; the reply's number then flies at the Fast factor.
+// rush:  <ms>. Any case: the same press, that long after the reply is sent (rush=800 on case=crit is a rushed crit).
+// adv:   <1-20>. The hit check rolls two D20s with advantage: the case's own die and this one (keep it lower).
 // speed: normal | fast | off. Written with setAnimSpeed while the screen is open, put back when it closes.
 // vp:    pc (1280x720) | ph (640x360), the frame the other dev screens use (DevScreens.tsx DevFrame).
 // t:     ms after the case's first battle event: every animation on the page pauses, a still copy of the flying
@@ -105,7 +107,10 @@ const nameAt = (key: string) => {
   return (side === 0 ? MINE : THEIRS)[slot];
 };
 const logHero = (key: string): LogHero => ({ name: nameAt(key), side: seat(key).side, slot: seat(key).slot });
-const roll = (d20: number): LogRoll => ({ d20, mod: 3, total: d20 + 3, vs: 13, adv: null, rolls: null, why: null, auto: null });
+const roll = (d20: number, other: number | null): LogRoll => ({
+  d20, mod: 3, total: d20 + 3, vs: 13, adv: other === null ? null : 'advantage', rolls: other === null ? null : [other, d20],
+  why: null, auto: null,
+});
 
 // The same as App's: a rushed drain's events carry pace 'rushed' (BattleFX: Fast numbers, no input shield)
 const paced = (ev: BattleEvent, pace: { rushed: boolean }): BattleEvent => (pace.rushed ? { ...ev, pace: 'rushed' } : ev);
@@ -145,6 +150,12 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
   const tParam = params.get('t');
   const freezeAt = tParam !== null && tParam !== '' && Number.isFinite(Number(tParam)) ? Math.max(0, Number(tParam)) : null;
   const showButtons = params.get('buttons') !== '0';
+  const num = (name: string) => {
+    const raw = params.get(name);
+    return raw !== null && raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : null;
+  };
+  const rushParam = num('rush');
+  const advParam = num('adv');
 
   const [list, setList] = useState<Hero[] | null>(null);
   const [gameState, setGameState] = useState<GameState | null>(null);
@@ -252,7 +263,7 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
       if (old <= 0 && now > 0) revived = hit.key;
       const outcome: LogOutcome = hit.outcome ?? (hit.amount > 0 ? 'heal' : 'hit');
       rows.push({
-        target: logHero(hit.key), roll: hit.d20 !== undefined ? roll(hit.d20) : null, outcome,
+        target: logHero(hit.key), roll: hit.d20 !== undefined ? roll(hit.d20, advParam) : null, outcome,
         amount: outcome === 'miss' ? null : now - old, dice: hit.dice ?? null, sides: hit.sides ?? null,
         parts: null, chips: [], killed: died,
       });
@@ -312,7 +323,8 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
       action: def.kind !== 'tick',
     });
     if (gate.busy() && !emitted) setBody('numbersPhase', 'dice');
-    if (name === 'rush') later(RUSH_AFTER_MS, rush);
+    if (rushParam !== null) later(Math.max(0, rushParam), rush);
+    else if (name === 'rush') later(RUSH_AFTER_MS, rush);
   };
 
   // A fresh board for the case, then the case a moment later (so the fresh board is drawn first)

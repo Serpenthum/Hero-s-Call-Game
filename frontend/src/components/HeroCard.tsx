@@ -473,7 +473,6 @@ const HeroCard: React.FC<HeroCardProps> = ({
     clearHpTimers();
     if (bumpTimer.current) clearTimeout(bumpTimer.current);
     bumpTimer.current = null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The health the card shows and the looks that follow it (the defeated look, the turn glow). Choosing a card still
