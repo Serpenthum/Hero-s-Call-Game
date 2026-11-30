@@ -1,7 +1,11 @@
 # Battle numbers and faster dice: design
 
 Date: 2026-11-30. Branch `battle-numbers` (worktree `.worktrees/economy-core`, from main).
-Mockup the owner approved: `2026-11-30-battle-numbers-mockup.html` (also https://claude.ai/artifact/XoPpnqMBMAutjoLpjHmuXv).
+**Approved by the owner on 2026-11-30, including every "(my call)" below.**
+Approved mockups: `2026-11-30-battle-flow-mockup.html` (the whole flow: roll to hit, damage dice, the number into the
+health, press to speed up; also https://claude.ai/artifact/KxifVr9sc8HKb8hGsEUWWs) and
+`2026-11-30-battle-numbers-mockup.html` (the numbers alone; also https://claude.ai/artifact/XoPpnqMBMAutjoLpjHmuXv).
+Where the two mockups disagree the flow mockup wins; this document wins over both.
 Builds on `2026-11-30-dice-rolls-design.md`.
 
 ## Why
@@ -24,11 +28,23 @@ B. Faster dice
    deal the damage, so the next action can happen quickly.
 5. That same press both finishes the dice and chooses the pressed ability or attack.
 
+Answers given on 2026-11-30:
+- Tutorial: "change the pacing for tutorial to be slower so the animations happen". The tutorial bot waits until
+  the dice and the flying number of the action before it have finished before it acts. Nothing in the tutorial is
+  rushed by keep-up; the player's own presses still speed the dice up there.
+- End of battle: the hold starts when the final number lands.
+- Animations Off: nothing flies; the health keeps its colour and the count of at most 0.6 s, starting at once.
+- Flow (from the flow mockup): when damage or healing dice land, the small total chip ("−7" / "+6") is no longer
+  shown. After a short beat (0.38 s) the dice fade, the scrim lifts, and the big number slams onto the picture
+  where the dice were, then flies to the health. The hit-check readout (die + accuracy = total vs Defense, and the
+  stamp) is unchanged.
+
 ## Goals, non-goals, anti-goals
 
 - Goal: the health shown always ends equal to the server's health, whatever is lost on the way.
 - Goal: battle cards only. Binder, draft, shop, packs, survival band and the details panel behave as today.
-- Non-goal: no server change, no rule change, no turn timer change. Dice, sounds, "Miss" and status words unchanged.
+- Non-goal: no rule change, no turn timer change. Dice faces, sounds, "Miss" and status words unchanged.
+- One server change: the tutorial bot's pacing (below). Nothing else on the server.
 - Anti-goal: a press during dice that does something the player could not have done once the result applied.
 
 ## Approaches
@@ -38,86 +54,89 @@ B. Faster dice
    just before the state, and `battleEventBus.emit` is synchronous), and sends a landing with that target's
    `hpAfter` when the number arrives. HeroCard counts only on landings. Exact per hit, and a change nobody announced
    counts at once.
-2. Hold the whole game state in the gate until the numbers land. Simple for health, but buttons, statuses and the
-   turn all arrive a second later, which works against part B.
-3. HeroCard waits a fixed delay after `currentHP` changes. No wiring, but it cannot know about crits, two hits,
-   unnumbered changes or a lost flight.
+2. Hold the whole game state in the gate until the numbers land: buttons, statuses and the turn all arrive a second
+   later, which works against part B.
+3. HeroCard waits a fixed delay after `currentHP` changes: cannot know about crits, two hits or a lost flight.
 
 **Rush.**
-1. *Hurry signal into the running dice (chosen).* `playDice` takes a hurry handle; on hurry each frame stops its
-   sequence, every die jumps to its landed face, the sum and stamp show at once, then the overlay goes.
-2. Cancel the dice and apply at once: fastest, but the player never sees the roll that just decided the hit.
-3. Replay the remaining sequence at a high speed factor: reuses code, but the chips and stamps flicker unreadably.
+1. *Everything left runs at 0.12 of its time (chosen, as in the flow mockup).* Dice in the air land within 80 ms,
+   waits in progress end, and every later wait and throw of that drain takes 0.12 of its normal time. The player
+   still sees each step, just very fast.
+2. Cancel the dice and apply at once: the player never sees the roll that decided the hit.
+3. Jump to a summary (final faces, sum and stamp together): needs a second layout of the readout for little gain.
 
 ## How it works
 
 **Numbers (Fable work: drawing and motion).** `play()` in `frontend/src/components/BattleFX.tsx` replaces
-`floatText` for damage, heal and poison with a new `flyNumber(card, amount, kind, side, f)`, ported from the mockup's
-`fly()`. Kinds: hit, crit, heal, poison. Size from the card's width: 0.44, crit 0.62 (gold, burst ring, harder
-shake, no "!"), poison and other unrolled ticks 0.32 in purple (today's poison is green #84cc16, which would now
-read as healing). Display font, heavy, dark outline, glow; a red, green or purple wash on `.card-art`. The number
-lives in a body-level fixed layer like today's float (cards clip and shake); the slam point is the art's centre,
-and the health gem's rect is read when the flight starts. Normal: slam 0.2 s, hang to 0.46 s (crit 0.62 s), flight
-0.3 s; Fast multiplies by `speedFactor`. On landing BattleFX bumps `.card-gem-hp`, adds the spark, and sends the
-landing. Two numbers on one card are offset sideways (`side` = -1, +1).
+`floatText` for damage, heal and poison with `flyNumber`, ported from the flow mockup's `flyNumber`. Kinds: hit,
+crit, heal, poison. No sign on the number: red is damage, green is healing. Size from the card's width: 0.44, crit
+0.62 (gold, burst ring, harder shake, no "!"), poison and other unrolled ticks 0.32 in purple (today's poison is
+green, which would now read as healing). Display font, heavy, dark outline, glow; a wash on the picture. The number
+lives in a body-level fixed layer (cards clip and shake). For a rolled amount it starts where the dice landed
+(`playDice` leaves that point for the card); otherwise at the picture's centre. The health gem's position is read
+when the flight starts. Normal: slam 0.2 s, hang to 0.46 s (crit 0.62 s), flight 0.3 s; Fast multiplies by
+`speedFactor`; after a rush the number plays at the Fast factor. On landing the gem bumps and sparks and the landing
+is sent. Two numbers on one card are offset sideways.
 
-**Health reaction.** A small module `frontend/src/battle/hpImpact.ts`:
-`expect(key)`, `land(key, hpAfter, kind)`, `subscribe(key, listener)`. HeroCard opts in only when it has an
-`animKey` (only the three battle-board cards in `BattlePhase.tsx` pass one) and `disableHPAnimations` is false; every
-other card keeps the effect at HeroCard lines 189-290. In impact mode HeroCard keeps `shownHP`:
-- `currentHP` changes with a flight pending for this card: wait. A safety snap counts to `currentHP` if no landing
-  comes within 2 s (hidden tab, lost animation).
+**The dice hand off to the number.** In `playDice.ts` `playAmount` no longer shows the total chip; 0.38 s after the
+dice land they fade and the overlay goes, then the event plays and the number slams where they were. The hit check
+is unchanged. In the real game the attacker's lunge plays with the event, after the dice (the mockup lunges first),
+so the slam comes at the lunge's contact, about 0.35 s after the dice fade (my call).
+
+**Health reaction.** A small module `frontend/src/battle/hpImpact.ts`. HeroCard opts in only when it has an
+`animKey` (only the battle-board cards in `BattlePhase.tsx` pass one) and `disableHPAnimations` is false; every
+other card keeps the effect at HeroCard lines 189-288. In impact mode HeroCard keeps `shownHP`:
+- `currentHP` changes with a flight pending for this card: wait. A safety snap counts to `currentHP` if the landing
+  has not come 2.5 s after the flight was announced (hidden tab, lost animation).
 - A landing: count to its `hpAfter`, one point per step, the whole count at most 0.6 s, red or green, colour back
   0.8 s after the count ends. With nothing more pending, finish at `currentHP`.
 - `currentHP` changes with nothing pending (state sync, reconnect, `special-activated` whose event is not played,
-  Off): count at once.
-The `dead` class and the fall animation follow `shownHP`, so a hero falls when the number lands. Choosing a card
-still uses the real health.
+  animations Off): the same colour and count, at once.
+The defeated look and the fall follow `shownHP`, so a hero falls when the number lands. Choosing a card still uses
+the real health.
 
-**Faster dice.** `frontend/src/battle/dice/gate.ts` gains `rush()` and an `onIdle(listener)`. `rush()` hurries the
-running `playDice` (about 0.3 s, dice settle via a new `DiceStage.settle()` in `diceRenderer.ts` that moves each die
-to the end of its throw), and every roll still queued is shown the same way at once on its own card, then all
-states apply in order. The events of a rushed drain play at Fast and skip BattleFX's input shield (`LOCK_MS`).
+**Faster dice.** `frontend/src/battle/dice/gate.ts` gains `rush()` and `idle()`. `rush()` switches the running drain
+to 0.12 pace (approach 1). The events of a rushed drain play their numbers at Fast and skip BattleFX's input shield.
 
-Presses: during dice `body.battle-dice-busy .battle-layout` has `pointer-events: none`, which also covers the action
-bar. The Attack, ability and End turn buttons get `pointer-events: auto` while busy (my call: End turn too). Their
-click handlers in `BattlePhase.tsx` become named functions; when the gate is busy and it is this player's turn, a
-click stores `{ action, abilityIndex, abilityName, actor }` (only the latest) and calls `rush()`. When the gate goes
-idle and React has rendered the new state, BattlePhase checks the press against one pure function
-`actionAllowed(gameState, playerId, press)` built from the same tests the buttons use today (used, Silenced,
-Stunned, Disarmed, Bribed, focus gate, battle phase, same acting hero) and runs the handler or drops it silently.
+Presses: during dice `body.battle-dice-busy .battle-layout` ignores the pointer, action bar included. The Attack,
+ability and End turn buttons take the pointer while busy (my call: End turn too). When the gate is busy and it is
+this player's turn, a click remembers `{ action, ability, acting hero }` (only the latest) and rushes. When the gate is
+idle and the new state has rendered, `BattlePhase` checks the press with `actionAllowed`, built from the same tests
+the buttons use (used, Silenced, Stunned, Disarmed, Bribed, focus, battle over, same acting hero), and runs it or
+drops it silently.
 
-**Other screens.** In `run()`, when an `attack-result` or `ability-result` with its own rolls arrives while dice are
-playing, the gate rushes itself. Opponents and spectators stay level with a fast presser.
+**Other screens.** When an `attack-result` or `ability-result` with its own rolls arrives while dice are playing, the
+gate rushes itself, except in the tutorial.
+
+**Tutorial pacing (the one server change).** The bot's 1.4 s pause lives on the server (`TUTORIAL_BOT_DELAY_MS`,
+`backend/gameServer.js:945`, slept in `tutorialBotLoop`). The site cannot hold the bot today: holds are only added
+by the server (`withTutorialRig`, L960) and released by `tutorial-continue` (L1860). So: after every successful
+tutorial attack or ability the server adds an `anim` hold; the site sends `tutorial-continue { hold: 'anim' }` once
+the gate is idle and every number has landed. A 15 s fallback releases it if no word comes (hidden tab, old page).
+Go-live therefore deploys the server first.
+
+**End of battle.** The gate holds the finished state until every number has landed (at most 3 s), then 1.0 s (times
+the Fast factor) for the fall; Off keeps 0.6 s.
 
 ## Edge cases
 
 - Abilities that need a pick (Chrono Shift, ally-target abilities): the replayed press opens the pick (my call).
 - Focus, Activate special, Return control and the Timekeeper choice stay locked during dice (my call).
-- Auto end turn: the server sends `turn-ended` 3 s after the last action, often mid-dice. It has no player roll, so
-  it never rushes (my call: only attack and ability replies trigger keep-up).
-- Revive: its number flies green; the resurrection count from 0 starts at landing. A revive with no number keeps
-  today's resurrection animation.
+- Auto end turn: the server sends `turn-ended` 3 s after the last action, often mid-dice. It is not an action
+  reply, so it never rushes (my call).
+- Revive: its number flies green; the count from 0 starts at landing. A revive with no number keeps today's
+  resurrection animation.
 - Companions and turrets show no health of their own: nothing to do.
 - Hack: the stolen card moves to the Hacker's stack with the same `animKey`; a remount starts at the real health.
-- Safety timer: `SAFETY_MS` unchanged; a rush resolves the wait early through the existing `release`.
-- `flush()` and `clear()` drop a remembered press.
-- Off: no dice, nothing flies, no expectations, so health changes when the state lands.
+- `flush()` and `clear()` drop a remembered press and every pending flight.
 - Turn timer keeps running during dice and rushes, as today.
-- Open, for the owner: the tutorial bot acts every 1.4 s whatever the dice are doing, so keep-up would rush most of
-  its rolls (proposed: no keep-up in the tutorial; the player's own presses still rush). The end hold
-  (`END_HOLD_MS` 1.5 s from the event) ends before a critical ability's number has landed and the hero fallen
-  (about 1.7 s; proposed: count the hold from the landing). Off today still counts health 100 ms a point
-  (proposed: keep a colour and the new 0.6 s count, starting at once).
 
 ## What is left to the builder
 
-- How the press reaches `BattlePhase` (prop from `App.tsx` or a tiny module beside the gate).
-- Fitting several rushed summaries on one card in the 0.3 s.
 - Readability of 0.32 × width poison on the smallest phone cards.
 
 ## Process
 
-Drawing and animation (the number, wash, ring, spark, rushed dice look) on the Fable model; everything else on
-Opus. No tests while working; full unit and e2e suites once, before go-live. Go live only on the owner's word.
-Browser checks headless only, never a visible window.
+Drawing and animation (the number, wash, ring, spark, gem reaction, rushed dice) on the Fable model; everything else
+on Opus. No tests while working; full unit suites, lint, token check, build and smoke once, before go-live. Go live
+only on the owner's word, server first. Browser checks headless only, never a visible window.
