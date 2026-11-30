@@ -151,10 +151,62 @@ async function playAmount(o: Overlay, amount: AmountSpec, from: ThrowFrom, f: nu
   await wait(200 * f);
 }
 
+// A deflected blow: the deflecting hero's guard flares, the blow flies back across the board and strikes this card.
+// The dice for what it does roll straight after.
+async function playDeflect(card: HTMLElement, fromKey: string | null, f: number) {
+  const src = fromKey ? findCard(fromKey) : null;
+  if (!src || src === card) return;
+  const a = src.getBoundingClientRect(), b = card.getBoundingClientRect();
+  const ax = a.left + a.width / 2, ay = a.top + a.height * 0.42;
+  const bx = b.left + b.width / 2, by = b.top + b.height * 0.42;
+  const em = a.width / 20;
+  const made: HTMLElement[] = [];
+  const el = (cls: string, x: number, y: number) => {
+    const node = document.createElement('div');
+    node.className = cls;
+    node.style.left = `${x}px`;
+    node.style.top = `${y}px`;
+    node.style.fontSize = `${em}px`;
+    document.body.appendChild(node);
+    made.push(node);
+    return node;
+  };
+  try {
+    // the guard: a ring snaps open on the deflecting hero, who rocks back
+    el('dice-deflect-ring', ax, ay).animate(
+      [{ transform: 'translate(-50%, -50%) scale(0.3)', opacity: 1 }, { transform: 'translate(-50%, -50%) scale(1.25)', opacity: 0 }],
+      { duration: 420 * f, easing: 'ease-out', fill: 'forwards' });
+    src.animate([{ transform: 'scale(1)' }, { transform: 'scale(0.96)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 300 * f });
+    await wait(170 * f);
+    // the blow, turned around
+    const angle = Math.atan2(by - ay, bx - ax);
+    el('dice-deflect-bolt', ax, ay).animate(
+      [
+        { transform: `translate(-50%, -50%) rotate(${angle}rad) scaleX(0.3)`, opacity: 0.2 },
+        { transform: `translate(calc(-50% + ${(bx - ax) * 0.5}px), calc(-50% + ${(by - ay) * 0.5}px)) rotate(${angle}rad) scaleX(1.5)`, opacity: 1, offset: 0.5 },
+        { transform: `translate(calc(-50% + ${bx - ax}px), calc(-50% + ${by - ay}px)) rotate(${angle}rad) scaleX(0.6)`, opacity: 1 },
+      ],
+      { duration: 360 * f, easing: 'ease-in', fill: 'forwards' });
+    await wait(360 * f);
+    made[1]?.remove();
+    // it lands
+    el('dice-deflect-hit', bx, by).animate(
+      [{ transform: 'translate(-50%, -50%) scale(0.2)', opacity: 1 }, { transform: 'translate(-50%, -50%) scale(1.3)', opacity: 0 }],
+      { duration: 300 * f, easing: 'ease-out', fill: 'forwards' });
+    card.animate(
+      [{ transform: 'translate(0, 0)' }, { transform: `translate(${Math.cos(angle) * 7}px, ${Math.sin(angle) * 7}px)` }, { transform: 'translate(0, 0)' }],
+      { duration: 240 * f, easing: 'ease-out' });
+    await wait(170 * f);
+  } finally {
+    window.setTimeout(() => made.forEach(node => node.remove()), 400);
+  }
+}
+
 async function playSpec(spec: RollSpec, f: number) {
   if (!spec.check && !(spec.amount && spec.amount.dice.length)) return;
   const card = findCard(spec.key);
   if (!card) return;
+  if (spec.intro === 'deflect') await playDeflect(card, spec.from, f);
   const overlay = mount(card);
   try {
     const from = throwSide(card, spec.from);

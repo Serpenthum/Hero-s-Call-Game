@@ -167,3 +167,36 @@
   transform: scale(1.45);
   transition: transform 0.18s, filter 0.18s;
 }
+
+/* ---- A deflected blow flying back (playDeflect). These sit on the page, sized in em of the card they left. ---- */
+.dice-deflect-ring,
+.dice-deflect-bolt,
+.dice-deflect-hit {
+  --deflect: #cfe6ff;
+  position: fixed;
+  z-index: 2550;
+  pointer-events: none;
+}
+
+.dice-deflect-ring {
+  width: 15em;
+  height: 15em;
+  border: 0.7em solid var(--deflect);
+  border-radius: 50%;
+  box-shadow: 0 0 2em var(--stat-defense), inset 0 0 1.5em var(--stat-defense);
+}
+
+.dice-deflect-bolt {
+  width: 9em;
+  height: 1.3em;
+  border-radius: 50%;
+  background: linear-gradient(90deg, transparent, var(--stat-defense) 35%, var(--deflect) 80%, var(--card-white));
+  box-shadow: 0 0 1.6em var(--stat-defense);
+}
+
+.dice-deflect-hit {
+  width: 13em;
+  height: 13em;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--card-white) 0, var(--deflect) 22%, color-mix(in srgb, var(--stat-defense) 70%, transparent) 45%, transparent 70%);
+}
