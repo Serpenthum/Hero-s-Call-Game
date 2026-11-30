@@ -8,7 +8,17 @@ import {
   sfx
 } from '../battleAnimations';
 import { playHackMotion } from '../battle/hackMotion';
-import { expectFlight, landFlight, takeNumberStart, type ImpactKind } from '../battle/hpImpact';
+import {
+  NUMBER_FLIGHT_MS,
+  NUMBER_HANG_CRIT_MS,
+  NUMBER_HANG_MS,
+  expectFlight,
+  landFlight,
+  numberLandMs,
+  onFlightsReset,
+  takeNumberStart,
+  type ImpactKind
+} from '../battle/hpImpact';
 import '../styles/BattleFX.css';
 
 interface BattleFXProps {
@@ -39,13 +49,11 @@ const POISON_GREEN = '#84cc16';
 // Battle numbers, from the card's width: hit and heal 0.44, crit 0.62, poison and other unrolled ticks 0.32.
 const NUMBER_SIZE: Record<ImpactKind, number> = { hit: 0.44, heal: 0.44, crit: 0.62, poison: 0.32 };
 const TICK_NUMBER_SIZE = 0.32;
-// Timing at Normal (ms): pop at 90 (scale 1.45, crit 1.7), settle at 200, hang until 460 (crit 620), then the
-// 300 ms flight into the health gem, ending at scale 0.2 (crit 0.16). Every time is multiplied by f.
+// Timing at Normal (ms): pop at 90 (scale 1.45, crit 1.7), settle at 200, hang until NUMBER_HANG_MS (crit
+// NUMBER_HANG_CRIT_MS), then the NUMBER_FLIGHT_MS flight into the health gem, ending at scale 0.2 (crit 0.16).
+// The hang and flight live in battle/hpImpact.ts (the defeat sound is timed to the landing). Times f.
 const NUMBER_POP_MS = 90;
 const NUMBER_SETTLE_MS = 200;
-const NUMBER_HANG_MS = 460;
-const NUMBER_HANG_CRIT_MS = 620;
-const NUMBER_FLIGHT_MS = 300;
 // A second number on a card already showing one starts this far sideways (times the card's width).
 const NUMBER_SIDE_OFFSET = 0.2;
 
@@ -54,6 +62,8 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   const numbersRef = useRef<HTMLDivElement>(null);
   // Numbers on their way per card key (slammed, not yet landed): picks the side of the next one on that card.
   const flying = useRef(new Map<string, number>());
+  // Bumped on every resetFlights(): numbers and impacts from before it stop (their flights are already gone).
+  const numbersGen = useRef(0);
   const particles = useRef<Particle[]>([]);
   const rafRef = useRef<number | null>(null);
   const lastTime = useRef(0);
@@ -230,6 +240,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   ) => {
     const layer = numbersRef.current;
     if (!layer) { onLand(); return; }
+    const gen = numbersGen.current;
     const crit = kind === 'crit';
     const cw = card.getBoundingClientRect().width;
     const art = card.querySelector<HTMLElement>('.card-art');
@@ -261,6 +272,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     );
     // The flight: the health gem's position is read when it starts
     later(() => {
+      if (gen !== numbersGen.current) return;
       const gem = card.querySelector<HTMLElement>('.card-gem-hp');
       const end = center(gem || card);
       num.animate(
@@ -273,9 +285,10 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       );
     }, hang * f);
     later(() => {
+      if (gen !== numbersGen.current) return;
       num.remove();
       onLand();
-    }, (hang + NUMBER_FLIGHT_MS) * f);
+    }, numberLandMs(kind) * f);
   };
 
   // ---- Event playback ----
@@ -288,6 +301,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     // After a rush the numbers play at the Fast factor, whatever the setting.
     const numberF = rushed ? speedFactor('fast') : f;
     const nodes = collectNodes();
+    const gen = numbersGen.current;
 
     // Announce every number now, before the state with the new health renders (the gate emits the event, then
     // applies the state), so each card waits for its number. Only for cards on screen: a flight nobody can fly
@@ -405,7 +419,8 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
           burst(x, y + 40, [CAST_COLORS.heal, '#ffffff'], 12, { speed: 80, gravity: -80, up: true, life: 0.9 });
         }
 
-        if (flightId !== null) {
+        // After a reset (gate flush/clear) this impact's flights are gone: its numbers do not fly
+        if (flightId !== null && gen === numbersGen.current) {
           const kind: ImpactKind = t.poisoned ? 'poison' : t.delta > 0 ? 'heal' : ev.crit ? 'crit' : 'hit';
           const already = flying.current.get(t.key) ?? 0;
           const side = already === 0 ? 0 : already % 2 === 1 ? 1 : -1;
@@ -452,6 +467,12 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   }, [burst]);
 
   useEffect(() => battleEventBus.subscribe(play), [play]);
+  // A reset (gate flush/clear, battle start/end) drops every flight: take the numbers off the screen too.
+  useEffect(() => onFlightsReset(() => {
+    numbersGen.current += 1;
+    flying.current.clear();
+    numbersRef.current?.replaceChildren();
+  }), []);
   // Hack steal / return / miss and System Failure motion (battle/hackMotion.ts: the plug-in point for Task 12)
   useEffect(() => battleEventBus.subscribe(playHackMotion), []);
 

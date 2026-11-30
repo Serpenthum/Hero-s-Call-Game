@@ -121,21 +121,37 @@ describe('soundsForEvent', () => {
     expect(cues).toEqual([
       { sound: 'bow.hit', delayMs: 160 },
       { sound: 'explosion.hit', delayMs: 560 },
-      { sound: 'synth.death', delayMs: 410 }
+      { sound: 'synth.death', delayMs: 920 }
     ]);
   });
 
-  it('a target that died adds one synth.death 250 ms after impact (fast factor when off)', () => {
+  it('a target that died adds one synth.death when its number lands (impact + hang + 300)', () => {
     const died = [target('p1:0', -9, { died: true, hpAfter: 0 }), target('p1:1', -9, { died: true, hpAfter: 0 })];
     expect(soundsForEvent(ev({ name: 'Ranger', targets: died }), 'normal'))
-      .toEqual([{ sound: 'bow.hit', delayMs: 160 }, { sound: 'synth.death', delayMs: 410 }]);
+      .toEqual([{ sound: 'bow.hit', delayMs: 160 }, { sound: 'synth.death', delayMs: 160 + 460 + 300 }]);
+    expect(soundsForEvent(ev({ name: 'Ranger', targets: died }), 'fast'))
+      .toContainEqual({ sound: 'synth.death', delayMs: 160 * 0.6 + 760 * 0.6 });
+    expect(soundsForEvent(ev({ kind: 'ability', cast: 'damage', name: 'Wizard', targets: died }), 'normal'))
+      .toContainEqual({ sound: 'synth.death', delayMs: 300 + 760 });
+    expect(soundsForEvent(ev({ kind: 'tick', actor: null, targets: died }), 'normal'))
+      .toContainEqual({ sound: 'synth.death', delayMs: 80 + 760 });
+    expect(sounds(ev({ name: 'Ranger' }))).not.toContain('synth.death');
+  });
+
+  it('a critical kill waits for the longer hang; a rushed one lands at the Fast factor', () => {
+    const died = [target('p1:0', -9, { died: true, hpAfter: 0 })];
+    expect(soundsForEvent(ev({ name: 'Ranger', crit: true, targets: died }), 'normal'))
+      .toContainEqual({ sound: 'synth.death', delayMs: 160 + 620 + 300 });
+    expect(soundsForEvent(ev({ name: 'Ranger', pace: 'rushed', targets: died }), 'normal'))
+      .toContainEqual({ sound: 'synth.death', delayMs: 160 + 760 * 0.6 });
+  });
+
+  it('with no number flying (off, hidden tab) synth.death keeps 250 ms after impact', () => {
+    const died = [target('p1:0', -9, { died: true, hpAfter: 0 })];
     expect(soundsForEvent(ev({ name: 'Ranger', targets: died }), 'off'))
       .toEqual([{ sound: 'bow.hit', delayMs: 96 }, { sound: 'synth.death', delayMs: 246 }]);
-    expect(soundsForEvent(ev({ kind: 'ability', cast: 'damage', name: 'Wizard', targets: died }), 'normal'))
-      .toContainEqual({ sound: 'synth.death', delayMs: 550 });
-    expect(soundsForEvent(ev({ kind: 'tick', actor: null, targets: died }), 'normal'))
-      .toContainEqual({ sound: 'synth.death', delayMs: 330 });
-    expect(sounds(ev({ name: 'Ranger' }))).not.toContain('synth.death');
+    expect(soundsForEvent(ev({ name: 'Ranger', targets: died }), 'normal', false))
+      .toEqual([{ sound: 'bow.hit', delayMs: 160 }, { sound: 'synth.death', delayMs: 410 }]);
   });
 
   it('Angel Resurrect plays buff.self; Sorcerer Twin Spell trigger plays nothing (the recast has its own event)', () => {
@@ -261,8 +277,8 @@ describe('soundsForEvent: Hack and System Failure', () => {
     });
     expect(soundsForEvent(kill, 'normal')).toEqual([
       { sound: 'weapon.hit', delayMs: 160 },
-      { sound: 'synth.death', delayMs: 410 },
-      { sound: 'emp.crit', delayMs: 810 },
+      { sound: 'synth.death', delayMs: 920 },
+      { sound: 'emp.crit', delayMs: 1320 },
     ]);
   });
 

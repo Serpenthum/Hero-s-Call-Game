@@ -7,7 +7,9 @@ export function startBattleSound(): () => void {
   return battleEventBus.subscribe(ev => {
     // Sound is optional: nothing here may throw into the bus or the socket handler behind it.
     try {
-      for (const cue of soundsForEvent(ev, getAnimSpeed())) {
+      const speed = getAnimSpeed();
+      // BattleFX flies no numbers in a hidden tab, so the death cue keeps its old timing there
+      for (const cue of soundsForEvent(ev, speed, speed !== 'off' && !document.hidden)) {
         if (cue.sound === 'synth.tick') {
           // Poison, auras and other end-of-turn damage keep today's synthesized hit.
           window.setTimeout(() => { try { sfx.hit(false); } catch { /* ignore */ } }, cue.delayMs);

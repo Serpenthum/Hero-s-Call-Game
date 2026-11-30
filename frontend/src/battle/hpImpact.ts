@@ -9,6 +9,18 @@
 
 export type ImpactKind = 'hit' | 'crit' | 'heal' | 'poison';
 
+// A number's timing at Normal speed (ms), shared by BattleFX (the number) and the battle sounds (the defeat cue
+// at the landing): it hangs on the picture until NUMBER_HANG_MS (crit NUMBER_HANG_CRIT_MS), then flies
+// NUMBER_FLIGHT_MS into the health gem. Multiply by the speed factor.
+export const NUMBER_HANG_MS = 460;
+export const NUMBER_HANG_CRIT_MS = 620;
+export const NUMBER_FLIGHT_MS = 300;
+
+/** Time from a number's slam to its landing at Normal speed (ms). */
+export function numberLandMs(kind: ImpactKind): number {
+  return (kind === 'crit' ? NUMBER_HANG_CRIT_MS : NUMBER_HANG_MS) + NUMBER_FLIGHT_MS;
+}
+
 export type ImpactEvent =
   | { type: 'land'; hpAfter: number; kind: ImpactKind }
   | { type: 'snap' };
@@ -24,6 +36,7 @@ const pending = new Map<string, Map<number, ReturnType<typeof setTimeout>>>();
 const listeners = new Map<string, Set<ImpactListener>>();
 const numberStarts = new Map<string, { x: number; y: number; at: number }>();
 const waiters = new Set<{ resolve: () => void; timer: ReturnType<typeof setTimeout> }>();
+const resetListeners = new Set<() => void>();
 
 function emit(key: string, e: ImpactEvent): void {
   const set = listeners.get(key);
@@ -125,6 +138,19 @@ export function resetFlights(): void {
   numberStarts.clear();
   for (const key of Array.from(pending.keys())) snapCard(key);
   settleWaitersIfIdle();
+  for (const l of Array.from(resetListeners)) {
+    try {
+      l();
+    } catch (err) {
+      console.error('hpImpact reset listener failed', err);
+    }
+  }
+}
+
+/** Called after every resetFlights() (gate flush/clear, battle start/end): BattleFX drops the numbers on screen. */
+export function onFlightsReset(listener: () => void): () => void {
+  resetListeners.add(listener);
+  return () => { resetListeners.delete(listener); };
 }
 
 /** Remembers where card `key`'s next number should start (viewport px). */

@@ -1,6 +1,7 @@
 // Which sound each hero action makes. Pure mapping from a battle event to timed cues; playback lives elsewhere.
 import { speedFactor, type AnimSpeed, type BattleEvent } from '../battleAnimations';
 import type { SoundId } from './manifest';
+import { numberLandMs } from '../battle/hpImpact';
 
 export type Family =
   | 'weapon' | 'bow' | 'fists'
@@ -74,7 +75,7 @@ const TICK_DELAY = 80;
 const COMMAND_GAP = 350;
 const MIXED_HEAL_GAP = 150;
 const TRIGGER_GAP = 400;
-// BattleFX greys out a dead hero 250 ms after impact.
+// With no number flying (animations off, hidden tab), the death cue keeps its old place: 250 ms after impact.
 const DEATH_GAP = 250;
 
 // Impact time at normal speed, matching BattleFX.
@@ -83,6 +84,16 @@ function impactDelay(ev: BattleEvent): number {
   if (ev.kind === 'tick') return TICK_DELAY;
   if (ev.variant === 'beast_attack') return BEAST_ATTACK_DELAY;
   return ABILITY_DELAY;
+}
+
+// When a defeated hero falls. With numbers flying, BattleFX plays the fall as the dead hero's number lands on its
+// health: impact, then the number's hang and flight (battle/hpImpact.ts), at the Fast factor after a rush (the
+// event's client-only pace). Otherwise 250 ms after impact, as before.
+function fallDelay(ev: BattleEvent, f: number, numbersFly: boolean): number {
+  const dead = (ev.targets ?? []).find(t => t.died);
+  if (!numbersFly || !dead) return (impactDelay(ev) + DEATH_GAP) * f;
+  const numberF = ev.pace === 'rushed' ? speedFactor('fast') : f;
+  return impactDelay(ev) * f + numberLandMs(ev.crit && !dead.poisoned ? 'crit' : 'hit') * numberF;
 }
 
 const isFamily = (s: unknown): s is Family => FAMILIES.includes(s as Family);
@@ -170,7 +181,7 @@ const hackSound = (key: string): SoundId | undefined => HERO_SOUNDS.Hacker.trigg
 // Hack and System Failure (the event's control and specialLost fields). A steal or a miss is the Hack's own sound,
 // at the impact, in place of the ability's generic cast; a return follows the action that ended control; System
 // Failure follows the death that set it off. One cue of each kind per event.
-function hackCues(ev: BattleEvent, f: number, after: number): { replaceMain: boolean; cues: Cue[] } {
+function hackCues(ev: BattleEvent, f: number, after: number, fall: number): { replaceMain: boolean; cues: Cue[] } {
   const control = ev.control ?? [];
   const cues: Cue[] = [];
   const took = control.find(c => c.kind === 'steal' || c.kind === 'miss');
@@ -179,15 +190,18 @@ function hackCues(ev: BattleEvent, f: number, after: number): { replaceMain: boo
   const back = control.some(c => c.kind === 'return') ? hackSound('Return control') : undefined;
   if (back) cues.push({ sound: back, delayMs: (took ? ABILITY_DELAY * f : after) + TRIGGER_GAP });
   const failure = ev.specialLost?.length ? hackSound('System Failure') : undefined;
-  if (failure) cues.push({ sound: failure, delayMs: (impactDelay(ev) + DEATH_GAP) * f + TRIGGER_GAP });
+  if (failure) cues.push({ sound: failure, delayMs: fall + TRIGGER_GAP });
   return { replaceMain: !!sound && ev.kind === 'ability', cues };
 }
 
-export function soundsForEvent(ev: BattleEvent, speed: AnimSpeed): Cue[] {
+// numbersFly: BattleFX flies numbers for this event (animations on and the tab visible); the death cue then waits
+// for the landing.
+export function soundsForEvent(ev: BattleEvent, speed: AnimSpeed, numbersFly = speed !== 'off'): Cue[] {
   const f = speedFactor(speed === 'off' ? 'fast' : speed);
+  const fall = fallDelay(ev, f, numbersFly && speed !== 'off');
   const main = mainCues(ev, f);
   const hack = ev.control?.length || ev.specialLost?.length
-    ? hackCues(ev, f, main.length ? main[main.length - 1].delayMs : impactDelay(ev) * f)
+    ? hackCues(ev, f, main.length ? main[main.length - 1].delayMs : impactDelay(ev) * f, fall)
     : null;
   const cues = hack?.replaceMain ? [] : main;
   const triggers = ev.triggers ?? [];
@@ -202,7 +216,7 @@ export function soundsForEvent(ev: BattleEvent, speed: AnimSpeed): Cue[] {
   }
 
   // One death sound per event when any target died (several identical tones at once would only be louder).
-  if ((ev.targets ?? []).some(t => t.died)) cues.push({ sound: 'synth.death', delayMs: (impactDelay(ev) + DEATH_GAP) * f });
+  if ((ev.targets ?? []).some(t => t.died)) cues.push({ sound: 'synth.death', delayMs: fall });
   if (hack) cues.push(...hack.cues);
   return cues;
 }
