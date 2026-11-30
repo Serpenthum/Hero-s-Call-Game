@@ -43,6 +43,7 @@ const HEROES: Record<string, (extra?: Partial<Hero>) => Hero> = {
   }),
   Warlock: e => hero('Warlock', { Ability: [ability('Hex')] as Hero['Ability'], ...e }),
   Shroomguard: e => hero('Shroomguard', e),
+  Timekeeper: e => hero('Timekeeper', { Ability: [ability('Chrono Shift')] as Hero['Ability'], ...e }),
 };
 
 const TARGETING: Record<string, AbilityTargeting[]> = {
@@ -50,6 +51,7 @@ const TARGETING: Record<string, AbilityTargeting[]> = {
   Paladin: [{ kind: 'enemy', damaging: true }],
   Druid: [{ kind: 'self', damaging: false }],
   Mech: [{ kind: 'enemy', damaging: true }],
+  Timekeeper: [{ kind: 'enemy', damaging: true }],
 };
 
 const player = (id: string, team: Hero[], extra: Partial<Player> = {}): Player => ({
@@ -64,6 +66,7 @@ interface Setup {
   theirHP?: number;           // HP of their heroes other than the stolen one
   me?: Partial<Player>;       // my turn fields (the stolen hero's, while controlled)
   myTeam?: Hero[];
+  chronoShiftBlocks?: { name: string; error: string; label: string | null }[];
 }
 
 // My Hacker (side 0, slot 0) controls their hero at side 1, slot 0. It is my turn throughout.
@@ -81,7 +84,7 @@ function state(s: Setup = {}): { gameState: GameState; me: Player; them: Player 
   const gameState = {
     id: 'g1', phase: 'battle', players: [me, them], currentTurn: 0,
     activeHero: controlled
-      ? { name: stolenName, playerIndex: 1, heroIndex: 0, controlled: true, abilityTargeting: TARGETING[stolenName] }
+      ? { name: stolenName, playerIndex: 1, heroIndex: 0, controlled: true, abilityTargeting: TARGETING[stolenName], ...(s.chronoShiftBlocks ? { chronoShiftBlocks: s.chronoShiftBlocks } : {}) }
       : { name: 'Hacker', playerIndex: 0, heroIndex: 0, abilityTargeting: TARGETING.Hacker },
     control,
     currentDraftPhase: 0, draftTurn: 0, winner: null,
@@ -240,6 +243,20 @@ describe('BattlePhase under Hack control', () => {
     expect(root.querySelector('.opponent-area [data-hack-empty="them:0"]')).not.toBeNull();
     expect(buttonByText(bar(root), 'Return control')).toBeUndefined();
     expect(buttonByText(bar(root), 'Attack')).toBeUndefined();
+  });
+
+  it("a stolen Timekeeper's Chrono Shift picks among my team, but never Hacker", () => {
+    const root = show({
+      stolen: 'Timekeeper',
+      chronoShiftBlocks: [{ name: 'Hacker', error: "Hacker can't be ordered to Hack", label: "Can't be ordered" }],
+    });
+    click(button(root, 'Chrono Shift'));
+    expect(barText(root)).toContain("Hacker: can't be ordered");
+    expect(barText(root)).not.toContain("Can't be ordered, can't be ordered");
+    // Hacker's card can't be picked; its teammates can. The stolen card lets taps through to Hacker's.
+    expect(root.querySelector('[data-anim-key="me:0"]')?.classList.contains('selectable')).toBe(false);
+    expect(root.querySelector('[data-anim-key="me:1"]')?.classList.contains('selectable')).toBe(true);
+    expect(root.querySelector('[data-hack-stack="me:0"]')?.classList.contains('hack-stack--picking')).toBe(true);
   });
 
   it('the stolen card is not offered as a Focus', () => {
