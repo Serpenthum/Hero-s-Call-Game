@@ -943,6 +943,9 @@ function scheduleAutoEndTurn(gameId) {
 
 // ==================== TUTORIAL ====================
 const TUTORIAL_BOT_DELAY_MS = 1400;
+// Longest the bot waits for the site to report an action's animations finished ('anim' hold);
+// an old site or a hidden tab never reports, so the server releases the hold itself
+const TUTORIAL_ANIM_HOLD_MAX_MS = 15000;
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 // Force d20s so the first hit, the assassin's poison and the player's first crit always happen.
@@ -987,6 +990,15 @@ function withTutorialRig(actorId, run) {
       }
     }
     t.actionCount++;
+    // Every successful action, the player's and the bot's, holds the bot until the site's dice
+    // and numbers have played (tutorial-continue 'anim'), or TUTORIAL_ANIM_HOLD_MAX_MS at most
+    t.holds.add('anim');
+    clearTimeout(t.animTimer);
+    t.animTimer = setTimeout(() => {
+      t.animTimer = null;
+      t.holds.delete('anim');
+      if (t.holds.size === 0) tutorialBotLoop(game.id);
+    }, TUTORIAL_ANIM_HOLD_MAX_MS);
   }
   return result;
 }
@@ -1854,11 +1866,16 @@ io.on('connection', (socket) => {
     socket.emit('game-start', { players: game.players, gameState: gameManager.getFullGameState(game) });
   });
 
-  // The client reports a tutorial prompt was dismissed ('intro', 'log' or 'poison'), releasing that hold on the bot
+  // The client reports a tutorial prompt was dismissed ('intro', 'log' or 'poison') or an action's
+  // animations finished ('anim'), releasing that hold on the bot
   socket.on('tutorial-continue', (data) => {
     const game = gameManager.games.get(gameManager.playerGameMap.get(socket.id));
     const t = game && game.mode === 'tutorial' ? game.tutorial : null;
     if (!t) return;
+    if (data && data.hold === 'anim') {
+      clearTimeout(t.animTimer);
+      t.animTimer = null;
+    }
     t.holds.delete(data && data.hold);
     if (t.holds.size === 0) tutorialBotLoop(game.id);
   });
@@ -3272,6 +3289,9 @@ function stop() {
   resumeExpiry.clear();
   for (const timer of autoEndTimers.values()) clearTimeout(timer);
   autoEndTimers.clear();
+  for (const game of gameManager.games.values()) {
+    if (game.tutorial) clearTimeout(game.tutorial.animTimer);
+  }
   for (const entry of pendingChallenges.values()) clearTimeout(entry.timeoutId);
   pendingChallenges.clear();
 }

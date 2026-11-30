@@ -137,7 +137,7 @@ class SocketService {
     this.socket?.emit('join-tutorial', { name });
   }
 
-  tutorialContinue(hold: 'intro' | 'log' | 'poison') {
+  tutorialContinue(hold: 'intro' | 'log' | 'poison' | 'anim') {
     this.socket?.emit('tutorial-continue', { hold });
   }
 

@@ -486,7 +486,7 @@ export interface SocketEvents {
   'cancel-survival-search': () => void;
   'set-auto-end-turn': (enabled: boolean) => void;
   'join-tutorial': (data: { name: string }) => void;
-  'tutorial-continue': (data: { hold: 'intro' | 'log' | 'poison' }) => void;
+  'tutorial-continue': (data: { hold: 'intro' | 'log' | 'poison' | 'anim' }) => void;
   'tutorial-skip': () => void;
   'cancel-search': () => void;
   'create-friendly-room': (data: { roomName: string; playerName: string }) => void;
