@@ -22,7 +22,7 @@ Everything is run from the `backend` folder, in PowerShell.
 | Step | Command | What it does | How long |
 |---|---|---|---|
 | 1 | `node bot/arena.js speed` | Measures how fast your PC plays games. | about 2 minutes |
-| 2 | `node bot/arena.js sanity` | Proves the bot plays well: it must beat simpler players and draw even with itself. | about 2 hours |
+| 2 | `node bot/arena.js sanity` | Proves the bot plays well: it must beat random moves (90%), the tutorial routine (65%) and its own quick routine (65%), and draw even with itself. | about 2 hours |
 | 3 | `node bot/arena.js report` | The balance report: 10,000 games. | about 11 hours |
 | 4 | `node bot/arena.js draftcheck` | Checks that the bot drafts better using the report's numbers. | about half an hour |
 | 5 | `node bot/arena.js dial` | Measures how much weaker each difficulty level is. | about 3 to 4 hours |

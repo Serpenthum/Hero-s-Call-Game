@@ -48,7 +48,7 @@ test('DIAL_LEVELS: ten levels from { 4, 0.4 } to FULL = level 10 { 256, 0, early
 });
 
 // A candidate row with mean `mean` over 100 tries
-const row = (move, mean, order = 0) => ({ move, order, score: mean * 100, tries: 100, refused: false });
+const row = (move, mean, order = 0, tries = 100) => ({ move, order, score: mean * tries, tries, refused: false });
 
 test('leanChoice: End turn with an action listed needs a lead of END_MARGIN over the best action', () => {
   const end = row({ type: 'endTurn' }, 0.6, 2);
@@ -68,6 +68,60 @@ test('leanChoice: another move needs a lead of ROUTINE_MARGIN over the quick rou
   assert.equal(leanChoice(clear, [routine, clear], { type: 'focus', target: 'Ranger' }), clear);
   assert.equal(leanChoice(close, [routine, close], null), close, 'no routine move: the best');
   assert.equal(leanChoice(close, [close], { type: 'focus', target: 'Ranger' }), close, 'routine move not scored: the best');
+});
+
+test('leanChoice: Return control counts as an ending move, like End turn', () => {
+  const back = row({ type: 'returnControl' }, 0.6, 2);
+  const attack = row({ type: 'attack' }, 0.6 - END_MARGIN + 0.01, 0);
+  assert.equal(leanChoice(back, [attack, back], null), attack);
+});
+
+test('leanChoice: never switches to a row with under half of the best row tries', () => {
+  const end = row({ type: 'endTurn' }, 0.6, 2, 100);
+  const fewAttack = row({ type: 'attack' }, 0.59, 0, 49);
+  assert.equal(leanChoice(end, [fewAttack, end], null), end, 'End turn rule: 49 of 100 tries is too few');
+  assert.equal(leanChoice(end, [row({ type: 'attack' }, 0.59, 0, 50), end], null).move.type, 'attack', '50 is enough');
+  const best = row({ type: 'focus', target: 'Warden' }, 0.51, 1, 100);
+  const routine = row({ type: 'focus', target: 'Ranger' }, 0.5, 0, 20);
+  assert.equal(leanChoice(best, [routine, best], routine.move), best, 'routine rule: 20 of 100 tries is too few');
+});
+
+test('leanChoice: the routine rule never undoes the End turn rule, nor switches to an ending move', () => {
+  // Only a special and End turn: End turn leads by under END_MARGIN, the routine says End turn
+  const end = row({ type: 'endTurn' }, 0.6, 1);
+  const special = row({ type: 'special' }, 0.6 - END_MARGIN + 0.02, 0);
+  assert.equal(leanChoice(end, [special, end], { type: 'endTurn' }), special);
+  // The attack is best by under ROUTINE_MARGIN, the routine says End turn: the attack stays
+  const attack = row({ type: 'attack' }, 0.52, 0);
+  const end2 = row({ type: 'endTurn' }, 0.5, 1);
+  assert.equal(leanChoice(attack, [attack, end2], { type: 'endTurn' }), attack);
+  // With no non-ending move scored, the routine may pick between ending moves
+  const back = row({ type: 'returnControl' }, 0.52, 0);
+  assert.equal(leanChoice(back, [back, end2], { type: 'endTurn' }), end2);
+});
+
+test('decide uses leanChoice: End turn ahead by less than END_MARGIN loses to an action', () => {
+  // A brain whose playouts score 0.55 when the turn has passed to the opponent and 0.5 otherwise: End turn is
+  // the best mean on every try, by 0.05. Plain best-mean play would end the turn.
+  const policies = require('../bot/policies');
+  const brainPath = require.resolve('../bot/brain');
+  const realPlayout = policies.playout;
+  let stubbed;
+  try {
+    policies.playout = (gm, game, side) =>
+      (game.phase === 'battle' && gm.getCurrentTurnInfo(game).playerIndex === 1 - side ? 0.55 : 0.5);
+    delete require.cache[brainPath];
+    stubbed = require('../bot/brain').createBrain({ heroes: heroList, tables: { heroes: {}, pairs: {} } });
+  } finally {
+    policies.playout = realPlayout;
+    delete require.cache[brainPath];
+  }
+  const gm = makeManager();
+  const game = killShotBoard(gm);
+  for (let seed = 1; seed <= 3; seed++) {
+    const move = stubbed.decide(copyGame(game), 0, DIAL, createRng(seed));
+    assert.ok(move.type === 'attack' || move.type === 'ability', `seed ${seed} chose ${moveKey(move)}`);
+  }
 });
 
 test('takes the kill shot', () => {

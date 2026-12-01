@@ -229,7 +229,7 @@ test('sanity stamp: brain-seat win rates as fractions against the pass marks', (
     records.push({ match, gameNo, pairNo, status: 'done', winner: brainWins ? pairNo % 2 : 1 - pairNo % 2 });
   };
   for (let g = 0; g < 40; g++) add('random', g, true);
-  for (let g = 0; g < 40; g++) add('tutorial', 400 + g, g % 4 !== 0); // 75%
+  for (let g = 0; g < 40; g++) add('tutorial', 400 + g, g % 20 < 13); // 65%: passes the 0.65 mark, not the old 0.75
   for (let g = 0; g < 40; g++) add('fast', 800 + g, g % 2 === 0); // 50%
   for (let g = 0; g < 40; g++) add('self', 1200 + g, g % 2 === 0);
   const stamp = sanityStamp(records, { codeVersion: 'abc1234', date: 'd' });
@@ -237,7 +237,8 @@ test('sanity stamp: brain-seat win rates as fractions against the pass marks', (
   assert.equal(by.random.winRate, 1);
   assert.equal(by.random.passMark, 0.9);
   assert.equal(by.random.passed, true);
-  assert.equal(by.tutorial.winRate, 0.75);
+  assert.equal(by.tutorial.winRate, 0.65);
+  assert.equal(by.tutorial.passMark, 0.65);
   assert.equal(by.tutorial.passed, true);
   assert.equal(by.fast.passed, false);
   assert.equal(by.self.winRate, 0.5);

@@ -30,15 +30,16 @@ const DIAL_LEVELS = {
 };
 const FULL = DIAL_LEVELS[10];
 
-// A slip leans toward candidates that scored almost as well as the best: weight exp(-(best - mean) / SLIP_SCALE)
+// A slip leans toward candidates that scored almost as well as the best: weight exp(-(top - mean) / SLIP_SCALE),
+// top = the best mean of any scored candidate
 const SLIP_SCALE = 0.05;
 // earlyStop: the leader is clearly ahead when its mean beats the second's by this much, both with enough tries
 const EARLY_MARGIN = 0.25;
 const EARLY_MIN_TRIES = 16;
 // Lean on the quick routine where the tries can't tell moves apart (a sanity run 2026-12-01 had FULL at 62.9% v
 // the tutorial policy, short of 75%; on paired seeds these two rules took it from 61.0% to 71.0%, see leanChoice):
-// End turn with an action still listed must lead the best action by END_MARGIN, and any other move must lead the
-// quick routine's own choice by ROUTINE_MARGIN
+// End turn or Return control with another move still listed must lead the best other move by END_MARGIN, and
+// any move must lead the quick routine's own choice by ROUTINE_MARGIN
 const END_MARGIN = 0.1;
 const ROUTINE_MARGIN = 0.05;
 // Attack order: quick games per (my order, opponent's order) cell, every cell on the same seed list
@@ -56,22 +57,32 @@ function byMean(rows) {
   return rows.slice().sort((a, b) => meanOf(b) - meanOf(a) || a.order - b.order);
 }
 
+// Ending moves: End turn, and Return control (it ends the Hacker's turn of control)
+const isEnding = row => row.move.type === 'endTurn' || row.move.type === 'returnControl';
+
 // leanChoice(best, scored, routineMove) -> the row to play. `best` has the best mean among the candidates still in
 // the running, `scored` is every candidate row with a scored try, `routineMove` the quick routine's choice (or
-// null). Noise in the tries made the brain end about one turn in ten with an attack or ability still unused, and
-// change focus or move order on gaps of a few hundredths.
+// null). A row is only switched to if it has at least half of best's tries (every row still in the running at the
+// end has as many), so a mean from a handful of tries never decides. Rules, in order:
+// 1. best is an ending move: the best-mean non-ending row takes over unless best leads it by END_MARGIN.
+// 2. Only if rule 1 did not switch: the routine's row takes over unless the pick leads it by ROUTINE_MARGIN; it
+//    never switches to an ending move while a non-ending row is scored.
+// Noise in the tries made the brain end about one turn in ten with an attack or ability still unused, and change
+// focus or move order on gaps of a few hundredths.
 function leanChoice(best, scored, routineMove) {
-  let pick = best;
-  if (pick.move.type === 'endTurn') {
-    const action = byMean(scored.filter(row => row.move.type !== 'endTurn'))[0];
-    if (action && meanOf(pick) - meanOf(action) < END_MARGIN) pick = action;
+  const eligible = row => row.tries * 2 >= best.tries;
+  if (isEnding(best)) {
+    const action = byMean(scored.filter(row => !isEnding(row) && eligible(row)))[0];
+    if (action && meanOf(best) - meanOf(action) < END_MARGIN) return action;
   }
   if (routineMove) {
     const key = moveKey(routineMove);
     const routine = scored.find(row => moveKey(row.move) === key);
-    if (routine && routine !== pick && meanOf(pick) - meanOf(routine) < ROUTINE_MARGIN) pick = routine;
+    const endsEarly = routine && isEnding(routine) && scored.some(row => !isEnding(row));
+    if (routine && routine !== best && eligible(routine) && !endsEarly &&
+      meanOf(best) - meanOf(routine) < ROUTINE_MARGIN) return routine;
   }
-  return pick;
+  return best;
 }
 
 // Pair key in the tables: the two names sorted, joined by '|'
@@ -184,7 +195,8 @@ function createBrain({ heroes, tables } = {}) {
     const best = leanChoice(byMean(alive)[0], scored, quickRoutine(scratch, root, side, candidates, rng, {}));
     const others = scored.filter(row => row !== best);
     if (dial.slip > 0 && others.length > 0 && rng() < dial.slip) {
-      const top = meanOf(best);
+      // From the top mean, which is not best's when leanChoice switched, so no weight goes over 1
+      const top = Math.max(...scored.map(meanOf));
       const weights = others.map(row => Math.exp(-(top - meanOf(row)) / SLIP_SCALE));
       let pick = rng() * weights.reduce((sum, w) => sum + w, 0);
       for (let i = 0; i < others.length; i++) {

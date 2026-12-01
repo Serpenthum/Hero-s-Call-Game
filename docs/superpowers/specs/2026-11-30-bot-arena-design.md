@@ -273,9 +273,13 @@ At each battle decision:
 4. Within a round, every candidate uses the same list of seeds, so they face the same luck and the comparison is
    fairer.
 5. Play the candidate with the best average, but lean on the quick routine (the fast policy without its random
-   action) in close calls: End turn while an attack or ability is still listed must beat the best of those by 0.10,
-   and any move must beat the quick routine's own choice by 0.05. Without this, noise in the tries made the bot end
-   about one turn in ten with an action unused (fix 2026-12-01, after the first sanity run: see below).
+   action) in close calls. An "ending move" is End turn or Return control; a candidate can only be switched to if
+   it has at least half as many tries as the best one. (a) If the best is an ending move, the best-scoring
+   non-ending candidate (focus, attack, ability, Chrono Shift pick, special) is played instead unless the ending
+   move beats it by 0.10. (b) Only if (a) did not switch: the quick routine's own choice is played instead unless
+   the best beats it by 0.05; (b) never switches to an ending move while a non-ending candidate was scored. A slip
+   then weighs the other candidates from the top average. Without this, noise in the tries made the bot end about
+   one turn in ten with an action unused (fix 2026-12-01, after the first sanity run: see below).
 
 **Dice.** Dice are never predicted. The candidate rolls its own dice inside each copy, differently in each try,
 so the average already covers good and bad luck.
@@ -374,7 +378,7 @@ Runs:
 | Opponent | Pass mark (my call) |
 |---|---|
 | Random legal moves | at least 90% wins |
-| Tutorial-style policy | at least 75% wins |
+| Tutorial-style policy | at least 65% wins (was 75%; owner's decision 2026-12-01: the tutorial routine proved as strong as the bot's own quick routine) |
 | The fast policy alone | at least 65% wins |
 | Full strength itself | 50% within the margin (proves the pairing is fair) |
 
@@ -520,7 +524,7 @@ above; tests run in full only before going live.
 - Dial = tries + slip, with levels 1-10; slips favour near-best moves.
 - Report teams: 6 different heroes, bot-chosen order; pairs listed only with 150+ games; 1 in 10 games logged
   for special counts; mirrored pairs as the unit for margins.
-- Sanity pass marks: 90% / 75% / 65% / 50%.
+- Sanity pass marks: 90% / 65% / 65% / 50% (tutorial lowered from 75%: owner's decision 2026-12-01).
 - Speed targets: 250 quick games per second per thread, 0.5 full-strength games per second on the PC.
 - Output in `backend/bot/out/` (not in git); `tables.json` committed.
 - Sanity and the report play battle-only games; a separate draft check and the dial ladder play full Draft games

@@ -41,7 +41,9 @@ const TARGETS = { fastPerThread: 250, fullPerSecond: 0.5 };
 const LONG_RUNS = ['sanity', 'report', 'draftcheck', 'dial'];
 const SANITY_MATCHES = ['random', 'tutorial', 'fast', 'self'];
 const SANITY_GAMES_PER_MATCH = 400;
-const PASS_MARKS = { random: 0.90, tutorial: 0.75, fast: 0.65, self: 0.5 }; // self passes on |winRate - 0.5| <= margin
+// tutorial 0.65 (was 0.75): owner's decision 2026-12-01, the tutorial routine proved as strong as the bot's own
+// quick routine
+const PASS_MARKS = { random: 0.90, tutorial: 0.65, fast: 0.65, self: 0.5 }; // self passes on |winRate - 0.5| <= margin
 const REPORT_GAMES = 10000;
 const DRAFTCHECK_GAMES = 400;
 const DIAL_RUN_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
