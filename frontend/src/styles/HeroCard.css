@@ -807,6 +807,11 @@
   animation: none;
 }
 
+/* The breathing animates the art's filter, which would lift the grey of a fallen or banned card on every breath */
+.hero-card.card-enchanted:is(.dead, .banned) .card-art {
+  animation: none;
+}
+
 /* Legacy: one plaque at the bottom with the stat, the same shape for every legacy, coloured per legacy */
 .hero-card .card-plaque {
   position: absolute;

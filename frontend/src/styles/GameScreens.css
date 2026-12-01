@@ -127,6 +127,12 @@
   padding-bottom: 15px;
 }
 
+.game-over-title.tie {
+  color: var(--brass-hi);
+  border-bottom: 3px solid var(--brass-hi);
+  padding-bottom: 15px;
+}
+
 .game-over-title.loser {
   color: var(--ember);
   border-bottom: 3px solid var(--ember);
@@ -1016,6 +1022,7 @@
   }
 
   .game-over-title.winner,
+  .game-over-title.tie,
   .game-over-title.loser {
     padding-bottom: var(--space-2);
   }

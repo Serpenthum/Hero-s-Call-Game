@@ -1058,6 +1058,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
   const renderGameOverOverlay = () => {
     // A Survival battle has no end screen: the app goes back to the Survival table, which plays the result
     if (isSurvivalMode && !isSpectating) return null;
+    // Both teams fell on the same action (a recoil, an explosion): the server names no winner, it sends 'TIE'
+    const isTie = gameState.winner === 'TIE';
     if (isSpectating) {
       // Spectator view - just show who won
       const winnerPlayer = gameState.players.find(p => p.id === gameState.winner);
@@ -1068,9 +1070,9 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
         <div className="game-over-overlay">
           <div className="game-over-modal">
             <div className="game-over-content">
-              <h2 className="game-over-title">{winnerName} Wins!</h2>
+              <h2 className="game-over-title">{isTie ? "It's a tie!" : `${winnerName} Wins!`}</h2>
               <p className="game-over-message">
-                {leaver ? `${leaver.name} disconnected and did not come back in time.` : 'The battle has ended.'}
+                {isTie ? 'Both teams fell at the same time.' : leaver ? `${leaver.name} disconnected and did not come back in time.` : 'The battle has ended.'}
               </p>
               <button 
                 className="return-to-lobby-button"
@@ -1091,12 +1093,14 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
       <div className="game-over-overlay">
         <div className="game-over-modal">
           <div className="game-over-content">
-            <h2 className={`game-over-title ${isWinner ? 'winner' : 'loser'}`}>
-              {isTutorial ? 'Tutorial complete!' : isWinner ? 'You win!' : 'You lose!'}
+            <h2 className={`game-over-title ${isTie ? 'tie' : isWinner ? 'winner' : 'loser'}`}>
+              {isTutorial ? 'Tutorial complete!' : isTie ? "It's a tie!" : isWinner ? 'You win!' : 'You lose!'}
             </h2>
             <p className="game-over-message">
               {isTutorial
                 ? (isWinner ? 'You defeated the skeleton scout and completed the tutorial!' : 'You were defeated, but you completed the tutorial!')
+                : isTie
+                ? 'Both teams fell at the same time. Nobody wins this one.'
                 : isWinner && gameState.endReason === 'disconnect'
                 ? 'Your opponent disconnected and did not come back in time.'
                 : isWinner 
@@ -1257,7 +1261,7 @@ const BattlePhase: React.FC<BattlePhaseProps> = (props) => {
   const { gameState, playerId, isSpectating } = props;
   const gameOverResult = gameState.phase !== 'ended' || !gameState.winner
     ? null
-    : isSpectating ? 'neutral' : (gameState.winner === playerId ? 'victory' : 'defeat');
+    : isSpectating || gameState.winner === 'TIE' ? 'neutral' : (gameState.winner === playerId ? 'victory' : 'defeat');
 
   return (
     <>
