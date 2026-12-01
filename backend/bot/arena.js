@@ -10,6 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execSync } = require('child_process');
+const crypto = require('crypto');
 const { Worker } = require('worker_threads');
 const { setRandomSource } = require('../utils');
 const { createRng } = require('./rng');
@@ -92,17 +93,41 @@ function parseArgs(argv) {
 // codeVersion({ withTables }) -> short HEAD, plus '-dirty' if git lists any change outside backend/bot/out/.
 // withTables false also ignores backend/bot/tables.json: the sanity and report runs never read it (only drafting
 // does), and a report run rewrites it itself, so its own partial or finished tables must not make it (or the
-// sanity stamp check) see different code. The draft runs (draftcheck, dial) do count it.
+// sanity stamp check) see different code. The draft runs (draftcheck, dial) use draftCodeVersion instead.
 function codeVersion({ withTables = true } = {}) {
+  const { head, changed } = gitState();
+  const counted = changed.filter(p => withTables || p !== TABLES_PATH);
+  return counted.length > 0 ? `${head}-dirty` : head;
+}
+
+// gitState() -> { head: short HEAD, changed: the paths git lists as changed, outside backend/bot/out/ }
+function gitState() {
   const git = cmd => execSync(cmd, { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const head = git('git rev-parse --short HEAD').trim();
   // Porcelain paths are relative to the repo root; a rename line is "R  old -> new"
   const changed = git('git status --porcelain').split('\n').filter(line => line.trim())
     .flatMap(line => line.slice(3).split(' -> '))
     .map(p => p.trim().replace(/^"|"$/g, ''))
-    .filter(p => !p.startsWith('backend/bot/out/'))
-    .filter(p => withTables || p !== TABLES_PATH);
-  return changed.length > 0 ? `${head}-dirty` : head;
+    .filter(p => !p.startsWith('backend/bot/out/'));
+  return { head, changed };
+}
+
+// tablesHash(text) -> the first 8 hex digits of the SHA-1 of the tables file's text (CRLF made LF first, so the
+// same tables give the same hash on any checkout)
+function tablesHash(text) {
+  return crypto.createHash('sha1').update(String(text).replace(/\r\n/g, '\n')).digest('hex').slice(0, 8);
+}
+
+// draftCodeVersion(head, changed, tablesText) -> '<head>+t<tables hash>': the version of a draft run (draftcheck,
+// dial). Everything but backend/bot/tables.json must be committed (else a refusal is thrown), and the hash names
+// the exact tables the draft used, so a run resumed on other tables is refused like a run on other code.
+function draftCodeVersion(head, changed, tablesText) {
+  const other = changed.filter(p => p !== TABLES_PATH);
+  if (other.length > 0) {
+    throw refusal('Draft runs refuse to run on uncommitted code (only backend/bot/tables.json may be uncommitted): ' +
+      `${other.slice(0, 5).join(', ')}${other.length > 5 ? ', ...' : ''}. Commit first.`);
+  }
+  return `${head}+t${tablesHash(tablesText)}`;
 }
 
 // One speed game: both seats play `battle`, drawn orders, log off. Game g of the speed run uses policy g % 3.
@@ -490,8 +515,15 @@ async function playJobs(jobs, dir, done, opts = {}) {
 async function runLong(args, env = {}) {
   const run = args.run;
   const outRoot = env.outRoot || OUT_DIR;
-  const version = env.codeVersion || codeVersion({ withTables: run !== 'sanity' && run !== 'report' });
-  checkGates(run, { version, outRoot, tablesFile: env.tablesFile || TABLES_FILE });
+  const tablesFile = env.tablesFile || TABLES_FILE;
+  const drafting = run === 'draftcheck' || run === 'dial';
+  let version = env.codeVersion || null;
+  if (!version && !drafting) version = codeVersion({ withTables: false });
+  checkGates(run, { version, outRoot, tablesFile }); // a draft run's gate needs no version
+  if (!version) {
+    const { head, changed } = gitState();
+    version = draftCodeVersion(head, changed, fs.readFileSync(tablesFile, 'utf8'));
+  }
   const jobs = jobsFor(run, args);
   const dir = path.join(outRoot, run);
   const prep = prepareRun(dir, {
@@ -503,12 +535,20 @@ async function runLong(args, env = {}) {
   if (prep.resumed) {
     console.log(`Resuming: ${already} games already played${prep.dropped ? `, ${prep.dropped} broken line(s) dropped (played again)` : ''}.`);
   }
-  if (run === 'draftcheck' || run === 'dial') {
+  if (drafting) {
     try {
-      const t = readJson(env.tablesFile || TABLES_FILE);
+      const t = readJson(tablesFile);
       console.log(`Draft tables: ${Object.keys(t.heroes).length} heroes from ${t.games} games (code ${t.codeVersion}, ${t.date}).`);
     } catch (err) { /* checked by the gate */ }
   }
+
+  // A report run keeps a SIGINT listener from here until its report is written, so a Ctrl+C while report.json
+  // and tables.json are being written can't kill the process half-way (with a listener Node queues the signal
+  // instead of exiting). playJobs has its own listener for the games.
+  let writing = false;
+  const holdSigint = () => { if (writing) console.log('Writing the report, one moment; it finishes on its own.'); };
+  const guard = run === 'report' && env.signals !== false;
+  if (guard) process.on('SIGINT', holdSigint);
 
   let outcome = { interrupted: false, missing: [] };
   let failure = null;
@@ -523,15 +563,27 @@ async function runLong(args, env = {}) {
   const stamp = { codeVersion: prep.meta.codeVersion, date };
 
   if (run === 'report') {
-    // Written at the end and on Ctrl+C or a crash, from whatever is saved; labelled with the code that played it
-    try {
-      const report = writeReport(dir, { codeVersion: prep.meta.codeVersion });
-      console.log(`Report${complete ? '' : ' (partial)'}: ${path.join(dir, 'report.html')} (${report.meta.finished} of ` +
-        `${report.meta.games} games finished, ${report.errors.length} errors); draft tables rewritten.`);
-    } catch (err) {
-      console.error(`Writing the report failed: ${err && err.stack ? err.stack : err}`);
-      if (!failure) failure = err;
+    // Written at the end and on Ctrl+C or a crash, from whatever is saved; labelled with the code that played it.
+    // With no game saved nothing is written, so bot/tables.json is never replaced by empty tables.
+    writing = true;
+    if (records.length === 0) {
+      console.log('No games saved yet: the report and bot/tables.json were not written.');
+    } else {
+      try {
+        const report = writeReport(dir, { codeVersion: prep.meta.codeVersion });
+        const scope = complete ? '' : ` (PARTIAL: ${records.length} of ${jobs.length} games; bot/tables.json is partial too)`;
+        console.log(`Report${scope}: ${path.join(dir, 'report.html')} (${report.meta.finished} of ` +
+          `${report.meta.games} saved games finished, ${report.errors.length} errors); bot/tables.json rewritten.`);
+      } catch (err) {
+        console.error(`Writing the report failed: ${err && err.stack ? err.stack : err}`);
+        if (!failure) failure = err;
+      }
     }
+    writing = false;
+  }
+  if (guard) {
+    await new Promise(resolve => setImmediate(resolve)); // a Ctrl+C queued during the write reaches holdSigint
+    process.removeListener('SIGINT', holdSigint);
   }
   if (failure) {
     console.log(`${run} stopped on an error with ${records.length} of ${jobs.length} games saved. Run the same command again to go on.`);
@@ -819,6 +871,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  parseArgs, codeVersion, jobsFor, runJobs, loadResults, prepareRun, checkGates, seatRate, sanityStamp,
+  parseArgs, codeVersion, draftCodeVersion, tablesHash, jobsFor, runJobs, loadResults, prepareRun, checkGates, seatRate, sanityStamp,
   draftcheckResult, dialLadder, playJobs, runLong
 };

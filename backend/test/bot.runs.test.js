@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const {
-  jobsFor, parseArgs, prepareRun, loadResults, checkGates, sanityStamp, playJobs
+  jobsFor, parseArgs, prepareRun, loadResults, checkGates, sanityStamp, playJobs, draftCodeVersion, runLong
 } = require('../bot/arena');
 const { arenaManager, handleJob } = require('../bot/arenaWorker');
 const { drawTeams, logStats } = require('../bot/play');
@@ -161,6 +161,59 @@ test('gates: report needs a passed sanity stamp on the same version; sanity and 
     assert.doesNotThrow(gate('draftcheck', 'abc1234-dirty'));
     assert.doesNotThrow(gate('dial', 'abc1234-dirty'));
   } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('draft runs: refused when a file other than tables.json is uncommitted; the version names the tables', () => {
+  const TABLES = 'backend/bot/tables.json';
+  const tables = JSON.stringify({ heroes: { Mech: { winRate: 0.5, games: 10 } }, pairs: {} }, null, 2);
+  assert.throws(() => draftCodeVersion('abc1234', ['backend/gameManager.js'], tables), err => err.refusal && /gameManager/.test(err.message));
+  assert.throws(() => draftCodeVersion('abc1234', [TABLES, 'backend/bot/brain.js'], tables), err => err.refusal === true);
+  const clean = draftCodeVersion('abc1234', [], tables);
+  assert.match(clean, /^abc1234\+t[0-9a-f]{8}$/);
+  assert.equal(draftCodeVersion('abc1234', [TABLES], tables), clean); // only the tables uncommitted: allowed
+  assert.equal(draftCodeVersion('abc1234', [], tables.replace(/\n/g, '\r\n')), clean); // line endings don't count
+  assert.notEqual(draftCodeVersion('abc1234', [TABLES], tables.replace('0.5', '0.6')), clean);
+});
+
+test('draft runs: resume refused after tables.json changes, allowed when nothing changed', () => {
+  const root = tempDir();
+  try {
+    const dir = path.join(root, 'dial');
+    const tables = JSON.stringify({ heroes: { Mech: { winRate: 0.5, games: 10 } }, pairs: {} });
+    const metaFor = text => meta({ run: 'dial', games: 3600, codeVersion: draftCodeVersion('abc1234', [], text) });
+    prepareRun(dir, metaFor(tables));
+    fs.appendFileSync(path.join(dir, 'results.jsonl'), line(0) + '\n');
+
+    const same = prepareRun(dir, metaFor(tables));
+    assert.equal(same.resumed, true);
+    assert.equal(same.done.size, 1);
+
+    const changed = tables.replace('0.5', '0.7');
+    assert.throws(() => prepareRun(dir, metaFor(changed)), err => err.refusal && /codeVersion/.test(err.message));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('report: a stop with no game saved writes no report and leaves the tables alone', async () => {
+  const root = tempDir();
+  const { log } = console;
+  const exitCode = process.exitCode;
+  console.log = () => {};
+  try {
+    fs.writeFileSync(path.join(root, 'sanity-stamp.json'), JSON.stringify({ codeVersion: 'abc1234', date: 'd', passed: true, results: [] }));
+    const tablesFile = path.join(__dirname, '..', 'bot', 'tables.json');
+    const before = fs.readFileSync(tablesFile, 'utf8');
+    const runner = async () => {}; // stopped before any game came back
+    await runLong(parseArgs(['report', '--games', '4', '--workers', '1']), { outRoot: root, codeVersion: 'abc1234', runner, signals: false });
+    assert.equal(fs.readFileSync(tablesFile, 'utf8'), before);
+    assert.equal(fs.existsSync(path.join(root, 'report', 'report.json')), false);
+    assert.equal(fs.readFileSync(path.join(root, 'report', 'results.jsonl'), 'utf8'), '');
+  } finally {
+    console.log = log;
+    process.exitCode = exitCode; // the stopped run sets exit code 1; that is not a test failure
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
