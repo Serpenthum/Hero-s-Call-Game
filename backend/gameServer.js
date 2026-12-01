@@ -879,7 +879,7 @@ const draftClock = setInterval(() => {
     if (ev.kind === 'timer') {
       io.to(ev.gameId).emit('draft-timer', { gameId: ev.gameId, round: ev.round, durationMs: ev.durationMs, remainingMs: ev.remainingMs });
     } else if (ev.result && ev.result.success) {
-      io.to(ev.gameId).emit(ev.kind === 'ban' ? 'ban-complete' : 'pick-complete', ev.result);
+      emitToGame(ev.gameId, ev.kind === 'ban' ? 'ban-complete' : 'pick-complete', ev.result);
     }
   }
 }, 1000);
@@ -1549,8 +1549,22 @@ gameManager.onSeatReleased = (playerId, userId) => {
 
 // Tells the room the game changed under them. Old clients have no listener for the reconnect events,
 // so in battle they also get the new state through 'battle-start' (it only replaces the game state).
+// Draft choices stay secret until both players have made theirs (gameManager.draftViewFor). A payload whose
+// gameState is in the draft phase goes to each socket in the game's room on its own, shaped for that socket:
+// the opponent and spectators see neither player's ban or this round's pick before the reveal.
+function emitToGame(gameId, event, payload) {
+  if (!payload || !payload.gameState || payload.gameState.phase !== 'draft') {
+    io.to(gameId).emit(event, payload);
+    return;
+  }
+  const game = gameManager.games.get(gameId);
+  for (const socket of io.sockets.sockets.values()) {
+    if (socket.rooms && socket.rooms.has(gameId)) socket.emit(event, gameManager.draftResultFor(game, payload, socket.id));
+  }
+}
+
 function pushSeatChange(gameId, event, payload) {
-  io.to(gameId).emit(event, payload);
+  emitToGame(gameId, event, payload);
   const game = gameManager.games.get(gameId);
   if (game && game.phase === 'battle') io.to(gameId).emit('battle-start', { gameState: payload.gameState });
 }
@@ -2214,8 +2228,7 @@ io.on('connection', (socket) => {
     console.log('Received ban-card from:', socket.id, 'card:', data.cardName);
     const result = gameManager.banCard(socket.id, data.cardName);
     if (result.success) {
-      console.log('Sending ban-complete event:', result);
-      io.to(result.gameId).emit('ban-complete', result);
+      emitToGame(result.gameId, 'ban-complete', result);
     } else {
       console.log('Ban card error:', result.error);
       socket.emit('error', { message: result.error });
@@ -2225,7 +2238,7 @@ io.on('connection', (socket) => {
   socket.on('pick-card', (data) => {
     const result = gameManager.pickCard(socket.id, data.cardName);
     if (result.success) {
-      io.to(result.gameId).emit('pick-complete', result);
+      emitToGame(result.gameId, 'pick-complete', result);
     } else {
       socket.emit('error', { message: result.error });
     }
@@ -2470,7 +2483,7 @@ io.on('connection', (socket) => {
       autoEndTurnPrefs.set(socket.id, autoEndTurnPrefs.get(result.oldPlayerId));
       autoEndTurnPrefs.delete(result.oldPlayerId);
     }
-    socket.emit('reconnect-success', result.gameState);
+    socket.emit('reconnect-success', gameManager.draftViewFor(game, result.gameState, socket.id));
     if (game.spectators && game.spectators.length > 0) {
       socket.emit('spectator-update', { type: 'joined', spectatorCount: game.spectators.length, spectatorList: game.spectators });
     }
@@ -3097,7 +3110,7 @@ io.on('connection', (socket) => {
         socket.emit('spectate-result', {
           success: true,
           gameId: result.gameId,
-          gameState: result.gameState,
+          gameState: gameManager.draftViewFor(gameManager.games.get(result.gameId), result.gameState, socket.id),
           spectatingPlayerId: result.spectatingPlayerId
         });
 
@@ -3274,7 +3287,8 @@ io.on('connection', (socket) => {
 
 // API endpoints
 router.get('/api/game/:gameId', (req, res) => {
-  const gameState = gameManager.getGameState(req.params.gameId);
+  // Nobody is a player here: draft choices are hidden until both are made (gameManager.draftViewFor)
+  const gameState = gameManager.draftViewFor(gameManager.games.get(req.params.gameId), gameManager.getGameState(req.params.gameId), null);
   if (gameState) {
     res.json(gameState);
   } else {

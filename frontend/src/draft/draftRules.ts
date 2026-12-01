@@ -12,11 +12,13 @@ export function draftStep(phase: string, currentDraftPhase: number): DraftStep {
 }
 
 export function playerStatus(
-  p: { bannedCard?: string | null; team?: unknown[]; attackOrder?: string[]; isReady?: boolean },
+  p: { bannedCard?: string | null; team?: unknown[]; attackOrder?: string[]; isReady?: boolean; draftChosen?: boolean },
   step: DraftStep,
 ): 'choosing' | 'done' {
   let done: boolean;
-  if (step === 0) done = !!p.bannedCard;
+  // The server hides the opponent's ban or pick until both have chosen, and says only that they have.
+  if (step < 4 && p.draftChosen) done = true;
+  else if (step === 0) done = !!p.bannedCard;
   else if (step === 4) done = !!p.isReady || (p.attackOrder?.length ?? 0) === 3;
   else done = (p.team?.length ?? 0) >= step;
   return done ? 'done' : 'choosing';

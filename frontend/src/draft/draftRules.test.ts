@@ -45,6 +45,12 @@ describe('playerStatus', () => {
     expect(playerStatus({ attackOrder: [], isReady: false }, 4)).toBe('choosing');
     expect(playerStatus({ attackOrder: [], isReady: true }, 4)).toBe('done');
   });
+  it('a hidden ban or pick counts as done when the server says the player has chosen', () => {
+    expect(playerStatus({ bannedCard: null, draftChosen: true }, 0)).toBe('done');
+    expect(playerStatus({ team: [1], draftChosen: true }, 2)).toBe('done');
+    expect(playerStatus({ team: [1], draftChosen: false }, 2)).toBe('choosing');
+    expect(playerStatus({ attackOrder: [], isReady: false, draftChosen: true }, 4)).toBe('choosing');
+  });
 });
 
 describe('visibleBans', () => {

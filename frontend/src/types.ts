@@ -157,6 +157,8 @@ export interface Player {
   team: Hero[];
   draftCards?: Hero[];
   bannedCard?: string | null;
+  /** Draft only: this player has made this round's ban or pick. The server hides the opponent's choice until both have. */
+  draftChosen?: boolean;
   attackOrder: string[];
   currentHeroIndex: number;
   hasUsedAttack: boolean;
