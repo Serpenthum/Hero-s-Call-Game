@@ -1,7 +1,8 @@
 // Arena games (brain module: no Node-only features). Battle setup and one whole game from a Job to a Record.
-// This file holds the battle-only part; draft games and brain seats come later.
+// This file holds the battle-only part; draft games come later. A brain seat decides on a copy of the game.
 const { setRandomSource } = require('../utils');
 const { createRng } = require('./rng');
+const { copyGame } = require('./copyGame');
 const { TURN_CAP, listCandidates, playMove, turnsOf, sideToAct, moveKey } = require('./moves');
 const { randomPolicy, tutorialPolicy, fastPolicy, settleIdle } = require('./policies');
 
@@ -102,8 +103,10 @@ function winnerOf(game) {
   return side === -1 ? null : side;
 }
 
-// playGame(gm, job, deps) -> Promise<Record>. Battle-only games with policy seats and drawn orders.
+// playGame(gm, job, deps) -> Promise<Record>. Battle-only games with drawn orders; a seat is a quick policy or
+// deps.brain (one brain may sit in both seats; record.brain counts both).
 async function playGame(gm, job, deps = { brain: null }) {
+  const brain = (deps && deps.brain) || null;
   const stats = { decisions: 0, tries: 0, tryErrors: 0, realRefusals: 0, ms: 0 };
   const record = {
     run: job.run, match: job.match, gameNo: job.gameNo, pairNo: job.pairNo, seed: job.seed, kind: job.kind,
@@ -111,15 +114,29 @@ async function playGame(gm, job, deps = { brain: null }) {
     firstSide: job.firstSide === undefined ? null : job.firstSide, status: 'error', winner: null, turns: 0,
     error: null, moves: [{}, {}], brain: stats, log: null
   };
+  if (brain) brain.resetStats();
   const previous = setRandomSource(createRng(job.seed >>> 0));
   let game = null;
   try {
     if (job.kind !== 'battle') throw new Error(`playGame: kind ${job.kind} is not supported yet`);
     if (job.orders !== 'draw') throw new Error(`playGame: orders ${job.orders} is not supported yet`);
     const choosers = job.sides.map((spec, side) => {
+      const rng = seatRng(job.seed, side);
+      if (spec.battle === 'brain') {
+        if (!brain) throw new Error(`playGame: seat ${side} is a brain seat but no brain was given`);
+        if (!spec.dial) throw new Error(`playGame: seat ${side} is a brain seat with no dial`);
+        // Task 6 hands the brain buildBoard(game, side) instead of a plain copy
+        return () => {
+          const t0 = Date.now();
+          try {
+            return brain.decide(copyGame(game), side, spec.dial, rng);
+          } finally {
+            stats.ms += Date.now() - t0;
+          }
+        };
+      }
       const policy = POLICIES[spec.battle];
       if (!policy) throw new Error(`playGame: seat ${side} battle '${spec.battle}' is not supported yet`);
-      const rng = seatRng(job.seed, side);
       const memo = {};
       return (candidates) => policy(gm, game, side, candidates, rng, memo);
     });
@@ -164,6 +181,11 @@ async function playGame(gm, job, deps = { brain: null }) {
     record.error = { message: String(err && err.message ? err.message : err), stack: (err && err.stack) || null };
   } finally {
     setRandomSource(previous);
+    if (brain) {
+      stats.decisions = brain.stats.decisions;
+      stats.tries = brain.stats.tries;
+      stats.tryErrors = brain.stats.tryErrors;
+    }
   }
   if (game) record.turns = turnsOf(game);
   return record;

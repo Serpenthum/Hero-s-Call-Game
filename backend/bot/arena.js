@@ -1,7 +1,8 @@
 // Arena runner (Node), run from backend/:
 //   node bot/arena.js <run> [--games N] [--seed S] [--workers W] [--fresh] [--only GAMENO] [--a <dial json>] [--b <dial json>]
 // Plays games in worker threads (arenaWorker.js), one job per worker at a time. Output goes to bot/out/.
-// Runs built so far: speed. --only N plays just game N of the run in one worker, prints its record, writes no files.
+// Runs built so far: speed, versus (--a / --b dials, 400 games by default).
+// --only N plays just game N of the run in one worker, prints its record, writes no files.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -14,12 +15,16 @@ const { listCandidates, playMove, turnsOf, sideToAct, TURN_CAP } = require('./mo
 const { randomPolicy, settleIdle } = require('./policies');
 const { drawTeams, setupBattle, beginBattle, playGame } = require('./play');
 const { arenaManager } = require('./arenaWorker');
+const { FULL } = require('./brain');
+const { margin } = require('./report');
 
 const OUT_DIR = path.join(__dirname, 'out');
 const WORKER_FILE = path.join(__dirname, 'arenaWorker.js');
 const SPEED_POLICIES = ['random', 'tutorial', 'fast'];
 const SPEED_SECONDS = 20; // per policy
 const COPY_SAMPLES = 1000;
+const FULL_SECONDS = 60; // full-strength games are handed out for this long, on all workers
+const VERSUS_GAMES = 400;
 const TARGETS = { fastPerThread: 250, fullPerSecond: 0.5 };
 
 function defaultWorkers() {
@@ -82,9 +87,32 @@ function speedJob(gameNo, baseSeed) {
   };
 }
 
-// jobsFor(run, opts) -> Job[]. Only 'speed' so far (its main-thread games; --only replays one in a worker).
+// A battle-only game with brains in both seats: `dials` [seat 0, seat 1], drawn orders, first player swapped
+// within a pair
+function brainJob(run, match, gameNo, baseSeed, dials) {
+  const pairNo = Math.floor(gameNo / 2);
+  return {
+    run, match, gameNo, pairNo, seed: (baseSeed + gameNo) >>> 0, dealSeed: (baseSeed + 2 * pairNo) >>> 0,
+    kind: 'battle', sides: dials.map(dial => ({ battle: 'brain', dial, draft: 'random' })),
+    firstSide: gameNo % 2, orders: 'draw', logged: false
+  };
+}
+
+// One versus game: --a sits in seat 0 in even pairs and seat 1 in odd ones
+function versusJob(gameNo, baseSeed, a, b) {
+  const aSeat = Math.floor(gameNo / 2) % 2;
+  return brainJob('versus', 'a v b', gameNo, baseSeed, aSeat === 0 ? [a, b] : [b, a]);
+}
+
+// jobsFor(run, opts) -> Job[]: 'speed' (its main-thread games; --only replays one in a worker) and 'versus'.
 function jobsFor(run, opts = {}) {
   const seed = opts.seed === undefined || opts.seed === null ? 1 : opts.seed;
+  if (run === 'versus') {
+    if (!opts.a || !opts.b) throw new Error('versus needs --a <dial json> and --b <dial json>');
+    const games = opts.games !== undefined && opts.games !== null ? opts.games : VERSUS_GAMES;
+    if (games < 2 || games % 2 !== 0) throw new Error(`versus needs an even number of games, got ${games}`);
+    return Array.from({ length: games }, (_, gameNo) => versusJob(gameNo, seed, opts.a, opts.b));
+  }
   if (run === 'speed') {
     const only = opts.only === undefined ? null : opts.only;
     const games = opts.games !== undefined && opts.games !== null ? opts.games
@@ -96,6 +124,7 @@ function jobsFor(run, opts = {}) {
 
 // runJobs(jobs, opts, onRecord) -> Promise<void>. A pool of min(opts.workers, jobs) workers, one job each at a
 // time; onRecord(record) is called as each comes back. Every worker is stopped (or terminated on failure).
+// opts.until (a Date.now() time): no job is handed out after it; jobs not started by then are left unplayed.
 function runJobs(jobs, opts = {}, onRecord = () => {}) {
   const queue = jobs.slice();
   const count = Math.min(Math.max(1, opts.workers || defaultWorkers()), queue.length);
@@ -111,7 +140,7 @@ function runJobs(jobs, opts = {}, onRecord = () => {}) {
     };
     const next = (worker) => {
       if (failed) return;
-      const job = queue.shift();
+      const job = opts.until && Date.now() >= opts.until ? null : queue.shift();
       if (job) worker.postMessage({ type: 'job', job });
       else worker.postMessage({ type: 'stop' });
     };
@@ -132,7 +161,7 @@ function runJobs(jobs, opts = {}, onRecord = () => {}) {
         exited++;
         if (exited === count) {
           if (failed) reject(failed);
-          else if (queue.length > 0) reject(new Error(`${queue.length} jobs left when the workers stopped`));
+          else if (queue.length > 0 && !opts.until) reject(new Error(`${queue.length} jobs left when the workers stopped`));
           else resolve();
         }
       });
@@ -213,7 +242,76 @@ function timeCopies(gm, baseSeed) {
   return Number(totalNs) / 1e6 / samples;
 }
 
-// speed: single-threaded games per second for each quick policy, and the copy time. Writes bot/out/speed.json.
+// Full strength (FULL) in both seats, battle-only, drawn orders, on all workers: jobs are handed out for
+// FULL_SECONDS and the games in progress then finish. Games per second = workers / mean game time, a game's
+// time being the time its brain seats spent deciding (record.brain.ms; the real moves cost next to nothing).
+// The wall-clock rate, which includes the tail of the last games, is printed too.
+async function timeFullStrength(args) {
+  const workers = args.workers;
+  console.log(`full     FULL ${JSON.stringify(FULL)} both seats, ${workers} workers, jobs handed out for ${FULL_SECONDS} s ...`);
+  const tally = { games: 0, done: 0, unfinished: 0, error: 0, turns: 0, ms: 0, decisions: 0, tryErrors: 0 };
+  let firstError = null;
+  const jobs = Array.from({ length: workers * 200 }, (_, gameNo) => brainJob('speed', 'full v full', gameNo, args.seed, [FULL, FULL]));
+  const start = Date.now();
+  await runJobs(jobs, { workers, until: start + FULL_SECONDS * 1000 }, (record) => {
+    tally.games++;
+    tally[record.status]++;
+    tally.turns += record.turns;
+    tally.ms += record.brain.ms;
+    tally.decisions += record.brain.decisions;
+    tally.tryErrors += record.brain.tryErrors;
+    if (record.status === 'error' && !firstError) firstError = { gameNo: record.gameNo, message: record.error.message };
+  });
+  const wallSeconds = (Date.now() - start) / 1000;
+  const gamesPerSecond = tally.games > 0 && tally.ms > 0 ? workers / (tally.ms / 1000 / tally.games) : 0;
+  const msPerDecision = tally.decisions > 0 ? tally.ms / tally.decisions : 0;
+  const per = n => (n / Math.max(1, tally.games)).toFixed(1);
+  console.log(`full     ${gamesPerSecond.toFixed(3)} games/s on ${workers} workers (${(tally.games / wallSeconds).toFixed(3)} wall-clock), ` +
+    `${msPerDecision.toFixed(1)} ms per decision (${tally.games} games, ${per(tally.turns)} turns avg, ${per(tally.decisions)} decisions avg, ` +
+    `${tally.done} done, ${tally.unfinished} unfinished, ${tally.error} errors, ${tally.tryErrors} try errors)`);
+  if (firstError) console.log(`         first error: game ${firstError.gameNo}: ${firstError.message}`);
+  return {
+    gamesPerSecond: Math.round(gamesPerSecond * 1000) / 1000, workers,
+    msPerDecision: Math.round(msPerDecision * 10) / 10, orderMs: null, goFirstMs: null // order / go-first: Task 6
+  };
+}
+
+// versus: --a against --b, battle-only, brains in both seats. Prints --a's win rate (pair units, ties 0.5; a
+// pair's unit is the mean of its finished games) with its 95% margin, and whether --a is not worse than --b.
+async function runVersus(args) {
+  const jobs = jobsFor('versus', args);
+  console.log(`versus: --a ${JSON.stringify(args.a)} v --b ${JSON.stringify(args.b)}, ${jobs.length} games, ` +
+    `${args.workers} workers, seed ${args.seed}`);
+  const pairs = new Map();
+  const tally = { games: 0, done: 0, unfinished: 0, error: 0, tryErrors: 0, ms: 0, decisions: 0 };
+  const start = Date.now();
+  await runJobs(jobs, { workers: args.workers }, (record) => {
+    tally.games++;
+    tally[record.status]++;
+    tally.tryErrors += record.brain.tryErrors;
+    tally.ms += record.brain.ms;
+    tally.decisions += record.brain.decisions;
+    if (record.status === 'done') {
+      const aSeat = record.pairNo % 2;
+      const score = record.winner === 'tie' ? 0.5 : record.winner === aSeat ? 1 : 0;
+      if (!pairs.has(record.pairNo)) pairs.set(record.pairNo, []);
+      pairs.get(record.pairNo).push(score);
+    } else if (record.status === 'error') {
+      console.log(`  game ${record.gameNo} (seed ${record.seed}) error: ${record.error.message}`);
+    }
+    if (tally.games % 50 === 0) console.log(`  ${tally.games}/${jobs.length} games, ${((Date.now() - start) / 60000).toFixed(1)} min`);
+  });
+  const units = [...pairs.values()].map(scores => scores.reduce((sum, x) => sum + x, 0) / scores.length);
+  const winRate = units.length > 0 ? units.reduce((sum, u) => sum + u, 0) / units.length : 0;
+  const m = margin(units);
+  console.log(`--a win rate ${(winRate * 100).toFixed(1)}% ±${(m * 100).toFixed(1)} (${units.length} pairs; ${tally.done} done, ` +
+    `${tally.unfinished} unfinished, ${tally.error} errors, ${tally.tryErrors} try errors; ` +
+    `${(tally.ms / Math.max(1, tally.decisions)).toFixed(1)} ms per decision; ${((Date.now() - start) / 60000).toFixed(1)} min)`);
+  console.log(`--a not worse than --b (win rate >= 50% - margin): ${winRate >= 0.5 - m ? 'yes' : 'NO'}`);
+}
+
+// speed: single-threaded games per second for each quick policy, the copy time, then full strength on all
+// workers. Writes bot/out/speed.json.
 async function runSpeed(args) {
   const version = codeVersion();
   const restore = quietConsole();
@@ -237,13 +335,15 @@ async function runSpeed(args) {
   copyMs = Math.round(copyMs * 1000) / 1000;
   console.log(`copy     ${copyMs.toFixed(3)} ms mean over ${COPY_SAMPLES} mid-battle copies`);
 
-  const fullStrength = null; // measured once the brain exists
+  const fullStrength = await timeFullStrength(args);
   const fastOk = perThread.fast >= TARGETS.fastPerThread;
-  const passed = fastOk && (fullStrength === null || fullStrength.gamesPerSecond >= TARGETS.fullPerSecond);
+  const fullOk = fullStrength.gamesPerSecond >= TARGETS.fullPerSecond;
+  const passed = fastOk && fullOk;
   const report = { codeVersion: version, date: new Date().toISOString(), perThread, copyMs, fullStrength, targets: TARGETS, passed };
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.writeFileSync(path.join(OUT_DIR, 'speed.json'), JSON.stringify(report, null, 2) + '\n');
-  console.log(`fast target ${TARGETS.fastPerThread}/s per thread: ${fastOk ? 'met' : 'MISSED'}; wrote bot/out/speed.json`);
+  console.log(`fast target ${TARGETS.fastPerThread}/s per thread: ${fastOk ? 'met' : 'MISSED'}; ` +
+    `full target ${TARGETS.fullPerSecond}/s: ${fullOk ? 'met' : 'MISSED'}; wrote bot/out/speed.json`);
 }
 
 async function main() {
@@ -260,6 +360,7 @@ async function main() {
     return;
   }
   if (args.run === 'speed') return runSpeed(args);
+  if (args.run === 'versus') return runVersus(args);
   throw new Error(`Run '${args.run}' is not built yet`);
 }
 

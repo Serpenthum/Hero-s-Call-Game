@@ -1,0 +1,153 @@
+// Look-ahead brain (bot/brain.js): it finds the winning move, saves the ally that must be saved, gives the same
+// decision for the same seed, slips away from the best move, survives engine throws and never returns a move
+// the engine refuses.
+const { test, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const GameManager = require('../gameManager');
+const heroList = require('../heros.json');
+const { makeManager, startBattle, hero, setD20, resetDice, select } = require('./support/battle');
+const { stateOf } = require('./support/bot');
+const { setRandomSource } = require('../utils');
+const { createRng } = require('../bot/rng');
+const { copyGame } = require('../bot/copyGame');
+const { moveKey } = require('../bot/moves');
+const { createBrain, DIAL_LEVELS, FULL } = require('../bot/brain');
+
+afterEach(() => { setRandomSource(null); resetDice(); });
+
+const DIAL = { tries: 64, slip: 0 };
+const newBrain = () => createBrain({ heroes: heroList, tables: { heroes: {}, pairs: {} } });
+
+// Seat 0's lone Swordsman (1 HP) has its focus locked on seat 1's lone Ranger (1 HP); every d20 is a 20.
+// Attacking (or the ability) wins now; ending the turn lets the Ranger kill the Swordsman.
+function killShotBoard(gm) {
+  setD20(20);
+  const game = startBattle(gm, ['Swordsman', 'Fighter', 'Cleric'], ['Ranger', 'Warden', 'Brawler']);
+  hero(game, 0, 'Fighter').currentHP = 0;
+  hero(game, 0, 'Cleric').currentHP = 0;
+  hero(game, 1, 'Warden').currentHP = 0;
+  hero(game, 1, 'Brawler').currentHP = 0;
+  hero(game, 0, 'Swordsman').currentHP = 1;
+  hero(game, 1, 'Ranger').currentHP = 1;
+  select(gm, 'p0', 'Ranger');
+  return game;
+}
+
+// A full three-a-side battle at the start of seat 0's first turn, focus not yet chosen: three focus moves and
+// End turn are legal, the basic attack is listed but refused (Focus comes first).
+function openingBoard(gm) {
+  return startBattle(gm, ['Swordsman', 'Fighter', 'Cleric'], ['Ranger', 'Warden', 'Brawler']);
+}
+
+test('DIAL_LEVELS: ten levels from { 4, 0.4 } to FULL = level 10 (256 tries, no slip)', () => {
+  assert.deepEqual(DIAL_LEVELS[1], { tries: 4, slip: 0.4 });
+  assert.deepEqual(DIAL_LEVELS[5], { tries: 32, slip: 0.15 });
+  assert.equal(FULL, DIAL_LEVELS[10]);
+  assert.equal(FULL.tries, 256);
+  assert.equal(FULL.slip, 0);
+  assert.equal(Object.keys(DIAL_LEVELS).length, 10);
+});
+
+test('takes the kill shot', () => {
+  const gm = makeManager();
+  const game = killShotBoard(gm);
+  const brain = newBrain();
+  for (let seed = 1; seed <= 3; seed++) {
+    const move = brain.decide(copyGame(game), 0, DIAL, createRng(seed));
+    assert.ok(move.type === 'attack' || move.type === 'ability', `seed ${seed} chose ${moveKey(move)}`);
+  }
+  assert.equal(brain.stats.decisions, 3);
+  assert.ok(brain.stats.tries > 0);
+});
+
+// No enabled hero heals an ally of the player's choosing (only Timekeeper's Chrono Shift asks for an ally), so
+// this board is hand-built: seat 0's Cleric gets a self-only "Mend" that fully heals the chosen ally and can't
+// attack. Barbarian (1 HP) is seat 0's only damage; seat 1's lone Ranger (1 HP, no ability, a 30-damage attack
+// that always hits) acts next and kills the hero with the fewest HP. Mending Barbarian leaves the Cleric (5 HP)
+// as the Ranger's target and Barbarian then kills the Ranger; mending the Cleric or ending the turn lets the
+// Ranger kill Barbarian, and a Cleric that can't deal damage then loses.
+function healBoard(gm) {
+  setD20(20);
+  const game = startBattle(gm, ['Cleric', 'Barbarian', 'Fighter'], ['Ranger', 'Warden', 'Brawler']);
+  hero(game, 0, 'Fighter').currentHP = 0;
+  hero(game, 1, 'Warden').currentHP = 0;
+  hero(game, 1, 'Brawler').currentHP = 0;
+  const cleric = hero(game, 0, 'Cleric');
+  cleric.currentHP = 5;
+  cleric.BasicAttack = '—';
+  cleric.Ability = [{
+    category: 'utility', name: 'Mend', description: 'Fully heal the chosen ally.', target_type: 'self_only',
+    requires_ally_target: true, primary_effects: [{ type: 'heal', value: '30', target: 'selected_ally' }]
+  }];
+  hero(game, 0, 'Barbarian').currentHP = 1;
+  const ranger = hero(game, 1, 'Ranger');
+  ranger.currentHP = 1;
+  ranger.Ability = [];
+  ranger.BasicAttack = '30';
+  select(gm, 'p0', 'Ranger');
+  return game;
+}
+
+test('heals the last ally it can save', () => {
+  const gm = makeManager();
+  const game = healBoard(gm);
+  const brain = newBrain();
+  for (let seed = 1; seed <= 3; seed++) {
+    const move = brain.decide(copyGame(game), 0, DIAL, createRng(seed));
+    assert.deepEqual(move, { type: 'ability', index: 0, ally: 'Barbarian' }, `seed ${seed} chose ${moveKey(move)}`);
+  }
+});
+
+test('same rng seed, same decision; slip 1 never returns the best when there is another candidate', () => {
+  const gm = makeManager();
+  const game = openingBoard(gm);
+  const before = stateOf(game);
+  const brain = newBrain();
+  for (let seed = 11; seed <= 15; seed++) {
+    const a = brain.decide(game, 0, { tries: 32, slip: 0.5 }, createRng(seed));
+    const b = brain.decide(game, 0, { tries: 32, slip: 0.5 }, createRng(seed));
+    assert.deepEqual(a, b, `seed ${seed}`);
+
+    const best = brain.decide(game, 0, { tries: 32, slip: 0 }, createRng(seed));
+    const slipped = brain.decide(game, 0, { tries: 32, slip: 1 }, createRng(seed));
+    assert.notEqual(moveKey(slipped), moveKey(best), `seed ${seed}: slip 1 returned the best move`);
+  }
+  assert.equal(stateOf(game), before, 'the board given to decide is never changed');
+});
+
+test('restores the random source and console after a throw', () => {
+  const gm = makeManager();
+  const game = killShotBoard(gm);
+  const brain = newBrain();
+  const source = createRng(99);
+  const log = console.log;
+  const warn = console.warn;
+  const original = GameManager.prototype.basicAttack;
+  GameManager.prototype.basicAttack = function () { throw new Error('test: basicAttack throws'); };
+  let move;
+  try {
+    setRandomSource(source);
+    move = brain.decide(copyGame(game), 0, DIAL, createRng(3));
+  } finally {
+    GameManager.prototype.basicAttack = original;
+  }
+  assert.ok(move && typeof move.type === 'string', 'decide still returns a move');
+  assert.notEqual(move.type, 'attack', 'every attack try scored 0');
+  assert.ok(brain.stats.tryErrors > 0, 'the throws were counted');
+  assert.equal(setRandomSource(null), source, 'the random source set before the call is back');
+  assert.equal(console.log, log);
+  assert.equal(console.warn, warn);
+});
+
+test('a refused candidate is never returned', () => {
+  const gm = makeManager();
+  const game = openingBoard(gm);
+  const brain = newBrain();
+  for (let seed = 21; seed <= 30; seed++) {
+    for (const slip of [0, 1]) {
+      const move = brain.decide(game, 0, { tries: 16, slip }, createRng(seed));
+      assert.notEqual(move.type, 'attack', `seed ${seed} slip ${slip}: the attack before Focus is refused`);
+    }
+  }
+  assert.ok(brain.stats.refusedCandidates > 0, 'the refused attack was counted');
+});

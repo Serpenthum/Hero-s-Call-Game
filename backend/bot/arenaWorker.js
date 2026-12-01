@@ -6,6 +6,7 @@ const { parentPort } = require('worker_threads');
 const GameManager = require('../gameManager');
 const heroes = require('../heros.json');
 const { playGame } = require('./play');
+const { createBrain } = require('./brain');
 
 // A manager that never writes to a database, the progress system or a socket, with the battle log off
 function arenaManager() {
@@ -27,12 +28,14 @@ function errorRecord(job, err) {
 
 if (parentPort) {
   let gm = null;
+  let brain = null; // one look-ahead brain per worker, shared by every brain seat it plays
   parentPort.on('message', async (message) => {
     if (!message) return;
     if (message.type === 'init') {
       console.log = () => {};
       console.warn = () => {};
       gm = arenaManager();
+      brain = createBrain({ heroes, tables: require('./tables.json') });
       parentPort.postMessage({ type: 'ready' });
     } else if (message.type === 'job') {
       const job = message.job;
@@ -40,7 +43,7 @@ if (parentPort) {
       try {
         if (!gm) throw new Error('arenaWorker: job before init');
         gm.recordBattleLog = !!job.logged;
-        record = await playGame(gm, job);
+        record = await playGame(gm, job, { brain });
       } catch (err) {
         record = errorRecord(job, err);
       } finally {
