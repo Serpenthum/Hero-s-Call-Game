@@ -10,7 +10,7 @@ const { stateOf } = require('./support/bot');
 const { setRandomSource } = require('../utils');
 const { createRng } = require('../bot/rng');
 const { copyGame } = require('../bot/copyGame');
-const { moveKey } = require('../bot/moves');
+const { moveKey, listCandidates } = require('../bot/moves');
 const { createBrain, DIAL_LEVELS, FULL } = require('../bot/brain');
 
 afterEach(() => { setRandomSource(null); resetDice(); });
@@ -39,12 +39,11 @@ function openingBoard(gm) {
   return startBattle(gm, ['Swordsman', 'Fighter', 'Cleric'], ['Ranger', 'Warden', 'Brawler']);
 }
 
-test('DIAL_LEVELS: ten levels from { 4, 0.4 } to FULL = level 10 (256 tries, no slip)', () => {
+test('DIAL_LEVELS: ten levels from { 4, 0.4 } to FULL = level 10 { 256, 0, earlyStop }', () => {
   assert.deepEqual(DIAL_LEVELS[1], { tries: 4, slip: 0.4 });
   assert.deepEqual(DIAL_LEVELS[5], { tries: 32, slip: 0.15 });
   assert.equal(FULL, DIAL_LEVELS[10]);
-  assert.equal(FULL.tries, 256);
-  assert.equal(FULL.slip, 0);
+  assert.deepEqual(FULL, { tries: 256, slip: 0, earlyStop: true });
   assert.equal(Object.keys(DIAL_LEVELS).length, 10);
 });
 
@@ -142,12 +141,37 @@ test('restores the random source and console after a throw', () => {
 test('a refused candidate is never returned', () => {
   const gm = makeManager();
   const game = openingBoard(gm);
+  const listed = listCandidates(gm, copyGame(game), 0).map(moveKey);
+  assert.ok(listed.includes('attack') && listed.includes('ability:0:'), `attack and ability are listed: ${listed}`);
   const brain = newBrain();
   for (let seed = 21; seed <= 30; seed++) {
     for (const slip of [0, 1]) {
       const move = brain.decide(game, 0, { tries: 16, slip }, createRng(seed));
       assert.notEqual(move.type, 'attack', `seed ${seed} slip ${slip}: the attack before Focus is refused`);
+      assert.notEqual(move.type, 'ability', `seed ${seed} slip ${slip}: the ability before Focus is refused`);
     }
   }
-  assert.ok(brain.stats.refusedCandidates > 0, 'the refused attack was counted');
+  // Each decision probes both refused candidates once
+  assert.equal(brain.stats.refusedCandidates, 2 * brain.stats.decisions);
+});
+
+// The budget rule (brain.js decideBattle): with K listed candidates, S of them standing after the probe and
+// no earlyStop, a decision spends more than dial.tries - S and at most dial.tries tries when dial.tries >= K,
+// and exactly K tries (one probe each, refused ones included) when dial.tries <= K.
+test('dial.tries is the budget, refused candidates included', () => {
+  const gm = makeManager();
+  const game = openingBoard(gm);
+  const K = listCandidates(gm, copyGame(game), 0).length; // 3 focus, attack, ability, End turn
+  const S = K - 2; // attack and ability are refused before Focus
+  assert.equal(K, 6);
+  const brain = newBrain();
+  for (let seed = 41; seed <= 43; seed++) {
+    brain.resetStats();
+    brain.decide(game, 0, { tries: 256, slip: 0 }, createRng(seed));
+    assert.ok(brain.stats.tries > 256 - S && brain.stats.tries <= 256, `seed ${seed}: ${brain.stats.tries} tries of 256`);
+
+    brain.resetStats();
+    brain.decide(game, 0, { tries: 4, slip: 0 }, createRng(seed));
+    assert.equal(brain.stats.tries, K, `seed ${seed}: a 4-try dial still probes every candidate once`);
+  }
 });

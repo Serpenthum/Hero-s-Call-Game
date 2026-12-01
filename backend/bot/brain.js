@@ -11,9 +11,10 @@ const { listCandidates, playMove, autoEndIfIdle } = require('./moves');
 const { playout } = require('./policies');
 
 // Named strength levels (spec anchors 1 / 5 / 10; the dial run measures what each is worth).
-// earlyStop / cutoff are the speed fallbacks, off unless set. Speed run 2026-12-01 (11 workers): level 10 at
-// 0.35 games/s, short of 0.5; earlyStop kept (49.9% ±5.4 v without), cutoff 8 (33.3%) and 128 tries (40.3%)
-// were weaker, so level 10 stays at 256 tries (spec: strength first).
+// earlyStop / cutoff are the speed fallbacks, off unless set. Speed runs 2026-12-01 (11 workers, tries spent
+// in full): level 10 at 0.26 games/s without earlyStop, 0.29 with it, short of 0.5; earlyStop kept (47.5% ±5.4
+// v without); cutoff 8 (33.3%) and 128 tries (40.3%, measured before the budget fix) were weaker, so level 10
+// stays at 256 tries (spec: strength first).
 const DIAL_LEVELS = {
   1: { tries: 4, slip: 0.4 },
   2: { tries: 6, slip: 0.33 },
@@ -82,14 +83,31 @@ function createBrain({ heroes, tables } = {}) {
     if (candidates.length === 0) throw new Error(`brain: no candidates for seat ${side}`);
     if (candidates.length === 1) return candidates[0];
 
+    // The budget: every try counts, the probes and refused attempts included. Without earlyStop, and with
+    // dial.tries >= K (listed candidates), a decision spends more than dial.tries - S tries and at most
+    // dial.tries (S = candidates left after the probe): each round's share is what is left over the rounds
+    // still to come, and the last round spends all but fewer than its candidate count. Low dials still give
+    // every candidate its probe try, so a dial under K spends exactly K (accepted overspend).
     const rows = candidates.map((move, order) => ({ move, order, score: 0, tries: 0, refused: false }));
-    const rounds = Math.ceil(Math.log2(rows.length));
-    let alive = rows.slice();
-    for (let round = 0; round < rounds && alive.length > 1; round++) {
-      const per = Math.max(1, Math.floor(dial.tries / (rounds * alive.length)));
+    // Probe: one shared seed for every candidate drops the ones the engine refuses (a refusal costs no
+    // playout); the probe is each standing candidate's first scored try.
+    const probe = nextSeed(rng);
+    for (const row of rows) {
+      if (!tryOnce(root, side, row, probe, dial)) {
+        row.refused = true;
+        stats.refusedCandidates++;
+      }
+    }
+    let left = dial.tries - rows.length;
+    let alive = byMean(rows.filter(row => !row.refused));
+    const rounds = alive.length > 1 ? Math.ceil(Math.log2(alive.length)) : 0;
+    for (let round = 0; round < rounds && alive.length > 1 && left >= alive.length; round++) {
+      // Every alive candidate gets the same seeds, so means stay over equal seed sets
+      const per = Math.max(1, Math.floor(left / ((rounds - round) * alive.length)));
       const seeds = Array.from({ length: per }, () => nextSeed(rng));
       for (const row of alive) {
         for (const seed of seeds) {
+          // Not expected after the probe (the move is played first, on the same state), but it drops it too
           if (!tryOnce(root, side, row, seed, dial)) {
             row.refused = true;
             stats.refusedCandidates++;
@@ -97,6 +115,7 @@ function createBrain({ heroes, tables } = {}) {
           }
         }
       }
+      left -= per * alive.length;
       alive = byMean(alive.filter(row => !row.refused));
       if (dial.earlyStop && alive.length > 1) {
         const [lead, second] = alive;
