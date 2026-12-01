@@ -26,6 +26,25 @@ function errorRecord(job, err) {
   };
 }
 
+// handleJob(gm, brain, job) -> Promise<Record>: one job on this worker's manager. Never throws: a throw (the
+// engine's included) becomes an error record with the job's seed, and the manager is emptied for the next job.
+async function handleJob(gm, brain, job) {
+  let record;
+  try {
+    if (!gm) throw new Error('arenaWorker: job before init');
+    gm.recordBattleLog = !!job.logged;
+    record = await playGame(gm, job, { brain });
+  } catch (err) {
+    record = errorRecord(job, err);
+  } finally {
+    if (gm) {
+      gm.games.clear();
+      gm.playerGameMap.clear();
+    }
+  }
+  return record;
+}
+
 if (parentPort) {
   let gm = null;
   let brain = null; // one look-ahead brain per worker, shared by every brain seat it plays
@@ -39,20 +58,7 @@ if (parentPort) {
       brain = createBrain({ heroes, tables: require('./tables.json') });
       parentPort.postMessage({ type: 'ready' });
     } else if (message.type === 'job') {
-      const job = message.job;
-      let record;
-      try {
-        if (!gm) throw new Error('arenaWorker: job before init');
-        gm.recordBattleLog = !!job.logged;
-        record = await playGame(gm, job, { brain });
-      } catch (err) {
-        record = errorRecord(job, err);
-      } finally {
-        if (gm) {
-          gm.games.clear();
-          gm.playerGameMap.clear();
-        }
-      }
+      const record = await handleJob(gm, brain, message.job);
       parentPort.postMessage({ type: 'result', record });
     } else if (message.type === 'stop') {
       parentPort.close(); // nothing else keeps the thread alive, so it exits
@@ -60,4 +66,4 @@ if (parentPort) {
   });
 }
 
-module.exports = { arenaManager };
+module.exports = { arenaManager, handleJob };

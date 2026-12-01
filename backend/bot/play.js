@@ -161,6 +161,36 @@ function countMove(moves, side, hero, move) {
   }
 }
 
+// logStats(log) -> Record['log']: counts from a game's battle log (entry shapes: top of backend/battleLog.js).
+// specials: entries of kind 'special', by actor and action. reactions: every reaction on any entry, by its actor
+// and action. abilityRows: the rows of kind 'ability' entries, 'hit' for hit / crit and 'miss' for miss / blocked /
+// deflected (heal and effect rows, and recoil rows, are not counted), by actor and action.
+const HIT_OUTCOMES = ['hit', 'crit'];
+const MISS_OUTCOMES = ['miss', 'blocked', 'deflected'];
+function logStats(log) {
+  const out = { specials: {}, reactions: {}, abilityRows: {} };
+  const keyOf = item => (item && item.actor && item.actor.name ? `${item.actor.name}|${item.action}` : null);
+  for (const entry of log || []) {
+    if (!entry) continue;
+    const key = keyOf(entry);
+    if (key && entry.kind === 'special') out.specials[key] = (out.specials[key] || 0) + 1;
+    if (key && entry.kind === 'ability') {
+      for (const row of entry.rows || []) {
+        if (row && row.recoil) continue; // the damage an ability did to its own user (Crimson Rite) is no hit
+        const hit = HIT_OUTCOMES.includes(row && row.outcome);
+        if (!hit && !MISS_OUTCOMES.includes(row && row.outcome)) continue;
+        const cell = out.abilityRows[key] || (out.abilityRows[key] = { hit: 0, miss: 0 });
+        cell[hit ? 'hit' : 'miss']++;
+      }
+    }
+    for (const reaction of entry.reactions || []) {
+      const rkey = keyOf(reaction);
+      if (rkey) out.reactions[rkey] = (out.reactions[rkey] || 0) + 1;
+    }
+  }
+  return out;
+}
+
 function winnerOf(game) {
   if (game.phase !== 'ended') return null;
   if (game.winner === 'TIE') return 'tie';
@@ -266,7 +296,8 @@ async function playGame(gm, job, deps = { brain: null }) {
     }
   }
   if (game) record.turns = turnsOf(game);
+  if (game && job.logged) record.log = logStats(game.log);
   return record;
 }
 
-module.exports = { newPlayer, drawTeams, setupBattle, beginBattle, setupDraft, playGame };
+module.exports = { newPlayer, drawTeams, setupBattle, beginBattle, setupDraft, playGame, logStats };
