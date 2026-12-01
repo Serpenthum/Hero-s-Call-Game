@@ -30,9 +30,18 @@ function createRng(seed) {
   };
 }
 
+// mix32(x: uint32) -> uint32: a splitmix32-style integer hash (a bijection on uint32), for deriving one seed from
+// another so the two never share or shadow a stream (the arena's deal seeds)
+function mix32(x) {
+  let z = (x + 0x9e3779b9) >>> 0;
+  z = Math.imul(z ^ (z >>> 16), 0x85ebca6b);
+  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35);
+  return (z ^ (z >>> 16)) >>> 0;
+}
+
 // nextSeed(rng) -> uint32: a fresh seed drawn from a stream.
 function nextSeed(rng) {
   return Math.floor(rng() * 2 ** 32) >>> 0;
 }
 
-module.exports = { createRng, nextSeed };
+module.exports = { createRng, nextSeed, mix32 };

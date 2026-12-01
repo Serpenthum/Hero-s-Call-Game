@@ -6,7 +6,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const {
-  jobsFor, parseArgs, prepareRun, loadResults, checkGates, sanityStamp, playJobs, draftCodeVersion, runLong
+  jobsFor, parseArgs, prepareRun, loadResults, checkGates, sanityStamp, playJobs, draftCodeVersion, runLong,
+  dealSeedOf, runJobs, replayCommand
 } = require('../bot/arena');
 const { arenaManager, handleJob } = require('../bot/arenaWorker');
 const { drawTeams, logStats } = require('../bot/play');
@@ -30,7 +31,8 @@ test('sanity: 1,600 battle jobs in four matches of 400; a pair shares deal seed 
     assert.equal(job.kind, 'battle');
     assert.equal(job.orders, 'brain');
     assert.equal(job.seed, 1 + gameNo);
-    assert.equal(job.dealSeed, 1 + 2 * Math.floor(gameNo / 2));
+    assert.equal(job.dealSeed, dealSeedOf(1, Math.floor(gameNo / 2)));
+    assert.notEqual(job.dealSeed, job.seed);
     assert.equal(job.logged, gameNo % 10 === 0);
     assert.equal(job.match, ['random', 'tutorial', 'fast', 'self'][Math.floor(gameNo / 400)]);
     assert.equal(job.firstSide, gameNo % 2);
@@ -336,4 +338,180 @@ test('logStats: specials, reactions and ability hits and misses by hero and acti
     abilityRows: { 'Ranger|Piercing Shot': { hit: 2, miss: 1 } }
   });
   assert.deepEqual(logStats([]), { specials: {}, reactions: {}, abilityRows: {} });
+});
+
+// ---- Seeds (final review C1) ----
+
+const seatSeeds = seed => [0, 1].map(s => (seed ^ (0x9e3779b9 * (s + 1))) >>> 0);
+
+test('deal seeds: in every run, never a game seed or a seat-stream seed of its pair, and shared by both games of a pair', () => {
+  const dials = { a: { ...FULL }, b: { ...FULL } };
+  for (const base of [1, 0, 7, -5, 4294967295]) {
+    const lists = {
+      speed: jobsFor('speed', { seed: base, games: 300 }),
+      versus: jobsFor('versus', { seed: base, ...dials }),
+      sanity: jobsFor('sanity', { seed: base }),
+      report: jobsFor('report', { seed: base }),
+      draftcheck: jobsFor('draftcheck', { seed: base }),
+      dial: jobsFor('dial', { seed: base })
+    };
+    for (const [run, jobs] of Object.entries(lists)) {
+      const gameSeeds = new Set(jobs.map(j => j.seed));
+      const dealSeeds = new Set();
+      for (const job of jobs) {
+        assert.ok(!gameSeeds.has(job.dealSeed), `${run} seed ${base} game ${job.gameNo}: deal seed ${job.dealSeed} is a game seed`);
+        const partner = jobs[job.gameNo ^ 1];
+        assert.equal(partner.pairNo, job.pairNo);
+        assert.equal(partner.dealSeed, job.dealSeed, `${run} game ${job.gameNo}: the pair's deal seeds differ`);
+        for (const seed of [job.seed, partner.seed]) {
+          assert.ok(!seatSeeds(seed).includes(job.dealSeed), `${run} game ${job.gameNo}: deal seed is a seat seed`);
+        }
+        assert.ok(!seatSeeds(job.seed).includes(job.seed));
+        dealSeeds.add(job.dealSeed);
+      }
+      assert.equal(dealSeeds.size, jobs.length / 2, `${run}: every pair has its own deal seed`);
+      if (base === 1) {
+        // With the default seed no seat stream of any game starts from any game's dice seed either
+        assert.ok(jobs.every(j => seatSeeds(j.seed).every(s => !gameSeeds.has(s))), `${run}: a seat seed is a game seed`);
+      }
+    }
+  }
+});
+
+// The first three d20s of a game's dice (the two initiative rolls and the first battle roll in a battle game)
+// against the list position of the first three heroes drawn: the deal must not leak into the dice.
+// Returns, per parity (0 even games, 1 odd), per draw k: |mean d20 (hero k in the list's first half) - (second half)|
+function dealDiceSpread(jobs, dealSeedFor) {
+  const names = heroes.filter(h => !h.disabled).map(h => h.name);
+  const half = names.length / 2;
+  const spread = { 0: [], 1: [] };
+  for (const parity of [0, 1]) {
+    for (let k = 0; k < 3; k++) {
+      const sums = [[0, 0], [0, 0]];
+      for (const job of jobs.filter(j => j.gameNo % 2 === parity)) {
+        const drawn = drawTeams(names, createRng(dealSeedFor(job))).flat();
+        const dice = createRng(job.seed);
+        let d20 = 0;
+        for (let i = 0; i <= k; i++) d20 = Math.floor(dice() * 20) + 1;
+        const cell = sums[names.indexOf(drawn[k]) < half ? 0 : 1];
+        cell[0] += d20;
+        cell[1]++;
+      }
+      spread[parity].push(Math.abs(sums[0][0] / sums[0][1] - sums[1][0] / sums[1][1]));
+    }
+  }
+  return spread;
+}
+
+test('deal seeds: the first d20s of a game do not depend on which heroes were drawn, in even and odd games', () => {
+  const jobs = jobsFor('report', { seed: 1, games: 4000 });
+  const spread = dealDiceSpread(jobs, job => job.dealSeed);
+  for (const parity of [0, 1]) {
+    spread[parity].forEach((d, k) => assert.ok(d < 1.0, `${parity ? 'odd' : 'even'} games, draw ${k + 1}: d20 means differ by ${d.toFixed(2)}`));
+  }
+  // The guard sees the old rule (deal seed = base + 2 * pairNo): even games replayed the deal as their dice
+  const old = dealDiceSpread(jobs, job => (1 + 2 * job.pairNo) >>> 0);
+  assert.ok(old[0].every(d => d > 5), `old rule, even games: ${old[0].map(d => d.toFixed(2)).join(', ')}`);
+  assert.ok(old[1].every(d => d < 1.0));
+});
+
+// ---- Sanity self match (final review I2) ----
+
+test('sanity self: seat 0 is measured in every pair, so a seat-0 advantage shows', () => {
+  const records = [];
+  // Seat 0 wins 4 games in 5, whoever goes first
+  for (let g = 0; g < 400; g++) {
+    records.push({ match: 'self', gameNo: 1200 + g, pairNo: 600 + Math.floor(g / 2), status: 'done', winner: g % 5 === 4 ? 1 : 0 });
+  }
+  const self = sanityStamp(records, { codeVersion: 'abc1234', date: 'd' }).results.find(r => r.match === 'self');
+  assert.ok(Math.abs(self.winRate - 0.8) < 1e-9, `self win rate ${self.winRate}`);
+  assert.equal(self.passed, false);
+  assert.equal(self.games, 400);
+});
+
+// ---- Worker pool: time limit and dead workers (final review I1) ----
+
+const STUB_WORKER = path.join(__dirname, 'support', 'stubArenaWorker.js');
+const stubJobs = stubs => stubs.map((stub, gameNo) => ({
+  run: 'report', match: 'full', gameNo, pairNo: Math.floor(gameNo / 2), seed: 100 + gameNo, stub
+}));
+async function collect(jobs, opts) {
+  const records = [];
+  await runJobs(jobs, { workerFile: STUB_WORKER, ...opts }, r => records.push(r));
+  return new Map(records.map(r => [r.gameNo, r]));
+}
+
+test('runJobs: a game over the time limit is saved as an error with its seed, and a new worker plays on', async () => {
+  const got = await collect(stubJobs([null, 'hang', null, null, null]), { workers: 2, gameTimeoutMs: 300 });
+  assert.deepEqual([...got.keys()].sort(), [0, 1, 2, 3, 4]);
+  assert.equal(got.get(1).status, 'error');
+  assert.equal(got.get(1).seed, 101);
+  assert.match(got.get(1).error.message, /game 1 \(seed 101\) timed out after 300 ms/);
+  [0, 2, 3, 4].forEach(n => assert.equal(got.get(n).status, 'done'));
+  // Two hanging games on a single worker: each is cut off and its worker replaced in turn
+  const one = await collect(stubJobs(['hang', 'hang', null]), { workers: 1, gameTimeoutMs: 200 });
+  assert.deepEqual([0, 1, 2].map(n => one.get(n).status), ['error', 'error', 'done']);
+});
+
+test('runJobs: a worker that dies (uncaught error or non-zero exit) saves its game as an error and is replaced', async () => {
+  const got = await collect(stubJobs([null, 'throw', null, 'exit', null, null]), { workers: 2, gameTimeoutMs: 0 });
+  assert.deepEqual([...got.keys()].sort(), [0, 1, 2, 3, 4, 5]);
+  assert.equal(got.get(1).status, 'error');
+  assert.match(got.get(1).error.message, /game 1 \(seed 101\): its worker died: stub worker broke on game 1/);
+  assert.equal(got.get(3).status, 'error');
+  assert.match(got.get(3).error.message, /game 3 \(seed 103\): its worker exited with code 3/);
+  [0, 2, 4, 5].forEach(n => assert.equal(got.get(n).status, 'done'));
+});
+
+test('runJobs: workers that keep dying give up the run with a clear message, after saving the games they held', async () => {
+  const records = [];
+  await assert.rejects(
+    runJobs(stubJobs(Array(10).fill('throw')), { workerFile: STUB_WORKER, workers: 1 }, r => records.push(r)),
+    /Arena workers keep dying: 6 in a row without a finished game/
+  );
+  assert.equal(records.length, 6);
+  assert.ok(records.every(r => r.status === 'error'));
+  // A finished game in between resets the count
+  const mixed = await collect(stubJobs(['throw', 'throw', 'throw', 'throw', 'throw', null, 'throw', 'throw', null]), { workers: 1 });
+  assert.equal(mixed.size, 9);
+});
+
+test('runJobs: stop() ends a pool whose games hang, once every worker has exited', async () => {
+  const control = {};
+  const records = [];
+  const pool = runJobs(stubJobs(['hang', 'hang', 'hang']), { workerFile: STUB_WORKER, workers: 2, control, gameTimeoutMs: 0 }, r => records.push(r));
+  setTimeout(() => control.stop(), 200);
+  await pool; // settles only once every worker has exited
+  assert.equal(records.length, 0);
+});
+
+test('a timed-out game is saved, so a resume does not play it again', async () => {
+  const root = tempDir();
+  const { log } = console;
+  console.log = () => {};
+  try {
+    const jobs = stubJobs([null, null, 'hang', null]);
+    const dir = path.join(root, 'report');
+    const prep = prepareRun(dir, meta({ run: 'report', games: 4 }));
+    const runner = (list, opts, onRecord) => runJobs(list, { ...opts, workerFile: STUB_WORKER }, onRecord);
+    const outcome = await playJobs(jobs, dir, prep.done, { runner, signals: false, workers: 2, gameTimeoutMs: 250 });
+    assert.deepEqual(outcome, { interrupted: false, missing: [] });
+    const again = prepareRun(dir, meta({ run: 'report', games: 4 }));
+    assert.equal(again.resumed, true);
+    assert.deepEqual(jobs.filter(j => !again.done.has(j.gameNo)), []);
+    assert.match(again.done.get(2).error.message, /timed out/);
+  } finally {
+    console.log = log;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('replayCommand: run, base seed, --games where the run takes it, --only; --game-timeout-min', () => {
+  assert.equal(replayCommand('report', { seed: 9, games: 4000 }, 12), 'node bot/arena.js report --seed 9 --games 4000 --only 12');
+  assert.equal(replayCommand('sanity', { seed: 1, games: 1600 }, 3), 'node bot/arena.js sanity --seed 1 --only 3');
+  assert.equal(replayCommand('versus', { seed: 2, games: 40, a: { tries: 8 }, b: { tries: 4 } }, 5),
+    'node bot/arena.js versus --seed 2 --games 40 --a \'{"tries":8}\' --b \'{"tries":4}\' --only 5');
+  assert.equal(parseArgs(['report', '--game-timeout-min', '0']).gameTimeoutMin, 0);
+  assert.equal(parseArgs(['report']).gameTimeoutMin, 20);
+  assert.throws(() => parseArgs(['report', '--game-timeout-min', '-1']), /negative/);
 });

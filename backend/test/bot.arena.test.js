@@ -10,18 +10,18 @@ const { parseArgs, codeVersion, jobsFor } = require('../bot/arena');
 test('parseArgs: defaults', () => {
   assert.deepEqual(parseArgs(['speed']), {
     run: 'speed', games: null, seed: 1, workers: Math.max(1, os.cpus().length - 1),
-    fresh: false, only: null, a: null, b: null
+    fresh: false, only: null, a: null, b: null, gameTimeoutMin: 20
   });
 });
 
 test('parseArgs: every flag', () => {
   const args = parseArgs([
     'report', '--games', '40', '--seed', '7', '--workers', '3', '--fresh', '--only', '5',
-    '--a', '{"tries":64,"slip":0}', '--b', '{"tries":8,"slip":0.2,"earlyStop":true}'
+    '--a', '{"tries":64,"slip":0}', '--b', '{"tries":8,"slip":0.2,"earlyStop":true}', '--game-timeout-min', '45'
   ]);
   assert.deepEqual(args, {
     run: 'report', games: 40, seed: 7, workers: 3, fresh: true, only: 5,
-    a: { tries: 64, slip: 0 }, b: { tries: 8, slip: 0.2, earlyStop: true }
+    a: { tries: 64, slip: 0 }, b: { tries: 8, slip: 0.2, earlyStop: true }, gameTimeoutMin: 45
   });
 });
 

@@ -1,6 +1,7 @@
 // Balance report (Node allowed), spec "Balance report". Run from backend/:
-//   node bot/report.js [dir]      regenerates dir/report.json, dir/report.html and bot/tables.json from
-//                                 dir/results.jsonl as it stands (default dir bot/out/report)
+//   node bot/report.js [dir]      regenerates dir/report.json and dir/report.html from dir/results.jsonl as it
+//                                 stands (default dir bot/out/report). bot/tables.json is rewritten too, but only
+//                                 from a report run's games in the default folder bot/out/report.
 //
 // Maths (spec "Margins"): only `status: 'done'` games count towards a rate. Games 2k and 2k+1 (one pairNo) share
 // their teams, so a pair is one unit: the mean of its finished games' scores (win 1, tie 0.5, loss 0) from the
@@ -76,9 +77,13 @@ function abilityNamesOf(hero) {
   return data && Array.isArray(data.Ability) ? data.Ability.map(a => a.name) : [];
 }
 
-// summarize(records, { sanity, codeVersion, date }) -> Report (shape: task 7 brief). `sanity` is the stamp
-// bot/out/sanity-stamp.json or null.
-function summarize(records, { sanity = null, codeVersion = null, date = new Date().toISOString() } = {}) {
+// summarize(records, { sanity, codeVersion, date, runMeta }) -> Report (shape: task 7 brief). `sanity` is the stamp
+// bot/out/sanity-stamp.json or null. `runMeta` is the run's meta.json ({ run, seed, games }) or null: it gives
+// meta.seed (else worked out from the first record) and meta.runGames, the games the run plays (null if unknown),
+// which the replay hint needs.
+// Each hero also gets `unfinished` and `errors`: the unfinished (200-turn) and error games with that hero on
+// either team (an error before the teams were set names no hero, so it is in no hero's count).
+function summarize(records, { sanity = null, codeVersion = null, date = new Date().toISOString(), runMeta = null } = {}) {
   const finished = records.filter(isFinished);
   const unfinished = records.filter(r => r.status === 'unfinished');
   const errored = records.filter(r => r.status === 'error');
@@ -141,6 +146,17 @@ function summarize(records, { sanity = null, codeVersion = null, date = new Date
     }
   }
 
+  // Unfinished and error games per hero (either team), once per game
+  const leftOutCounts = (list) => {
+    const out = {};
+    for (const r of list) {
+      for (const hero of new Set((r.teams || []).flat().filter(Boolean))) out[hero] = (out[hero] || 0) + 1;
+    }
+    return out;
+  };
+  const heroUnfinished = leftOutCounts(unfinished);
+  const heroErrors = leftOutCounts(errored);
+
   const heroes = heroUnits.things().map(name => {
     const units = heroUnits.units(name);
     const winRate = average(units);
@@ -150,7 +166,8 @@ function summarize(records, { sanity = null, codeVersion = null, date = new Date
     const withinMargin = units.length < 2 || Math.abs(distance) <= m;
     return {
       name, winRate, margin: m, games: heroGames[name], units: units.length, distance, withinMargin,
-      verdict: withinMargin ? 'even, within the margin' : distance > 0 ? 'too strong' : 'too weak'
+      verdict: withinMargin ? 'even, within the margin' : distance > 0 ? 'too strong' : 'too weak',
+      unfinished: heroUnfinished[name] || 0, errors: heroErrors[name] || 0
     };
   }).sort((x, y) => y.winRate - x.winRate || x.name.localeCompare(y.name));
 
@@ -184,10 +201,13 @@ function summarize(records, { sanity = null, codeVersion = null, date = new Date
   }
 
   const first = records[0];
+  const runSeed = runMeta && Number.isFinite(runMeta.seed) ? runMeta.seed : null;
   const meta = {
     date, codeVersion,
-    run: first ? first.run : null,
-    seed: first && Number.isFinite(first.seed) && Number.isFinite(first.gameNo) ? (first.seed - first.gameNo) >>> 0 : null,
+    run: first ? first.run : runMeta && runMeta.run ? runMeta.run : null,
+    seed: runSeed !== null ? runSeed
+      : first && Number.isFinite(first.seed) && Number.isFinite(first.gameNo) ? (first.seed - first.gameNo) >>> 0 : null,
+    runGames: runMeta && Number.isInteger(runMeta.games) ? runMeta.games : null,
     games: records.length, finished: finished.length, unfinished: unfinished.length, errors: errored.length,
     loggedGames: logged.length,
     sanity: sanity ? { codeVersion: sanity.codeVersion, date: sanity.date, results: sanity.results || [] } : null,
@@ -324,13 +344,15 @@ function heroesTable(heroes) {
     return `<tr><td>${esc(h.name)}</td><td class="num">${pct(h.winRate)}</td><td class="num">${pts(h.margin)}</td>`
       + `<td class="num">${signed(h.distance)}</td>`
       + `<td><div class="bar"><div class="fill ${dir}${h.withinMargin ? ' even' : ''}" style="width:${width}%"></div></div></td>`
-      + `<td><span class="verdict ${cls}">${esc(h.verdict)}</span></td><td class="num">${count(h.games)}</td></tr>`;
+      + `<td><span class="verdict ${cls}">${esc(h.verdict)}</span></td><td class="num">${count(h.games)}</td>`
+      + `<td class="num">${h.unfinished ? count(h.unfinished) : '—'}</td><td class="num">${h.errors ? count(h.errors) : '—'}</td></tr>`;
   }).join('\n');
   return `<div class="scroll"><table>
-<thead><tr><th>Hero</th><th class="num">Win rate</th><th class="num">Margin</th><th class="num">From 50%</th><th>Weaker ← → stronger</th><th>Verdict</th><th class="num">Games</th></tr></thead>
+<thead><tr><th>Hero</th><th class="num">Win rate</th><th class="num">Margin</th><th class="num">From 50%</th><th>Weaker ← → stronger</th><th>Verdict</th><th class="num">Games</th><th class="num">Unfinished</th><th class="num">Errors</th></tr></thead>
 <tbody>
 ${rows}
-</tbody></table></div>`;
+</tbody></table></div>
+<p class="note">Unfinished and Errors count the games with this hero that hit 200 turns or broke. Those games are left out of the win rate, so a hero with many of them may look stronger or weaker than it is.</p>`;
 }
 
 function pairsTable(title, list, empty) {
@@ -379,10 +401,20 @@ ${pairsTable(`Weakest pairs (${PAIR_LIST_MIN_GAMES}+ games)`, report.pairs.weake
 function errorsTable(report) {
   if (!report.errors.length) return '<p>None. Every game ran without an engine error.</p>';
   const rows = report.errors.map(e => `<tr><td class="num">${esc(e.gameNo)}</td><td class="num">${esc(e.seed)}</td><td class="msg">${esc(e.message)}</td></tr>`).join('\n');
-  return `<p class="note">To replay one, from the backend folder: <code>node bot/arena.js ${esc(report.meta.run || 'RUN')} --only GAME</code></p>
+  return `<p class="note">To replay one, from the backend folder (GAME is the game number): <code>${esc(replayHint(report.meta))}</code></p>
 <div class="scroll"><table><thead><tr><th class="num">Game</th><th class="num">Seed</th><th>What went wrong</th></tr></thead><tbody>
 ${rows}
 </tbody></table></div>`;
+}
+
+// replayHint(meta) -> the command that replays game GAME of the run: run name, base seed, --games for a report run
+// (the run's own game count), --only. The same command as arena.js replayCommand.
+function replayHint(meta) {
+  const run = meta.run || 'RUN';
+  const parts = ['node bot/arena.js', run, '--seed', meta.seed === null || meta.seed === undefined ? 'SEED' : meta.seed];
+  if (run === 'report') parts.push('--games', meta.runGames === null || meta.runGames === undefined ? 'GAMES' : meta.runGames);
+  parts.push('--only', 'GAME');
+  return parts.join(' ');
 }
 
 // renderHtml(report) -> one self-contained page: inline CSS, no script, no external URL
@@ -460,29 +492,47 @@ function currentCodeVersion() {
   }
 }
 
-// writeReport(dir, { codeVersion, date }) -> Report. Reads dir/results.jsonl and bot/out/sanity-stamp.json (may
-// be absent), writes dir/report.json, dir/report.html and bot/tables.json. codeVersion defaults to the current code.
+const samePath = (a, b) => {
+  const [x, y] = [path.resolve(a), path.resolve(b)];
+  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
+};
+
+// writeReport(dir, { codeVersion, date, tablesFile }) -> { report, tablesFile }. Reads dir/results.jsonl,
+// dir/meta.json and bot/out/sanity-stamp.json (the last two may be absent), writes dir/report.json and
+// dir/report.html. codeVersion defaults to the current code. The draft tables are written to:
+// - opts.tablesFile when it is a path (the report run passes its tables file); nowhere when it is null;
+// - when it is left out: bot/tables.json, but only if dir is the default report folder (bot/out/report) and the
+//   games are from a report run; otherwise nowhere.
+// The returned tablesFile is the file written, or null.
 function writeReport(dir, opts = {}) {
   const file = path.join(dir, 'results.jsonl');
   if (!fs.existsSync(file)) throw new Error(`No results yet: ${file} does not exist`);
+  let runMeta = null;
+  try { runMeta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')); } catch (err) { /* absent */ }
   const report = summarize(readResults(file), {
     sanity: readStamp(),
     codeVersion: opts.codeVersion || currentCodeVersion(),
-    date: opts.date || new Date().toISOString()
+    date: opts.date || new Date().toISOString(),
+    runMeta
   });
   fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   fs.writeFileSync(path.join(dir, 'report.html'), renderHtml(report));
-  fs.writeFileSync(TABLES_FILE, JSON.stringify(tablesFrom(report), null, 2) + '\n');
-  return report;
+  let tablesFile = null;
+  if (opts.tablesFile !== undefined) tablesFile = opts.tablesFile;
+  else if (samePath(dir, path.join(OUT_DIR, 'report')) && report.meta.run === 'report') tablesFile = TABLES_FILE;
+  if (tablesFile) fs.writeFileSync(tablesFile, JSON.stringify(tablesFrom(report), null, 2) + '\n');
+  return { report, tablesFile };
 }
 
-module.exports = { CAVEAT, margin, readResults, summarize, tablesFrom, renderHtml, writeReport };
+module.exports = { CAVEAT, margin, readResults, summarize, tablesFrom, renderHtml, writeReport, replayHint };
 
 if (require.main === module) {
   try {
     const dir = path.resolve(process.argv[2] || path.join(OUT_DIR, 'report'));
-    const report = writeReport(dir);
+    const { report, tablesFile } = writeReport(dir);
     console.log(`Report: ${path.join(dir, 'report.html')} (${report.meta.finished} of ${report.meta.games} games finished)`);
+    console.log(tablesFile ? `${tablesFile} rewritten.`
+      : 'bot/tables.json was not touched (only the games of a report run in bot/out/report make the draft tables).');
   } catch (err) {
     console.error(err && err.message ? err.message : err);
     process.exitCode = 1;

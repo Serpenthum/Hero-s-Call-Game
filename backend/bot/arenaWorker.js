@@ -66,4 +66,4 @@ if (parentPort) {
   });
 }
 
-module.exports = { arenaManager, handleJob };
+module.exports = { arenaManager, handleJob, errorRecord };

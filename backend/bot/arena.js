@@ -1,11 +1,14 @@
 // Arena runner (Node), run from backend/:
 //   node bot/arena.js <run> [--games N] [--seed S] [--workers W] [--fresh] [--only GAMENO] [--a <dial json>] [--b <dial json>]
+//                           [--game-timeout-min M]
 // Plays games in worker threads (arenaWorker.js), one job per worker at a time. Output goes to bot/out/.
 // Runs: speed, versus (--a / --b dials, 400 games by default), and the long runs sanity, report (--games, 10,000
 // by default), draftcheck and dial. A long run saves every game to bot/out/<run>/results.jsonl as it comes back;
 // the same command again resumes it (see prepareRun). Ctrl+C stops it (a report run still writes its report);
 // games in progress then are played again on resume.
 // --only N plays just game N of the run in one worker, prints its record, writes no files.
+// --game-timeout-min M: a game still running after M minutes is stopped and saved as an error (default 20, 0 = no
+// limit); a worker that dies saves its game as an error too, and the run goes on with a new worker.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -13,13 +16,13 @@ const { execSync } = require('child_process');
 const crypto = require('crypto');
 const { Worker } = require('worker_threads');
 const { setRandomSource } = require('../utils');
-const { createRng } = require('./rng');
+const { createRng, mix32 } = require('./rng');
 const { copyGame } = require('./copyGame');
 const { listCandidates, playMove, turnsOf, sideToAct, TURN_CAP } = require('./moves');
 const { randomPolicy, settleIdle } = require('./policies');
 const { drawTeams, setupBattle, beginBattle, playGame } = require('./play');
 const { buildBoard } = require('./board');
-const { arenaManager } = require('./arenaWorker');
+const { arenaManager, errorRecord } = require('./arenaWorker');
 const { DIAL_LEVELS, FULL, createBrain } = require('./brain');
 const heroes = require('../heros.json');
 const { margin, writeReport } = require('./report');
@@ -46,6 +49,8 @@ const DIAL_GAMES_PER_LEVEL = 400;
 const LOG_EVERY = 10; // one game in 10 runs with the battle log on
 const REPLAY_PASSES = 3; // a game whose record never came back is handed out again up to this many times
 const PROGRESS_EVERY = 20; // games between progress lines
+const GAME_TIMEOUT_MIN = 20; // default per-game time limit (--game-timeout-min; a FULL game takes ~45 s of brain time)
+const MAX_WORKER_FAILURES = 5; // worker deaths in a row (no game finished between) that runJobs puts up with
 
 function defaultWorkers() {
   return Math.max(1, os.cpus().length - 1);
@@ -68,9 +73,12 @@ function jsonFlag(name, value) {
   try { return JSON.parse(value); } catch (err) { throw new Error(`${name} is not valid JSON: ${err.message}`); }
 }
 
-// parseArgs(argv) -> { run, games, seed, workers, fresh, only, a, b }; argv without node and the script
+// parseArgs(argv) -> { run, games, seed, workers, fresh, only, a, b, gameTimeoutMin }; argv without node and the script
 function parseArgs(argv) {
-  const out = { run: null, games: null, seed: 1, workers: defaultWorkers(), fresh: false, only: null, a: null, b: null };
+  const out = {
+    run: null, games: null, seed: 1, workers: defaultWorkers(), fresh: false, only: null, a: null, b: null,
+    gameTimeoutMin: GAME_TIMEOUT_MIN
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     switch (arg) {
@@ -81,6 +89,7 @@ function parseArgs(argv) {
       case '--only': out.only = countFlag(arg, argv[++i]); break;
       case '--a': out.a = jsonFlag(arg, argv[++i]); break;
       case '--b': out.b = jsonFlag(arg, argv[++i]); break;
+      case '--game-timeout-min': out.gameTimeoutMin = countFlag(arg, argv[++i]); break;
       default:
         if (arg.startsWith('--')) throw new Error(`Unknown flag ${arg}`);
         if (out.run !== null) throw new Error(`Only one run name, got ${out.run} and ${arg}`);
@@ -130,14 +139,34 @@ function draftCodeVersion(head, changed, tablesText) {
   return `${head}+t${tablesHash(tablesText)}`;
 }
 
+const DEAL_SALT = 0x6a09e667;
+// The seat streams' seeds, as play.js makes them (seatRng)
+const seatSeedsOf = seed => [0, 1].map(s => (seed ^ (0x9e3779b9 * (s + 1))) >>> 0);
+
+// dealSeedOf(baseSeed, pairNo) -> uint32: the seed both games of pair `pairNo` draw their teams / deal their hands
+// from. Hashed (mix32) rather than counted, so it is never one of the pair's game seeds or seat-stream seeds: with
+// `base + 2 * pairNo` the even game's dice replayed the very stream that picked its heroes. If the hash ever lands
+// on one of those seeds it is hashed again.
+function dealSeedOf(baseSeed, pairNo) {
+  const first = (baseSeed + 2 * pairNo) >>> 0;
+  const taken = [first, (first + 1) >>> 0].flatMap(seed => [seed, ...seatSeedsOf(seed)]);
+  let deal = mix32((first ^ DEAL_SALT) >>> 0);
+  while (taken.includes(deal)) deal = mix32((deal ^ DEAL_SALT) >>> 0);
+  return deal;
+}
+
+// seedsOf(baseSeed, gameNo) -> { pairNo, seed, dealSeed }: every job builder takes its seeds from here
+function seedsOf(baseSeed, gameNo) {
+  const pairNo = Math.floor(gameNo / 2);
+  return { pairNo, seed: (baseSeed + gameNo) >>> 0, dealSeed: dealSeedOf(baseSeed, pairNo) };
+}
+
 // One speed game: both seats play `battle`, drawn orders, log off. Game g of the speed run uses policy g % 3.
 function speedJob(gameNo, baseSeed) {
   const battle = SPEED_POLICIES[gameNo % SPEED_POLICIES.length];
-  const pairNo = Math.floor(gameNo / 2);
   const side = { battle, dial: null, draft: 'random' };
   return {
-    run: 'speed', match: `${battle} v ${battle}`, gameNo, pairNo,
-    seed: (baseSeed + gameNo) >>> 0, dealSeed: (baseSeed + 2 * pairNo) >>> 0, kind: 'battle',
+    run: 'speed', match: `${battle} v ${battle}`, gameNo, ...seedsOf(baseSeed, gameNo), kind: 'battle',
     sides: [side, { ...side }], firstSide: gameNo % 2, orders: 'draw', logged: false
   };
 }
@@ -145,9 +174,8 @@ function speedJob(gameNo, baseSeed) {
 // A battle-only game with brains in both seats: `dials` [seat 0, seat 1], drawn orders, first player swapped
 // within a pair
 function brainJob(run, match, gameNo, baseSeed, dials) {
-  const pairNo = Math.floor(gameNo / 2);
   return {
-    run, match, gameNo, pairNo, seed: (baseSeed + gameNo) >>> 0, dealSeed: (baseSeed + 2 * pairNo) >>> 0,
+    run, match, gameNo, ...seedsOf(baseSeed, gameNo),
     kind: 'battle', sides: dials.map(dial => ({ battle: 'brain', dial, draft: 'random' })),
     firstSide: gameNo % 2, orders: 'draw', logged: false
   };
@@ -161,18 +189,20 @@ function versusJob(gameNo, baseSeed, a, b) {
 
 // A long-run game: pair, seeds and battle log as every long run has them, brain orders
 function longJob(run, match, gameNo, baseSeed, kind, sides, firstSide) {
-  const pairNo = Math.floor(gameNo / 2);
   return {
-    run, match, gameNo, pairNo, seed: (baseSeed + gameNo) >>> 0, dealSeed: (baseSeed + 2 * pairNo) >>> 0, kind,
+    run, match, gameNo, ...seedsOf(baseSeed, gameNo), kind,
     sides, firstSide, orders: 'brain', logged: gameNo % LOG_EVERY === 0
   };
 }
 
 const brainSeat = (dial, draft) => ({ battle: 'brain', dial: { ...dial }, draft });
 
-// The seat whose win rate a long run measures: sanity's FULL brain (seat pairNo % 2, also in 'self'); in
-// draftcheck the table drafter and in dial the lower level, both seat gameNo % 2 (seats swap in odd games)
+// The seat whose win rate a long run measures: sanity's FULL brain against a quick policy (seat pairNo % 2); in
+// sanity's 'self' match seat 0 in every game (both seats are FULL and the first player swaps within each pair, so
+// a seat-0 advantage shows instead of cancelling out between pairs); in draftcheck the table drafter and in dial
+// the lower level, both seat gameNo % 2 (seats swap in odd games)
 const sanitySeat = pairNo => pairNo % 2;
+const measuredSanitySeat = r => (r.match === 'self' ? 0 : sanitySeat(r.pairNo));
 const swappedSeat = gameNo => gameNo % 2;
 
 function sanityJob(gameNo, baseSeed) {
@@ -232,67 +262,144 @@ function jobsFor(run, opts = {}) {
 }
 
 // runJobs(jobs, opts, onRecord) -> Promise<void>. A pool of min(opts.workers, jobs) workers, one job each at a
-// time; onRecord(record) is called as each comes back. Every worker is stopped (or terminated on failure).
+// time; onRecord(record) is called as each comes back. The promise settles only once every worker has exited.
 // opts.until (a Date.now() time): no job is handed out after it; jobs not started by then are left unplayed.
 // opts.control (an object): runJobs puts a stop() on it that hands out no more jobs and terminates every worker
 // at once (games in progress are dropped); the promise then resolves. A record already received is still passed
 // to onRecord, but a stopped pool may also deliver none for its jobs in progress.
+// opts.gameTimeoutMs (default GAME_TIMEOUT_MIN minutes; 0 = no limit): a worker that has held one job longer is
+// terminated, the job is recorded as an error ("timed out") and a new worker takes over.
+// A worker that dies (an 'error' event or a non-zero exit) while holding a job: that job is recorded as an error
+// with the reason, a new worker takes over. Only after more than MAX_WORKER_FAILURES worker deaths in a row with
+// no game finished in between does the run give up (the promise rejects).
+// opts.workerFile (tests): the worker script, default arenaWorker.js.
 function runJobs(jobs, opts = {}, onRecord = () => {}) {
   const queue = jobs.slice();
   const count = Math.min(Math.max(1, opts.workers || defaultWorkers()), queue.length);
   if (count === 0) return Promise.resolve();
+  const workerFile = opts.workerFile || WORKER_FILE;
+  const limitMs = opts.gameTimeoutMs === undefined || opts.gameTimeoutMs === null
+    ? GAME_TIMEOUT_MIN * 60000 : Math.max(0, opts.gameTimeoutMs);
   return new Promise((resolve, reject) => {
-    const workers = [];
-    let exited = 0;
+    const slots = new Set(); // { worker, job, timer, retired, lastError } for every worker not yet exited
     let failed = null;
     let stopped = false;
+    let failuresInARow = 0;
+    const halted = () => failed || stopped;
+    const pastUntil = () => opts.until && Date.now() >= opts.until;
+    const clearJob = (slot) => {
+      if (slot.timer) clearTimeout(slot.timer);
+      slot.timer = null;
+      const job = slot.job;
+      slot.job = null;
+      return job;
+    };
+    const retire = (slot) => {
+      clearJob(slot);
+      slot.retired = true;
+      slot.worker.terminate();
+    };
     const fail = (err) => {
-      if (failed) return;
+      if (halted()) return;
       failed = err;
-      workers.forEach(w => w.terminate());
+      slots.forEach(retire);
     };
     if (opts.control) {
       opts.control.stop = () => {
-        if (stopped || failed) return;
+        if (halted()) return;
         stopped = true;
-        workers.forEach(w => w.terminate());
+        slots.forEach(retire);
       };
     }
-    const next = (worker) => {
-      if (failed || stopped) return;
-      const job = opts.until && Date.now() >= opts.until ? null : queue.shift();
-      if (job) worker.postMessage({ type: 'job', job });
-      else worker.postMessage({ type: 'stop' });
+    const deliver = (record) => {
+      try { onRecord(record); } catch (err) { fail(err); return false; }
+      return true;
     };
-    for (let i = 0; i < count; i++) {
-      const worker = new Worker(WORKER_FILE);
-      workers.push(worker);
-      worker.on('message', (message) => {
-        if (!message || failed) return;
-        if (message.type === 'ready') next(worker);
+    const finish = () => {
+      if (slots.size > 0) return;
+      if (opts.control) opts.control.stop = () => {};
+      if (failed) reject(failed);
+      else if (stopped) resolve();
+      else if (queue.length > 0 && !opts.until) reject(new Error(`${queue.length} jobs left when the workers stopped`));
+      else resolve();
+    };
+    const next = (slot) => {
+      if (halted() || slot.retired) return;
+      const job = pastUntil() ? null : queue.shift();
+      if (!job) {
+        slot.worker.postMessage({ type: 'stop' });
+        return;
+      }
+      slot.job = job;
+      if (limitMs > 0) {
+        slot.timer = setTimeout(() => {
+          if (halted() || slot.job !== job) return;
+          retire(slot);
+          const minutesText = limitMs >= 60000 ? `${+(limitMs / 60000).toFixed(2)} min` : `${limitMs} ms`;
+          const ok = deliver(errorRecord(job, new Error(`game ${job.gameNo} (seed ${job.seed}) timed out after ` +
+            `${minutesText}; its worker was stopped and replaced`)));
+          if (ok) spawn();
+        }, limitMs);
+      }
+      slot.worker.postMessage({ type: 'job', job });
+    };
+    // A worker that left on its own (not retired by the pool): a death if it held a job, failed or exited non-zero
+    const onDeath = (slot, code) => {
+      const job = clearJob(slot);
+      const died = job || code !== 0 || slot.lastError;
+      if (!died) return; // a clean stop
+      failuresInARow++;
+      const why = slot.lastError
+        ? `its worker died: ${slot.lastError && slot.lastError.message ? slot.lastError.message : slot.lastError}`
+        : `its worker exited with code ${code}`;
+      if (job && !deliver(errorRecord(job, new Error(`game ${job.gameNo} (seed ${job.seed}): ${why}`)))) return;
+      if (failuresInARow > MAX_WORKER_FAILURES) {
+        fail(new Error(`Arena workers keep dying: ${failuresInARow} in a row without a finished game (last: ${why}). ` +
+          'Stopped; the games saved so far are kept.'));
+        return;
+      }
+      spawn();
+    };
+    function spawn() {
+      if (halted() || queue.length === 0 || pastUntil()) return;
+      const slot = { worker: new Worker(workerFile), job: null, timer: null, retired: false, lastError: null };
+      slots.add(slot);
+      slot.worker.on('message', (message) => {
+        if (!message || halted() || slot.retired) return;
+        if (message.type === 'ready') next(slot);
         else if (message.type === 'result') {
-          try { onRecord(message.record); } catch (err) { fail(err); return; }
-          next(worker);
+          clearJob(slot);
+          failuresInARow = 0;
+          if (deliver(message.record)) next(slot);
         }
       });
-      worker.on('error', fail);
-      worker.on('exit', (code) => {
-        if (!failed && !stopped && code !== 0) fail(new Error(`arena worker exited with code ${code}`));
-        exited++;
-        if (exited === count) {
-          if (opts.control) opts.control.stop = () => {};
-          if (failed) reject(failed);
-          else if (stopped) resolve();
-          else if (queue.length > 0 && !opts.until) reject(new Error(`${queue.length} jobs left when the workers stopped`));
-          else resolve();
-        }
+      slot.worker.on('error', (err) => { slot.lastError = err; });
+      slot.worker.on('exit', (code) => {
+        if (!slot.retired && !halted()) onDeath(slot, code);
+        clearJob(slot);
+        slots.delete(slot);
+        finish();
       });
-      worker.postMessage({ type: 'init' });
+      slot.worker.postMessage({ type: 'init' });
     }
+    for (let i = 0; i < count; i++) spawn();
   });
 }
 
 // ---- Long runs: files, resume, gates, summaries ----
+
+// The per-game time limit of a command, in ms (0 = none)
+const timeoutMs = args => (args.gameTimeoutMin === undefined || args.gameTimeoutMin === null ? GAME_TIMEOUT_MIN : args.gameTimeoutMin) * 60000;
+
+// replayCommand(run, { seed, games, a, b }, gameNo) -> the command that replays one game of a run, from backend/.
+// --games is given for the runs that take it (report, versus); a versus game also needs its two dials.
+function replayCommand(run, { seed, games, a, b } = {}, gameNo) {
+  const parts = ['node bot/arena.js', run, '--seed', seed === undefined || seed === null ? 'SEED' : seed];
+  if (run === 'report' || run === 'versus') parts.push('--games', games === undefined || games === null ? 'GAMES' : games);
+  if (run === 'versus') parts.push('--a', `'${JSON.stringify(a)}'`, '--b', `'${JSON.stringify(b)}'`);
+  parts.push('--only', gameNo);
+  return parts.join(' ');
+}
 
 // An error that refuses a run before any game is played; main prints its message alone
 function refusal(message) {
@@ -419,10 +526,10 @@ function leftOut(records) {
 }
 
 // sanityStamp(records, { codeVersion, date }) -> the stamp: per match, the FULL brain seat's win rate (fractions)
-// against its pass mark; self passes when |winRate - 0.5| <= margin
+// against its pass mark (for 'self', seat 0's win rate); self passes when |winRate - 0.5| <= margin
 function sanityStamp(records, { codeVersion: version, date }) {
   const results = SANITY_MATCHES.map(match => {
-    const rate = seatRate(records.filter(r => r.match === match), r => sanitySeat(r.pairNo));
+    const rate = seatRate(records.filter(r => r.match === match), measuredSanitySeat);
     const passMark = PASS_MARKS[match];
     const passed = rate.units > 0 && (match === 'self'
       ? Math.abs(rate.winRate - 0.5) <= rate.margin
@@ -452,8 +559,9 @@ function dialLadder(records, { codeVersion: version, date }) {
   return { codeVersion: version, date, levels };
 }
 
-const pct = x => `${(x * 100).toFixed(1)}%`;
-const pts = x => `±${(x * 100).toFixed(1)}`;
+// Two decimals, so a win rate just under a pass mark (0.8996 against 0.90) never prints as the mark itself
+const pct = x => `${(x * 100).toFixed(2)}%`;
+const pts = x => `±${(x * 100).toFixed(2)}`;
 const minutes = ms => `${(ms / 60000).toFixed(1)} min`;
 
 // playJobs(jobs, dir, done, opts) -> Promise<{ interrupted, missing }>. Plays the jobs not in `done`, appending
@@ -461,7 +569,9 @@ const minutes = ms => `${(ms / 60000).toFixed(1)} min`;
 // adding it to `done`. A record for a game already in `done` or not in `jobs` is never written. A job whose
 // record never came back (a worker that left while holding it) is handed out again, up to REPLAY_PASSES times;
 // whatever is still missing is returned. Ctrl+C (SIGINT) stops the pool: games in progress are dropped (played
-// on resume); a second Ctrl+C exits at once. opts: { workers, runner (default runJobs), signals (default true) }.
+// on resume); a second Ctrl+C exits at once. opts: { workers, runner (default runJobs), signals (default true),
+// gameTimeoutMs (passed to the runner), replay (gameNo -> the command that replays it, for the error lines) }.
+// A game that timed out or whose worker died comes back as an error record, so it is saved and never replayed.
 async function playJobs(jobs, dir, done, opts = {}) {
   const runner = opts.runner || runJobs;
   const file = path.join(dir, 'results.jsonl');
@@ -487,7 +597,7 @@ async function playJobs(jobs, dir, done, opts = {}) {
       const left = jobs.filter(j => !done.has(j.gameNo));
       if (left.length === 0) break;
       if (pass > 0) console.log(`${left.length} game(s) came back without a record; playing them again (pass ${pass}).`);
-      await runner(left, { workers: opts.workers, control }, (record) => {
+      await runner(left, { workers: opts.workers, control, gameTimeoutMs: opts.gameTimeoutMs }, (record) => {
         if (!record || !wanted.has(record.gameNo) || done.has(record.gameNo)) return;
         fs.appendFileSync(file, JSON.stringify(record) + '\n');
         done.set(record.gameNo, record);
@@ -495,6 +605,7 @@ async function playJobs(jobs, dir, done, opts = {}) {
         saved++;
         if (record.status === 'error') {
           console.log(`  game ${record.gameNo} (seed ${record.seed}) error: ${record.error && record.error.message}`);
+          if (opts.replay) console.log(`    replay: ${opts.replay(record.gameNo)}`);
         }
         if (played % PROGRESS_EVERY === 0 || saved === jobs.length) {
           const elapsed = Date.now() - start;
@@ -553,7 +664,10 @@ async function runLong(args, env = {}) {
   let outcome = { interrupted: false, missing: [] };
   let failure = null;
   try {
-    outcome = await playJobs(jobs, dir, prep.done, { workers: args.workers, runner: env.runner, signals: env.signals });
+    outcome = await playJobs(jobs, dir, prep.done, {
+      workers: args.workers, runner: env.runner, signals: env.signals, gameTimeoutMs: timeoutMs(args),
+      replay: gameNo => replayCommand(run, { seed: args.seed, games: jobs.length }, gameNo)
+    });
   } catch (err) {
     failure = err;
   }
@@ -570,10 +684,10 @@ async function runLong(args, env = {}) {
       console.log('No games saved yet: the report and bot/tables.json were not written.');
     } else {
       try {
-        const report = writeReport(dir, { codeVersion: prep.meta.codeVersion });
-        const scope = complete ? '' : ` (PARTIAL: ${records.length} of ${jobs.length} games; bot/tables.json is partial too)`;
+        const { report } = writeReport(dir, { codeVersion: prep.meta.codeVersion, tablesFile });
+        const scope = complete ? '' : ` (PARTIAL: ${records.length} of ${jobs.length} games; the tables are partial too)`;
         console.log(`Report${scope}: ${path.join(dir, 'report.html')} (${report.meta.finished} of ` +
-          `${report.meta.games} saved games finished, ${report.errors.length} errors); bot/tables.json rewritten.`);
+          `${report.meta.games} saved games finished, ${report.errors.length} errors); ${tablesFile} rewritten.`);
       } catch (err) {
         console.error(`Writing the report failed: ${err && err.stack ? err.stack : err}`);
         if (!failure) failure = err;
@@ -600,10 +714,10 @@ async function runLong(args, env = {}) {
   if (run === 'sanity') {
     const s = sanityStamp(records, stamp);
     fs.writeFileSync(path.join(outRoot, 'sanity-stamp.json'), JSON.stringify(s, null, 2) + '\n');
-    console.log('match     FULL wins       pass mark           games');
+    console.log('match     win rate          pass mark                 games   (win rate: the FULL brain; in self, seat 0)');
     for (const r of s.results) {
-      const mark = r.match === 'self' ? '50% within margin' : `>= ${pct(r.passMark)}`;
-      console.log(`${r.match.padEnd(9)} ${pct(r.winRate).padStart(6)} ${pts(r.margin).padEnd(7)} ${mark.padEnd(18)} ` +
+      const mark = r.match === 'self' ? 'seat 0 50% within margin' : `>= ${pct(r.passMark)}`;
+      console.log(`${r.match.padEnd(9)} ${pct(r.winRate).padStart(7)} ${pts(r.margin).padEnd(9)} ${mark.padEnd(25)} ` +
         `${String(r.games).padStart(5)}  ${r.passed ? 'passed' : 'FAILED'}  (${leftOut(records.filter(x => x.match === r.match))})`);
     }
     console.log(`Sanity ${s.passed ? 'PASSED' : 'FAILED'} on ${s.codeVersion}; wrote ${path.join(outRoot, 'sanity-stamp.json')}`);
@@ -618,7 +732,7 @@ async function runLong(args, env = {}) {
     fs.writeFileSync(path.join(outRoot, 'dial.json'), JSON.stringify(l, null, 2) + '\n');
     console.log('level  dial                         v FULL          games');
     for (const r of l.levels) {
-      console.log(`${String(r.level).padStart(5)}  ${JSON.stringify(r.dial).padEnd(28)} ${pct(r.winRate).padStart(6)} ${pts(r.margin).padEnd(7)} ` +
+      console.log(`${String(r.level).padStart(5)}  ${JSON.stringify(r.dial).padEnd(28)} ${pct(r.winRate).padStart(7)} ${pts(r.margin).padEnd(7)} ` +
         `${String(r.games).padStart(6)}  (${leftOut(records.filter(x => x.match === `level-${r.level}`))})`);
     }
     console.log(`Wrote ${path.join(outRoot, 'dial.json')}`);
@@ -783,7 +897,7 @@ async function runVersus(args) {
   const pairs = new Map();
   const tally = { games: 0, done: 0, unfinished: 0, error: 0, tryErrors: 0, ms: 0, decisions: 0 };
   const start = Date.now();
-  await runJobs(jobs, { workers: args.workers }, (record) => {
+  await runJobs(jobs, { workers: args.workers, gameTimeoutMs: timeoutMs(args) }, (record) => {
     tally.games++;
     tally[record.status]++;
     tally.tryErrors += record.brain.tryErrors;
@@ -796,13 +910,14 @@ async function runVersus(args) {
       pairs.get(record.pairNo).push(score);
     } else if (record.status === 'error') {
       console.log(`  game ${record.gameNo} (seed ${record.seed}) error: ${record.error.message}`);
+      console.log(`    replay: ${replayCommand('versus', { seed: args.seed, games: jobs.length, a: args.a, b: args.b }, record.gameNo)}`);
     }
     if (tally.games % 50 === 0) console.log(`  ${tally.games}/${jobs.length} games, ${((Date.now() - start) / 60000).toFixed(1)} min`);
   });
   const units = [...pairs.values()].map(scores => scores.reduce((sum, x) => sum + x, 0) / scores.length);
   const winRate = units.length > 0 ? units.reduce((sum, u) => sum + u, 0) / units.length : 0;
   const m = margin(units);
-  console.log(`--a win rate ${(winRate * 100).toFixed(1)}% ±${(m * 100).toFixed(1)} (${units.length} pairs; ${tally.done} done, ` +
+  console.log(`--a win rate ${pct(winRate)} ${pts(m)} (${units.length} pairs; ${tally.done} done, ` +
     `${tally.unfinished} unfinished, ${tally.error} errors, ${tally.tryErrors} try errors; ` +
     `${(tally.ms / Math.max(1, tally.decisions)).toFixed(1)} ms per decision; ${((Date.now() - start) / 60000).toFixed(1)} min)`);
   console.log(`--a not worse than --b (win rate >= 50% - margin): ${winRate >= 0.5 - m ? 'yes' : 'NO'}`);
@@ -847,14 +962,14 @@ async function runSpeed(args) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.run) {
-    console.log('usage: node bot/arena.js <run> [--games N] [--seed S] [--workers W] [--fresh] [--only GAMENO] [--a <dial json>] [--b <dial json>]');
+    console.log('usage: node bot/arena.js <run> [--games N] [--seed S] [--workers W] [--fresh] [--only GAMENO] [--a <dial json>] [--b <dial json>] [--game-timeout-min M]');
     process.exitCode = 1;
     return;
   }
   if (args.only !== null) {
     const job = jobsFor(args.run, args).find(j => j.gameNo === args.only);
     if (!job) throw new Error(`Run '${args.run}' has no game ${args.only}`);
-    await runJobs([job], { workers: 1 }, record => console.log(JSON.stringify(record, null, 2)));
+    await runJobs([job], { workers: 1, gameTimeoutMs: timeoutMs(args) }, record => console.log(JSON.stringify(record, null, 2)));
     return;
   }
   if (args.run === 'speed') return runSpeed(args);
@@ -872,5 +987,5 @@ if (require.main === module) {
 
 module.exports = {
   parseArgs, codeVersion, draftCodeVersion, tablesHash, jobsFor, runJobs, loadResults, prepareRun, checkGates, seatRate, sanityStamp,
-  draftcheckResult, dialLadder, playJobs, runLong
+  draftcheckResult, dialLadder, playJobs, runLong, dealSeedOf, replayCommand
 };

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { CAVEAT, margin, readResults, summarize, tablesFrom, renderHtml } = require('../bot/report');
+const { CAVEAT, margin, readResults, summarize, tablesFrom, renderHtml, writeReport, replayHint } = require('../bot/report');
 
 const RED = ['Mech', 'Cleric', 'Druid'];
 const BLUE = ['Bomber', 'Medic', 'Ninja'];
@@ -257,6 +257,68 @@ test('readResults skips a half-written last line', () => {
     const records = readResults(file);
     assert.deepEqual(records.map(r => r.gameNo), [0, 1]);
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('each hero counts its unfinished and error games (either team); the table shows them, a dash for none', () => {
+  const other = ['Hacker', 'Knight', 'Pixie'];
+  const report = summarize([
+    rec(0, 0), rec(1, 1),
+    rec(2, null, { status: 'unfinished', turns: 200 }),
+    rec(3, null, { status: 'unfinished', turns: 200, teams: [BLUE, other] }),
+    rec(4, null, { status: 'error', error: { message: 'boom' } }),
+    rec(5, null, { status: 'error', teams: [[], []], error: { message: 'before the teams' } })
+  ], {});
+  assert.equal(hero(report, 'Mech').unfinished, 1);
+  assert.equal(hero(report, 'Mech').errors, 1);
+  assert.equal(hero(report, 'Bomber').unfinished, 2);
+  assert.equal(hero(report, 'Bomber').errors, 1);
+  assert.equal(hero(report, 'Hacker'), undefined); // no finished game, so no row (and no win rate)
+  const quiet = summarize([rec(0, 0), rec(1, 1)], {});
+  assert.equal(hero(quiet, 'Mech').unfinished, 0);
+  assert.equal(hero(quiet, 'Mech').errors, 0);
+
+  const html = renderHtml(report);
+  assert.match(html, /<th class="num">Unfinished<\/th><th class="num">Errors<\/th>/);
+  assert.match(html, /<td>Bomber<\/td>.*<td class="num">2<\/td><td class="num">1<\/td><\/tr>/);
+  assert.match(renderHtml(quiet), /<td>Mech<\/td>.*<td class="num">—<\/td><td class="num">—<\/td><\/tr>/);
+  assert.match(html, /left out of the win rate/);
+});
+
+test('the replay hint names the run, its base seed, --games for a report run, and --only', () => {
+  assert.equal(replayHint({ run: 'report', seed: 7, runGames: 4000 }), 'node bot/arena.js report --seed 7 --games 4000 --only GAME');
+  assert.equal(replayHint({ run: 'sanity', seed: 1, runGames: 1600 }), 'node bot/arena.js sanity --seed 1 --only GAME');
+  assert.equal(replayHint({ run: 'report', seed: 3, runGames: null }), 'node bot/arena.js report --seed 3 --games GAMES --only GAME');
+  // From the run's meta.json: the base seed and the run's own game count (not the games saved so far)
+  const report = summarize([rec(0, 0), rec(1, null, { status: 'error', error: { message: 'boom' } })],
+    { runMeta: { run: 'report', seed: 1000, games: 4000 } });
+  assert.equal(report.meta.seed, 1000);
+  assert.equal(report.meta.runGames, 4000);
+  assert.equal(report.meta.games, 2);
+  assert.ok(renderHtml(report).includes('node bot/arena.js report --seed 1000 --games 4000 --only GAME'));
+});
+
+test('writeReport outside bot/out/report leaves bot/tables.json alone; an explicit tables file is written', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-report-'));
+  const realTables = path.join(__dirname, '..', 'bot', 'tables.json');
+  const before = fs.readFileSync(realTables, 'utf8');
+  try {
+    fs.writeFileSync(path.join(dir, 'results.jsonl'), [rec(0, 0), rec(1, 1)].map(r => JSON.stringify(r) + '\n').join(''));
+    fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ run: 'report', seed: 1000, games: 2 }));
+    const auto = writeReport(dir, { codeVersion: 'abc1234' });
+    assert.equal(auto.tablesFile, null);
+    assert.equal(fs.readFileSync(realTables, 'utf8'), before);
+    assert.ok(fs.existsSync(path.join(dir, 'report.json')));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8')).meta.runGames, 2);
+
+    const mine = path.join(dir, 'my-tables.json');
+    const explicit = writeReport(dir, { codeVersion: 'abc1234', tablesFile: mine });
+    assert.equal(explicit.tablesFile, mine);
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(mine, 'utf8'))), ['codeVersion', 'date', 'games', 'heroes', 'pairs']);
+    assert.equal(fs.readFileSync(realTables, 'utf8'), before);
+  } finally {
+    if (fs.readFileSync(realTables, 'utf8') !== before) fs.writeFileSync(realTables, before);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
