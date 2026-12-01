@@ -1,7 +1,7 @@
 # Bot arena and look-ahead bot: design (project 1 of 4)
 
 Date: 2026-11-30. Branch `bot-arena` (worktree `.worktrees/bot-arena`, from main a64a78d).
-Status: design only, waiting for David's OK. Nothing in this project is deployed.
+Status: approved by David 2026-11-30. Nothing in this project is deployed.
 
 Labels: **decided** = David already chose it. **My call** = the designer's choice; David can overrule.
 
@@ -157,8 +157,11 @@ Per the site (`frontend/src/draft/draftRules.ts` `visibleBans`, `components/Draf
   Hack control are all sent to both players (`getFullGameState`, line 6613).
 - **Survival:** you pick your team before you know your opponent.
 
-Finding for David (not fixed here): the server sends the full game state to both players during the draft,
-including the opponent's ban before you have banned. The site hides it, but a modified client could read it.
+Finding (not fixed in this project): on main a64a78d the server sends the full game state to both players during
+the draft, including the opponent's ban before you have banned. **David's ruling 2026-11-30:** neither player may
+see a ban or a pick until both have submitted theirs. That is being built separately on branch `draft-hidden`.
+The bot already follows the stricter rule (it never looks at the opponent's same-round choice), so nothing here
+changes; `board.js` should hide the same fields the server will.
 
 ## The design
 
@@ -526,8 +529,8 @@ above; tests run in full only before going live.
 
 ## Open questions for David
 
-None blocking. One for later: should a queue bot (project 2) also play Survival? It would need its own run and
-team pick; Draft and Random need neither.
+None. David's ruling 2026-11-30: train the bot first; Survival team building is looked at after the first
+balance report, using its data. So no Survival team pick is built in this project.
 
 ## Testing
 
