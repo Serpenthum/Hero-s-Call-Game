@@ -572,11 +572,14 @@ describe('Quick dice', () => {
     expect(gate.busy()).toBe(false);
   });
 
-  it('the tutorial: a quick() that says no (App passes false there) leaves the dice normal', async () => {
-    makeGate({ quick: () => false });
+  it('quick() gets the state whose dice play: a tutorial reply stays normal', async () => {
+    const quick = vi.fn((s: GatedState | null | undefined) => s?.mode !== 'tutorial');
+    makeGate({ quick });
     const finish = deferPlays();
     const event = vi.fn();
-    gate.run(state([entry(1), entry(2)]), { event, state: () => {} });
+    const tutorial = state([entry(1), entry(2)], 'g1', { mode: 'tutorial' });
+    gate.run(tutorial, { event, state: () => {} });
+    expect(quick).toHaveBeenLastCalledWith(tutorial);
     await settle();
     gate.quickChanged();
     finish[0]();

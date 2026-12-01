@@ -132,11 +132,32 @@ export function speedFactor(speed: AnimSpeed): number { return speed === 'fast' 
 // as if the player had pressed during it. Off by default; the tutorial ignores it (App and BattlePhase see to that).
 const QUICK_DICE_KEY = 'heroscall.quickDice';
 const quickDiceListeners = new Set<(on: boolean) => void>();
-export function getQuickDice(): boolean { return localStorage.getItem(QUICK_DICE_KEY) === 'on'; }
-export function setQuickDice(on: boolean) {
-  localStorage.setItem(QUICK_DICE_KEY, on ? 'on' : 'off');
+// Set when storage could not be written: the switch still works for this session
+let quickDiceMemory: boolean | null = null;
+export function getQuickDice(): boolean {
+  if (quickDiceMemory !== null) return quickDiceMemory;
+  try { return localStorage.getItem(QUICK_DICE_KEY) === 'on'; } catch { return false; }
+}
+const notifyQuickDice = (on: boolean) => {
   quickDiceListeners.forEach(listener => {
     try { listener(on); } catch (err) { console.error('quick dice listener failed', err); }
+  });
+};
+export function setQuickDice(on: boolean) {
+  try {
+    localStorage.setItem(QUICK_DICE_KEY, on ? 'on' : 'off');
+    quickDiceMemory = null;
+  } catch {
+    quickDiceMemory = on;
+  }
+  notifyQuickDice(on);
+}
+// Another tab changed it: this tab's switch and dice follow (registered once, when this module loads)
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', event => {
+    if (event.key !== QUICK_DICE_KEY && event.key !== null) return; // null: that tab cleared all storage
+    quickDiceMemory = null;
+    notifyQuickDice(getQuickDice());
   });
 }
 // Called with the new value after every setQuickDice; returns the unsubscribe

@@ -32,6 +32,7 @@ export interface GatedState {
   players?: DicePlayer[];
   phase?: string;
   winner?: string | null;
+  mode?: string; // 'tutorial', 'draft', ...: read by App's quick()
 }
 
 export interface GateStep<S> {
@@ -90,7 +91,9 @@ export function createDiceGate(opts: {
   keepUp?: () => boolean; // may an action reply rush the dice before it (false in the tutorial)
   hurry?: (on: boolean) => void; // makes the dice playing now and later fast, or normal again
   landed?: (maxMs: number) => Promise<void>; // every flying number has landed, or maxMs passed
-  quick?: () => boolean; // Quick dice: every drain is rushed from its first dice (false in the tutorial)
+  // Quick dice: every drain is rushed from its first dice. Called with the game state whose dice are about to play
+  // (or playing), so App can say no for a tutorial reply before that game is drawn.
+  quick?: (gameState: GatedState | null | undefined) => boolean;
 }): DiceGate {
   const play = opts.play ?? playDice;
   const lock = opts.lock ?? lockBoard;
@@ -159,7 +162,7 @@ export function createDiceGate(opts: {
       if (item.groups.length > 0) {
         lock(true);
         rolling = true;
-        if (quick()) rush(); // before the dice start, so they are rushed from their first frame
+        if (quick(item.gameState)) rush(); // before the dice start, so they are rushed from their first frame
         await waitForDice(item.groups);
         release = null;
         if (mine !== generation) return; // flushed or cleared meanwhile: that already handled the queue
@@ -256,7 +259,7 @@ export function createDiceGate(opts: {
     busy: () => draining || queue.length > 0,
     rush,
     quickChanged() {
-      if (rolling && quick()) rush();
+      if (rolling && quick(queue[0]?.gameState)) rush(); // queue[0]: the item whose dice play now
     },
     idle: () => (draining || queue.length > 0 ? new Promise<void>(resolve => { idleWaiters.push(resolve); }) : Promise.resolve()),
     onIdle(listener) {

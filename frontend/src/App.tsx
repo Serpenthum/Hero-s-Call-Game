@@ -285,7 +285,7 @@ function App() {
     currentGameId: () => gameStateRef.current?.id,
     keepUp: () => gameStateRef.current?.mode !== 'tutorial',
     // Quick dice (the battle screen's switch, this device only); the tutorial stays slow so every animation is seen
-    quick: () => getQuickDice() && gameStateRef.current?.mode !== 'tutorial',
+    quick: rolled => getQuickDice() && (rolled?.mode ?? gameStateRef.current?.mode) !== 'tutorial',
   }));
   useEffect(() => onQuickDiceChange(() => diceGate.quickChanged()), [diceGate]);
   // A press on Attack, an ability or End turn while dice play is kept and carried out after them (battle/dice/press.ts)

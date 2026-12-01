@@ -2,7 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../config', () => ({ default: { IMAGE_BASE_URL: 'http://img.test', API_BASE_URL: '', SOCKET_URL: '' } }));
-vi.mock('../battleAnimations', () => ({ getAnimSpeed: () => 'off', startClockSound: () => () => {} }));
+vi.mock('../battleAnimations', () => ({
+  getAnimSpeed: () => 'off',
+  startClockSound: () => () => {},
+  getQuickDice: () => false,
+  setQuickDice: () => {},
+  onQuickDiceChange: () => () => {},
+}));
 vi.mock('./BattleFX', () => ({ default: () => null }));
 vi.mock('../socketService', () => ({
   socketService: { selectTarget: vi.fn(), basicAttack: vi.fn(), useAbility: vi.fn(), activateSpecial: vi.fn(), endTurn: vi.fn() },
