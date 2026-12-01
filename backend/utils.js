@@ -7,12 +7,27 @@ const debugLog = DEBUG ? console.log.bind(console) : () => {};
 // Tutorial scripting: while rig.value is set, every d20 roll returns it. rig.rolls counts all d20 rolls.
 const rig = { value: null, rolls: 0 };
 
+// Battle randomness: a seeded source while one is set (the bot arena), else Math.random, looked up at the
+// moment of the call so tests that swap Math.random keep working. The live server never sets a source.
+let randomSource = null;
+
+function random() {
+  return randomSource ? randomSource() : Math.random();
+}
+
+// Sets the source (a function returning [0,1)) or clears it with null; returns the previous one for restoring
+function setRandomSource(fn) {
+  const previous = randomSource;
+  randomSource = fn || null;
+  return previous;
+}
+
 function rollDice(sides) {
   if (sides === 20) {
     rig.rolls++;
     if (rig.value !== null) return rig.value;
   }
-  return Math.floor(Math.random() * sides) + 1;
+  return Math.floor(random() * sides) + 1;
 }
 
 function rollMultipleDice(count, sides) {
@@ -211,7 +226,7 @@ function calculateDamage(damageStr, isCritical = false, advantage = false, caste
 function shuffleArray(array) {
   const shuffled = [...array];
   for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   return shuffled;
@@ -512,6 +527,8 @@ function calculateEffectiveDefense(hero) {
 module.exports = {
   rig,
   rollNote,
+  random,
+  setRandomSource,
   rollDice,
   rollMultipleDice,
   parseDiceString,

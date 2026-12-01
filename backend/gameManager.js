@@ -23,7 +23,8 @@ const {
   isSpecialOn,
   processEndOfTurn,
   calculateEffectiveDefense,
-  rollNote
+  rollNote,
+  random
 } = require('./utils');
 const battleLog = require('./battleLog');
 // "Cavalier's Ride Down (target debuffed)" -> "Ride Down"
@@ -71,6 +72,7 @@ class GameManager {
     this.survivalStates = new Map(); // playerId -> survivalState (wins, losses, usedHeroes, isActive, paid)
     this.survivalLocks = new Map(); // account -> tail of its Survival tasks (see _survivalExclusive)
     this.random = Math.random; // special pack rolls
+    this.recordBattleLog = true; // false (bot arena only): battle actions skip the battle log snapshot and write
     this.gauntletRuns = new Map(); // playerId -> gauntletRun state
     this.gauntletQueues = new Map(); // bracket -> array of players waiting
     this.draftQueue = []; // Array of players waiting for draft/random mode
@@ -4467,7 +4469,7 @@ class GameManager {
         }
         
         // Pick random ally with poison
-        const randomIndex = Math.floor(Math.random() * alliesWithPoison.length);
+        const randomIndex = Math.floor(random() * alliesWithPoison.length);
         const allyToCleanse = alliesWithPoison[randomIndex];
         
         debugLog(` Random ally with poison selected for cleansing: ${allyToCleanse.name} (${allyToCleanse.statusEffects.poison} poison stacks)`);
@@ -5749,7 +5751,7 @@ class GameManager {
         if (aliveEnemies.length > 0) {
           // Each turret deals 1D4 damage to a random enemy
           for (let i = 0; i < turretCount; i++) {
-            const randomEnemy = aliveEnemies[Math.floor(Math.random() * aliveEnemies.length)];
+            const randomEnemy = aliveEnemies[Math.floor(random() * aliveEnemies.length)];
             const { rollDiceString } = require('./utils');
             const damageRoll = rollDiceString('1D4');
             const damageAmount = damageRoll.total;
@@ -10201,6 +10203,8 @@ class GameManager {
 // Every action that changes a battle writes its entries to the game's log, whoever called it (a player,
 // a bot, the tutorial, a turn timer). The state is copied before the action and compared after it.
 // returnControl (Hacker's Return control button) only writes the control-return line: kind 'control'.
+// gm.recordBattleLog === false (bot arena only) skips the snapshot and the log write but keeps everything that
+// affects the game: both getCurrentTurnInfo calls, logRunning, and handing back and clearing deathTriggerEffects.
 const LOGGED = { basicAttack: 'attack', useAbility: 'ability', useTimekeeperSelectedAbility: 'ability', activateSpecial: 'special', endTurn: 'turn', returnControl: 'control' };
 
 // A System Failure item names the heroes as objects while the action is logged; what is sent on is their place
@@ -10216,9 +10220,16 @@ Object.keys(LOGGED).forEach(method => {
     let before = null;
     let meta = null;
     let outer = false;
+    const logging = this.recordBattleLog !== false;
+    let unlogged = false; // a battle action run with the log switched off
     try {
       const turn = game && game.phase === 'battle' ? this.getCurrentTurnInfo(game) : null;
-      if (turn) {
+      if (turn && !logging) {
+        unlogged = true;
+        outer = !game.logRunning;
+        if (outer) game.logRunning = true;
+        if (outer) game.deathTriggerEffects = [];
+      } else if (turn) {
         before = battleLog.snapshot(game);
         const kind = LOGGED[method];
         // While Hacker controls an enemy hero, that hero acts, from its own side and slot (getActingHero)
@@ -10278,6 +10289,14 @@ Object.keys(LOGGED).forEach(method => {
         if (result.gameState) result.gameState.log = battleLog.tail(game);
       } catch (err) {
         console.error('battle log failed:', err.message);
+      }
+    }
+    // Log off: the same turn check the log write makes after a successful action (it can end the game)
+    if (unlogged && result && result.success && !(result.results || []).some(r => r.type === 'ability_selection_required')) {
+      try {
+        if (game.phase === 'battle') this.getCurrentTurnInfo(game);
+      } catch (err) {
+        console.error('turn check failed:', err.message);
       }
     }
     if (game && outer && result && Array.isArray(result.deathTriggerEffects)) {
