@@ -86,18 +86,76 @@ describe('battle log rows', () => {
     assert.deepEqual(row.sides, [4]);
   });
 
-  test('Peace Treaty: every healed hero shows the one roll', () => {
+  // The dice alternate between the lowest and the highest face, so heroes that roll separately show different dice
+  const differ = rows => new Set(rows.map(row => row.dice.join('+'))).size > 1;
+
+  test('Peace Treaty: every healed hero shows its own roll', () => {
     const game = startBattle(gm, ['Diplomat', 'Fighter', 'Swordsman'], FOES);
-    game.players.forEach(p => p.team.forEach(h => { h.currentHP = 5; }));
+    game.players.forEach(p => p.team.forEach(h => { h.currentHP = 3; }));
+    setRandom([0, 0, 0.99, 0.99]);
     gm.selectTarget('p0', 'Swordsman');
     gm.activateSpecial('p0');
     const rows = game.log[0].rows;
     assert.equal(rows.length, 6);
     rows.forEach(row => {
-      assert.ok(row.dice && row.dice.length > 0);
-      assert.equal(row.sides.length, row.dice.length);
-      assert.ok(matchesSizes(row));
+      assert.deepEqual(row.sides, [6, 6]);
+      assert.equal(row.dice.length, 2);
     });
+    assert.ok(differ(rows), 'one roll per hero, not one for all');
+  });
+
+  test('Aura of Death: every hero it hurts shows its own roll', () => {
+    const game = startBattle(gm, ['Fighter', 'Plague Spreader', 'Swordsman'], FOES);
+    gm.endTurn('p0');
+    setRandom([0, 0.99]);
+    gm.endTurn('p1');
+    const entry = game.log.find(e => e.action === 'Aura of Death');
+    assert.ok(entry, 'the aura is in the log');
+    assert.equal(entry.rows.length, 5);
+    entry.rows.forEach(row => assert.deepEqual(row.sides, [4]));
+    assert.ok(differ(entry.rows), 'one roll per hero, not one for all');
+    entry.rows.forEach(row => assert.equal(row.amount, -row.dice[0]));
+  });
+
+  test('Endless Burn: the Pyromancer and each enemy show their own roll', () => {
+    const game = startBattle(gm, ['Pyromancer', 'Fighter', 'Swordsman'], FOES);
+    setRandom([0, 0.99]);
+    gm.endTurn('p0');
+    const entry = game.log.find(e => e.action === 'Endless Burn');
+    assert.ok(entry, 'the burn is in the log');
+    assert.equal(entry.rows.length, 4);
+    entry.rows.forEach(row => assert.deepEqual(row.sides, [4]));
+    assert.ok(differ(entry.rows), 'one roll per hero, not one for all');
+    entry.rows.forEach(row => assert.equal(row.amount, -row.dice[0]));
+  });
+
+  test('Incinerate: the spread to the neighbours shows its damage dice', () => {
+    const game = startBattle(gm, ['Pyromancer', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 1, 'Swordsman').currentHP = 1;
+    ability('p0', 'Swordsman');
+    const entry = game.log.find(e => e.action === 'Incinerate');
+    const spread = entry.rows.filter(row => row.target.name !== 'Swordsman' && row.target.side === 1);
+    assert.equal(spread.length, 2);
+    spread.forEach(row => {
+      assert.deepEqual(row.sides, [6]);
+      assert.deepEqual(row.dice, [4]);
+    });
+  });
+
+  test('bonus dice show beside the base dice (Far Shot at full HP, Piercing Strike on high Defense)', () => {
+    let game = startBattle(gm, ['Arcane Archer', 'Fighter', 'Swordsman'], FOES);
+    ability('p0', 'Swordsman');
+    let row = game.log.find(e => e.action === 'Far Shot').rows[0];
+    assert.deepEqual(row.sides, [4, 8]);
+    assert.deepEqual(row.dice, [3, 5]);
+
+    game = startBattle(gm, ['Piercer', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 1, 'Swordsman').Defense = 12;
+    hero(game, 1, 'Swordsman').modifiedDefense = 12;
+    setD20(20);
+    ability('p0', 'Swordsman');
+    row = game.log.find(e => e.action === 'Piercing Strike').rows[0];
+    assert.deepEqual(row.sides, [4, 6]);
   });
 
   test("Elemental Strike shows one D4 per Totem", () => {

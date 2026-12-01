@@ -302,7 +302,13 @@ function build(game, kind, before, result, meta) {
   // ---- the action itself ----
   let main = null;
   const pieces = []; // named things the engine says also happened: { caster, special, target, damage, healing, raw }
-  let sharedHeal = null; // one heal roll every healed hero got (Peace Treaty)
+  let treatyRolls = null; // Peace Treaty: the heal roll of each hero, by place
+  // The dice one hero rolled in an effect that hits many, each with its own roll (Aura of Death, Endless Burn,
+  // Peace Treaty). The engine lists them by place: areaRolls [{ side, slot, rolls, sides }]
+  const areaDice = (list, k) => {
+    const own = (list || []).find(r => r && key(r.side, r.slot) === k);
+    return own ? diceOf(own.rolls, own.sides) : null;
+  };
   const healDice = {}; // hero name -> { rolls, sides }: the dice an ability healed it with
   const drains = []; // { casterKey, row }: lifesteal hits; their caster heals for that damage
   const recoils = []; // { casterKey, dice, sides }: what an ability's recoil rolled against its own caster
@@ -425,8 +431,8 @@ function build(game, kind, before, result, meta) {
         if (k) main.rows.push(rowFromPiece({ ...r, hit: r.type === 'damage' && r.hit !== false }, k, null, null, actorKey ? B[actorKey] : null));
       }
     });
-    const treaty = (result.results || []).find(r => r.type === 'special_comprehensive' && r.healingRoll);
-    if (treaty) sharedHeal = diceOf(treaty.healingRoll, treaty.healingSides);
+    const treaty = (result.results || []).find(r => r.type === 'special_comprehensive' && Array.isArray(r.areaRolls));
+    if (treaty) treatyRolls = treaty.areaRolls;
     addPieces(result.deathTriggerEffects, null);
   } else if (kind === 'turn') {
     addPieces(result.endTurnEffects, 'end');
@@ -523,6 +529,9 @@ function build(game, kind, before, result, meta) {
       ledger.open().filter(k => !actorsOwn(k)).forEach(k => {
         const taken = ledger.takeAll(k);
         const row = makeRow(k, { outcome: taken > 0 ? 'heal' : 'hit', amount: taken });
+        // Its own roll (Aura of Death, Endless Burn)
+        const rolled = areaDice(p.areaRolls, k);
+        if (rolled) { row.dice = rolled.dice; row.sides = rolled.sides; }
         attachChips(row, k);
         reaction.rows.push(row);
       });
@@ -657,11 +666,11 @@ function build(game, kind, before, result, meta) {
         main.rows.forEach(row => { if (row.outcome === 'miss' && row.roll && row.roll.vs !== null && row.roll.total >= row.roll.vs) row.outcome = 'deflected'; });
       }
     });
-    // A heal the ability rolled on this hero (Divine Smite's ally, a self heal), or Peace Treaty's one roll
+    // A heal the ability rolled on this hero (Divine Smite's ally, a self heal), or its own Peace Treaty roll
     const healRolledOn = (k, taken) => {
       if (taken <= 0) return null;
       const own = healDice[A[k].name];
-      if (!own) return sharedHeal;
+      if (!own) return areaDice(treatyRolls, k);
       delete healDice[A[k].name];
       return { dice: own.rolls, sides: own.sides };
     };

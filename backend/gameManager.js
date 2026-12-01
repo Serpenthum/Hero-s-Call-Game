@@ -2764,7 +2764,7 @@ class GameManager {
     
     if (hit && !monkDeflected) {
       damageRollResult = calculateDamage(currentHero.BasicAttack, attackRoll.isCritical, false, currentHero, true);
-      const rolledDamage = damageRollResult.total + this.rollArcaneArrowsBonus(currentHero, target, attackRoll.isCritical);
+      const rolledDamage = damageRollResult.total + this.rollArcaneArrowsBonus(currentHero, target, attackRoll.isCritical, damageRollResult);
       
       // Negation, HP loss, Health Link, Paladin taunt, Vanish, Poison Aura and death all happen in dealDamage
       const dealt = this.dealDamage(game, target, rolledDamage, currentHero, { source: 'Basic Attack', isAttack: true });
@@ -3698,6 +3698,9 @@ class GameManager {
                  (['target_ac_gt_8', 'target_defense_gt_8'].includes(effect.condition) && calculateEffectiveDefense(target) > 8))) {
               const bonusDamageRoll = calculateDamage(effect.conditional_damage, attackRoll?.isCritical || false, false, caster);
               damage += bonusDamageRoll.total;
+              // Every die that was rolled is shown on the board
+              damageRoll.rolls.push(...bonusDamageRoll.rolls);
+              damageRoll.sides.push(...bonusDamageRoll.sides);
               const conditionText = effect.condition === 'target_ac_gt_8' ? 'AC > 8' : 'AC >= 9';
               debugLog(` Conditional damage bonus: +${bonusDamageRoll.total} (${conditionText})${attackRoll?.isCritical ? ' [CRIT]' : ''}`);
             }
@@ -3706,6 +3709,8 @@ class GameManager {
             if (attackRoll?.isCritical && ability.crit_bonus) {
               const critBonusDamageRoll = calculateDamage(ability.crit_bonus.value, true, false, caster);
               damage += critBonusDamageRoll.total;
+              damageRoll.rolls.push(...critBonusDamageRoll.rolls);
+              damageRoll.sides.push(...critBonusDamageRoll.sides);
               debugLog(` Crit bonus damage: +${critBonusDamageRoll.total} [CRIT]`);
             }
             
@@ -3715,12 +3720,14 @@ class GameManager {
                   caster.currentHP >= caster.HP) {
                 const fullHpBonus = calculateDamage(bonusEffect.value, attackRoll?.isCritical || false, false, caster);
                 damage += fullHpBonus.total;
+                damageRoll.rolls.push(...fullHpBonus.rolls);
+                damageRoll.sides.push(...fullHpBonus.sides);
                 debugLog(` Full HP bonus damage: +${fullHpBonus.total}${attackRoll?.isCritical ? ' [CRIT]' : ''}`);
               }
             }
             
             // Arcane Arrows: bonus damage against enemies the caster has already damaged
-            damage += this.rollArcaneArrowsBonus(caster, target, attackRoll?.isCritical || false);
+            damage += this.rollArcaneArrowsBonus(caster, target, attackRoll?.isCritical || false, damageRoll);
             
             const oldHP = target.currentHP;
             
@@ -4340,6 +4347,7 @@ class GameManager {
 
         let damage = 0;
         let died = false;
+        let splashRoll = null;
 
         if (hit) {
           const deflect = this.tryMonkDeflect(game, caster, neighbor, attackRoll.total);
@@ -4354,6 +4362,7 @@ class GameManager {
           
           // Negation, HP loss, Health Link, Paladin taunt, Vanish, Poison Aura and death all happen in dealDamage
           const dealt = this.dealDamage(game, neighbor, damageRoll.total, caster, { source: ability.name, isAttack: true });
+          splashRoll = damageRoll;
           damage = dealt.final;
           entries.push(...dealt.effects);
           
@@ -4370,6 +4379,8 @@ class GameManager {
           hit,
           isCritical: attackRoll.isCritical || false,
           damage: damage > 0 ? damage : undefined,
+          damageRoll: splashRoll ? splashRoll.rolls : undefined,
+          damageSides: splashRoll ? splashRoll.sides : undefined,
           attackRoll: attackRoll.roll,
           attackTotal: attackRoll.displayTotal || attackRoll.total,
           advantageInfo: attackRoll.advantageInfo,
@@ -4747,18 +4758,17 @@ class GameManager {
           if (effect.type === 'damage' && effect.target === 'all_others') {
             // Plague Spreader's Aura of Death
             const { rollDiceString } = require('./utils');
-            const damageRoll = rollDiceString(effect.value);
-            const damage = damageRoll.total;
-            
-            debugLog(` ${special.name}: Dealing ${damage} damage to all other heroes`);
-            
             // Collect targets and their damage results for comprehensive logging
             const damageResults = [];
-            
-            // Deal damage to all other heroes (both teams, excluding the caster)
-            game.players.forEach(otherPlayer => {
-              otherPlayer.team.forEach(target => {
+            const areaRolls = []; // { side, slot, rolls, sides }: the dice each hero took, for the battle log
+
+            // Deal damage to all other heroes (both teams, excluding the caster), each with its own roll
+            game.players.forEach((otherPlayer, side) => {
+              otherPlayer.team.forEach((target, slot) => {
                 if (target !== hero && target.currentHP > 0) {
+                  const damageRoll = rollDiceString(effect.value);
+                  const damage = damageRoll.total;
+                  areaRolls.push({ side, slot, rolls: damageRoll.rolls, sides: damageRoll.sides });
                   // Negation, HP loss, Vanish, Poison Aura and death all happen in dealDamage
                   // (aura kills credit nobody, so a Bomber does not explode)
                   // (System Failure still blames the Plague Spreader: blame, rule 17)
@@ -4789,6 +4799,7 @@ class GameManager {
                 null, // No attack roll for automatic damage
                 damageResults
               );
+              turnStartLogEntry.areaRolls = areaRolls;
               
               // Add to battle log (if we have a turn start effects system)
               if (!game.turnStartEffects) {
@@ -5434,20 +5445,21 @@ class GameManager {
         
         console.log(`🕊️ ${special.name}: Rolling healing for all heroes`);
         
-        // Roll healing once for all heroes
-        const healingRoll = rollDiceString(effect.value);
-        const healingAmount = healingRoll.total;
-        
-        console.log(`🕊️ ${special.name} heals for ${healingAmount} HP`);
-        
-        // Heal all heroes on both teams
+        const areaRolls = []; // { side, slot, rolls, sides }: the dice each hero healed by, for the battle log
+        let totalHealed = 0;
+
+        // Heal all heroes on both teams, each with its own roll
         game.players.forEach((targetPlayer, playerIndex) => {
-          targetPlayer.team.forEach(target => {
+          targetPlayer.team.forEach((target, slot) => {
             if (target.currentHP > 0) {
+              const healingRoll = rollDiceString(effect.value);
+              const healingAmount = healingRoll.total;
+              areaRolls.push({ side: playerIndex, slot, rolls: healingRoll.rolls, sides: healingRoll.sides });
               const oldHP = target.currentHP;
               const missingHP = target.HP - target.currentHP;
               const actualHealing = Math.min(healingAmount, missingHP);
               target.currentHP = Math.min(target.HP, target.currentHP + healingAmount);
+              totalHealed += actualHealing;
               
               console.log(`🕊️ ${target.name} healed for ${actualHealing} HP: ${oldHP} → ${target.currentHP}`);
               
@@ -5468,10 +5480,9 @@ class GameManager {
           caster: currentHero.name,
           specialName: special.name,
           isSpecial: true,
-          healing: healingAmount,
-          healingRoll: healingRoll.rolls,
-          healingSides: healingRoll.sides,
-          message: `${currentHero.name} used ${special.name} and healed all heroes for ${healingAmount} HP`,
+          healing: totalHealed,
+          areaRolls,
+          message: `${currentHero.name} used ${special.name} and healed all heroes`,
           hit: true,
           timestamp: Date.now()
         };
@@ -5826,7 +5837,7 @@ class GameManager {
         }
       }
 
-      // Pyromancer Endless Burn: Pyromancer and all enemies take one shared damage roll at end of its turn
+      // Pyromancer Endless Burn: Pyromancer and all enemies each take their own damage roll at end of its turn
       const endTurnHero = currentTurnInfo.hero;
       if (endTurnHero.currentHP > 0 && !endTurnHero.permanentDisables?.special && isSpecialOn(endTurnHero)) {
         const endTurnSpecials = specialsOf(endTurnHero);
@@ -5836,15 +5847,25 @@ class GameManager {
         if (burnSpecial) {
           const burnEffect = burnSpecial.effects.find(e => e.type === 'damage' && e.target === 'all_enemies');
           const { rollDiceString } = require('./utils');
-          const burnDamage = rollDiceString(burnEffect.value).total;
           const burnOpponent = currentTurnInfo.player === game.players[0] ? game.players[1] : game.players[0];
-          
+          const areaRolls = []; // { side, slot, rolls, sides }: the dice each hero took, for the battle log
+          const burnRoll = (owner, burned) => {
+            const roll = rollDiceString(burnEffect.value);
+            areaRolls.push({ side: game.players.indexOf(owner), slot: owner.team.indexOf(burned), rolls: roll.rolls, sides: roll.sides });
+            return roll.total;
+          };
+          let burnDamage = 0;
+
           for (const enemy of burnOpponent.team.filter(h => h.currentHP > 0)) {
-            endTurnEffects.push(...this.dealDamage(game, enemy, burnDamage, endTurnHero, { source: burnSpecial.name, cause: 'special_damage' }).effects);
+            const dealt = this.dealDamage(game, enemy, burnRoll(burnOpponent, enemy), endTurnHero, { source: burnSpecial.name, cause: 'special_damage' });
+            burnDamage += dealt.final;
+            endTurnEffects.push(...dealt.effects);
           }
 
           // The Pyromancer's own burn: no attacker, and a death is the Pyromancer's own doing
-          endTurnEffects.push(...this.dealDamage(game, endTurnHero, burnDamage, null, { source: burnSpecial.name, cause: 'self_burn' }).effects);
+          const ownBurn = this.dealDamage(game, endTurnHero, burnRoll(currentTurnInfo.player, endTurnHero), null, { source: burnSpecial.name, cause: 'self_burn' });
+          burnDamage += ownBurn.final;
+          endTurnEffects.push(...ownBurn.effects);
           
           endTurnEffects.push({
             type: 'special_comprehensive',
@@ -5853,7 +5874,8 @@ class GameManager {
             target: 'All enemies',
             damage: burnDamage,
             hit: true,
-            message: `${endTurnHero.name} used ${burnSpecial.name} and dealt ${burnDamage} damage to itself and all enemies`,
+            areaRolls,
+            message: `${endTurnHero.name} used ${burnSpecial.name} and burned itself and all enemies`,
             timestamp: Date.now()
           });
         }
@@ -6984,13 +7006,19 @@ class GameManager {
     return specialsOf(hero, { includeLost }).find(s => s && s.condition === 'target_previously_damaged_by_owner') || null;
   }
 
-  rollArcaneArrowsBonus(attacker, target, isCritical = false) {
+  // into: the damage roll this bonus joins; its dice are added to it so the board shows them (its total is not changed)
+  rollArcaneArrowsBonus(attacker, target, isCritical = false, into = null) {
     const special = this.getArcaneArrowsSpecial(attacker, { includeLost: true });
     const effect = special?.effects?.find(e => e.type === 'damage_modifier');
     if (!effect || !target || !this.hasArcaneMark(attacker, target)) return 0;
     
     // No caster passed so damage stacks and passive buffs are not applied a second time
-    const bonus = calculateDamage(String(effect.value).replace('+', ''), isCritical, false, null).total;
+    const bonusRoll = calculateDamage(String(effect.value).replace('+', ''), isCritical, false, null);
+    const bonus = bonusRoll.total;
+    if (into && Array.isArray(into.rolls) && Array.isArray(into.sides)) {
+      into.rolls.push(...bonusRoll.rolls);
+      into.sides.push(...bonusRoll.sides);
+    }
     debugLog(` ${attacker.name}'s ${special.name}: +${bonus} damage against previously damaged ${target.name}`);
     return bonus;
   }
@@ -8344,7 +8372,7 @@ class GameManager {
       if (attackHit && primaryTarget.currentHP > 0) {
         // Calculate damage
         const damageRoll = calculateDamage(ally.BasicAttack, attackRoll.isCritical, false, ally);
-        let damage = damageRoll.total + this.rollArcaneArrowsBonus(ally, primaryTarget, attackRoll.isCritical);
+        let damage = damageRoll.total + this.rollArcaneArrowsBonus(ally, primaryTarget, attackRoll.isCritical, damageRoll);
         
         const oldHP = primaryTarget.currentHP;
         
