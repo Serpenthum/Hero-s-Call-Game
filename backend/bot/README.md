@@ -1,0 +1,48 @@
+# Bot arena: how to run it
+
+The bot plays Hero's Call against itself on your PC to measure how strong each hero is.
+Everything is run from the `backend` folder, in PowerShell.
+
+## Before you start
+
+- **Stop the PC from sleeping** for the whole run (Settings > System > Power > Sleep: Never). A sleeping PC pauses
+  the run; a PC that restarts loses only the games in progress.
+- **If you run it from a git worktree** (a folder under `.worktrees`) that has no `node_modules` folder, tell Node
+  where the main checkout's packages are first. In the same PowerShell window:
+
+  ```powershell
+  $env:NODE_PATH = "C:\Users\David\Documents\David's Files\Businesses\Hero's Call\Game\backend\node_modules"
+  node bot/arena.js sanity
+  ```
+
+  Use the Windows form of the path (`C:\...`), not `/c/...`. The setting lasts until you close the window.
+
+## The runs, in order
+
+| Step | Command | What it does | How long |
+|---|---|---|---|
+| 1 | `node bot/arena.js speed` | Measures how fast your PC plays games. | about 2 minutes |
+| 2 | `node bot/arena.js sanity` | Proves the bot plays well: it must beat simpler players and draw even with itself. | about 2 hours |
+| 3 | `node bot/arena.js report` | The balance report: 10,000 games. | about 11 hours |
+| 4 | `node bot/arena.js draftcheck` | Checks that the bot drafts better using the report's numbers. | about half an hour |
+| 5 | `node bot/arena.js dial` | Measures how much weaker each difficulty level is. | about 3 to 4 hours |
+
+- `report` only starts after `sanity` has passed on the same code.
+- A shorter report: `node bot/arena.js report --games 4000` (about 4.4 hours). Its numbers are less precise.
+- After the report, commit `backend/bot/tables.json` before step 4 (or after step 5, not in between).
+
+## Stopping and going on
+
+- **Ctrl+C is safe.** Every finished game is already saved. Run **the same command** again and it carries on
+  where it stopped; only the games that were in progress are played again.
+- Press Ctrl+C a second time only if the first one seems stuck: it quits at once.
+- A game that runs longer than 20 minutes is stopped and listed as an error, and the run goes on. To change the
+  limit: `--game-timeout-min 30` (0 = no limit).
+- To start a run from scratch instead of carrying on, add `--fresh` (the old results are moved aside, not deleted).
+
+## Where the results are
+
+- The balance report: `backend\bot\out\report\report.html` (open it in a browser).
+- The sanity result: `backend\bot\out\sanity-stamp.json`; draftcheck and dial: `backend\bot\out\draftcheck.json` and
+  `backend\bot\out\dial.json`. Each run also prints its result at the end.
+- If a game broke, the report lists it with the exact command that replays it (`... --only <game number>`).
