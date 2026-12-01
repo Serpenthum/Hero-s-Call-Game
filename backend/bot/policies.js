@@ -1,0 +1,167 @@
+// Quick move choosers for the bot (brain module: no Node-only features).
+// Each battle policy is (gm, game, side, candidates, rng, memo) -> Move, always one of `candidates` (non-empty).
+// `memo` is a per-game object the caller keeps. fastPolicy names no hero, so a new hero never breaks it.
+const { TURN_CAP, listCandidates, playMove, autoEndIfIdle, turnsOf, sideToAct } = require('./moves');
+
+const pickOne = (items, rng) => items[Math.floor(rng() * items.length)];
+const ofType = (candidates, type) => candidates.filter(c => c.type === type);
+
+function shuffled(items, rng) {
+  const out = items.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+// The enemy heroes behind the focus candidates, skipping Vanished ones the acting hero can't focus (the engine
+// would refuse them) unless that leaves none
+function focusTargets(gm, game, side, candidates) {
+  const focus = ofType(candidates, 'focus');
+  if (focus.length === 0) return [];
+  const enemies = gm.standingTeam(game, 1 - side).filter(Boolean);
+  const acting = gm.getActingHero(game);
+  const rows = focus.map(move => ({ move, hero: enemies.find(h => h.name === move.target) })).filter(r => r.hero);
+  const focusable = rows.filter(({ hero }) => !hero.statusEffects?.untargetable ||
+    (acting && hero.statusEffects.untargetableAttackerId === acting.id));
+  if (focusable.length > 0) return focusable;
+  return rows.length > 0 ? rows : focus.map(move => ({ move, hero: null }));
+}
+
+const hpOf = hero => (hero ? hero.currentHP : Infinity);
+
+// Uniform over the candidates
+function randomPolicy(gm, game, side, candidates, rng) {
+  return pickOne(candidates, rng);
+}
+
+// As tutorialBotStep in gameServer.js: focus Druid if listed, else the enemy with the fewest HP; then ability 0;
+// then attack; then the Chrono Shift pick; Return control before End turn; then End turn.
+function tutorialPolicy(gm, game, side, candidates, rng) {
+  const targets = focusTargets(gm, game, side, candidates);
+  if (targets.length > 0) {
+    const druid = targets.find(t => t.move.target === 'Druid');
+    if (druid) return druid.move;
+    return targets.reduce((low, t) => (hpOf(t.hero) < hpOf(low.hero) ? t : low)).move;
+  }
+  const steps = [
+    c => c.type === 'ability' && c.index === 0,
+    c => c.type === 'attack',
+    c => c.type === 'chronoPick' && c.index === 0,
+    c => c.type === 'returnControl',
+    c => c.type === 'endTurn'
+  ];
+  for (const step of steps) {
+    const found = candidates.find(step);
+    if (found) return found;
+  }
+  return candidates[0];
+}
+
+// Spec "Fast policy": one action in ten is a random candidate; else focus the fewest-HP enemy (ties at random),
+// make a pending Chrono Shift pick (random ability), use an ability (random order, unused ones first; a random
+// listed ally), attack, an activated special with a 1-in-3 chance per turn, Return control, End turn.
+function fastPolicy(gm, game, side, candidates, rng, memo) {
+  if (rng() < 0.1) return pickOne(candidates, rng);
+
+  const targets = focusTargets(gm, game, side, candidates);
+  if (targets.length > 0) {
+    const low = Math.min(...targets.map(t => hpOf(t.hero)));
+    return pickOne(targets.filter(t => hpOf(t.hero) === low), rng).move;
+  }
+
+  // A pending Chrono Shift pick finishes the ability that opened it
+  const chronoPicks = ofType(candidates, 'chronoPick');
+  if (chronoPicks.length > 0) return pickOne(chronoPicks, rng);
+
+  const abilities = ofType(candidates, 'ability');
+  if (abilities.length > 0) {
+    const player = game.players[side];
+    const acting = gm.getActingHero(game);
+    const used = (player && player.usedAbilities) || [];
+    const isUsed = index => !!(acting && acting.Ability && acting.Ability[index] && used.includes(acting.Ability[index].name));
+    const indices = shuffled([...new Set(abilities.map(c => c.index))], rng);
+    indices.sort((a, b) => Number(isUsed(a)) - Number(isUsed(b)));
+    return pickOne(abilities.filter(c => c.index === indices[0]), rng);
+  }
+
+  const attack = candidates.find(c => c.type === 'attack');
+  if (attack) return attack;
+
+  const special = candidates.find(c => c.type === 'special');
+  if (special) {
+    const turn = turnsOf(game);
+    if (memo.specialTurn !== turn) {
+      memo.specialTurn = turn;
+      memo.specialYes = rng() < 1 / 3;
+    }
+    if (memo.specialYes) return special;
+  }
+
+  const back = candidates.find(c => c.type === 'returnControl');
+  if (back) return back;
+
+  const end = candidates.find(c => c.type === 'endTurn');
+  if (end) return end;
+  // Draft, setup and initiative choices, or End turn already refused: any candidate
+  return pickOne(candidates, rng);
+}
+
+// A uniform ban or pick for `side`, or null when it has nothing to choose
+function randomDraftMove(game, side, rng) {
+  const player = game.players[side];
+  if (!player || game.phase !== 'draft') return null;
+  const cards = (player.draftCards || []).map(h => h.name);
+  if (cards.length === 0) return null;
+  if (game.currentDraftPhase === 0 && !player.bannedCard) return { type: 'ban', card: pickOne(cards, rng) };
+  if (player.team.length < game.currentDraftPhase) return { type: 'pick', card: pickOne(cards, rng) };
+  return null;
+}
+
+// Share of the total remaining HP that `side`'s heroes hold (0.5 when no one has any)
+function hpShare(game, side) {
+  const hp = s => game.players[s].team.reduce((sum, h) => sum + Math.max(0, h.currentHP || 0), 0);
+  const mine = hp(side);
+  const total = mine + hp(1 - side);
+  return total > 0 ? mine / total : 0.5;
+}
+
+// Runs every auto end-turn the server would (one after another, as each new turn may start idle)
+function settleIdle(gm, game) {
+  while (game.phase === 'battle' && turnsOf(game) < TURN_CAP && autoEndIfIdle(gm, game)) { /* next turn */ }
+}
+
+// playout(gm, game, side, rng, { cutoff }) -> 1 | 0.5 | 0 for `side` (or its HP share with `cutoff`).
+// Both sides play fastPolicy on `game`, which must be registered in gm (a copy in a scratch manager). A refused
+// move is dropped from that step's list and the policy asks again. Stops at 'ended' or the turn cap (0.5).
+function playout(gm, game, side, rng, { cutoff = null } = {}) {
+  const memo = {};
+  const stopAt = cutoff === null || cutoff === undefined ? TURN_CAP : Math.min(TURN_CAP, turnsOf(game) + cutoff);
+  for (;;) {
+    settleIdle(gm, game);
+    if (game.phase === 'ended' || turnsOf(game) >= stopAt) break;
+    const seat = sideToAct(gm, game);
+    if (seat === null) {
+      if (game.phase === 'ended') break;
+      throw new Error(`playout: no side to act in phase ${game.phase}`);
+    }
+    let candidates = listCandidates(gm, game, seat);
+    let accepted = false;
+    while (candidates.length > 0) {
+      const move = fastPolicy(gm, game, seat, candidates, rng, memo);
+      const result = playMove(gm, game, seat, move);
+      if (result && result.success) { accepted = true; break; }
+      candidates = candidates.filter(c => c !== move);
+    }
+    if (!accepted) throw new Error(`playout: every move refused in phase ${game.phase}`);
+  }
+  if (game.phase === 'ended') {
+    if (game.winner === 'TIE') return 0.5;
+    return game.winner === game.players[side].id ? 1 : 0;
+  }
+  if (turnsOf(game) >= TURN_CAP) return 0.5;
+  return hpShare(game, side);
+}
+
+module.exports = { randomPolicy, tutorialPolicy, fastPolicy, randomDraftMove, playout, settleIdle };
