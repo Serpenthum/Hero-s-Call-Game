@@ -14,8 +14,10 @@ const { copyGame } = require('./copyGame');
 const { listCandidates, playMove, turnsOf, sideToAct, TURN_CAP } = require('./moves');
 const { randomPolicy, settleIdle } = require('./policies');
 const { drawTeams, setupBattle, beginBattle, playGame } = require('./play');
+const { buildBoard } = require('./board');
 const { arenaManager } = require('./arenaWorker');
-const { FULL } = require('./brain');
+const { FULL, createBrain } = require('./brain');
+const heroes = require('../heros.json');
 const { margin } = require('./report');
 
 const OUT_DIR = path.join(__dirname, 'out');
@@ -24,6 +26,7 @@ const SPEED_POLICIES = ['random', 'tutorial', 'fast'];
 const SPEED_SECONDS = 20; // per policy
 const COPY_SAMPLES = 1000;
 const FULL_SECONDS = 60; // full-strength games are handed out for this long, on all workers
+const PRE_BATTLE_SAMPLES = 5; // attack-order and go-first decisions timed
 const VERSUS_GAMES = 400;
 const TARGETS = { fastPerThread: 250, fullPerSecond: 0.5 };
 
@@ -270,10 +273,53 @@ async function timeFullStrength(args) {
     `${msPerDecision.toFixed(1)} ms per decision (${tally.games} games, ${per(tally.turns)} turns avg, ${per(tally.decisions)} decisions avg, ` +
     `${tally.done} done, ${tally.unfinished} unfinished, ${tally.error} errors, ${tally.tryErrors} try errors)`);
   if (firstError) console.log(`         first error: game ${firstError.gameNo}: ${firstError.message}`);
+  const back = quietConsole();
+  let pre;
+  try { pre = timeOrderAndGoFirst(args.seed); } finally { back(); }
+  const gameMs = tally.games > 0 ? tally.ms / tally.games : 0;
+  console.log(`order    ${pre.orderMs.toFixed(0)} ms per attack-order decision, go-first ${pre.goFirstMs.toFixed(0)} ms ` +
+    `(FULL, one thread, ${PRE_BATTLE_SAMPLES} each); a Draft game's two order searches = ` +
+    `${gameMs > 0 ? ((2 * pre.orderMs / gameMs) * 100).toFixed(1) : '?'}% of a full-strength game (${(gameMs / 1000).toFixed(1)} s)`);
   return {
     gamesPerSecond: Math.round(gamesPerSecond * 1000) / 1000, workers,
-    msPerDecision: Math.round(msPerDecision * 10) / 10, orderMs: null, goFirstMs: null // order / go-first: Task 6
+    msPerDecision: Math.round(msPerDecision * 10) / 10,
+    orderMs: Math.round(pre.orderMs), goFirstMs: Math.round(pre.goFirstMs)
   };
+}
+
+// Mean time of the FULL brain's attack-order and go-first decisions, in this thread, over PRE_BATTLE_SAMPLES
+// battle setups with drawn teams: seat 0 decides its order on its setup board, seat 1 keeps draw order, then
+// the initiative winner decides go-first on its board.
+function timeOrderAndGoFirst(baseSeed) {
+  const gm = arenaManager();
+  const brain = createBrain({ heroes, tables: require('./tables.json') });
+  let orderMs = 0;
+  let goFirstMs = 0;
+  for (let k = 0; k < PRE_BATTLE_SAMPLES; k++) {
+    const rng = createRng((baseSeed + 104729 * (k + 1)) >>> 0);
+    const previous = setRandomSource(createRng((baseSeed + k) >>> 0));
+    try {
+      gm.games.clear();
+      gm.playerGameMap.clear();
+      const teams = drawTeams(gm.heroes.map(h => h.name), rng);
+      const game = setupBattle(gm, { gameId: `pre-${k}`, teams });
+      let t0 = process.hrtime.bigint();
+      const order = brain.decide(buildBoard(game, 0), 0, FULL, rng);
+      orderMs += Number(process.hrtime.bigint() - t0) / 1e6;
+      if (!playMove(gm, game, 0, order).success || !playMove(gm, game, 1, { type: 'order', names: teams[1] }).success) {
+        throw new Error('timeOrderAndGoFirst: an attack order was refused');
+      }
+      const winner = sideToAct(gm, game);
+      t0 = process.hrtime.bigint();
+      brain.decide(buildBoard(game, winner), winner, FULL, rng);
+      goFirstMs += Number(process.hrtime.bigint() - t0) / 1e6;
+    } finally {
+      setRandomSource(previous);
+    }
+  }
+  gm.games.clear();
+  gm.playerGameMap.clear();
+  return { orderMs: orderMs / PRE_BATTLE_SAMPLES, goFirstMs: goFirstMs / PRE_BATTLE_SAMPLES };
 }
 
 // versus: --a against --b, battle-only, brains in both seats. Prints --a's win rate (pair units, ties 0.5; a
@@ -311,7 +357,7 @@ async function runVersus(args) {
 }
 
 // speed: single-threaded games per second for each quick policy, the copy time, then full strength on all
-// workers. Writes bot/out/speed.json.
+// workers and the FULL attack-order and go-first decision times. Writes bot/out/speed.json.
 async function runSpeed(args) {
   const version = codeVersion();
   const restore = quietConsole();

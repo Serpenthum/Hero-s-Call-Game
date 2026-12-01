@@ -1,10 +1,11 @@
-// Arena games (brain module: no Node-only features). Battle setup and one whole game from a Job to a Record.
-// This file holds the battle-only part; draft games come later. A brain seat decides on a copy of the game.
+// Arena games (brain module: no Node-only features). Battle and Draft setup, and one whole game from a Job to a
+// Record. The brain only ever sees buildBoard(game, side), never the game itself.
 const { setRandomSource } = require('../utils');
 const { createRng } = require('./rng');
-const { copyGame } = require('./copyGame');
+const { buildBoard } = require('./board');
+const { FULL } = require('./brain');
 const { TURN_CAP, listCandidates, playMove, turnsOf, sideToAct, moveKey } = require('./moves');
-const { randomPolicy, tutorialPolicy, fastPolicy, settleIdle } = require('./policies');
+const { randomPolicy, tutorialPolicy, fastPolicy, randomDraftMove, settleIdle } = require('./policies');
 
 // Same fields as newPlayer in test/support/battle.js (bot code must not require test files)
 function newPlayer(id, name) {
@@ -69,10 +70,74 @@ function beginBattle(gm, game, { orders, firstSide }) {
   return result;
 }
 
+// setupDraft(gm, { gameId }) -> Promise<game> in the 'draft' phase (ban round), registered in gm under p0 / p1.
+// The caller sets gm.getOwnedHeroes = async () => gm.heroes once (every enabled hero is owned) and the random
+// source the hands are dealt from.
+async function setupDraft(gm, { gameId }) {
+  const game = gm.createNewGame(gameId, 'draft');
+  game.players = [newPlayer('p0', 'Seat 0'), newPlayer('p1', 'Seat 1')];
+  game.rewardsSettled = true; // arena games never pay coins, XP or quests
+  gm.games.set(gameId, game);
+  game.players.forEach(p => gm.playerGameMap.set(p.id, gameId));
+  const result = await gm.startDraftPhase(game);
+  if (!result || !result.success) throw new Error(`startDraftPhase: ${result && result.error}`);
+  return game;
+}
+
 const POLICIES = { random: randomPolicy, tutorial: tutorialPolicy, fast: fastPolicy };
 
 // Bot stream for seat s (shared.md "Seeds")
 const seatRng = (seed, side) => createRng((seed ^ (0x9e3779b9 * (side + 1))) >>> 0);
+
+// makeSeat(...) -> { think(type), battle(candidates), draft(), order(), goFirst() }: who makes each choice for
+// one seat. `getGame()` returns the game being played. The brain is handed buildBoard(game, side) only.
+// - battle: the brain for a brain seat, else the seat's quick policy.
+// - draft: the brain from the tables ('tables'), else a uniform ban or pick ('random').
+// - attack order and go-first: the brain for a brain seat or when job.orders is 'brain' (a seat without a dial
+//   then uses FULL, which never slips); otherwise the pick order, and going first.
+function makeSeat(gm, getGame, job, spec, side, brain, stats) {
+  const rng = seatRng(job.seed, side);
+  const isBrain = spec.battle === 'brain';
+  const brainPlans = isBrain || job.orders === 'brain';
+  if (isBrain && !spec.dial) throw new Error(`playGame: seat ${side} is a brain seat with no dial`);
+  const needsBrain = isBrain || job.orders === 'brain' || (job.kind === 'draft' && spec.draft === 'tables');
+  if (needsBrain && !brain) throw new Error(`playGame: seat ${side} needs a brain but no brain was given`);
+  if (job.kind === 'draft' && spec.draft !== 'tables' && spec.draft !== 'random') {
+    throw new Error(`playGame: seat ${side} draft '${spec.draft}' is not supported`);
+  }
+  const dial = spec.dial || FULL;
+
+  const think = (type) => {
+    const t0 = Date.now();
+    let move;
+    try {
+      move = brain.decide(buildBoard(getGame(), side), side, dial, rng);
+    } finally {
+      stats.ms += Date.now() - t0;
+    }
+    if (type && (!move || move.type !== type)) throw new Error(`playGame: seat ${side} wanted ${type}, got ${move && move.type}`);
+    return move;
+  };
+
+  let battle;
+  if (isBrain) {
+    battle = () => think(null);
+  } else {
+    const policy = POLICIES[spec.battle];
+    if (!policy) throw new Error(`playGame: seat ${side} battle '${spec.battle}' is not supported`);
+    const memo = {};
+    battle = (candidates) => policy(gm, getGame(), side, candidates, rng, memo);
+  }
+
+  return {
+    think,
+    battle,
+    draft: () => (spec.draft === 'tables' ? think(null) : randomDraftMove(getGame(), side, rng)),
+    order: () => (brainPlans ? think('order')
+      : { type: 'order', names: getGame().players[side].team.map(h => h.name) }),
+    goFirst: () => (brainPlans ? think('goFirst') : { type: 'goFirst', value: true })
+  };
+}
 
 function emptyMoves(game) {
   return game.players.map(player => {
@@ -103,8 +168,14 @@ function winnerOf(game) {
   return side === -1 ? null : side;
 }
 
-// playGame(gm, job, deps) -> Promise<Record>. Battle-only games with drawn orders; a seat is a quick policy or
-// deps.brain (one brain may sit in both seats; record.brain counts both).
+// playGame(gm, job, deps) -> Promise<Record>. A seat is a quick policy or deps.brain (one brain may sit in both
+// seats; record.brain counts both).
+// - kind 'battle': teams drawn from the deal seed. orders 'draw' keeps draw order; 'brain' has the brain decide
+//   both seats' orders on setup boards. Then job.firstSide goes first (null: the initiative winner).
+// - kind 'draft': hands dealt from the deal seed (gm.getOwnedHeroes must return gm.heroes), then ban, three
+//   picks, attack orders and go-first as makeSeat says; job.firstSide is not used. The record holds the bans,
+//   the picks in pick order and the first player the initiative winner chose. A draft move the engine refuses
+//   ends the game as an error.
 async function playGame(gm, job, deps = { brain: null }) {
   const brain = (deps && deps.brain) || null;
   const stats = { decisions: 0, tries: 0, tryErrors: 0, realRefusals: 0, ms: 0 };
@@ -118,32 +189,39 @@ async function playGame(gm, job, deps = { brain: null }) {
   const previous = setRandomSource(createRng(job.seed >>> 0));
   let game = null;
   try {
-    if (job.kind !== 'battle') throw new Error(`playGame: kind ${job.kind} is not supported yet`);
-    if (job.orders !== 'draw') throw new Error(`playGame: orders ${job.orders} is not supported yet`);
-    const choosers = job.sides.map((spec, side) => {
-      const rng = seatRng(job.seed, side);
-      if (spec.battle === 'brain') {
-        if (!brain) throw new Error(`playGame: seat ${side} is a brain seat but no brain was given`);
-        if (!spec.dial) throw new Error(`playGame: seat ${side} is a brain seat with no dial`);
-        // Task 6 hands the brain buildBoard(game, side) instead of a plain copy
-        return () => {
-          const t0 = Date.now();
-          try {
-            return brain.decide(copyGame(game), side, spec.dial, rng);
-          } finally {
-            stats.ms += Date.now() - t0;
-          }
-        };
-      }
-      const policy = POLICIES[spec.battle];
-      if (!policy) throw new Error(`playGame: seat ${side} battle '${spec.battle}' is not supported yet`);
-      const memo = {};
-      return (candidates) => policy(gm, game, side, candidates, rng, memo);
-    });
+    if (job.kind !== 'battle' && job.kind !== 'draft') throw new Error(`playGame: unknown kind ${job.kind}`);
+    if (job.orders !== 'draw' && job.orders !== 'brain') throw new Error(`playGame: unknown orders ${job.orders}`);
+    const seats = job.sides.map((spec, side) => makeSeat(gm, () => game, job, spec, side, brain, stats));
+    const gameId = `arena-${job.run}-${job.gameNo}`;
 
-    const teams = drawTeams(gm.heroes.map(h => h.name), createRng(job.dealSeed >>> 0));
-    game = setupBattle(gm, { gameId: `arena-${job.run}-${job.gameNo}`, teams });
-    beginBattle(gm, game, { orders: teams, firstSide: job.firstSide });
+    if (job.kind === 'draft') {
+      // The hands are dealt from the deal seed (same hands for both games of a pair), the rest from the game seed
+      setRandomSource(createRng(job.dealSeed >>> 0));
+      game = await setupDraft(gm, { gameId });
+      setRandomSource(createRng(job.seed >>> 0));
+      for (;;) {
+        const phase = game.phase;
+        if (phase !== 'draft' && phase !== 'setup' && phase !== 'initiative') break;
+        const side = sideToAct(gm, game);
+        if (side === null) throw new Error(`playGame: no side to act in phase ${phase}`);
+        const move = phase === 'draft' ? seats[side].draft() : phase === 'setup' ? seats[side].order() : seats[side].goFirst();
+        if (!move) throw new Error(`playGame: seat ${side} made no move in phase ${phase}`);
+        const result = playMove(gm, game, side, move);
+        if (!result || !result.success) {
+          throw new Error(`playGame: ${moveKey(move)} refused in phase ${phase} (${result && result.error})`);
+        }
+        if (move.type === 'ban') record.bans[side] = move.card;
+        if (move.type === 'pick') record.picks[side].push(move.card);
+      }
+      if (game.phase !== 'battle') throw new Error(`playGame: the draft ended in phase ${game.phase}`);
+    } else {
+      const teams = drawTeams(gm.heroes.map(h => h.name), createRng(job.dealSeed >>> 0));
+      game = setupBattle(gm, { gameId, teams });
+      // 'brain': both seats' orders are decided on setup boards before either is set
+      const orders = job.orders === 'brain' ? seats.map(seat => seat.think('order').names) : teams;
+      beginBattle(gm, game, { orders, firstSide: job.firstSide });
+    }
+    const choosers = seats.map(seat => seat.battle);
     record.teams = game.players.map(p => p.attackOrder.slice());
     record.firstSide = game.firstPlayerIndex;
     record.moves = emptyMoves(game);
@@ -191,4 +269,4 @@ async function playGame(gm, job, deps = { brain: null }) {
   return record;
 }
 
-module.exports = { newPlayer, drawTeams, setupBattle, beginBattle, playGame };
+module.exports = { newPlayer, drawTeams, setupBattle, beginBattle, setupDraft, playGame };

@@ -167,5 +167,5 @@ function moveKey(move) {
 }
 
 module.exports = {
-  TURN_CAP, needsAlly, listCandidates, playMove, autoEndIfIdle, turnsOf, sideToAct, moveKey
+  TURN_CAP, needsAlly, permutations, listCandidates, playMove, autoEndIfIdle, turnsOf, sideToAct, moveKey
 };

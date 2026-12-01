@@ -35,6 +35,7 @@ if (parentPort) {
       console.log = () => {};
       console.warn = () => {};
       gm = arenaManager();
+      gm.getOwnedHeroes = async () => gm.heroes; // Draft games: both seats own every enabled hero
       brain = createBrain({ heroes, tables: require('./tables.json') });
       parentPort.postMessage({ type: 'ready' });
     } else if (message.type === 'job') {

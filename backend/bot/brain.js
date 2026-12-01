@@ -1,13 +1,14 @@
 // The look-ahead brain (brain module: no Node-only features). Spec "Look-ahead" and "Strength dial".
 // A battle decision tries each candidate on copies of the board, lets the fast policy play both sides to the
 // end, and keeps the candidate with the best average, splitting the tries in rounds that drop the worse half
-// ("sequential halving"). Every candidate faces the same seeds within a round. Draft, order and go-first come
-// in Task 6.
+// ("sequential halving"). Every candidate faces the same seeds within a round. Before the battle (spec "Draft,
+// order and go-first"): ban and picks from the hero and pair win rates in `tables`; attack order and go-first
+// from quick games on copies.
 const GameManager = require('../gameManager');
 const { setRandomSource } = require('../utils');
 const { createRng, nextSeed } = require('./rng');
 const { copyGame, loadInto } = require('./copyGame');
-const { listCandidates, playMove, autoEndIfIdle } = require('./moves');
+const { permutations, listCandidates, playMove, autoEndIfIdle } = require('./moves');
 const { playout } = require('./policies');
 
 // Named strength levels (spec anchors 1 / 5 / 10; the dial run measures what each is worth).
@@ -34,6 +35,13 @@ const SLIP_SCALE = 0.05;
 // earlyStop: the leader is clearly ahead when its mean beats the second's by this much, both with enough tries
 const EARLY_MARGIN = 0.25;
 const EARLY_MIN_TRIES = 16;
+// Attack order: quick games per (my order, opponent's order) cell, every cell on the same seed list
+const ORDER_GAMES_PER_CELL = 30;
+// Go first or second: quick games each way, both ways on the same seed list
+const GO_FIRST_GAMES = 200;
+// A pair's bonus counts only with this many games behind it
+const PAIR_MIN_GAMES = 150;
+const BEFORE_BATTLE = ['draft', 'setup', 'initiative'];
 
 const meanOf = row => (row.tries > 0 ? row.score / row.tries : 0);
 
@@ -42,9 +50,25 @@ function byMean(rows) {
   return rows.slice().sort((a, b) => meanOf(b) - meanOf(a) || a.order - b.order);
 }
 
+// Pair key in the tables: the two names sorted, joined by '|'
+const pairKey = (a, b) => [a, b].sort().join('|');
+
+// A shuffled copy, drawn from the seat's stream
+function shuffled(items, rng) {
+  const out = items.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
 // createBrain({ heroes, tables }) -> { decide(board, side, dial, rng) -> Move, stats, resetStats() }
-// `tables` (hero and pair win rates) are for the draft, which Task 6 adds.
+// `tables` = { codeVersion, date, games, heroes: { [name]: { winRate, games } }, pairs: { 'A|B': { winRate,
+// games } } } (bot/tables.json), used by the ban and the picks.
 function createBrain({ heroes, tables } = {}) {
+  const heroRates = (tables && tables.heroes) || {};
+  const pairRates = (tables && tables.pairs) || {};
   const scratch = new GameManager(JSON.parse(JSON.stringify(heroes)), null);
   scratch.recordBattleLog = false;
   const stats = { decisions: 0, tries: 0, tryErrors: 0, refusedCandidates: 0 };
@@ -148,6 +172,121 @@ function createBrain({ heroes, tables } = {}) {
     return best.move;
   }
 
+  // A hero's win rate; a hero the tables don't hold counts 0.5
+  const winRate = name => (heroRates[name] ? heroRates[name].winRate : 0.5);
+
+  // How much better a pair did than its two heroes' own rates suggest; 0 under PAIR_MIN_GAMES games
+  function pairBonus(a, b) {
+    const pair = pairRates[pairKey(a, b)];
+    if (!pair || !(pair.games >= PAIR_MIN_GAMES)) return 0;
+    return pair.winRate - (winRate(a) + winRate(b)) / 2;
+  }
+
+  // The best-scoring card. The candidates are shuffled first, so equal scores are a random choice (with empty
+  // tables every ban and pick is random, as the spec wants before the first report). A slip takes the 2nd or
+  // 3rd best, equal chance, if they exist.
+  function draftChoice(candidates, score, dial, rng) {
+    const ranked = shuffled(candidates, rng)
+      .map(move => ({ move, score: score(move.card) }))
+      .sort((a, b) => b.score - a.score);
+    if (dial && dial.slip > 0 && ranked.length > 1 && rng() < dial.slip) {
+      const others = ranked.slice(1, 3);
+      return others[Math.floor(rng() * others.length)].move;
+    }
+    return ranked[0].move;
+  }
+
+  // Pick score: win rate + the mean pair bonus with the heroes already on my team
+  function pickScore(board, side) {
+    const mine = board.players[side].team.map(h => h.name);
+    return card => winRate(card) +
+      (mine.length > 0 ? mine.reduce((sum, name) => sum + pairBonus(card, name), 0) / mine.length : 0);
+  }
+
+  // One quick game on a copy of `board` under dice seed `seed`: `prepare()` makes the pre-battle moves on the
+  // copy loaded in the scratch manager (false if the engine refused one), then the fast policy plays both
+  // sides out. Returns `side`'s score; a refusal or a throw scores 0 and counts as a try error.
+  function quickGame(board, side, seed, prepare) {
+    stats.tries++;
+    const prev = setRandomSource(createRng(seed));
+    try {
+      const copy = loadInto(scratch, copyGame(board));
+      if (!prepare()) {
+        stats.tryErrors++;
+        return 0;
+      }
+      return playout(scratch, copy, side, createRng((seed ^ 0xa5a5a5a5) >>> 0));
+    } catch (err) {
+      stats.tryErrors++;
+      return 0;
+    } finally {
+      setRandomSource(prev);
+    }
+  }
+
+  // Best mean first (equal means: list order); a slip takes the 2nd best
+  function bestOrSecond(rows, dial, rng) {
+    const ranked = byMean(rows);
+    if (dial && dial.slip > 0 && ranked.length > 1 && rng() < dial.slip) return ranked[1].move;
+    return ranked[0].move;
+  }
+
+  // Attack order: each of my orders against each of the opponent's, ORDER_GAMES_PER_CELL quick games a cell,
+  // every cell on one seed list. The opponent's order is set first, then mine (which rolls initiative from the
+  // copy's seed); the initiative winner goes first.
+  function decideOrder(board, side, candidates, dial, rng) {
+    const myId = board.players[side].id;
+    const opponent = board.players[1 - side];
+    const theirs = permutations(opponent.team.map(h => h.name));
+    const seeds = Array.from({ length: ORDER_GAMES_PER_CELL }, () => nextSeed(rng));
+    const rows = candidates.map((move, order) => {
+      const row = { move, order, score: 0, tries: 0 };
+      for (const names of theirs) {
+        for (const seed of seeds) {
+          row.score += quickGame(board, side, seed, () => {
+            if (!scratch.setAttackOrder(opponent.id, names).success) return false;
+            const set = scratch.setAttackOrder(myId, move.names);
+            if (!set.success || !set.initiative) return false;
+            return scratch.chooseTurnOrder(set.initiative.winner, true).success;
+          });
+          row.tries++;
+        }
+      }
+      return row;
+    });
+    return bestOrSecond(rows, dial, rng);
+  }
+
+  // Go first or second: GO_FIRST_GAMES quick games each way from chooseTurnOrder, both ways on one seed list.
+  // A slip flips the choice.
+  function decideGoFirst(board, side, candidates, dial, rng) {
+    const myId = board.players[side].id;
+    const seeds = Array.from({ length: GO_FIRST_GAMES }, () => nextSeed(rng));
+    const rows = candidates.map((move, order) => {
+      const row = { move, order, score: 0, tries: 0 };
+      for (const seed of seeds) {
+        row.score += quickGame(board, side, seed, () => scratch.chooseTurnOrder(myId, move.value).success);
+        row.tries++;
+      }
+      return row;
+    });
+    return bestOrSecond(rows, dial, rng);
+  }
+
+  // Draft, setup and initiative. Listing these moves only reads the board, so it lists on the board itself.
+  function decideBeforeBattle(board, side, dial, rng) {
+    const candidates = listCandidates(scratch, board, side);
+    if (candidates.length === 0) throw new Error(`brain: no candidates for seat ${side} in phase ${board.phase}`);
+    if (candidates.length === 1) return candidates[0];
+    switch (candidates[0].type) {
+      case 'ban': return draftChoice(candidates, winRate, dial, rng);
+      case 'pick': return draftChoice(candidates, pickScore(board, side), dial, rng);
+      case 'order': return decideOrder(board, side, candidates, dial, rng);
+      case 'goFirst': return decideGoFirst(board, side, candidates, dial, rng);
+      default: throw new Error(`brain: unexpected ${candidates[0].type} move in phase ${board.phase}`);
+    }
+  }
+
   // decide(board, side, dial, rng) -> Move. `board` is never changed; `rng` is the seat's bot stream.
   function decide(board, side, dial, rng) {
     const { log, warn } = console;
@@ -157,7 +296,8 @@ function createBrain({ heroes, tables } = {}) {
     const prev = setRandomSource(createRng(nextSeed(rng)));
     try {
       stats.decisions++;
-      if (board.phase !== 'battle') throw new Error(`brain: phase ${board.phase} is not supported yet`);
+      if (BEFORE_BATTLE.includes(board.phase)) return decideBeforeBattle(board, side, dial, rng);
+      if (board.phase !== 'battle') throw new Error(`brain: nothing to decide in phase ${board.phase}`);
       return decideBattle(board, side, dial, rng);
     } finally {
       setRandomSource(prev);
@@ -171,4 +311,4 @@ function createBrain({ heroes, tables } = {}) {
   return { decide, stats, resetStats };
 }
 
-module.exports = { DIAL_LEVELS, FULL, createBrain };
+module.exports = { DIAL_LEVELS, FULL, ORDER_GAMES_PER_CELL, GO_FIRST_GAMES, PAIR_MIN_GAMES, createBrain };
