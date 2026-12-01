@@ -12,6 +12,8 @@ import CardMotes from '../cards/CardMotes';
 import { ReadMode, resolveReadMode, pickTextSize, ruleSections, textSizeRange, textFitStages, SPECIAL_LOST_LINE } from '../cards/cardRules';
 import { useCardReader } from '../cards/CardReader';
 import { useLongPress } from '../cards/useLongPress';
+import { subscribeImpact, flightsPending } from '../battle/hpImpact';
+import { getAnimSpeed, speedFactor } from '../battleAnimations';
 import '../styles/HeroCard.css';
 
 export type HeroCardData = Omit<Hero, 'Ability' | 'Special'> & {
@@ -65,6 +67,29 @@ interface HeroCardProps {
 const LOWER_PANEL_MAX = 0.62;
 // 14px on a 260px card: the size today's card gives short rules text.
 const CARD_TEXT_MAX_EM = 1.08;
+
+// Battle cards (impact mode): the health counts one point per step and the whole count takes about 0.6 s at most.
+const HP_COUNT_TOTAL_MS = 600;
+const HP_STEP_MIN_MS = 25;
+const HP_STEP_MAX_MS = 90;
+// Normal colour this long after the count ends
+const HP_CALM_MS = 800;
+// The gem's bump on a landing (times the Fast factor)
+const HP_BUMP_MS = 360;
+// Revive with no number: today's resurrection timing (0 in red, then up one point per 50 ms, calm after 1 s)
+const REVIVE_HOLD_MS = 500;
+const REVIVE_STEP_MS = 50;
+const REVIVE_CALM_MS = 1000;
+
+/** Step time and points per step for a count over `gap` points: one point per step up to 24 points, more past
+ *  that; the step time is clamp(600 / steps, 25, 90) ms, so every count ends within about 0.6 s. */
+function hpCountPlan(gap: number): { stepMs: number; points: number } {
+  const g = Math.max(1, Math.abs(gap));
+  const points = Math.max(1, Math.ceil(g / Math.floor(HP_COUNT_TOTAL_MS / HP_STEP_MIN_MS)));
+  const steps = Math.ceil(g / points);
+  const stepMs = Math.max(HP_STEP_MIN_MS, Math.min(HP_STEP_MAX_MS, HP_COUNT_TOTAL_MS / steps));
+  return { stepMs, points };
+}
 
 const STAT_ICONS = {
   hp: (
@@ -138,6 +163,18 @@ const HeroCard: React.FC<HeroCardProps> = ({
   const animationRef = useRef<number | null>(null);
   const wasDismountedRef = useRef(false);
   const resurrectionProcessedRef = useRef(false); // Track if we've processed the current resurrection
+  // Impact mode (battle-board cards): the health shown waits for the flying number (battle/hpImpact.ts)
+  const impactMode = !!animKey && !disableHPAnimations;
+  const [shownHP, setShownHP] = useState<number | null>(null);
+  const [hpTone, setHpTone] = useState<'down' | 'up' | null>(null);
+  const [hpBump, setHpBump] = useState(false);
+  const shownRef = useRef<number | null>(null);
+  const toneRef = useRef<'down' | 'up' | null>(null);
+  const bumpRef = useRef(false);
+  const countTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const calmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bumpTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hpGemRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const lowerRef = useRef<HTMLDivElement>(null);
   const reader = useCardReader();
@@ -186,8 +223,12 @@ const HeroCard: React.FC<HeroCardProps> = ({
     }
   }, [(hero as any).permanentDisables?.abilities, hero.name]);
 
-  // Animate HP changes (only if animations are enabled)
+  // Animate HP changes (only if animations are enabled). Battle-board cards use the impact effects below instead.
   useEffect(() => {
+    if (impactMode) {
+      previousHP.current = currentHP;
+      return;
+    }
     if (disableHPAnimations) {
       // Skip all HP animations if disabled
       setAnimatedHP(currentHP);
@@ -285,14 +326,165 @@ const HeroCard: React.FC<HeroCardProps> = ({
 
       previousHP.current = currentHP;
     }
-  }, [currentHP, isAnimating, disableHPAnimations, hero.resurrected, hero.name]);
+  }, [currentHP, isAnimating, disableHPAnimations, hero.resurrected, hero.name, impactMode]);
+
+  // ---- Impact mode: the health reacts when the flying number lands ----
+  // Latest values for the registry listener and timers
+  const currentHPRef = useRef(currentHP);
+  currentHPRef.current = currentHP;
+  const resurrectedRef = useRef(!!hero.resurrected);
+  resurrectedRef.current = !!hero.resurrected;
+  const reviveDoneRef = useRef(false); // This resurrection has been shown (by a landing or by the revive animation)
+
+  const clearHpTimers = () => {
+    if (countTimer.current) clearTimeout(countTimer.current);
+    if (calmTimer.current) clearTimeout(calmTimer.current);
+    countTimer.current = null;
+    calmTimer.current = null;
+  };
+  const setTone = (tone: 'down' | 'up' | null) => {
+    toneRef.current = tone;
+    setHpTone(tone);
+  };
+  const setShown = (hp: number) => {
+    shownRef.current = hp;
+    setShownHP(hp);
+  };
+  const calmAfter = (ms: number) => {
+    if (calmTimer.current) clearTimeout(calmTimer.current);
+    calmTimer.current = setTimeout(() => {
+      calmTimer.current = null;
+      setTone(null);
+    }, ms);
+  };
+  // Counts the shown health to `target` (from `from` when given): red down, green up, normal colour 800 ms after.
+  const countTo = (target: number, from?: number) => {
+    clearHpTimers();
+    if (from !== undefined) setShown(from);
+    const start = shownRef.current ?? target;
+    if (start === target) {
+      setShown(target);
+      if (toneRef.current) calmAfter(HP_CALM_MS);
+      return;
+    }
+    setTone(target > start ? 'up' : 'down');
+    const { stepMs, points } = hpCountPlan(target - start);
+    const tick = () => {
+      countTimer.current = null;
+      const now = shownRef.current ?? target;
+      if (now === target) {
+        calmAfter(HP_CALM_MS);
+        return;
+      }
+      const next = target > now ? Math.min(target, now + points) : Math.max(target, now - points);
+      setShown(next);
+      countTimer.current = setTimeout(tick, stepMs);
+    };
+    tick();
+  };
+  // A revive with no number: the resurrection animation as today (0 in red, a beat, then up to the health in green).
+  const playRevive = (target: number) => {
+    clearHpTimers();
+    setShown(0);
+    setTone('down');
+    countTimer.current = setTimeout(() => {
+      setTone('up');
+      const tick = () => {
+        countTimer.current = null;
+        const now = shownRef.current ?? 0;
+        if (now >= target) {
+          setShown(target);
+          calmAfter(REVIVE_CALM_MS);
+          return;
+        }
+        setShown(now + 1);
+        countTimer.current = setTimeout(tick, REVIVE_STEP_MS);
+      };
+      tick();
+    }, REVIVE_HOLD_MS);
+  };
+  const bumpGem = () => {
+    const speed = getAnimSpeed();
+    if (speed === 'off') return;
+    if (bumpTimer.current) clearTimeout(bumpTimer.current);
+    const gem = hpGemRef.current;
+    if (bumpRef.current && gem) {
+      // Already bumping: restart the animation on the element itself (the rendered class list keeps hp-bump)
+      gem.classList.remove('hp-bump');
+      void gem.offsetWidth;
+      gem.classList.add('hp-bump');
+    }
+    bumpRef.current = true;
+    setHpBump(true);
+    bumpTimer.current = setTimeout(() => {
+      bumpTimer.current = null;
+      bumpRef.current = false;
+      setHpBump(false);
+    }, HP_BUMP_MS * speedFactor(speed));
+  };
+
+  // Landings and snaps from the registry
+  useEffect(() => {
+    if (!impactMode || !animKey) return;
+    return subscribeImpact(animKey, e => {
+      const real = currentHPRef.current;
+      if (e.type === 'snap') {
+        // A lost number: straight to the real health (a revive's count then counts as shown)
+        if (resurrectedRef.current && real > 0) reviveDoneRef.current = true;
+        countTo(real);
+        return;
+      }
+      bumpGem();
+      // With nothing more on its way, finish at the real health
+      const target = flightsPending(animKey) > 0 ? e.hpAfter : real;
+      if (resurrectedRef.current && target > 0 && !reviveDoneRef.current) {
+        // A revive's number: the count from 0 starts at landing
+        reviveDoneRef.current = true;
+        countTo(target, 0);
+        return;
+      }
+      countTo(target);
+    });
+    // countTo and bumpGem only touch refs and state setters
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [impactMode, animKey]);
+
+  // A health change: wait while a number is on its way; otherwise (state sync, reconnect, a change with no number,
+  // animations Off) count at once.
+  useEffect(() => {
+    if (!impactMode) return;
+    if (!hero.resurrected) reviveDoneRef.current = false;
+    if (shownRef.current === null) {
+      setShown(currentHP); // first render in impact mode (or a remount): no count, no revive replay
+      if (hero.resurrected) reviveDoneRef.current = true;
+      return;
+    }
+    if (animKey && flightsPending(animKey) > 0) return;
+    if (hero.resurrected && currentHP > 0 && !reviveDoneRef.current) {
+      reviveDoneRef.current = true;
+      playRevive(currentHP);
+      return;
+    }
+    if (shownRef.current !== currentHP) countTo(currentHP);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [impactMode, animKey, currentHP, hero.resurrected]);
+
+  // No timers left running after unmount
+  useEffect(() => () => {
+    clearHpTimers();
+    if (bumpTimer.current) clearTimeout(bumpTimer.current);
+    bumpTimer.current = null;
+  }, []);
+
+  // The health the card shows and the looks that follow it (the defeated look, the turn glow). Choosing a card still
+  // uses the real health (canChoose below).
+  const displayHP = impactMode && shownHP !== null ? shownHP : currentHP;
 
   const getCardClasses = () => {
     let classes = 'hero-card';
     
-    // Check if hero is dead (0 HP)
-    const currentHP = hero.currentHP !== undefined ? hero.currentHP : (typeof hero.HP === 'string' ? parseInt(hero.HP) : hero.HP);
-    const isDead = currentHP <= 0;
+    // Check if hero is dead (0 HP). Battle-board cards fall when the number lands (the shown health).
+    const isDead = displayHP <= 0;
     
     if (isDead) classes += ' dead';
     if (isSelectable) classes += ' selectable';
@@ -742,14 +934,29 @@ const HeroCard: React.FC<HeroCardProps> = ({
       <div className="card-edge" aria-hidden="true" />
 
       <div className="card-stats">
-        <div className="card-gem card-gem-hp" data-tutorial="hp" role="group" aria-label="Health">
-          {STAT_ICONS.hp}
-          <b className="card-gem-value">
-            <span style={{ color: hpColor || 'inherit' }}>
-              {animatedHP !== null ? `${animatedHP}/${maxHP}` : `${currentHP}/${maxHP}`}
-            </span>
-          </b>
-        </div>
+        {impactMode ? (
+          <div
+            ref={hpGemRef}
+            className={`card-gem card-gem-hp${hpTone ? ` hp-${hpTone}` : ''}${hpBump ? ' hp-bump' : ''}`}
+            data-tutorial="hp"
+            role="group"
+            aria-label="Health"
+          >
+            {STAT_ICONS.hp}
+            <b className="card-gem-value">
+              <span>{`${displayHP}/${maxHP}`}</span>
+            </b>
+          </div>
+        ) : (
+          <div className="card-gem card-gem-hp" data-tutorial="hp" role="group" aria-label="Health">
+            {STAT_ICONS.hp}
+            <b className="card-gem-value">
+              <span style={{ color: hpColor || 'inherit' }}>
+                {animatedHP !== null ? `${animatedHP}/${maxHP}` : `${currentHP}/${maxHP}`}
+              </span>
+            </b>
+          </div>
+        )}
         <div className="card-gem card-gem-defense" data-tutorial="defense" role="group" aria-label="Defense">
           {STAT_ICONS.defense}
           <b className="card-gem-value">{renderEffectiveDefense(false)}</b>

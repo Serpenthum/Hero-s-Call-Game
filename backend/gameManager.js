@@ -525,6 +525,9 @@ class GameManager {
     const gameId = this.playerGameMap.get(playerId);
     const game = gameId && this.games.get(gameId);
     if (!game || game.mode !== 'tutorial') return null;
+    // The bot's 'anim' hold timer (gameServer.js) must not outlive the game
+    clearTimeout(game.tutorial.animTimer);
+    game.tutorial.animTimer = null;
     this.playerGameMap.delete(game.tutorial.botId);
     this.playerGameMap.delete(playerId);
     this.games.delete(gameId);

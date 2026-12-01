@@ -21,6 +21,16 @@ body.battle-dice-busy .battle-layout {
   pointer-events: none;
 }
 
+/* ...except Attack, the abilities and End Turn: a press hurries the dice and is carried out after (dice/press.ts) */
+body.battle-dice-busy .battle-layout .action-button[data-press] {
+  pointer-events: auto;
+}
+
+/* ...and the Quick dice switch: turning it on during a roll speeds that roll up */
+body.battle-dice-busy .battle-layout .battle-quick-dice {
+  pointer-events: auto;
+}
+
 .battle-fx-float {
   position: fixed;
   z-index: 2600;
@@ -30,6 +40,96 @@ body.battle-dice-busy .battle-layout {
   text-shadow: 0 2px 4px #000, 0 0 6px #000;
   will-change: transform, opacity;
 }
+
+/* Battle numbers (BattleFX flyNumber). The layer covers the screen above the board and never takes input. Each
+   number and its effects are placed in viewport px and moved by script: the number slams onto the picture, hangs,
+   then flies into the card's health gem. */
+.battle-fx-numbers {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2550;
+}
+
+/* The number: sized from the card's width (--num-size), display font, dark outline, a hard drop and a glow */
+.battle-fx-number {
+  --num-c: var(--num-hit);
+  --num-deep: var(--num-hit-deep);
+  --num-glow: color-mix(in srgb, var(--num-hit) 60%, transparent);
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  pointer-events: none;
+  color: var(--num-c);
+  font-family: var(--font-display);
+  font-size: var(--num-size, 32px);
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  -webkit-text-stroke: 0.045em var(--card-ink);
+  paint-order: stroke fill;
+  text-shadow: 0 0.05em 0 var(--num-deep), 0 0 0.28em var(--num-glow), 0 0 0.1em var(--card-ink);
+  will-change: transform, opacity;
+}
+
+.battle-fx-number.crit {
+  --num-c: var(--num-crit);
+  --num-deep: var(--num-crit-deep);
+  --num-glow: color-mix(in srgb, color-mix(in srgb, var(--num-crit) 40%, var(--num-hit)) 85%, transparent);
+}
+
+.battle-fx-number.heal {
+  --num-c: var(--num-heal);
+  --num-deep: var(--num-heal-deep);
+  --num-glow: color-mix(in srgb, var(--num-heal) 55%, transparent);
+}
+
+.battle-fx-number.poison {
+  --num-c: var(--num-poison);
+  --num-deep: var(--num-poison-deep);
+  --num-glow: color-mix(in srgb, var(--num-poison) 55%, transparent);
+}
+
+/* The picture flashes the number's colour: a box over the card's picture, lit from where the number slammed */
+.battle-fx-wash {
+  --wash-c: color-mix(in srgb, var(--num-hit) 58%, transparent);
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--wash-x, 50%) var(--wash-y, 40%), var(--wash-c), transparent 72%);
+}
+
+.battle-fx-wash.heal { --wash-c: color-mix(in srgb, var(--num-heal) 48%, transparent); }
+.battle-fx-wash.poison { --wash-c: color-mix(in srgb, var(--num-poison) 46%, transparent); }
+
+/* A critical's gold ring, bursting out from the number */
+.battle-fx-ring {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: var(--ring-w, 6px) solid var(--num-crit);
+  border-radius: 50%;
+  box-shadow:
+    0 0 calc(var(--ring-w, 6px) * 6) color-mix(in srgb, color-mix(in srgb, var(--num-crit) 40%, var(--num-hit)) 80%, transparent),
+    inset 0 0 calc(var(--ring-w, 6px) * 3) color-mix(in srgb, var(--num-crit) 55%, transparent);
+}
+
+/* The hit on the health gem: a burst of the number's colour */
+.battle-fx-spark {
+  --spark-c: color-mix(in srgb, var(--num-hit) 90%, transparent);
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--spark-c) 0, transparent 62%);
+}
+
+.battle-fx-spark.crit { --spark-c: color-mix(in srgb, var(--num-crit) 95%, transparent); }
+.battle-fx-spark.heal { --spark-c: color-mix(in srgb, var(--num-heal) 90%, transparent); }
+.battle-fx-spark.poison { --spark-c: color-mix(in srgb, var(--num-poison) 90%, transparent); }
 
 /* Victory / defeat title entrance */
 .game-over-modal {

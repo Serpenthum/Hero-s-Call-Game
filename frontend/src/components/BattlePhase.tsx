@@ -8,12 +8,9 @@ import {
   InspectedCard,
   turnFocus,
   readFocus,
-  attackGate,
   actionGate,
-  attackLabel,
   actionLabel,
   specialTargeting,
-  UNKNOWN_TARGETING,
   tauntTargetFor,
   blockedByVanish,
   focusButtonState,
@@ -31,10 +28,30 @@ import { isHeroAlive } from '../heroHealth';
 import { getBadges } from '../battle/badges';
 import BadgeSprite from './badges/BadgeSprite';
 import useCardGrid from '../hooks/useCardGrid';
-import { specialsOf } from '../cards/specials';
 import { boardControl, chronoBlockedLine, controlHeader, isHackAbility, sameSeat, type Seat } from '../battle/control';
+import {
+  abilitiesDisabled,
+  abilityButton,
+  actionAllowed,
+  attackButton,
+  chronoShiftBlock as chronoShiftBlockFor,
+  isDisarmed,
+  isSilenced as isSilencedHero,
+  isStunned,
+  type ActorSeat,
+  type Press,
+} from '../battle/actionButtons';
+import { diceBusy, dropPress, onDiceIdle, rememberPress, takePress } from '../battle/dice/press';
+import { getAnimSpeed, getQuickDice, onQuickDiceChange, setQuickDice } from '../battleAnimations';
+import '../styles/Switch.css';
 import '../styles/BattlePhone.css';
 import '../styles/Hack.css';
+
+// A second press of the same button on the same board within this time sends nothing (see firstSend)
+const DOUBLE_PRESS_MS = 1000;
+// While dice play, a press of the button just sent within this time is a double tap: ignored, not kept (see
+// heldForDice). Short, so a deliberate second Monk attack a moment later is still kept.
+const DOUBLE_TAP_DURING_DICE_MS = 400;
 
 interface BattlePhaseProps {
   gameState: GameState;
@@ -107,6 +124,9 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
   const [selectingAllyForAbility, setSelectingAllyForAbility] = useState<{ abilityIndex: number; targetId: string } | null>(null);
   const [showSurrenderConfirm, setShowSurrenderConfirm] = useState<boolean>(false);
   const [showSpectatorList, setShowSpectatorList] = useState<boolean>(false);
+  // Quick dice: this device's switch at the bottom of the action bar (stored with the animation setting)
+  const [quickDice, setQuickDiceShown] = useState<boolean>(getQuickDice);
+  useEffect(() => onQuickDiceChange(setQuickDiceShown), []);
   // The card in the details panel over the left column (players and spectators)
   const [inspected, setInspected] = useState<InspectedCard | null>(null);
   const closeDetails = useCallback(() => setInspected(null), []);
@@ -247,8 +267,7 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
 
   // An ally Chrono Shift can't order now and why (Silenced, Stunned, Dismounted, Bribed by the focus...);
   // the server works it out and refuses the same allies
-  const chronoShiftBlock = (hero: Hero) =>
-    gameState.activeHero?.chronoShiftBlocks?.find(b => b.name === hero.name) ?? null;
+  const chronoShiftBlock = (hero: Hero) => chronoShiftBlockFor(gameState, hero);
 
   // Helper function to handle ally selection for abilities
   const handleAllyClick = (targetId: string) => {
@@ -261,42 +280,6 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
 
   // Helper function to format damage display with all dice and flat bonuses
   const formatDamageWithStacks = (hero: Hero) => getAttackDisplay(hero).text;
-
-  // Helper function to check if a hero can use multiple abilities
-  const canUseMultipleAbilities = (hero: Hero) => {
-    // Check if hero has special ability that allows multiple ability usage (a special lost to System Failure is off)
-    const specials = specialsOf(hero);
-    return specials.some(special =>
-      special.effects?.some((effect: any) => 
-        effect.type === 'modify_ability_usage' && effect.effect === 'use_twice_per_turn'
-      )
-    );
-  };
-
-  // Helper function to check if a hero can use multiple attacks (like Berserker Frenzy)
-  const canUseMultipleAttacks = (hero: Hero) => {
-    // A special lost to System Failure is off
-    const specials = specialsOf(hero);
-
-    // Check for Berserker Frenzy (conditional on HP < 10)
-    const hasFrenzy = specials.some(special => 
-      special.name === 'Frenzy' && 
-      special.effects?.some((effect: any) => effect.type === 'extra_attack_per_turn')
-    );
-    if (hasFrenzy && hero.currentHP && hero.currentHP < 10) {
-      return true;
-    }
-    
-    // Check for Brawler attack_twice (always active)
-    const hasAttackTwice = specials.some(special => 
-      special.effects?.some((effect: any) => effect.effect === 'attack_twice')
-    );
-    if (hasAttackTwice) {
-      return true;
-    }
-    
-    return false;
-  };
 
   const isMyTurn = (): boolean => {
     const playerIndex = gameState.players.findIndex(p => p.id === playerId);
@@ -354,6 +337,81 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
     if (tauntTarget) return tauntTarget !== enemy.name;
     return blockedByVanish(enemy.statusEffects, active);
   };
+
+  // Attack, an ability and End Turn. Pressed while dice play (battle/dice/press.ts), the press hurries the dice and
+  // is kept; it is carried out below once the result is on the board, only if it is still allowed then.
+  const actorSeat = (): ActorSeat | null => {
+    const active = gameState.activeHero;
+    return active ? { playerIndex: active.playerIndex, heroIndex: active.heroIndex, name: active.name } : null;
+  };
+  const pressKey = (press: Press) => (press.action === 'ability' ? `ability:${press.index}` : press.action);
+  // A second press of the same button on the same board within DOUBLE_PRESS_MS (a double tap, or a kept press
+  // carried out just as the player taps again) sends nothing: the server's reply has not arrived yet
+  const lastSend = useRef<{ key: string; state: GameState; at: number } | null>(null);
+  // True when the press is handled here: kept for after the dice, or ignored as the second tap of a double tap
+  // whose first tap was sent and whose reply's dice now play
+  const heldForDice = (press: Press): boolean => {
+    if (isSpectating || !diceBusy() || !isMyTurn()) return false;
+    const actor = actorSeat();
+    if (!actor) return false;
+    const last = lastSend.current;
+    if (last && last.key === pressKey(press) && Date.now() - last.at < DOUBLE_TAP_DURING_DICE_MS) return true;
+    rememberPress(press, actor);
+    return true;
+  };
+  const firstSend = (key: string): boolean => {
+    const now = Date.now();
+    const last = lastSend.current;
+    if (last && last.key === key && last.state === gameState && now - last.at < DOUBLE_PRESS_MS) return false;
+    lastSend.current = { key, state: gameState, at: now };
+    return true;
+  };
+  // What the buttons send as the target: the focus (the server reads its own), none with no one to Focus
+  const focusNameNow = () => readFocus(gameState.players.find(p => p.id === playerId), opponent)?.name ?? '';
+
+  const doAttack = () => {
+    if (heldForDice({ action: 'attack' })) return;
+    dropPress();
+    if (!firstSend('attack')) return;
+    closeDetails();
+    socketService.basicAttack(focusNameNow());
+  };
+  const doAbility = (index: number) => {
+    const name = getCurrentActiveHero()?.hero.Ability?.[index]?.name ?? '';
+    if (heldForDice({ action: 'ability', index, name })) return;
+    dropPress();
+    // Timekeeper's Chrono Shift and abilities aimed at an ally (like Paladin's Divine Smite) pick the ally first
+    if (abilityButton(gameState, playerId, index).needsAllyPick) {
+      closeDetails();
+      setSelectingAllyForAbility({ abilityIndex: index, targetId: focusNameNow() });
+      return;
+    }
+    if (!firstSend(`ability:${index}`)) return;
+    closeDetails();
+    socketService.useAbility(index, focusNameNow());
+  };
+  const doEndTurn = () => {
+    if (heldForDice({ action: 'end-turn' })) return;
+    dropPress();
+    if (!firstSend('end-turn')) return;
+    closeDetails();
+    socketService.endTurn();
+  };
+
+  // A kept press, once the dice are done and the result is on the board: as if pressed now, if still allowed
+  const [diceIdleCount, setDiceIdleCount] = useState(0);
+  useEffect(() => onDiceIdle(() => setDiceIdleCount(count => count + 1)), []);
+  // Leaving the battle screen or another game forgets it (a cleanup: it runs before the replay below)
+  useEffect(() => dropPress, [gameState.id]);
+  useEffect(() => {
+    if (diceBusy()) return;
+    const kept = takePress();
+    if (!kept || !actionAllowed(gameState, playerId, kept.press, kept.actor)) return;
+    if (kept.press.action === 'attack') doAttack();
+    else if (kept.press.action === 'ability') doAbility(kept.press.index);
+    else doEndTurn();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameState, diceIdleCount]);
 
   const revealFor = (isOpponentSide: boolean, heroIndex: number): 'hidden' | 'grow' | undefined => {
     if (tutorialReveal === null) return undefined;
@@ -793,10 +851,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                     <button
                       className="action-button end-turn-button"
                       data-tutorial="end-turn"
-                      onClick={() => {
-                        closeDetails();
-                        socketService.endTurn();
-                      }}
+                      data-press="end-turn"
+                      onClick={doEndTurn}
                     >
                       End Turn
                     </button>
@@ -821,10 +877,6 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
               );
             }
 
-            const NO_ONE = ' (No one to Focus)';
-            // What the buttons send as the target: the focus (the server reads its own), none with no one to Focus
-            const focusName = focus?.name ?? '';
-
             return (
               <div className="action-buttons">
                 <div className="hero-info">
@@ -837,184 +889,49 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                 </div>
                 
 
-                {/* Show basic attack button only if hero has basic attack */}
-                {activeHero.hero.BasicAttack !== "—" && (
-                  (() => {
-                    const canMultipleAttacks = canUseMultipleAttacks(activeHero.hero);
-                    const usedAttacks = myPlayerData.usedAttacks || 0;
-                    const gate = attackGate(focus);
-                    let attackButtonText = attackLabel(`Attack (${formatDamageWithStacks(activeHero.hero)})`, gate);
-                    // Disarmed (Dual Defender's Shield Bash) or Stunned: the server refuses both
-                    const isStunned = !!activeHero.hero.statusEffects?.stun?.active;
-                    const isDisarmed = activeHero.hero.statusEffects?.disableAttack === true ||
-                                     (typeof activeHero.hero.statusEffects?.disableAttack === 'object' &&
-                                      !!activeHero.hero.statusEffects.disableAttack?.active);
-                    const cantAttack = isStunned || isDisarmed;
-
-                    let isAttackDisabled = !gate.ok || cantAttack;
-
-                    // For heroes that can attack multiple times, check attack count instead of hasUsedAttack
-                    if (canMultipleAttacks) {
-                      isAttackDisabled = isAttackDisabled || usedAttacks >= 2;
-                    } else {
-                      isAttackDisabled = isAttackDisabled || myPlayerData.hasUsedAttack;
-                    }
-
-                    // Handle Monk's attack tracking
-                    if (activeHero.hero.name === 'Monk') {
-                      const monkAttacksRemaining = (myPlayerData as any).monkAttacksRemaining || 0;
-                      if (monkAttacksRemaining > 0) {
-                        attackButtonText += ` (${monkAttacksRemaining} left)`;
-                        isAttackDisabled = !gate.ok || cantAttack;
-                      } else {
-                        attackButtonText += ' (Used)';
-                        isAttackDisabled = true;
-                      }
-                    }
-                    else if (canMultipleAttacks) {
-                      // Show attack counter for Berserker Frenzy
-                      if (usedAttacks === 1) {
-                        attackButtonText += ' (1/2)';
-                      } else if (usedAttacks >= 2) {
-                        attackButtonText += ' (Used)';
-                      }
-                    } else {
-                      // Regular attack tracking
-                      if (myPlayerData.hasUsedAttack) {
-                        attackButtonText += ' (Used)';
-                      }
-                    }
-                    
-                    // Add the stunned / disarmed indicator
-                    if (isStunned) {
-                      attackButtonText += ' (Stunned)';
-                    } else if (isDisarmed) {
-                      attackButtonText += ' (Disarmed)';
-                    } else if (noOneToFocus) {
-                      // Hack (C6b): an attack always needs an enemy to Focus
-                      attackButtonText += NO_ONE;
-                    }
-
-                    return (
-                      <button
-                        className={`action-button ${cantAttack ? 'disable-attack' : ''}`}
-                        disabled={isAttackDisabled}
-                        data-tutorial="attack"
-                        onClick={() => {
-                          closeDetails();
-                          socketService.basicAttack(focusName);
-                        }}
-                      >
-                        {attackButtonText}
-                      </button>
-                    );
-                  })()
-                )}
+                {/* Show basic attack button only if hero has basic attack (rules: battle/actionButtons.ts) */}
+                {(() => {
+                  const attack = attackButton(gameState, playerId);
+                  if (!attack.show) return null;
+                  const cantAttack = isStunned(activeHero.hero) || isDisarmed(activeHero.hero);
+                  return (
+                    <button
+                      className={`action-button ${cantAttack ? 'disable-attack' : ''}`}
+                      disabled={attack.disabled}
+                      data-tutorial="attack"
+                      data-press="attack"
+                      onClick={doAttack}
+                    >
+                      {attack.label}
+                    </button>
+                  );
+                })()}
                 
                 {/* Show abilities */}
                 {activeHero.hero.Ability?.map((ability, index) => {
-                  const canUseMultiple = canUseMultipleAbilities(activeHero.hero);
-                  const hasMultipleAbilities = activeHero.hero.Ability && activeHero.hero.Ability.length > 1;
-                  
-                  // Check if hero is silenced, or stunned (Stunned = Silenced and Disarmed)
-                  const isStunned = !!activeHero.hero.statusEffects?.stun?.active;
-                  const isSilenced = activeHero.hero.statusEffects?.silenced === true ||
-                                   (typeof activeHero.hero.statusEffects?.silenced === 'object' &&
-                                    activeHero.hero.statusEffects.silenced?.active) || isStunned;
-                  
-                  // Check if abilities are permanently disabled (Dragon Rider's Dismount)
-                  const isPermanentlyDisabled = (activeHero.hero as any).permanentDisables?.abilities;
-                  
-                  // Where the ability lands decides whether it needs a living focus (focus.ts actionGate)
-                  const targeting = gameState.activeHero?.abilityTargeting?.[index] ?? UNKNOWN_TARGETING;
-                  // Hack (C6b): with no one to Focus, a self-only ability needs no focus; the rest can't be used
-                  const selfWithoutFocus = noOneToFocus && targeting.kind === 'self';
-                  const gate = selfWithoutFocus ? { ok: true as const } : actionGate(targeting, focus);
+                  const button = abilityButton(gameState, playerId, index);
 
                   // Hack: a Hacker I control can't Hack in turn (no nesting, C13)
                   if (controlling && isHackAbility(ability)) {
                     return (
                       <button key={index} className="action-button" disabled data-tutorial="ability">
-                        {`${ability.name} (Can't Hack while hacked)`}
+                        {button.label}
                       </button>
                     );
                   }
 
-                  // For heroes with multiple abilities (like Blood Hunter), check individual ability usage
-                  let isDisabled;
-                  let buttonText = actionLabel(ability.name, gate);
-                  
-                  if (isPermanentlyDisabled) {
-                    isDisabled = true;
-                    buttonText += ' (Disabled)';
-                  } else if (canUseMultiple && hasMultipleAbilities) {
-                    // Check if this specific ability has been used
-                    isDisabled = myPlayerData.usedAbilities?.includes(ability.name) || false;
-                    if (isDisabled) buttonText += ' (Used)';
-                  } else if (canUseMultiple && !hasMultipleAbilities) {
-                    // For heroes like Assassin with one ability but can use it twice
-                    const usageCount = myPlayerData.usedAbilities?.filter(name => name === ability.name).length || 0;
-                    isDisabled = usageCount >= 2; // Can use the same ability twice
-                    if (usageCount === 1) buttonText += ' (1/2)';
-                    else if (usageCount >= 2) buttonText += ' (Used)';
-                  } else if (activeHero.hero.name === 'Sorcerer' && (myPlayerData as any).twinSpellActive) {
-                    // Special handling for Sorcerer Twin Spell active state
-                    const usageCount = myPlayerData.usedAbilities?.filter(name => name === ability.name).length || 0;
-                    isDisabled = usageCount >= 2; // Can use the ability twice when Twin Spell is active
-                    if (usageCount === 1) buttonText += ' (1/2)';
-                    else if (usageCount >= 2) buttonText += ' (Used)';
-                  } else {
-                    // Regular single ability usage
-                    isDisabled = myPlayerData.hasUsedAbility;
-                    if (isDisabled) buttonText += ' (Used)';
-                  }
-                  
-                  // Disable if silenced or stunned (but not if already permanently disabled)
-                  if (isSilenced && !isPermanentlyDisabled) {
-                    isDisabled = true;
-                    buttonText += isStunned ? ' (Stunned)' : ' (Silenced)';
-                  }
-                  
-                  // Disable if bribed and the Bribe leaves the ability no one to hit: the server says so per ability
-                  // (an area or splash ability skips the briber and stays usable while anyone else is left)
-                  const cannotTargetWith = activeHero.hero.statusEffects?.cannotTargetWithAbility;
-                  const bribedByServer = gameState.activeHero?.abilityBribed?.[index];
-                  const isBribed = bribedByServer !== undefined
-                    ? bribedByServer
-                    : !!cannotTargetWith && !!focus?.alive && focus.name === cannotTargetWith.owner && targeting.kind !== 'self';
-                  if (isBribed) {
-                    isDisabled = true;
-                    buttonText += ' (Bribed)';
-                  }
-
-                  // No focus yet, or a single-target damaging ability whose focus has fallen
-                  if (!gate.ok) isDisabled = true;
-                  // Hack (C6b): say why, unless a status already does
-                  if (noOneToFocus && !gate.ok && !isSilenced && !isPermanentlyDisabled && !isBribed) buttonText += NO_ONE;
-
+                  const isSilenced = isSilencedHero(activeHero.hero);
+                  const isPermanentlyDisabled = abilitiesDisabled(activeHero.hero);
                   return (
                     <button 
                       key={index}
                       className={`action-button ${isSilenced ? 'silenced' : ''} ${isPermanentlyDisabled ? 'permanently-disabled' : ''}`}
-                      disabled={isDisabled}
+                      disabled={button.disabled}
                       data-tutorial="ability"
-                      onClick={() => {
-                        closeDetails();
-                        // Special case for Timekeeper's Chrono Shift - needs to select ally to command
-                        if (activeHero.hero.name === 'Timekeeper' && ability.name === 'Chrono Shift') {
-                          setSelectingAllyForAbility({ abilityIndex: index, targetId: focusName });
-                        }
-                        // Check if this ability requires ally targeting (like Paladin's Divine Smite)
-                        else if (ability.requires_ally_target ||
-                                 (ability.secondary_effects &&
-                                  ability.secondary_effects.some((effect: any) => effect.target === 'selected_ally'))) {
-                          setSelectingAllyForAbility({ abilityIndex: index, targetId: focusName });
-                        } else {
-                          socketService.useAbility(index, focusName);
-                        }
-                      }}
+                      data-press="ability"
+                      onClick={() => doAbility(index)}
                     >
-                      {buttonText}
+                      {button.label}
                     </button>
                   );
                 })}
@@ -1099,10 +1016,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                 <button
                   className="action-button end-turn-button"
                   data-tutorial="end-turn"
-                  onClick={() => {
-                    closeDetails();
-                    socketService.endTurn();
-                  }}
+                  data-press="end-turn"
+                  onClick={doEndTurn}
                 >
                   End Turn
                 </button>
@@ -1110,6 +1025,20 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
               </div>
             );
           })()
+          )}
+          {/* Not in the tutorial (it stays slow so every animation is seen) and not with animations Off (no dice) */}
+          {!isTutorial && gameState.mode !== 'tutorial' && getAnimSpeed() !== 'off' && (
+            <label className="battle-quick-dice">
+              <span className="battle-quick-dice-label">Quick dice</span>
+              <button
+                type="button"
+                className={`sett-switch sett-switch--small${quickDice ? ' on' : ''}`}
+                role="switch"
+                aria-checked={quickDice}
+                aria-label="Quick dice"
+                onClick={() => setQuickDice(!quickDice)}
+              />
+            </label>
           )}
         </div>
 

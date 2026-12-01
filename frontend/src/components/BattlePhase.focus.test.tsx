@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 vi.mock('../config', () => ({ default: { IMAGE_BASE_URL: 'http://img.test', API_BASE_URL: '', SOCKET_URL: '' } }));
-vi.mock('../battleAnimations', () => ({ getAnimSpeed: () => 'off', startClockSound: () => () => {} }));
+vi.mock('../battleAnimations', () => ({
+  getAnimSpeed: () => 'off',
+  startClockSound: () => () => {},
+  getQuickDice: () => false,
+  setQuickDice: () => {},
+  onQuickDiceChange: () => () => {},
+}));
 vi.mock('./BattleFX', () => ({ default: () => null }));
 vi.mock('../socketService', () => ({
   socketService: {

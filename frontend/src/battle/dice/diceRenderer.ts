@@ -54,7 +54,7 @@ function buildSolid(kind: Kind): Solid {
   if (kind === 'd20') for (const a of [-1, 1]) for (const b of [-P, P]) v.push([0, a, b], [a, b, 0], [b, 0, a]);
   v = v.map(norm);
 
-  let groups: number[][] = [];
+  const groups: number[][] = [];
   if (kind === 'd6') {
     for (let ax = 0; ax < 3; ax++) for (const s of [-1, 1]) groups.push(v.map((_, i) => i).filter(i => Math.sign(v[i][ax]) === s));
   } else {
@@ -158,10 +158,14 @@ interface LiveDie extends Die {
   target: M3;
   a1: V3; a2: V3; th1: number; th2: number;
   t0: number; dur: number;
-  critAt: number; dimmed: boolean; dimK: number; outAt: number;
+  critAt: number; dimmed: boolean; dimK: number; outAt: number; outMs: number;
 }
 
 const LEAVE_MS = 240;
+const RUSH_K = 0.12; // a rushed throw takes this share of its time (the same share as playDice's rushed waits)
+const RUSH_LAND_MS = 80; // a die in the air when the rush begins is at rest this soon after
+const RUSH_LEAVE_MS = 100; // a rushed die fades this fast, so it is gone before the next one lands on its spot
+const clamp01 = (v: number) => (v > 0 ? (v < 1 ? v : 1) : 0); // NaN and negatives give 0
 
 export class DiceStage {
   private ctx: CanvasRenderingContext2D | null;
@@ -171,6 +175,7 @@ export class DiceStage {
   private w = 0;
   private h = 0;
   private dpr = 1;
+  private rushed = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d');
@@ -194,7 +199,8 @@ export class DiceStage {
     };
     const path: Array<[number, number]> = [...way[o.from], [o.at[0] * W, o.at[1] * H]];
     const segs = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], p[1] - path[i][1]));
-    const stage = this;
+    const kick = () => this.kick();
+    const leaveMs = () => (this.rushed ? RUSH_LEAVE_MS : LEAVE_MS);
     const d: LiveDie = {
       solid, look: o.look, value: o.value, shown: face.num, size: o.size * W, path, segs,
       total: segs.reduce((a, b) => a + b, 0),
@@ -203,11 +209,12 @@ export class DiceStage {
       a2: [Math.random() - 0.5, Math.random() - 0.5, Math.random()],
       th1: (4.5 + Math.random() * 2) * Math.PI * (Math.random() < 0.5 ? -1 : 1),
       th2: (2.5 + Math.random() * 2) * Math.PI,
-      t0: performance.now(), dur: o.durMs,
-      critAt: 0, dimmed: false, dimK: 0, outAt: 0,
-      crit() { d.critAt = performance.now(); stage.kick(); },
-      dim() { d.dimmed = true; stage.kick(); },
-      leave() { if (!d.outAt) { d.outAt = performance.now(); stage.kick(); } },
+      t0: performance.now(), dur: Math.max(1, o.durMs * (this.rushed ? RUSH_K : 1)),
+      critAt: 0, dimmed: false, dimK: 0, outAt: 0, outMs: LEAVE_MS,
+      crit() { d.critAt = performance.now(); kick(); },
+      dim() { d.dimmed = true; kick(); },
+      // a die never starts to fade before it has come to rest on its number
+      leave() { if (!d.outAt) { d.outAt = Math.max(performance.now(), d.t0 + d.dur); d.outMs = leaveMs(); kick(); } },
     };
     this.dice.push(d);
     this.kick();
@@ -215,6 +222,33 @@ export class DiceStage {
   }
 
   leaveAll() { this.dice.forEach(d => d.leave()); }
+
+  // Rushed: every die still in the air jumps ahead on its path, the spin all but spent, and is at rest on its
+  // rolled number within RUSH_LAND_MS; dice thrown from now on take RUSH_K of their time.
+  hurry(now: number): void {
+    this.rushed = true;
+    for (const d of this.dice) d.dur = Math.min(d.dur, Math.max(1, now - d.t0 + RUSH_LAND_MS));
+    this.kick();
+  }
+
+  // Back to the normal speed for later throws
+  calm(): void { this.rushed = false; }
+
+  // How long until every die is at rest, in ms (0 when they all are)
+  restIn(now: number): number {
+    return this.dice.reduce((ms, d) => Math.max(ms, d.t0 + d.dur - now), 0);
+  }
+
+  // Where the dice rest: the centre of their rest spots, as fractions of the canvas (null with no dice). Dice
+  // fading out (a rushed D20) are left out, unless every die is fading.
+  restCentre(): [number, number] | null {
+    const staying = this.dice.filter(d => !d.outAt);
+    const dice = staying.length ? staying : this.dice;
+    const n = dice.length;
+    if (!n || !this.w || !this.h) return null;
+    const sum = dice.reduce((s, d) => { const end = d.path[d.path.length - 1]; return [s[0] + end[0], s[1] + end[1]]; }, [0, 0]);
+    return [sum[0] / n / this.w, sum[1] / n / this.h];
+  }
 
   destroy() {
     this.dead = true;
@@ -233,17 +267,19 @@ export class DiceStage {
     const dpr = this.dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, this.w, this.h);
-    this.dice = this.dice.filter(d => !d.outAt || now - d.outAt < LEAVE_MS);
+    this.dice = this.dice.filter(d => !d.outAt || now - d.outAt < d.outMs);
 
     let moving = false;
     for (const d of this.dice) {
-      const t = Math.max(0, Math.min(1, (now - d.t0) / d.dur));
+      // The frame's clock and performance.now() can be a few ms apart either way, so every share of a time is
+      // kept inside 0..1: a die is never drawn past its rest, bigger than itself or see-through the wrong way.
+      const t = clamp01((now - d.t0) / (d.dur || 1));
       const s = 1 - (1 - t) * (1 - t);
       // where along the bouncing path
       let dist = s * d.total, i = 0;
       while (i < d.segs.length - 1 && dist > d.segs[i]) dist -= d.segs[i++];
-      const q = Math.min(1, dist / (d.segs[i] || 1)), a = d.path[i], b = d.path[i + 1];
-      const cm = d.critAt ? now - d.critAt : -1;
+      const q = clamp01(dist / (d.segs[i] || 1)), a = d.path[i], b = d.path[i + 1];
+      const cm = d.critAt ? Math.max(0, now - d.critAt) : -1;
       const jolt = cm >= 0 && cm < 320 ? Math.sin(cm / 18) * d.size * 0.07 * (1 - cm / 320) : 0;
       const x = a[0] + (b[0] - a[0]) * q + jolt, y = a[1] + (b[1] - a[1]) * q;
       const hop = t < 1 ? Math.sin(Math.PI * q) * [1, 0.5, 0.2][i] : 0;
@@ -256,7 +292,7 @@ export class DiceStage {
       if (cm >= 0 && cm < 320) scale += Math.sin((cm / 320) * Math.PI) * 0.16;
       let alpha = 1;
       if (d.dimmed) { d.dimK = Math.min(1, d.dimK + 0.08); alpha *= 1 - 0.68 * d.dimK; scale *= 1 - 0.2 * d.dimK; }
-      if (d.outAt) { const k = (now - d.outAt) / LEAVE_MS; alpha *= 1 - k; scale *= 1 - 0.3 * k; }
+      if (d.outAt) { const k = clamp01((now - d.outAt) / d.outMs); alpha *= 1 - k; scale *= 1 - 0.3 * k; }
 
       // shadow on the portrait
       const sx = x + hop * d.size * 0.3, sy = y + d.size * (0.25 + hop * 0.5);

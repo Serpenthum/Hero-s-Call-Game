@@ -1,0 +1,210 @@
+<title>Hero's Call Battle Numbers</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;700;800&family=Grenze+Gotisch:wght@600;800&family=IM+Fell+English:ital@0;1&display=swap">
+<style>
+/* Layout: one dark page in the game's table look. A row of three battle cards on felt, each with its health gem; buttons under them fire today's number or the new one, which flies into the health gem. */
+:root{
+  color-scheme:dark;
+  --felt:#101b18; --felt-deep:#0b1311; --walnut:#241a14; --leather:#33261d;
+  --brass:#b08a45; --brass-hi:#cfa95f; --brass-dim:#6e5629; --bone:#e6dfcf; --bone-dim:#a89f8c;
+  --hit:#ff4d4d; --hit-deep:#7a0f0f; --crit:#ffd24a; --crit-deep:#8a2a00; --heal:#5fe39a; --heal-deep:#0d5a36; --poison:#b79cf0; --poison-deep:#2c1d55; --ink:#0a0706;
+  --stat-hp:#d2543c; --stat-defense:#7fa3c9; --stat-accuracy:#67b39a; --stat-attack:#d7b061;
+  --font-display:'Grenze Gotisch',Georgia,serif;
+  --font-label:'IM Fell English',Georgia,serif;
+  --font-ui:'Alegreya Sans','Segoe UI',system-ui,sans-serif;
+}
+body{background:var(--felt-deep);color:var(--bone);font-family:var(--font-ui);font-size:17px;line-height:1.45;
+  padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.page{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:30px}
+h1{font-family:var(--font-display);font-weight:600;font-size:clamp(30px,5vw,44px);color:var(--brass-hi);margin:0 0 6px;line-height:1.05}
+h2{font-family:var(--font-display);font-weight:600;font-size:26px;margin:0 0 8px;line-height:1.1}
+p{margin:0 0 8px;max-width:68ch;color:var(--bone-dim)}
+li b{color:var(--bone)}
+ul{margin:0;padding-left:20px;max-width:70ch;color:var(--bone-dim)}
+li{margin:4px 0}
+
+.table{position:relative;border-radius:14px;padding:44px 16px 30px;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 28%,#16302a,var(--felt) 58%,var(--felt-deep));
+  outline:1px solid color-mix(in srgb,var(--brass) 25%,transparent)}
+.cards{display:flex;justify-content:center;gap:clamp(10px,3vw,34px)}
+.card{position:relative;flex:0 1 190px;min-width:0;border-radius:12px;border:3px solid var(--brass);background:var(--leather);
+  box-shadow:0 10px 24px rgb(0 0 0 / .5);display:flex;flex-direction:column}
+.art{position:relative;aspect-ratio:1/1;overflow:hidden;border-radius:9px 9px 0 0}
+.art img{display:block;width:100%;height:100%;object-fit:cover}
+.stats{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:3px;padding:5px 4px;background:rgb(10 7 6 / .55)}
+.gem{display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;padding:3px 2px;border-radius:6px;background:rgb(0 0 0 / .35);
+  font-weight:800;font-size:clamp(11px,1.9vw,15px);font-variant-numeric:tabular-nums;white-space:nowrap}
+.gem svg{width:.95em;height:.95em;flex:none}
+.gem.hp svg{color:var(--stat-hp)}.gem.df svg{color:var(--stat-defense)}.gem.ac svg{color:var(--stat-accuracy)}.gem.at svg{color:var(--stat-attack)}
+.gem.hp{position:relative}
+.gem.hp .v{display:inline-block;transition:color .15s}
+.gem.hp.down .v{color:var(--hit)}
+.gem.hp.up .v{color:var(--heal)}
+.name{padding:5px 4px 7px;text-align:center;font-family:var(--font-display);font-weight:600;font-size:clamp(14px,2.4vw,20px)}
+
+.controls{display:flex;flex-direction:column;gap:12px}
+.rowb{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.rowb em{font-style:normal;font-family:var(--font-label);letter-spacing:.06em;text-transform:uppercase;color:var(--brass-hi);min-width:6.5em}
+button{font:700 16px var(--font-ui);color:var(--bone);background:var(--leather);border:1px solid var(--brass-dim);border-radius:9px;padding:9px 14px;cursor:pointer}
+button:hover{border-color:var(--brass-hi)}
+button:focus-visible{outline:2px solid var(--brass-hi);outline-offset:2px}
+button.gold{background:var(--brass-hi);color:var(--ink);border-color:var(--brass-hi)}
+
+/* today's number (from the game: 24px, 36px for a crit, drifts up 70px in 1s) */
+.old{position:absolute;left:50%;top:24px;font-weight:800;white-space:nowrap;pointer-events:none;text-shadow:0 2px 4px #000,0 0 6px #000;z-index:5;
+  animation:oldfloat 1s ease-out forwards}
+@keyframes oldfloat{0%{transform:translate(-50%,0) scale(.6);opacity:0}20%{transform:translate(-50%,-18px) scale(1.15);opacity:1}100%{transform:translate(-50%,-70px) scale(1);opacity:0}}
+
+/* the new number: sized from the card; its motion is driven from script (slam, hang, fly to the health gem) */
+.num{position:absolute;left:0;top:0;z-index:6;pointer-events:none;white-space:nowrap;will-change:transform,opacity;
+  font-family:var(--font-display);font-weight:800;line-height:1;font-size:calc(var(--cw) * .44);
+  color:var(--c);-webkit-text-stroke:calc(var(--cw) * .018) var(--ink);paint-order:stroke fill;
+  text-shadow:0 calc(var(--cw) * .02) 0 var(--deep),0 0 calc(var(--cw) * .12) var(--glow)}
+.num.hit{--c:var(--hit);--deep:var(--hit-deep);--glow:rgb(255 60 60 / .55)}
+.num.heal{--c:var(--heal);--deep:var(--heal-deep);--glow:rgb(80 255 160 / .5)}
+.num.poison{--c:var(--poison);--deep:var(--poison-deep);--glow:rgb(160 120 255 / .45);font-size:calc(var(--cw) * .32)}
+.num.crit{--c:var(--crit);--deep:var(--crit-deep);--glow:rgb(255 120 30 / .8);font-size:calc(var(--cw) * .62)}
+.ring{position:absolute;left:50%;top:50%;width:calc(var(--cw) * .5);height:calc(var(--cw) * .5);border-radius:50%;z-index:5;pointer-events:none;
+  border:calc(var(--cw) * .03) solid var(--crit);box-shadow:0 0 calc(var(--cw) * .2) rgb(255 120 30 / .8);animation:ring .6s ease-out forwards}
+@keyframes ring{0%{transform:translate(-50%,-50%) scale(.3);opacity:1}100%{transform:translate(-50%,-50%) scale(3.2);opacity:0}}
+.wash{position:absolute;inset:0;z-index:4;pointer-events:none;animation:wash .9s ease-out forwards}
+.wash.hit{background:radial-gradient(circle,rgb(255 40 40 / .55),transparent 70%)}
+.wash.heal{background:radial-gradient(circle,rgb(80 255 160 / .45),transparent 70%)}
+.wash.poison{background:radial-gradient(circle,rgb(160 120 255 / .4),transparent 70%)}
+@keyframes wash{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
+/* the hit on the health gem */
+.spark{position:absolute;left:50%;top:50%;width:160%;aspect-ratio:1;border-radius:50%;pointer-events:none;z-index:7;
+  background:radial-gradient(circle,var(--sc) 0,transparent 62%);animation:spark .45s ease-out forwards}
+@keyframes spark{0%{transform:translate(-50%,-50%) scale(.2);opacity:1}100%{transform:translate(-50%,-50%) scale(1.5);opacity:0}}
+.gem.hp.bump{animation:bump .36s cubic-bezier(.2,1.6,.4,1)}
+@keyframes bump{0%{transform:scale(1)}35%{transform:scale(1.45)}100%{transform:scale(1)}}
+.card.shake{animation:shake .32s linear}
+.card.shake.big{animation:shakebig .45s linear}
+@keyframes shake{0%,100%{transform:translate(0)}25%{transform:translate(-6px,2px)}50%{transform:translate(5px,-2px)}75%{transform:translate(-3px,1px)}}
+@keyframes shakebig{0%,100%{transform:translate(0) rotate(0)}15%{transform:translate(-12px,4px) rotate(-2deg)}35%{transform:translate(11px,-4px) rotate(2deg)}55%{transform:translate(-8px,3px) rotate(-1deg)}75%{transform:translate(5px,-2px)}}
+@media (prefers-reduced-motion:reduce){.card.shake,.card.shake.big,.gem.hp.bump{animation:none}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="s-hp" viewBox="0 0 16 16"><path fill="currentColor" d="M8 14.2 2.3 8.6a3.5 3.5 0 0 1 5-5L8 4.4l.7-.8a3.5 3.5 0 0 1 5 5z"/></symbol>
+  <symbol id="s-df" viewBox="0 0 16 16"><path fill="currentColor" d="M8 1.5l5.5 2v4.2c0 3.3-2.3 5.6-5.5 6.8-3.2-1.2-5.5-3.5-5.5-6.8V3.500z"/></symbol>
+  <symbol id="s-ac" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="8" r="2" fill="currentColor"/></symbol>
+  <symbol id="s-at" viewBox="0 0 16 16"><path fill="currentColor" d="M13.500 1.500 14.500 2.500 7 10l1.500 1.500-1 1L6 11l-2.500 2.500-1-1L5 10 3.500 8.500l1-1L6 9z"/></symbol>
+</svg>
+
+<div class="page">
+  <div>
+    <h1>Battle numbers that hit the health</h1>
+    <p>Press a button. The top row is the game today. In the new rows, the number slams onto the card, then flies into the health number, which turns red or green and counts down or up.</p>
+  </div>
+
+  <div class="table">
+    <div class="cards" id="cards"></div>
+  </div>
+
+  <div class="controls">
+    <div class="rowb"><em>Today</em>
+      <button id="o-hit">Damage 7</button><button id="o-crit">Critical 16</button><button id="o-heal">Heal 6</button>
+    </div>
+    <div class="rowb"><em>New</em>
+      <button class="gold" id="n-hit">Damage 7</button><button class="gold" id="n-crit">Critical 16</button><button class="gold" id="n-heal">Heal 6</button><button class="gold" id="n-poison">Poison 3</button>
+    </div>
+    <div class="rowb"><em>New, busy</em>
+      <button class="gold" id="n-all">Hit all three</button><button class="gold" id="n-two">Two hits on one card</button><button class="gold" id="n-mix">Critical, then heal</button>
+    </div>
+    <div class="rowb"><em>Reset</em><button id="reset">Refill health</button></div>
+  </div>
+
+  <div>
+    <h2>What changes</h2>
+    <ul>
+      <li><b>The number flies into the health.</b> It slams onto the middle of the picture, hangs just long enough to read, then shoots down into the health number and hits it.</li>
+      <li><b>The health reacts when it is hit,</b> not before: it jumps, turns red for damage or green for healing, and counts down or up to the new amount. Then it goes back to its normal colour.</li>
+      <li><b>No plus sign on heals.</b> Green is the signal.</li>
+      <li><b>Size:</b> about twice today's, and a critical bigger still, in gold with a burst ring and a harder shake. Sized from the card, so phones get big numbers too.</li>
+      <li><b>Poison and other small ticks</b> do the same at a smaller size, in purple.</li>
+      <li><b>Unchanged:</b> "Miss" and status words (Taunt, Silence and so on), the dice, and the sounds.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+(function(){
+  var data=[{n:'Berserker',img:'berserker',hp:22,max:26,d:12,a:'+3',k:'2D6'},{n:'Knight',img:'knight',hp:24,max:24,d:15,a:'+2',k:'1D8'},{n:'Cleric',img:'cleric',hp:9,max:18,d:11,a:'+1',k:'1D6'}];
+  var wrap=document.getElementById('cards');
+  var cards=data.map(function(h){
+    var c=document.createElement('div');c.className='card';
+    c.innerHTML='<div class="art"><img src="img/'+h.img+'.webp" alt="'+h.n+'"></div>'+
+      '<div class="stats"><div class="gem hp"><svg><use href="#s-hp"/></svg><span class="v"></span></div>'+
+      '<div class="gem df"><svg><use href="#s-df"/></svg>'+h.d+'</div><div class="gem ac"><svg><use href="#s-ac"/></svg>'+h.a+'</div><div class="gem at"><svg><use href="#s-at"/></svg>'+h.k+'</div></div>'+
+      '<div class="name">'+h.n+'</div>';
+    wrap.appendChild(c);
+    var s={el:c,art:c.querySelector('.art'),gem:c.querySelector('.gem.hp'),v:c.querySelector('.v'),max:h.max,start:h.hp,shown:h.hp,target:h.hp,timer:null,calm:null};
+    s.v.textContent=s.shown+'/'+s.max;
+    return s;
+  });
+  function show(s){s.v.textContent=s.shown+'/'+s.max;}
+  // The health counts toward its target one point at a time; the whole count never takes longer than about 0.6s.
+  function count(s,dir){
+    clearTimeout(s.timer);clearTimeout(s.calm);
+    s.gem.classList.remove('up','down');s.gem.classList.add(dir>0?'up':'down');
+    var gap=Math.abs(s.target-s.shown),stepMs=Math.max(25,Math.min(90,600/Math.max(gap,1)));
+    (function tick(){
+      if(s.shown===s.target){s.calm=setTimeout(function(){s.gem.classList.remove('up','down');},800);return;}
+      s.shown+=s.target>s.shown?1:-1;show(s);s.timer=setTimeout(tick,stepMs);
+    })();
+  }
+  function change(s,delta){s.target=Math.max(0,Math.min(s.max,s.target+delta));}
+  function shake(s,big){s.el.classList.remove('shake','big');void s.el.offsetWidth;s.el.classList.add('shake');if(big)s.el.classList.add('big');}
+  function add(parent,cls,ms,vars){var e=document.createElement('div');e.className=cls;for(var k in vars||{})e.style.setProperty(k,vars[k]);parent.appendChild(e);setTimeout(function(){e.remove();},ms);return e;}
+
+  function old(s,text,color,big,delta){
+    var d=document.createElement('div');d.className='old';d.textContent=text;d.style.color=color;d.style.fontSize=big?'36px':'24px';
+    s.el.appendChild(d);setTimeout(function(){d.remove();},1100);
+    change(s,delta);count(s,delta);
+  }
+
+  // New: slam on the picture, hang, fly into the health gem, then the health reacts.
+  function fly(s,amount,kind,side){
+    var delta=kind==='heal'?amount:-amount,crit=kind==='crit';
+    var cw=s.el.clientWidth,cr=s.el.getBoundingClientRect(),ar=s.art.getBoundingClientRect(),gr=s.gem.getBoundingClientRect();
+    var x0=ar.left-cr.left+ar.width/2+(side||0)*cw*.2,y0=ar.top-cr.top+ar.height/2;
+    var x1=gr.left-cr.left+gr.width*.62,y1=gr.top-cr.top+gr.height/2;
+    var d=document.createElement('div');d.className='num '+kind;d.textContent=String(amount);d.style.setProperty('--cw',cw+'px');
+    s.el.appendChild(d);
+    var washKind=kind==='heal'?'heal':kind==='poison'?'poison':'hit';
+    add(s.art,'wash '+washKind,950);
+    if(crit){add(s.art,'ring',700,{'--cw':cw+'px'});shake(s,true);}else if(kind==='hit'){shake(s,false);}
+    var hang=crit?620:460,total=hang+300,end=crit?.2:.24,pop=crit?1.8:1.45,lift=cw*.3*(side||(kind==='heal'?-.35:.35));
+    function at(x,y,sc,rot){return 'translate('+x+'px,'+y+'px) translate(-50%,-50%) scale('+sc+') rotate('+(rot||0)+'deg)';}
+    var a=d.animate([
+      {transform:at(x0,y0,.2,crit?-14:-8),opacity:0,offset:0},
+      {transform:at(x0,y0,pop,crit?6:0),opacity:1,offset:90/total},
+      {transform:at(x0,y0,1,0),opacity:1,offset:200/total},
+      {transform:at(x0,y0-cw*.03,1.04,0),opacity:1,offset:hang/total},
+      {transform:at((x0+x1)/2+lift,(y0+y1)/2-cw*.12,.62,side?side*10:-6),opacity:1,offset:(hang+150)/total,easing:'ease-in'},
+      {transform:at(x1,y1,end,0),opacity:.9,offset:1}
+    ],{duration:total,easing:'cubic-bezier(.3,.7,.3,1)',fill:'forwards'});
+    a.onfinish=function(){
+      d.remove();
+      var col=kind==='heal'?'rgb(95 227 154 / .9)':kind==='poison'?'rgb(183 156 240 / .9)':crit?'rgb(255 210 74 / .95)':'rgb(255 77 77 / .9)';
+      add(s.gem,'spark',460,{'--sc':col});
+      s.gem.classList.remove('bump');void s.gem.offsetWidth;s.gem.classList.add('bump');
+      change(s,delta);count(s,delta);
+    };
+  }
+  function on(id,fn){document.getElementById(id).addEventListener('click',fn);}
+  on('o-hit',function(){old(cards[1],'7','#ff4d4d',false,-7);});
+  on('o-crit',function(){old(cards[1],'16!','#ff4d4d',true,-16);});
+  on('o-heal',function(){old(cards[2],'+6','#4ade80',false,6);});
+  on('n-hit',function(){fly(cards[1],7,'hit');});
+  on('n-crit',function(){fly(cards[1],16,'crit');});
+  on('n-heal',function(){fly(cards[2],6,'heal');});
+  on('n-poison',function(){fly(cards[0],3,'poison');});
+  on('n-all',function(){fly(cards[0],5,'hit');setTimeout(function(){fly(cards[1],8,'hit');},120);setTimeout(function(){fly(cards[2],4,'hit');},240);});
+  on('n-two',function(){fly(cards[1],6,'hit',-1);setTimeout(function(){fly(cards[1],9,'hit',1);},300);});
+  on('n-mix',function(){fly(cards[0],12,'crit');setTimeout(function(){fly(cards[0],4,'heal',1);},1000);});
+  on('reset',function(){cards.forEach(function(s){clearTimeout(s.timer);clearTimeout(s.calm);s.gem.classList.remove('up','down');s.shown=s.target=s.start;show(s);});});
+  setTimeout(function(){fly(cards[1],7,'hit');},800);
+})();
+</script>

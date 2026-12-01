@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { socketService } from '../socketService';
 import GameWindow from './ui/GameWindow';
+import '../styles/Switch.css';
 import '../styles/SettingsModal.css';
 import {
   AnimSpeed,

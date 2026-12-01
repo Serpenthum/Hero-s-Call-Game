@@ -5,6 +5,7 @@ import BattleFX from './BattleFX';
 import { battleEventBus, setAnimSpeed, sfx, type BattleEvent, type BattleEventTarget } from '../battleAnimations';
 import { cleanup, render, stubBrowserApis } from '../testing/dom';
 import { startBattleSound } from '../sound/battleSound';
+import { flightsPending, resetFlights, subscribeImpact, type ImpactEvent } from '../battle/hpImpact';
 
 let n = 0;
 function target(key: string, delta: number, extra: Partial<BattleEventTarget> = {}): BattleEventTarget {
@@ -107,4 +108,85 @@ describe('BattleFX sounds', () => {
       expect(win).toHaveBeenCalledTimes(1);
     });
   }
+});
+
+describe('BattleFX sends numbers to the cards', () => {
+  let container: HTMLElement;
+  let lands: ImpactEvent[];
+  let unsubscribe: () => void;
+
+  beforeEach(() => {
+    stubBrowserApis();
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    (HTMLElement.prototype as unknown as { animate: () => object }).animate = () => ({});
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    setAnimSpeed('normal');
+    heroNode('p0:0');
+    heroNode('p1:0');
+    lands = [];
+    unsubscribe = subscribeImpact('p1:0', e => { lands.push(e); });
+    container = render(<BattleFX gameOverResult={null} />);
+  });
+  afterEach(() => {
+    unsubscribe();
+    cleanup();
+    resetFlights();
+    delete (document as unknown as { hidden?: boolean }).hidden;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it('announces the flight synchronously, before the state can render', () => {
+    act(() => { battleEventBus.emit(ev({})); });
+    expect(flightsPending('p1:0')).toBe(1);
+  });
+
+  it('announces nothing with animations Off, in a hidden tab, or for a card not on screen', () => {
+    setAnimSpeed('off');
+    battleEventBus.emit(ev({}));
+    expect(flightsPending('p1:0')).toBe(0);
+
+    setAnimSpeed('normal');
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    battleEventBus.emit(ev({}));
+    expect(flightsPending('p1:0')).toBe(0);
+    delete (document as unknown as { hidden?: boolean }).hidden;
+
+    act(() => { battleEventBus.emit(ev({ targetKey: 'p1:5', targets: [target('p1:5', -3)] })); });
+    expect(flightsPending('p1:5')).toBe(0);
+  });
+
+  it('lands with the target hpAfter and kind at impact + hang + 300 ms', () => {
+    act(() => { battleEventBus.emit(ev({ targets: [target('p1:0', -3, { hpAfter: 7 })] })); });
+    act(() => { vi.advanceTimersByTime(160 + 460 + 300 - 1); });
+    expect(lands).toEqual([]);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(lands).toEqual([{ type: 'land', hpAfter: 7, kind: 'hit' }]);
+    expect(flightsPending('p1:0')).toBe(0);
+
+    act(() => { battleEventBus.emit(ev({ crit: true, targets: [target('p1:0', -8, { hpAfter: 0 })] })); });
+    act(() => { vi.advanceTimersByTime(160 + 620 + 300 - 1); });
+    expect(lands).toHaveLength(1);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(lands[1]).toEqual({ type: 'land', hpAfter: 0, kind: 'crit' });
+  });
+
+  it('a rushed event sets no input lock and its number lands at the Fast factor', () => {
+    act(() => { battleEventBus.emit(ev({})); });
+    expect(container.querySelector('.battle-fx-lock')).not.toBeNull();
+    act(() => { vi.runAllTimers(); });
+    expect(container.querySelector('.battle-fx-lock')).toBeNull();
+    lands = [];
+
+    act(() => { battleEventBus.emit(ev({ pace: 'rushed', targets: [target('p1:0', -3, { hpAfter: 4 })] })); });
+    expect(container.querySelector('.battle-fx-lock')).toBeNull();
+    // Impact at the Normal 160 ms, then hang + flight at 0.6: 760 * 0.6 = 456 ms
+    act(() => { vi.advanceTimersByTime(160 + 455); });
+    expect(lands).toEqual([]);
+    act(() => { vi.advanceTimersByTime(2); });
+    expect(lands).toEqual([{ type: 'land', hpAfter: 4, kind: 'hit' }]);
+  });
 });

@@ -178,6 +178,8 @@ test('the tutorial bot focuses, acts and ends its turn', { timeout: 20000 }, asy
     assert.equal(typeof cast.d[0].battleEvent.abilityName, 'string');
   }
   c.send('tutorial-continue', { hold: 'log' });
+  // The bot also waits for the site to report the attack's animations finished
+  c.send('tutorial-continue', { hold: 'anim' });
   const ended = await waitLong('turn-ended');
   assert.equal(ended.success, true);
   c.send('tutorial-skip');

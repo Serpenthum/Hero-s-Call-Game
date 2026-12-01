@@ -4,6 +4,7 @@ import '@fontsource/alegreya-sans/800.css';
 import '@fontsource/alegreya-sans/900.css';
 import './dice.css';
 import { DiceStage, Die, DieLook, ThrowFrom, preloadDiceFont } from './diceRenderer';
+import { noteNumberStart } from '../hpImpact';
 import type { AmountSpec, CheckSpec, RollGroup, RollSpec } from './types';
 
 if (typeof document !== 'undefined') preloadDiceFont();
@@ -15,7 +16,45 @@ const STAMP: Record<CheckSpec['outcome'], string> = {
   hit: 'Hit!', miss: 'Miss', crit: 'Critical!', blocked: 'Blocked', deflected: 'Deflected',
 };
 
-const wait = (ms: number) => new Promise<void>(resolve => window.setTimeout(resolve, ms));
+const RUSH_K = 0.12; // while rushed, every wait takes this share of its time
+
+let rushOn = false;
+const pendingWaits = new Set<() => void>();
+const liveOverlays = new Set<Overlay>(); // every frame with dice on it now
+
+const wait = (ms: number) => new Promise<void>(resolve => {
+  const done = () => {
+    window.clearTimeout(timer);
+    pendingWaits.delete(done);
+    resolve();
+  };
+  const timer = window.setTimeout(done, rushOn ? ms * RUSH_K : ms);
+  pendingWaits.add(done);
+});
+
+// Rushed dice (a press during the dice, or a later action waiting behind them): the dice in the air land at once on
+// their numbers, the waits in progress end now and every later wait and throw is short. The result is still shown,
+// only quickly. The gate turns it off when its drain ends; with no dice playing, nothing happens.
+export function setDiceRush(on: boolean): void {
+  rushOn = on;
+  const now = performance.now();
+  liveOverlays.forEach(o => {
+    o.root.classList.toggle('rushed', on);
+    if (on) o.stage.hurry(now);
+    else o.stage.calm();
+  });
+  if (on) Array.from(pendingWaits).forEach(done => done());
+}
+
+// Until every die in the frame is at rest. Only a rush leaves any in the air after their wait (it ends the wait,
+// and they land a moment later), so this is 80 ms at most: it is a plain timer that a rush does not shorten again.
+async function atRest(o: Overlay) {
+  for (let tries = 0; tries < 4; tries++) {
+    const ms = o.stage.restIn(performance.now());
+    if (ms <= 0) return;
+    await new Promise<void>(resolve => { window.setTimeout(resolve, Math.min(ms, 400)); });
+  }
+}
 
 function findCard(key: string): HTMLElement | null {
   for (const node of Array.from(document.querySelectorAll<HTMLElement>('[data-anim-key]'))) {
@@ -48,6 +87,7 @@ function spots(n: number, single: number): { at: Array<[number, number]>; size: 
 interface Overlay {
   root: HTMLElement;
   stage: DiceStage;
+  canvas: HTMLCanvasElement;
   readout: HTMLElement;
   stamp: HTMLElement;
   chip(cls: string, text: string): HTMLElement;
@@ -62,9 +102,11 @@ function mount(card: HTMLElement): Overlay {
     '<div class="dice-stamp"></div><div class="dice-readout"></div>';
   card.appendChild(root);
   const readout = root.querySelector('.dice-readout') as HTMLElement;
+  const canvas = root.querySelector('canvas') as HTMLCanvasElement;
   const overlay: Overlay = {
     root,
-    stage: new DiceStage(root.querySelector('canvas') as HTMLCanvasElement),
+    stage: new DiceStage(canvas),
+    canvas,
     readout,
     stamp: root.querySelector('.dice-stamp') as HTMLElement,
     chip(cls, text) {
@@ -84,8 +126,29 @@ function mount(card: HTMLElement): Overlay {
       readout.textContent = '';
     },
   };
+  liveOverlays.add(overlay);
+  if (rushOn) {
+    root.classList.add('rushed');
+    overlay.stage.hurry(performance.now());
+  }
   requestAnimationFrame(() => root.classList.add('on'));
   return overlay;
+}
+
+const CLOSE_MS = 240; // the dice's own fade (diceRenderer LEAVE_MS)
+
+// The frame hands over: the dice fade and the scrim lifts on their own while the battle goes on (the number slams
+// where the dice were), then the overlay is taken away.
+function close(card: HTMLElement, o: Overlay) {
+  card.querySelector('.card-gem-defense')?.classList.remove('dice-gem-pulse');
+  liveOverlays.delete(o);
+  o.stage.leaveAll();
+  o.clearChips();
+  o.root.classList.remove('on');
+  window.setTimeout(() => {
+    o.stage.destroy();
+    o.root.remove();
+  }, CLOSE_MS);
 }
 
 async function playCheck(card: HTMLElement, o: Overlay, check: CheckSpec, from: ThrowFrom, f: number) {
@@ -129,12 +192,13 @@ async function playCheck(card: HTMLElement, o: Overlay, check: CheckSpec, from: 
 
   card.querySelector('.card-gem-defense')?.classList.remove('dice-gem-pulse');
   o.stage.leaveAll();
-  o.stamp.classList.remove('on');
+  // Rushed, the stamp stays up over the damage dice until the frame closes, so the result is not missed
+  if (!rushOn) o.stamp.classList.remove('on');
   o.clearChips();
   await wait(220 * f);
 }
 
-async function playAmount(o: Overlay, amount: AmountSpec, from: ThrowFrom, f: number, alone: boolean) {
+async function playAmount(key: string, o: Overlay, amount: AmountSpec, from: ThrowFrom, f: number, alone: boolean) {
   const look: DieLook = amount.kind === 'heal' ? 'emerald' : 'ruby';
   const n = Math.min(amount.dice.length, MAX_DICE);
   const { at, size } = spots(n, 0.27);
@@ -143,12 +207,15 @@ async function playAmount(o: Overlay, amount: AmountSpec, from: ThrowFrom, f: nu
     o.stage.throw({ sides: amount.sides[i] || 6, value: amount.dice[i], look, from, at: at[i], size, durMs: dur });
   }
   await wait(dur + 50 * f);
-  o.chip(amount.kind === 'heal' ? 'dice-chip-heal' : 'dice-chip-dmg', `${amount.kind === 'heal' ? '+' : '−'}${amount.total}`);
-  // A short hold only: the card's own hit or heal animation follows as soon as the state is applied
-  await wait(650 * f);
+  await atRest(o);
+  // A short beat on the landed dice, with no total under them: the big number says it. It slams where the dice
+  // rest (between them when there are several) as soon as the battle event plays, while they fade.
+  await wait(380 * f);
+  const centre = o.stage.restCentre();
+  const box = o.canvas.getBoundingClientRect();
+  // An abandoned sequence (stopped, its card gone) leaves no start point behind
+  if (centre && box.width > 0 && o.root.isConnected) noteNumberStart(key, box.left + centre[0] * box.width, box.top + centre[1] * box.height);
   o.stage.leaveAll();
-  o.clearChips();
-  await wait(200 * f);
 }
 
 // A deflected blow: the deflecting hero's guard flares, the blow flies back across the board and strikes this card.
@@ -211,11 +278,9 @@ async function playSpec(spec: RollSpec, f: number) {
   try {
     const from = throwSide(card, spec.from);
     if (spec.check) await playCheck(card, overlay, spec.check, from, f);
-    if (spec.amount && spec.amount.dice.length) await playAmount(overlay, spec.amount, from, f, !spec.check);
+    if (spec.amount && spec.amount.dice.length) await playAmount(spec.key, overlay, spec.amount, from, f, !spec.check);
   } finally {
-    card.querySelector('.card-gem-defense')?.classList.remove('dice-gem-pulse');
-    overlay.stage.destroy();
-    overlay.root.remove();
+    close(card, overlay);
   }
 }
 

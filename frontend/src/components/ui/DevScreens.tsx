@@ -24,6 +24,7 @@ import '../../styles/HeroCard.css';
 
 // Loaded only when asked for, so the battle screen stays out of the main bundle
 const DevHack = React.lazy(() => import('./DevHack'));
+const DevNumbers = React.lazy(() => import('./DevNumbers'));
 
 // The shop with canned replies, so it can be looked at without signing in: /#screens/shop?coins=12&owned=all
 // coins: the balance (23). shards: the shard balance (60). owned: none, some (default) or all of the pack heroes.
@@ -916,10 +917,19 @@ const DevScreens: React.FC = () => {
     // Hacker's animations on a battle board with made-up events: /#screens/hack (see DevHack.tsx for the options)
     case 'hack':
       return <React.Suspense fallback={null}><DevHack query={query} /></React.Suspense>;
+    // The battle numbers with made-up replies through the real dice gate:
+    // /#screens/numbers?case=hit|crit|miss|heal|poison|two|final|revive|rush&speed=normal|fast|off&vp=pc|ph&t=<ms>
+    // (see DevNumbers.tsx for the options)
+    case 'numbers':
+      return (
+        <DevFrame vp={new URLSearchParams(query).get('vp')}>
+          <React.Suspense fallback={null}><DevNumbers query={query} /></React.Suspense>
+        </DevFrame>
+      );
     case 'tutorial':
       return <TutorialOverlay step={{ key: 'dev', text: 'This is your Binder. Every hero you own lives here.', showNext: true, nextLabel: 'Got it', anchor: 'center' }} onNext={noop} />;
     default:
-      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, profile, picture, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, survival, hack, tutorial</div>;
+      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, profile, picture, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, survival, hack, numbers, tutorial</div>;
   }
 };
 

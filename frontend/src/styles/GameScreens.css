@@ -711,6 +711,24 @@
   text-align: center;
 }
 
+/* The Quick dice switch (BattlePhase): the action bar's last item, pushed to its bottom. In the page flow, so it never
+   covers an action button (a long list scrolls instead); its bottom margin keeps it clear of the turn timer
+   (80px up, 14px tall) and of Surrender below it, which stay fixed where they are. */
+.action-bar .battle-quick-dice {
+  flex: none;
+  margin: auto 0 calc(100px + var(--safe-bottom)) 0;
+  padding: 6px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+  font: 500 var(--text-xs) / 1.2 var(--font-ui);
+  color: var(--bone-dim);
+  cursor: pointer;
+  user-select: none;
+}
+
 .ability-selection {
   display: flex;
   flex-direction: column;

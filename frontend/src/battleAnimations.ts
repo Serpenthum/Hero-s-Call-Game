@@ -38,6 +38,9 @@ export interface BattleEvent {
   control?: BattleEventControl[];
   // System Failure: heroes that lost their special in this event. Played by battle/hackMotion.ts.
   specialLost?: BattleEventSpecialLost[];
+  // Client only (never from the server): 'rushed' when the dice gate rushed the drain this event played in.
+  // BattleFX then plays its numbers at the Fast factor and skips its input shield.
+  pace?: 'rushed';
 }
 
 // One Hack moment. heroKey: the hero Hack took (or missed); hackerKey: the Hacker. Both are real seats
@@ -124,6 +127,44 @@ export function getAnimSpeed(): AnimSpeed {
 }
 export function setAnimSpeed(speed: AnimSpeed) { localStorage.setItem(SPEED_KEY, speed); }
 export function speedFactor(speed: AnimSpeed): number { return speed === 'fast' ? 0.6 : 1; }
+
+// Quick dice: this device's own switch on the battle screen. On, every dice roll plays rushed from its first frame,
+// as if the player had pressed during it. Off by default; the tutorial ignores it (App and BattlePhase see to that).
+const QUICK_DICE_KEY = 'heroscall.quickDice';
+const quickDiceListeners = new Set<(on: boolean) => void>();
+// Set when storage could not be written: the switch still works for this session
+let quickDiceMemory: boolean | null = null;
+export function getQuickDice(): boolean {
+  if (quickDiceMemory !== null) return quickDiceMemory;
+  try { return localStorage.getItem(QUICK_DICE_KEY) === 'on'; } catch { return false; }
+}
+const notifyQuickDice = (on: boolean) => {
+  quickDiceListeners.forEach(listener => {
+    try { listener(on); } catch (err) { console.error('quick dice listener failed', err); }
+  });
+};
+export function setQuickDice(on: boolean) {
+  try {
+    localStorage.setItem(QUICK_DICE_KEY, on ? 'on' : 'off');
+    quickDiceMemory = null;
+  } catch {
+    quickDiceMemory = on;
+  }
+  notifyQuickDice(on);
+}
+// Another tab changed it: this tab's switch and dice follow (registered once, when this module loads)
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', event => {
+    if (event.key !== QUICK_DICE_KEY && event.key !== null) return; // null: that tab cleared all storage
+    quickDiceMemory = null;
+    notifyQuickDice(getQuickDice());
+  });
+}
+// Called with the new value after every setQuickDice; returns the unsubscribe
+export function onQuickDiceChange(listener: (on: boolean) => void): () => void {
+  quickDiceListeners.add(listener);
+  return () => { quickDiceListeners.delete(listener); };
+}
 
 // Sound settings moved to sound/settings; re-exported so existing importers keep working.
 export { getSfxEnabled, setSfxEnabled, getSfxVolume, setSfxVolume } from './sound/settings';

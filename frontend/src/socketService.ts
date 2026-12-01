@@ -14,6 +14,17 @@ class SocketService {
   private reconnectAttempts = 0;
   private removeWindowListeners: (() => void) | null = null;
   private socketListeners = new Set<(socket: Socket<SocketEvents> | null) => void>();
+  private actionSentListeners = new Set<() => void>();
+
+  // Tells fn each time a battle action (attack or ability) is sent; the tutorial's 'anim' release counts them
+  onActionSent(fn: () => void): () => void {
+    this.actionSentListeners.add(fn);
+    return () => { this.actionSentListeners.delete(fn); };
+  }
+
+  private notifyActionSent() {
+    for (const fn of [...this.actionSentListeners]) fn();
+  }
 
   // Tells fn whenever the socket object is created, replaced or dropped (fn gets the new one, or null).
   // Components that mount before the app connects, or outlive a replaced socket, re-attach through this.
@@ -137,7 +148,7 @@ class SocketService {
     this.socket?.emit('join-tutorial', { name });
   }
 
-  tutorialContinue(hold: 'intro' | 'log' | 'poison') {
+  tutorialContinue(hold: 'intro' | 'log' | 'poison' | 'anim') {
     this.socket?.emit('tutorial-continue', { hold });
   }
 
@@ -185,15 +196,21 @@ class SocketService {
   }
 
   basicAttack(targetId: string) {
-    this.socket?.emit('basic-attack', { targetId });
+    if (!this.socket) return;
+    this.notifyActionSent();
+    this.socket.emit('basic-attack', { targetId });
   }
 
   useAbility(abilityIndex: number, targetId: string, allyTargetId?: string) {
-    this.socket?.emit('use-ability', { abilityIndex, targetId, allyTargetId });
+    if (!this.socket) return;
+    this.notifyActionSent();
+    this.socket.emit('use-ability', { abilityIndex, targetId, allyTargetId });
   }
 
   useTimekeeperSelectedAbility(timekeeperTargetId: string, allyTargetId: string, selectedAbilityIndex: number) {
-    this.socket?.emit('use-timekeeper-selected-ability', { 
+    if (!this.socket) return;
+    this.notifyActionSent();
+    this.socket.emit('use-timekeeper-selected-ability', { 
       timekeeperTargetId, 
       allyTargetId, 
       selectedAbilityIndex 

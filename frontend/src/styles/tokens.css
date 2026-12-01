@@ -51,6 +51,16 @@
   --card-white: #fff;
   --card-text: #ece6d8;
 
+  /* Battle numbers: the flying damage, critical, healing and poison numbers, and the health gem while it counts */
+  --num-hit: #ff4d4d;
+  --num-hit-deep: #7a0f0f;
+  --num-crit: #ffd24a;
+  --num-crit-deep: #8a2a00;
+  --num-heal: #5fe39a;
+  --num-heal-deep: #0d5a36;
+  --num-poison: #b79cf0;
+  --num-poison-deep: #2c1d55;
+
   /* Hero looks: the Gilded border's gold leaf, Enchanted's silver-white aura, and each legacy plaque's colour */
   --gild-1: #fff3c4;
   --gild-2: #f2c75c;
