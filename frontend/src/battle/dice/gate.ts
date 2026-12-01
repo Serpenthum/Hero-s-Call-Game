@@ -12,6 +12,8 @@
 // rush() makes the dice of the current drain finish in a fraction of their time (a press on Attack, an ability or
 // End turn). An action reply with rolls that arrives while dice still play rushes them on its own, unless keepUp()
 // says no (the tutorial). A reply without rolls (a turn-ended) never does.
+// quick() (the Quick dice switch) rushes every drain from its first dice on, as if pressed at once; quickChanged()
+// rushes the dice rolling now when it turns on (turning it off counts from the next drain).
 // idle() and onIdle() tell when everything queued is on the board.
 // flush(gameState) is for a full resync or a surrender/forfeit: everything queued applies now, in order, and
 // the log in gameState counts as seen (a reconnect never replays the rolls it missed).
@@ -45,6 +47,7 @@ export interface DiceGate {
   clear(): void;
   busy(): boolean;
   rush(): void; // the dice of the current drain finish fast; nothing happens when nothing is draining
+  quickChanged(): void; // the Quick dice switch changed: on, the dice rolling now are rushed
   idle(): Promise<void>; // resolves when nothing waits (at once if nothing does)
   onIdle(listener: () => void): () => void; // called after the last state of a drain is applied
 }
@@ -87,12 +90,14 @@ export function createDiceGate(opts: {
   keepUp?: () => boolean; // may an action reply rush the dice before it (false in the tutorial)
   hurry?: (on: boolean) => void; // makes the dice playing now and later fast, or normal again
   landed?: (maxMs: number) => Promise<void>; // every flying number has landed, or maxMs passed
+  quick?: () => boolean; // Quick dice: every drain is rushed from its first dice (false in the tutorial)
 }): DiceGate {
   const play = opts.play ?? playDice;
   const lock = opts.lock ?? lockBoard;
   const keepUp = opts.keepUp ?? (() => true);
   const hurry = opts.hurry ?? setDiceRush;
   const landed = opts.landed ?? whenAllLanded;
+  const quick = opts.quick ?? (() => false);
   // The log as this client will have it once everything accepted is applied (the same merge as the battle log),
   // and whether that game is over
   let seen: { gameId: string | null; log: LogEntry[]; ended: boolean } = { gameId: null, log: [], ended: false };
@@ -154,6 +159,7 @@ export function createDiceGate(opts: {
       if (item.groups.length > 0) {
         lock(true);
         rolling = true;
+        if (quick()) rush(); // before the dice start, so they are rushed from their first frame
         await waitForDice(item.groups);
         release = null;
         if (mine !== generation) return; // flushed or cleared meanwhile: that already handled the queue
@@ -249,6 +255,9 @@ export function createDiceGate(opts: {
     },
     busy: () => draining || queue.length > 0,
     rush,
+    quickChanged() {
+      if (rolling && quick()) rush();
+    },
     idle: () => (draining || queue.length > 0 ? new Promise<void>(resolve => { idleWaiters.push(resolve); }) : Promise.resolve()),
     onIdle(listener) {
       idleListeners.add(listener);

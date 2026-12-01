@@ -128,6 +128,23 @@ export function getAnimSpeed(): AnimSpeed {
 export function setAnimSpeed(speed: AnimSpeed) { localStorage.setItem(SPEED_KEY, speed); }
 export function speedFactor(speed: AnimSpeed): number { return speed === 'fast' ? 0.6 : 1; }
 
+// Quick dice: this device's own switch on the battle screen. On, every dice roll plays rushed from its first frame,
+// as if the player had pressed during it. Off by default; the tutorial ignores it (App and BattlePhase see to that).
+const QUICK_DICE_KEY = 'heroscall.quickDice';
+const quickDiceListeners = new Set<(on: boolean) => void>();
+export function getQuickDice(): boolean { return localStorage.getItem(QUICK_DICE_KEY) === 'on'; }
+export function setQuickDice(on: boolean) {
+  localStorage.setItem(QUICK_DICE_KEY, on ? 'on' : 'off');
+  quickDiceListeners.forEach(listener => {
+    try { listener(on); } catch (err) { console.error('quick dice listener failed', err); }
+  });
+}
+// Called with the new value after every setQuickDice; returns the unsubscribe
+export function onQuickDiceChange(listener: (on: boolean) => void): () => void {
+  quickDiceListeners.add(listener);
+  return () => { quickDiceListeners.delete(listener); };
+}
+
 // Sound settings moved to sound/settings; re-exported so existing importers keep working.
 export { getSfxEnabled, setSfxEnabled, getSfxVolume, setSfxVolume } from './sound/settings';
 

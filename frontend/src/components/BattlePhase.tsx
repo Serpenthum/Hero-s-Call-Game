@@ -42,6 +42,8 @@ import {
   type Press,
 } from '../battle/actionButtons';
 import { diceBusy, dropPress, onDiceIdle, rememberPress, takePress } from '../battle/dice/press';
+import { getAnimSpeed, getQuickDice, onQuickDiceChange, setQuickDice } from '../battleAnimations';
+import '../styles/Switch.css';
 import '../styles/BattlePhone.css';
 import '../styles/Hack.css';
 
@@ -122,6 +124,9 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
   const [selectingAllyForAbility, setSelectingAllyForAbility] = useState<{ abilityIndex: number; targetId: string } | null>(null);
   const [showSurrenderConfirm, setShowSurrenderConfirm] = useState<boolean>(false);
   const [showSpectatorList, setShowSpectatorList] = useState<boolean>(false);
+  // Quick dice: this device's switch at the bottom of the action bar (stored with the animation setting)
+  const [quickDice, setQuickDiceShown] = useState<boolean>(getQuickDice);
+  useEffect(() => onQuickDiceChange(setQuickDiceShown), []);
   // The card in the details panel over the left column (players and spectators)
   const [inspected, setInspected] = useState<InspectedCard | null>(null);
   const closeDetails = useCallback(() => setInspected(null), []);
@@ -1020,6 +1025,20 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
               </div>
             );
           })()
+          )}
+          {/* Not in the tutorial (it stays slow so every animation is seen) and not with animations Off (no dice) */}
+          {!isTutorial && gameState.mode !== 'tutorial' && getAnimSpeed() !== 'off' && (
+            <label className="battle-quick-dice">
+              <span className="battle-quick-dice-label">Quick dice</span>
+              <button
+                type="button"
+                className={`sett-switch sett-switch--small${quickDice ? ' on' : ''}`}
+                role="switch"
+                aria-checked={quickDice}
+                aria-label="Quick dice"
+                onClick={() => setQuickDice(!quickDice)}
+              />
+            </label>
           )}
         </div>
 

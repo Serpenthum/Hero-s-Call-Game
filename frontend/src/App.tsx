@@ -20,7 +20,7 @@ import FriendsIcon from './components/FriendsIcon';
 import MessageIcon from './components/MessageIcon';
 import config from './config';
 import { saveSession, restoreSession, clearSession } from './authSession';
-import { battleEventBus, hackOnlyEvent, type BattleEvent } from './battleAnimations';
+import { battleEventBus, getQuickDice, hackOnlyEvent, onQuickDiceChange, type BattleEvent } from './battleAnimations';
 import { installAudioUnlock, loadSoundGroup, onAudioUnlocked, playRewardSounds, playSound, setMusicMode, soundForSpecial, startBattleSound } from './sound';
 import { watchedPlayerLeft, spectatorReactionToLeaver } from './spectating';
 import { countdownFrom, deadlinesFromState, staleGameAfterLogin, DisconnectCountdown } from './reconnect';
@@ -284,7 +284,10 @@ function App() {
   const [diceGate] = useState(() => createDiceGate({
     currentGameId: () => gameStateRef.current?.id,
     keepUp: () => gameStateRef.current?.mode !== 'tutorial',
+    // Quick dice (the battle screen's switch, this device only); the tutorial stays slow so every animation is seen
+    quick: () => getQuickDice() && gameStateRef.current?.mode !== 'tutorial',
   }));
+  useEffect(() => onQuickDiceChange(() => diceGate.quickChanged()), [diceGate]);
   // A press on Attack, an ability or End turn while dice play is kept and carried out after them (battle/dice/press.ts)
   useEffect(() => { bindDiceGate(diceGate); return () => bindDiceGate(null); }, [diceGate]);
   // Hero keys are reused from battle to battle: a number still flying never lands on the next battle's card

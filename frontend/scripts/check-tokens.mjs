@@ -42,6 +42,7 @@ const MIGRATED = [
   'styles/Pager.css',
   'components/ui/Pager.tsx',
   'styles/SettingsModal.css',
+  'styles/Switch.css',
   'components/SettingsModal.tsx',
   'styles/HowToPlay.css',
   'styles/RequirementModal.css',

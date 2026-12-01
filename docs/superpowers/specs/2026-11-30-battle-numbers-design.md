@@ -140,3 +140,24 @@ the Fast factor) for the fall; Off keeps 0.6 s.
 Drawing and animation (the number, wash, ring, spark, gem reaction, rushed dice) on the Fable model; everything else
 on Opus. No tests while working; full unit suites, lint, token check, build and smoke once, before go-live. Go live
 only on the owner's word, server first. Browser checks headless only, never a visible window.
+
+## Quick dice switch (added 2026-11-30 at the owner's request)
+
+The owner: "Put a small toggle bar in every battle to speed up dice. I want it as quick as the fast dice you showed in
+the mockup."
+
+1. A small switch labelled "Quick dice" on the battle screen in every battle (Random, Draft, Survival, friend games,
+   spectators), at the bottom of the Actions side panel just above Surrender (and the turn timer) on a computer, and
+   in the same spot of the phone layout. It sits in the panel's flow, so it never covers cards or action buttons and
+   never moves Surrender or the action buttons. It reuses the Settings switch's look (shared `.sett-switch` rules in
+   `styles/Switch.css`, drawn smaller). `role="switch"`, `aria-checked`, `aria-label="Quick dice"`; pressable while
+   dice roll.
+2. On, every dice roll on this device plays rushed from its first frame, exactly as a press during the dice: the
+   same `RUSH_K`, the result still shown (real face, sum, stamp), the numbers at the Fast factor, no input shield.
+   Turning it on during a roll rushes that roll; turning it off counts from the next roll.
+3. This device's own choice, stored like the animation setting (`heroscall.quickDice`), default off. The opponent sees
+   nothing different.
+4. Hidden in the tutorial, which also ignores a stored "on" (so every animation is seen). Hidden when Battle
+   animations is Off.
+5. A press during the dice (the remembered press) works exactly as before, switch on or off.
+6. No server change.

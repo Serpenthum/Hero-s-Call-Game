@@ -26,6 +26,11 @@ body.battle-dice-busy .battle-layout .action-button[data-press] {
   pointer-events: auto;
 }
 
+/* ...and the Quick dice switch: turning it on during a roll speeds that roll up */
+body.battle-dice-busy .battle-layout .battle-quick-dice {
+  pointer-events: auto;
+}
+
 .battle-fx-float {
   position: fixed;
   z-index: 2600;

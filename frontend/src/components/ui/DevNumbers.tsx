@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import BattlePhase from '../BattlePhase';
-import { battleEventBus, getAnimSpeed, setAnimSpeed, type AnimSpeed, type BattleEvent, type CastType } from '../../battleAnimations';
+import { battleEventBus, getAnimSpeed, getQuickDice, onQuickDiceChange, setAnimSpeed, setQuickDice, type AnimSpeed, type BattleEvent, type CastType } from '../../battleAnimations';
 import { createDiceGate } from '../../battle/dice/gate';
 import { bindDiceGate, boundDiceGate, rememberPress } from '../../battle/dice/press';
 import { whenAllLanded } from '../../battle/hpImpact';
@@ -14,6 +14,8 @@ import type { GameState, Hero, Player } from '../../types';
 //        which rushes the dice; the reply's number then flies at the Fast factor.
 // rush:  <ms>. Any case: the same press, that long after the reply is sent (rush=800 on case=crit is a rushed crit).
 // adv:   <1-20>. The hit check rolls two D20s with advantage: the case's own die and this one (keep it lower).
+// quick: 1 | 0. The Quick dice switch (setQuickDice) while the screen is open, put back when it closes; the board's own
+//        switch works too. On, every roll is rushed from its first frame, as in a match.
 // speed: normal | fast | off. Written with setAnimSpeed while the screen is open, put back when it closes.
 // vp:    pc (1280x720) | ph (640x360), the frame the other dev screens use (DevScreens.tsx DevFrame).
 // t:     ms after the case's first battle event: every animation on the page pauses, a still copy of the flying
@@ -147,6 +149,7 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
   const params = new URLSearchParams(query);
   const first = (CASES as string[]).includes(params.get('case') ?? '') ? (params.get('case') as CaseName) : 'hit';
   const speedParam = params.get('speed') as AnimSpeed | null;
+  const quickParam = params.get('quick');
   const tParam = params.get('t');
   const freezeAt = tParam !== null && tParam !== '' && Number.isFinite(Number(tParam)) ? Math.max(0, Number(tParam)) : null;
   const showButtons = params.get('buttons') !== '0';
@@ -162,7 +165,8 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
   const stateRef = useRef<GameState | null>(null);
   stateRef.current = gameState;
   // A real gate, as App's (the default dice, rush and landing wait); the game on screen is always this one
-  const [gate] = useState(() => createDiceGate({ currentGameId: () => GAME_ID }));
+  const [gate] = useState(() => createDiceGate({ currentGameId: () => GAME_ID, quick: getQuickDice }));
+  useEffect(() => onQuickDiceChange(() => gate.quickChanged()), [gate]);
   const run = useRef({ gen: 0, timers: [] as number[], logId: 0, eventId: 0 });
 
   useEffect(() => {
@@ -176,6 +180,12 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
     setAnimSpeed(speedParam);
     return () => setAnimSpeed(before);
   }, [speedParam]);
+  useEffect(() => {
+    if (quickParam !== '1' && quickParam !== '0') return undefined;
+    const before = getQuickDice();
+    setQuickDice(quickParam === '1');
+    return () => setQuickDice(before);
+  }, [quickParam]);
 
   // As App: the gate is bound for presses; leaving clears it (numbers in the air snap) and binds back the gate
   // that was bound before (App's), so the app's presses keep working without a reload

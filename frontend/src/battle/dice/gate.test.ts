@@ -474,3 +474,114 @@ describe('rush and keep-up', () => {
     expect(gate.busy()).toBe(false);
   });
 });
+
+describe('Quick dice', () => {
+  const action = (n: number, rolls = true) => state([...Array.from({ length: n - 1 }, (_, i) => entry(i + 1)), entry(n, rolls)]);
+
+  it('on: every drain is rushed before its dice start and its events get { rushed: true }', async () => {
+    makeGate({ quick: () => true });
+    const finish = deferPlays();
+    const first = vi.fn();
+    gate.run(state([entry(1), entry(2)]), { event: first, state: () => {} });
+    expect(hurry).toHaveBeenCalledTimes(1);
+    expect(hurry).toHaveBeenLastCalledWith(true);
+    await settle();
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(hurry.mock.invocationCallOrder[0]).toBeLessThan(play.mock.invocationCallOrder[0]);
+    finish[0]();
+    await settle();
+    expect(first).toHaveBeenCalledWith({ rushed: true });
+    expect(hurry).toHaveBeenLastCalledWith(false); // the drain's end resets, as after a press
+    // The next drain is rushed again from its start
+    const second = vi.fn();
+    gate.run(action(3), { event: second, state: () => {} });
+    expect(hurry).toHaveBeenCalledTimes(3);
+    expect(hurry).toHaveBeenLastCalledWith(true);
+    await settle();
+    finish[1]();
+    await settle();
+    expect(second).toHaveBeenCalledWith({ rushed: true });
+    expect(gate.busy()).toBe(false);
+  });
+
+  it('on: a reply with nothing to roll still goes straight through, unrushed', () => {
+    makeGate({ quick: () => true });
+    const direct = vi.fn();
+    gate.run(action(2, false), { event: direct, state: () => {} });
+    expect(direct).toHaveBeenCalledWith({ rushed: false });
+    expect(hurry).not.toHaveBeenCalled();
+  });
+
+  it('turned on during a roll: quickChanged() rushes that roll', async () => {
+    let on = false;
+    makeGate({ quick: () => on });
+    gate.quickChanged(); // nothing rolling: nothing happens
+    expect(hurry).not.toHaveBeenCalled();
+    const finish = deferPlays();
+    const event = vi.fn();
+    gate.run(state([entry(1), entry(2)]), { event, state: () => {} });
+    await settle();
+    expect(hurry).not.toHaveBeenCalled();
+    gate.quickChanged(); // still off
+    expect(hurry).not.toHaveBeenCalled();
+    on = true;
+    gate.quickChanged();
+    gate.quickChanged(); // once is enough
+    expect(hurry).toHaveBeenCalledTimes(1);
+    expect(hurry).toHaveBeenLastCalledWith(true);
+    finish[0]();
+    await settle();
+    expect(event).toHaveBeenCalledWith({ rushed: true });
+    expect(hurry).toHaveBeenLastCalledWith(false);
+  });
+
+  it('turned off: the roll in progress stays rushed, the next drain is normal', async () => {
+    let on = true;
+    makeGate({ quick: () => on });
+    const finish = deferPlays();
+    const first = vi.fn();
+    gate.run(state([entry(1), entry(2)]), { event: first, state: () => {} });
+    await settle();
+    on = false;
+    gate.quickChanged();
+    expect(hurry).toHaveBeenCalledTimes(1); // no un-rush mid-roll
+    finish[0]();
+    await settle();
+    expect(first).toHaveBeenCalledWith({ rushed: true });
+    const second = vi.fn();
+    gate.run(action(3), { event: second, state: () => {} });
+    await settle();
+    finish[1]();
+    await settle();
+    expect(second).toHaveBeenCalledWith({ rushed: false });
+    expect(hurry).toHaveBeenCalledTimes(2); // true, false: the second drain never hurried
+  });
+
+  it('flush and clear still reset a quick drain', async () => {
+    makeGate({ quick: () => true });
+    deferPlays();
+    run(state([entry(1), entry(2)]), () => {});
+    await settle();
+    gate.flush();
+    expect(hurry).toHaveBeenLastCalledWith(false);
+    expect(gate.busy()).toBe(false);
+    run(action(3), () => {});
+    await settle();
+    gate.clear();
+    expect(hurry).toHaveBeenCalledTimes(4); // true, false, true, false
+    expect(gate.busy()).toBe(false);
+  });
+
+  it('the tutorial: a quick() that says no (App passes false there) leaves the dice normal', async () => {
+    makeGate({ quick: () => false });
+    const finish = deferPlays();
+    const event = vi.fn();
+    gate.run(state([entry(1), entry(2)]), { event, state: () => {} });
+    await settle();
+    gate.quickChanged();
+    finish[0]();
+    await settle();
+    expect(hurry).not.toHaveBeenCalled();
+    expect(event).toHaveBeenCalledWith({ rushed: false });
+  });
+});
