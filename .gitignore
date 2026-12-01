@@ -57,3 +57,6 @@ game_database.sqlite
 
 # Raw sound downloads (owner picks are processed into frontend/public/audio)
 audio-source/
+
+# Bot arena output (speed, results, reports)
+backend/bot/out/

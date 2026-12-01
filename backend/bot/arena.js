@@ -1,0 +1,273 @@
+// Arena runner (Node), run from backend/:
+//   node bot/arena.js <run> [--games N] [--seed S] [--workers W] [--fresh] [--only GAMENO] [--a <dial json>] [--b <dial json>]
+// Plays games in worker threads (arenaWorker.js), one job per worker at a time. Output goes to bot/out/.
+// Runs built so far: speed. --only N plays just game N of the run in one worker, prints its record, writes no files.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execSync } = require('child_process');
+const { Worker } = require('worker_threads');
+const { setRandomSource } = require('../utils');
+const { createRng } = require('./rng');
+const { copyGame } = require('./copyGame');
+const { listCandidates, playMove, turnsOf, sideToAct, TURN_CAP } = require('./moves');
+const { randomPolicy, settleIdle } = require('./policies');
+const { drawTeams, setupBattle, beginBattle, playGame } = require('./play');
+const { arenaManager } = require('./arenaWorker');
+
+const OUT_DIR = path.join(__dirname, 'out');
+const WORKER_FILE = path.join(__dirname, 'arenaWorker.js');
+const SPEED_POLICIES = ['random', 'tutorial', 'fast'];
+const SPEED_SECONDS = 20; // per policy
+const COPY_SAMPLES = 1000;
+const TARGETS = { fastPerThread: 250, fullPerSecond: 0.5 };
+
+function defaultWorkers() {
+  return Math.max(1, os.cpus().length - 1);
+}
+
+function intFlag(name, value) {
+  if (value === undefined || !/^-?\d+$/.test(value)) throw new Error(`${name} needs a whole number, got ${value}`);
+  return Number(value);
+}
+
+function jsonFlag(name, value) {
+  if (value === undefined) throw new Error(`${name} needs a dial as JSON`);
+  try { return JSON.parse(value); } catch (err) { throw new Error(`${name} is not valid JSON: ${err.message}`); }
+}
+
+// parseArgs(argv) -> { run, games, seed, workers, fresh, only, a, b }; argv without node and the script
+function parseArgs(argv) {
+  const out = { run: null, games: null, seed: 1, workers: defaultWorkers(), fresh: false, only: null, a: null, b: null };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    switch (arg) {
+      case '--games': out.games = intFlag(arg, argv[++i]); break;
+      case '--seed': out.seed = intFlag(arg, argv[++i]); break;
+      case '--workers': out.workers = Math.max(1, intFlag(arg, argv[++i])); break;
+      case '--fresh': out.fresh = true; break;
+      case '--only': out.only = intFlag(arg, argv[++i]); break;
+      case '--a': out.a = jsonFlag(arg, argv[++i]); break;
+      case '--b': out.b = jsonFlag(arg, argv[++i]); break;
+      default:
+        if (arg.startsWith('--')) throw new Error(`Unknown flag ${arg}`);
+        if (out.run !== null) throw new Error(`Only one run name, got ${out.run} and ${arg}`);
+        out.run = arg;
+    }
+  }
+  return out;
+}
+
+// codeVersion() -> short HEAD, plus '-dirty' if git lists any change outside backend/bot/out/
+function codeVersion() {
+  const git = cmd => execSync(cmd, { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const head = git('git rev-parse --short HEAD').trim();
+  // Porcelain paths are relative to the repo root; a rename line is "R  old -> new"
+  const changed = git('git status --porcelain').split('\n').filter(line => line.trim())
+    .flatMap(line => line.slice(3).split(' -> '))
+    .map(p => p.trim().replace(/^"|"$/g, ''))
+    .filter(p => !p.startsWith('backend/bot/out/'));
+  return changed.length > 0 ? `${head}-dirty` : head;
+}
+
+// One speed game: both seats play `battle`, drawn orders, log off. Game g of the speed run uses policy g % 3.
+function speedJob(gameNo, baseSeed) {
+  const battle = SPEED_POLICIES[gameNo % SPEED_POLICIES.length];
+  const pairNo = Math.floor(gameNo / 2);
+  const side = { battle, dial: null, draft: 'random' };
+  return {
+    run: 'speed', match: `${battle} v ${battle}`, gameNo, pairNo,
+    seed: (baseSeed + gameNo) >>> 0, dealSeed: (baseSeed + 2 * pairNo) >>> 0, kind: 'battle',
+    sides: [side, { ...side }], firstSide: gameNo % 2, orders: 'draw', logged: false
+  };
+}
+
+// jobsFor(run, opts) -> Job[]. Only 'speed' so far (its main-thread games; --only replays one in a worker).
+function jobsFor(run, opts = {}) {
+  const seed = opts.seed === undefined || opts.seed === null ? 1 : opts.seed;
+  if (run === 'speed') {
+    const only = opts.only === undefined ? null : opts.only;
+    const games = opts.games !== undefined && opts.games !== null ? opts.games
+      : only !== null ? only + 1 : SPEED_POLICIES.length;
+    return Array.from({ length: games }, (_, gameNo) => speedJob(gameNo, seed));
+  }
+  throw new Error(`Run '${run}' is not built yet`);
+}
+
+// runJobs(jobs, opts, onRecord) -> Promise<void>. A pool of min(opts.workers, jobs) workers, one job each at a
+// time; onRecord(record) is called as each comes back. Every worker is stopped (or terminated on failure).
+function runJobs(jobs, opts = {}, onRecord = () => {}) {
+  const queue = jobs.slice();
+  const count = Math.min(Math.max(1, opts.workers || defaultWorkers()), queue.length);
+  if (count === 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const workers = [];
+    let exited = 0;
+    let failed = null;
+    const fail = (err) => {
+      if (failed) return;
+      failed = err;
+      workers.forEach(w => w.terminate());
+    };
+    const next = (worker) => {
+      if (failed) return;
+      const job = queue.shift();
+      if (job) worker.postMessage({ type: 'job', job });
+      else worker.postMessage({ type: 'stop' });
+    };
+    for (let i = 0; i < count; i++) {
+      const worker = new Worker(WORKER_FILE);
+      workers.push(worker);
+      worker.on('message', (message) => {
+        if (!message || failed) return;
+        if (message.type === 'ready') next(worker);
+        else if (message.type === 'result') {
+          try { onRecord(message.record); } catch (err) { fail(err); return; }
+          next(worker);
+        }
+      });
+      worker.on('error', fail);
+      worker.on('exit', (code) => {
+        if (!failed && code !== 0) fail(new Error(`arena worker exited with code ${code}`));
+        exited++;
+        if (exited === count) {
+          if (failed) reject(failed);
+          else if (queue.length > 0) reject(new Error(`${queue.length} jobs left when the workers stopped`));
+          else resolve();
+        }
+      });
+      worker.postMessage({ type: 'init' });
+    }
+  });
+}
+
+// Silences console.log / console.warn (the engine logs heavily); returns a function that restores them
+function quietConsole() {
+  const { log, warn } = console;
+  console.log = () => {};
+  console.warn = () => {};
+  return () => { console.log = log; console.warn = warn; };
+}
+
+// Whole battle-only games with both seats on `battle` for about `seconds`, in this thread
+async function timePolicy(gm, battle, baseSeed, seconds) {
+  const offset = SPEED_POLICIES.indexOf(battle);
+  const tally = { games: 0, done: 0, unfinished: 0, error: 0, turns: 0 };
+  const start = process.hrtime.bigint();
+  const stopAt = start + BigInt(Math.round(seconds * 1e9));
+  let firstError = null;
+  for (let k = 0; ; k++) {
+    const record = await playGame(gm, speedJob(SPEED_POLICIES.length * k + offset, baseSeed));
+    gm.games.clear();
+    gm.playerGameMap.clear();
+    tally.games++;
+    tally[record.status]++;
+    tally.turns += record.turns;
+    if (record.status === 'error' && !firstError) firstError = { gameNo: record.gameNo, message: record.error.message };
+    if (process.hrtime.bigint() >= stopAt) break;
+  }
+  const secs = Number(process.hrtime.bigint() - start) / 1e9;
+  return { ...tally, seconds: secs, gamesPerSecond: tally.games / secs, firstError };
+}
+
+// Mean copyGame time over COPY_SAMPLES mid-battle states (random-policy games, a copy every few actions)
+function timeCopies(gm, baseSeed) {
+  const rng = createRng((baseSeed ^ 0x5eed) >>> 0);
+  const previous = setRandomSource(createRng(baseSeed >>> 0));
+  let totalNs = 0n;
+  let samples = 0;
+  try {
+    for (let g = 0; samples < COPY_SAMPLES; g++) {
+      gm.games.clear();
+      gm.playerGameMap.clear();
+      const teams = drawTeams(gm.heroes.map(h => h.name), rng);
+      const game = setupBattle(gm, { gameId: `copy-${g}`, teams });
+      beginBattle(gm, game, { orders: teams, firstSide: g % 2 });
+      for (let step = 1; samples < COPY_SAMPLES; step++) {
+        settleIdle(gm, game);
+        if (game.phase !== 'battle' || turnsOf(game) >= TURN_CAP) break;
+        if (step % 5 === 0) {
+          const t0 = process.hrtime.bigint();
+          copyGame(game);
+          totalNs += process.hrtime.bigint() - t0;
+          samples++;
+        }
+        const side = sideToAct(gm, game);
+        if (side === null) break;
+        let candidates = listCandidates(gm, game, side);
+        let accepted = false;
+        while (candidates.length > 0 && !accepted) {
+          const move = randomPolicy(gm, game, side, candidates, rng);
+          const result = playMove(gm, game, side, move);
+          if (result && result.success) accepted = true;
+          else candidates = candidates.filter(c => c !== move);
+        }
+        if (!accepted) break;
+      }
+    }
+  } finally {
+    setRandomSource(previous);
+    gm.games.clear();
+    gm.playerGameMap.clear();
+  }
+  return Number(totalNs) / 1e6 / samples;
+}
+
+// speed: single-threaded games per second for each quick policy, and the copy time. Writes bot/out/speed.json.
+async function runSpeed(args) {
+  const version = codeVersion();
+  const restore = quietConsole();
+  const gm = arenaManager();
+  restore();
+  console.log(`speed: ${SPEED_SECONDS} s per policy, one thread, battle log off, seed ${args.seed}, code ${version}`);
+  const perThread = {};
+  for (const battle of SPEED_POLICIES) {
+    const back = quietConsole();
+    let result;
+    try { result = await timePolicy(gm, battle, args.seed, SPEED_SECONDS); } finally { back(); }
+    perThread[battle] = Math.round(result.gamesPerSecond * 10) / 10;
+    console.log(`${battle.padEnd(8)} ${result.gamesPerSecond.toFixed(1)} games/s  (${result.games} games, ` +
+      `${(result.turns / result.games).toFixed(1)} turns avg, ${result.done} done, ${result.unfinished} unfinished, ` +
+      `${result.error} errors)`);
+    if (result.firstError) console.log(`         first error: game ${result.firstError.gameNo}: ${result.firstError.message}`);
+  }
+  const back = quietConsole();
+  let copyMs;
+  try { copyMs = timeCopies(gm, args.seed); } finally { back(); }
+  copyMs = Math.round(copyMs * 1000) / 1000;
+  console.log(`copy     ${copyMs.toFixed(3)} ms mean over ${COPY_SAMPLES} mid-battle copies`);
+
+  const fullStrength = null; // measured once the brain exists
+  const fastOk = perThread.fast >= TARGETS.fastPerThread;
+  const passed = fastOk && (fullStrength === null || fullStrength.gamesPerSecond >= TARGETS.fullPerSecond);
+  const report = { codeVersion: version, date: new Date().toISOString(), perThread, copyMs, fullStrength, targets: TARGETS, passed };
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  fs.writeFileSync(path.join(OUT_DIR, 'speed.json'), JSON.stringify(report, null, 2) + '\n');
+  console.log(`fast target ${TARGETS.fastPerThread}/s per thread: ${fastOk ? 'met' : 'MISSED'}; wrote bot/out/speed.json`);
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (!args.run) {
+    console.log('usage: node bot/arena.js <run> [--games N] [--seed S] [--workers W] [--fresh] [--only GAMENO] [--a <dial json>] [--b <dial json>]');
+    process.exitCode = 1;
+    return;
+  }
+  if (args.only !== null) {
+    const job = jobsFor(args.run, args).find(j => j.gameNo === args.only);
+    if (!job) throw new Error(`Run '${args.run}' has no game ${args.only}`);
+    await runJobs([job], { workers: 1 }, record => console.log(JSON.stringify(record, null, 2)));
+    return;
+  }
+  if (args.run === 'speed') return runSpeed(args);
+  throw new Error(`Run '${args.run}' is not built yet`);
+}
+
+if (require.main === module) {
+  main().catch(err => {
+    console.error(err && err.stack ? err.stack : err);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { parseArgs, codeVersion, jobsFor, runJobs };
