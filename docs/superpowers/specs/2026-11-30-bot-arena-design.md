@@ -300,8 +300,10 @@ little gain in v1. Instead:
 
 - **Ban** (5 of the opponent's heroes): ban the one with the highest win rate in `tables.json`, since the opponent
   picks from that hand next.
-- **Pick**: score each card = its win rate + its average pair bonus with heroes already on my team + its average
-  edge against the opponent's heroes I can see. Take the best. No denial picks in v1.
+- **Pick**: score each card = its win rate + its average pair bonus with heroes already on my team (only pairs
+  with 150+ games; others count as zero). Take the best. No denial picks and no hero-against-hero term in v1: that
+  table has about 1,640 cells and is far too noisy at 10,000 games. `report.json` still stores the raw
+  hero-against-hero counts so a later project can use them; they are not shown on the page.
 - **Attack order** (both teams known after the draft): try my 6 orders against each of the opponent's 6 orders with
   fast-policy games (about 30 per cell, ~1,000 quick games, a few seconds) and take the order with the best average.
 - **Go first or second**: 200 fast-policy games each way from the real teams and orders; take the better.
@@ -320,7 +322,8 @@ little gain in v1. Instead:
   dial run fills in the real numbers.
 - Draft decisions also slip (take the second or third best card).
 
-The **dial run** plays each level against full strength (400 games each, sides swapped) and writes a ladder:
+The **dial run** plays each level against full strength (400 full Draft games each, seats swapped; it runs after
+the first report, see "Sanity proof") and writes a ladder:
 level -> win rate against full strength, with its margin. Project 2 uses the ladder to give each human an even match.
 
 ### Arena runner (decided: on the PC, in parallel)
@@ -345,8 +348,9 @@ level -> win rate against full strength, with its margin. Project 2 uses the lad
 Runs:
 - `speed`: 2 minutes, prints games per second for each policy and for full strength.
 - `sanity`: the proof below.
-- `dial`: the ladder above.
 - `report`: the balance report. Default 10,000 games (5,000 pairs).
+- `draftcheck`: the draft proof (see "Sanity proof").
+- `dial`: the ladder above.
 
 ### Sanity proof (decided: before any balance number is trusted)
 
@@ -361,6 +365,19 @@ Runs:
 
 `report` refuses to run until `sanity` has passed on the same code version (it checks a stamp in `bot/out/`), and
 the report says which sanity run it relied on.
+
+**What each run plays (my call).** `sanity` and `report` play battle-only games set up the same way (6 random
+heroes, bot-chosen orders, first player forced). They prove and measure battle play, and need no tables. After the
+first report has written `tables.json`, two more runs play **full Draft games** through the real draft calls
+(`buildDraftPools`, `banCard`, `pickCard`, `setAttackOrder`, the real initiative roll and `chooseTurnOrder`), each
+side seeing only its own board:
+
+- `draftcheck`: 400 games (200 pairs with the two bots' seats swapped), table drafting against random drafting,
+  both at full strength in battle. Pass mark: table drafting wins more than 50%, clear of the margin. If it
+  fails, the queue bot drafts at random until project 3; the report is not affected.
+- `dial`: runs here, on full Draft games, so the ladder includes draft slips.
+
+Order of runs: `speed`, `sanity`, `report`, `draftcheck`, `dial`.
 
 ### Balance report (decided: contents; my call: layout and maths)
 
@@ -425,15 +442,29 @@ Targets (my call):
   after 8 turns and score it by remaining HP share; lower full-strength tries to 128. Each fallback is checked
   against the previous version with a 400-game match before it is used.
 
+- The estimate above is tight: at exactly 250 quick games per second the sum comes to about 0.36 full-strength
+  games per second, so expect to need the first fallback. If the target is still missed after all three, the
+  priority is (my call): **strength first** (the report bot must pass sanity), **then the number of games, then
+  run time**. So the run simply takes longer: up to about 16 hours for 10,000 games is acceptable (it saves as it
+  goes and can be stopped and resumed). Beyond that, the first report drops to 4,000 games with wider margins
+  (about ±4 points per hero) and says so in its header.
+
 The first build step is the `speed` run, before the brain is finished, so the targets are checked early.
 
 ## Risks
 
 - **Copy cost with a big engine.** Measured small (0.2 ms), because battle state is plain objects. Kept small by
   dropping logs from copies.
-- **Refused moves that still change something.** Look-ahead tries moves the engine may refuse. If a refusal path
-  changes state, the bot's view drifts. The "refusals change nothing" test guards this; a failure there is an
-  engine bug to fix first.
+- **Refused moves that still change something.** Look-ahead tries moves the engine may refuse. Every try starts
+  from its own fresh copy, so a refusal that changes state can only spoil that one copy, never the real game: the
+  refused candidate is dropped and the copy thrown away. The "refusals change nothing" test still runs, as a bug
+  finder.
+- **Engine bugs found along the way are reported, not fixed here (my call).** The refusal test, the per-hero move
+  test and the arena's error count will find engine bugs. Fixing one changes how the live game behaves, which this
+  project must not do. Each goes into `docs/superpowers/specs/2026-11-30-bot-arena-engine-findings.md` with a seed
+  or steps to replay it, and David decides which to fix, each as its own small change. The bot works around them:
+  a move that throws or misbehaves on a copy is dropped; a test that fails only because of a listed engine bug is
+  marked as a known finding rather than blocking the merge.
 - **Unusual turns.** Timekeeper (a second decision after a hit, `pendingChronoPick`), Diplomat (Declare War orders
   neighbours to attack; Peace Treaty is an activated special), Hacker (another team's hero acts; `returnControl`;
   the turn end hands it back; no auto end-turn during control), Monk and double-attack heroes (several attacks),
@@ -477,6 +508,11 @@ above; tests run in full only before going live.
 - Sanity pass marks: 90% / 75% / 65% / 50%.
 - Speed targets: 250 quick games per second per thread, 0.5 full-strength games per second on the PC.
 - Output in `backend/bot/out/` (not in git); `tables.json` committed.
+- Sanity and the report play battle-only games; a separate draft check and the dial ladder play full Draft games
+  after the first report.
+- No hero-against-hero term in the pick score in v1.
+- If the bot is slower than hoped: keep its strength, then the number of games, and let the run take longer.
+- Engine bugs the arena finds are listed for David, not fixed in this project.
 
 ## Left to the builder
 
