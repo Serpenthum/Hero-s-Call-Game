@@ -88,8 +88,11 @@ test('the list holds every move the engine accepts', () => {
       if (!result.success) continue;
       // Engine finding 1: Chrono Shift accepts a fallen ally; the list (like the site) offers living allies only
       if (move.type === 'ability' && move.ally) {
+        const acting = gm.getActingHero(game);
+        const chronoShift = acting && acting.name === 'Timekeeper' && acting.Ability[move.index] &&
+          acting.Ability[move.index].name === 'Chrono Shift';
         const ally = game.players[side].team.find(h => h.name === move.ally);
-        if (ally && ally.currentHP <= 0) continue;
+        if (chronoShift && ally && ally.currentHP <= 0) continue;
       }
       accepted++;
       // A taunt turns any focus into a focus on the taunter: the list must hold the focus that really happened
@@ -132,8 +135,10 @@ test('Hacker: returnControl only for the Hacker\'s side while it controls; the a
   assert.equal(list.filter(c => c.type === 'returnControl').length, 1);
   assert.deepEqual(listCandidates(gm, game, 1), [], 'the other side is not to act');
   // The abilities and special listed are the stolen hero's, not the Hacker's
-  const abilityIndices = [...new Set(list.filter(c => c.type === 'ability').map(c => c.index))];
-  assert.ok(abilityIndices.every(i => i < mech.Ability.length));
+  const acting = gm.getActingHero(game);
+  const abilityNames = [...new Set(list.filter(c => c.type === 'ability').map(c => acting.Ability[c.index].name))];
+  assert.equal(acting.Ability[0].name, 'Charged Fist');
+  assert.deepEqual(abilityNames, ['Charged Fist'], 'the listed ability is the Mech\'s Charged Fist, not Hack');
   assert.equal(list.some(c => c.type === 'special'), gm.canHeroActivateSpecial(mech));
   assert.equal(list.some(c => c.type === 'attack'), gm.canHeroAttack(game.players[0], mech));
   // The stolen Mech never focuses itself

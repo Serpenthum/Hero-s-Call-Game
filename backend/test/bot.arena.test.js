@@ -34,18 +34,34 @@ test('codeVersion: short commit, maybe -dirty', () => {
   assert.match(codeVersion(), /^[0-9a-f]{7,}(-dirty)?$/);
 });
 
+// Rejects after `ms` instead of hanging when the worker never answers
+function withTimeout(promise, ms, what) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`worker gave no ${what} within ${ms / 1000} s`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+const WORKER_WAIT_MS = 60000;
+
 // Sends `message` (if any) and resolves with the worker's next message of `type`
 function nextMessage(worker, type, message) {
-  return new Promise((resolve, reject) => {
-    const onMessage = (msg) => {
+  let onMessage;
+  let onError;
+  const answer = new Promise((resolve, reject) => {
+    onMessage = (msg) => {
       if (!msg || msg.type !== type) return;
-      worker.off('message', onMessage);
-      worker.off('error', reject);
       resolve(msg);
     };
+    onError = reject;
     worker.on('message', onMessage);
-    worker.once('error', reject);
+    worker.once('error', onError);
     if (message) worker.postMessage(message);
+  });
+  return withTimeout(answer, WORKER_WAIT_MS, `'${type}'`).finally(() => {
+    worker.off('message', onMessage);
+    worker.off('error', onError);
   });
 }
 
@@ -72,7 +88,7 @@ test('worker: ready, then a speed-style job comes back as a record, then it stop
     assert.equal(new Set(record.teams.flat()).size, 6);
 
     worker.postMessage({ type: 'stop' });
-    assert.equal(await exited, 0);
+    assert.equal(await withTimeout(exited, WORKER_WAIT_MS, 'exit'), 0);
   } finally {
     await worker.terminate();
   }

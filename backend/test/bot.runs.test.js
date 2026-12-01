@@ -201,11 +201,11 @@ test('report: a stop with no game saved writes no report and leaves the tables a
   const root = tempDir();
   const { log } = console;
   const exitCode = process.exitCode;
+  const tablesFile = path.join(__dirname, '..', 'bot', 'tables.json');
+  const before = fs.readFileSync(tablesFile, 'utf8');
   console.log = () => {};
   try {
     fs.writeFileSync(path.join(root, 'sanity-stamp.json'), JSON.stringify({ codeVersion: 'abc1234', date: 'd', passed: true, results: [] }));
-    const tablesFile = path.join(__dirname, '..', 'bot', 'tables.json');
-    const before = fs.readFileSync(tablesFile, 'utf8');
     const runner = async () => {}; // stopped before any game came back
     await runLong(parseArgs(['report', '--games', '4', '--workers', '1']), { outRoot: root, codeVersion: 'abc1234', runner, signals: false });
     assert.equal(fs.readFileSync(tablesFile, 'utf8'), before);
@@ -214,6 +214,8 @@ test('report: a stop with no game saved writes no report and leaves the tables a
   } finally {
     console.log = log;
     process.exitCode = exitCode; // the stopped run sets exit code 1; that is not a test failure
+    // Put the committed tables back if a regression wrote them (the assertion above has already failed then)
+    if (fs.readFileSync(tablesFile, 'utf8') !== before) fs.writeFileSync(tablesFile, before);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -244,10 +246,10 @@ test('sanity stamp: brain-seat win rates as fractions against the pass marks', (
 });
 
 test('an engine throw in a real game is recorded with its seed, and the next job still runs and is saved', async () => {
-  const gm = arenaManager();
   const { log, warn } = console;
   console.log = () => {};
   console.warn = () => {};
+  const gm = arenaManager(); // after the silencing: the manager logs the heroes it loaded
   const root = tempDir();
   try {
     const jobs = jobsFor('speed', { seed: 11, games: 2 });
@@ -281,6 +283,8 @@ test('an engine throw in a real game is recorded with its seed, and the next job
 
 test('playJobs plays a game again when its record never came back, and never saves a game twice', async () => {
   const root = tempDir();
+  const { log } = console;
+  console.log = () => {}; // playJobs prints its progress and replay passes
   try {
     const jobs = jobsFor('report', { seed: 1, games: 4 });
     const dir = path.join(root, 'report');
@@ -308,6 +312,7 @@ test('playJobs plays a game again when its record never came back, and never sav
     const outcome2 = await playJobs(jobs, dir2, prep2.done, { runner: never, signals: false });
     assert.deepEqual(outcome2.missing, [3]);
   } finally {
+    console.log = log;
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
