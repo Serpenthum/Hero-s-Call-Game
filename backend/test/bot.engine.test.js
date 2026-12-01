@@ -74,18 +74,22 @@ function playSeeded(seed, recordBattleLog) {
 // The game as JSON without its log fields, its timers and what differs between any two games (id, clock)
 function comparable(game) {
   const copy = { ...game };
-  ['log', 'logSeq', 'logTurn', 'battleLog', 'disconnectionTimers', 'id', 'createdAt'].forEach(k => delete copy[k]);
+  ['log', 'logSeq', 'logTurn', 'actionSeq', 'battleLog', 'disconnectionTimers', 'id', 'createdAt'].forEach(k => delete copy[k]);
+  // timestamp keys (Date.now in result items kept on heroes and the game) are clock time, so drop them at any depth
   return JSON.parse(JSON.stringify(copy, (key, value) => (key === 'timestamp' ? undefined : value)));
 }
 
 test('battle-log switch off: same seed, same moves, same final state', () => {
-  const first = playSeeded(42, false);
-  const second = playSeeded(42, false);
-  assert.ok(first.actions > 1, 'the game was played');
-  assert.equal(first.actions, second.actions);
-  assert.equal(first.game.log, undefined);
-  assert.equal(second.game.log, undefined);
-  assert.deepEqual(comparable(first.game), comparable(second.game));
+  const on = playSeeded(42, true);
+  const off = playSeeded(42, false);
+  assert.ok(on.actions > 1, 'the game was played');
+  assert.equal(off.actions, on.actions, 'same number of moves');
+  assert.ok(Array.isArray(on.game.log) && on.game.log.length > 0, 'the on game has a log');
+  assert.equal(off.game.log, undefined, 'the off game has none');
+  assert.deepEqual(comparable(off.game), comparable(on.game), 'turning the log off changes nothing else');
+  // And with the log off, the same seed plays the same game again
+  const again = playSeeded(42, false);
+  assert.deepEqual(comparable(again.game), comparable(off.game));
 });
 
 test('switch on writes game.log; switch off leaves it undefined', () => {

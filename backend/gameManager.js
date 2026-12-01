@@ -72,7 +72,7 @@ class GameManager {
     this.survivalStates = new Map(); // playerId -> survivalState (wins, losses, usedHeroes, isActive, paid)
     this.survivalLocks = new Map(); // account -> tail of its Survival tasks (see _survivalExclusive)
     this.random = Math.random; // special pack rolls
-    this.recordBattleLog = true; // false (bot arena only): battle actions skip the battle log snapshot and write
+    this.recordBattleLog = true; // false (bot arena only): battle actions skip the battle log snapshot and write no game.log
     this.gauntletRuns = new Map(); // playerId -> gauntletRun state
     this.gauntletQueues = new Map(); // bracket -> array of players waiting
     this.draftQueue = []; // Array of players waiting for draft/random mode
