@@ -112,23 +112,60 @@ test('a hero whose margin crosses 50% is even, within the margin; clear ones are
   assert.equal(hero(sweep, 'Bomber').verdict, 'too weak');
 });
 
-test('pairs under 150 games are in all but not in strongest / weakest', () => {
+test('pairs under 150 games are in all but not listed; strongest is above 50%, weakest below, none in both', () => {
   const records = [];
   for (let g = 0; g < 152; g++) records.push(rec(g, Math.floor(g / 2) % 3 === 0 ? 1 : 0)); // 76 pairs
   records.push(rec(152, 0, { teams: [['Mech', 'Hacker', 'Knight'], BLUE] }), rec(153, 0, { teams: [['Mech', 'Hacker', 'Knight'], BLUE] }));
   const report = summarize(records, {});
   const name = p => `${p.a}|${p.b}`;
-  const listed = [...report.pairs.strongest, ...report.pairs.weakest].map(name);
-  assert.ok(listed.includes('Cleric|Mech'));
-  assert.ok(listed.includes('Bomber|Medic'));
-  assert.ok(!listed.includes('Hacker|Mech'));
+  const strongest = report.pairs.strongest.map(name);
+  const weakest = report.pairs.weakest.map(name);
+  assert.deepEqual(strongest.sort(), ['Cleric|Druid', 'Cleric|Mech', 'Druid|Mech']);
+  assert.deepEqual(weakest.sort(), ['Bomber|Medic', 'Bomber|Ninja', 'Medic|Ninja']);
+  assert.ok(report.pairs.strongest.every(p => p.winRate > 0.5));
+  assert.ok(report.pairs.weakest.every(p => p.winRate < 0.5));
+  assert.ok(!strongest.includes('Hacker|Mech') && !weakest.includes('Hacker|Mech'));
   const small = report.pairs.all.find(p => name(p) === 'Hacker|Mech');
   assert.equal(small.games, 2);
   assert.equal(small.winRate, 1);
   assert.ok(report.pairs.strongest.every(p => p.games >= 150));
-  assert.ok(report.pairs.strongest[0].winRate >= report.pairs.weakest[0].winRate);
   assert.equal(report.pairs.all.find(p => name(p) === 'Cleric|Mech').games, 152);
   assert.equal(report.pairs.all.find(p => name(p) === 'Bomber|Medic').games, 154);
+});
+
+test('with no pair at 150 games the lists are empty and the page says so in words', () => {
+  const report = summarize([rec(0, 0), rec(1, 1)], {});
+  assert.deepEqual(report.pairs.strongest, []);
+  assert.deepEqual(report.pairs.weakest, []);
+  assert.equal(report.pairs.all.length, 6);
+  const html = renderHtml(report);
+  assert.ok(html.includes('No pair has 150 games yet. A longer run (about 40,000 games) is needed for pairs.'));
+  assert.doesNotMatch(html, /Strongest pairs/);
+});
+
+test('a hero with fewer than 2 units is even, within the margin', () => {
+  const report = summarize([rec(0, 0), rec(1, 0)], {}); // one pair: one unit each
+  assert.equal(hero(report, 'Mech').units, 1);
+  assert.equal(hero(report, 'Mech').margin, 0);
+  assert.equal(hero(report, 'Mech').withinMargin, true);
+  assert.equal(hero(report, 'Mech').verdict, 'even, within the margin');
+  assert.equal(hero(report, 'Bomber').verdict, 'even, within the margin');
+});
+
+test('the specials columns show a dash when the special never did that', () => {
+  const used = rec(0, 0, {
+    log: { specials: {}, reactions: { 'Medic|Some Reaction': 1 }, abilityRows: {} }
+  });
+  used.moves[0].Mech.special = 1;
+  const report = summarize([used, rec(1, 0)], {});
+  assert.equal(report.specials.find(s => s.hero === 'Mech').activatedPerGame, 0.5);
+  assert.equal(report.specials.find(s => s.hero === 'Mech').firedPerGame, 0);
+  const html = renderHtml(report);
+  const row = heroName => html.split('\n').find(line => line.startsWith(`<tr><td rowspan="1">${heroName}</td>`));
+  // Mech: used 0.50, never fired; Medic: never used, fired 1.00 in the one logged game
+  assert.ok(row('Mech').endsWith('<td class="num" rowspan="1">0.50</td><td class="num" rowspan="1">—</td></tr>'));
+  assert.ok(row('Medic').endsWith('<td class="num" rowspan="1">—</td><td class="num" rowspan="1">1.00</td></tr>'));
+  assert.match(html, /“Used per game” is for specials the player switches on/);
 });
 
 test('a hero stolen by Hacker counts its moves under its own name without changing team results', () => {

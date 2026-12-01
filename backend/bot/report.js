@@ -146,7 +146,8 @@ function summarize(records, { sanity = null, codeVersion = null, date = new Date
     const winRate = average(units);
     const m = margin(units);
     const distance = winRate - 0.5;
-    const withinMargin = Math.abs(distance) <= m;
+    // Under 2 units there is no margin to speak of, so nothing firm is said about the hero
+    const withinMargin = units.length < 2 || Math.abs(distance) <= m;
     return {
       name, winRate, margin: m, games: heroGames[name], units: units.length, distance, withinMargin,
       verdict: withinMargin ? 'even, within the margin' : distance > 0 ? 'too strong' : 'too weak'
@@ -207,8 +208,9 @@ function summarize(records, { sanity = null, codeVersion = null, date = new Date
     errors: errored.map(r => ({ gameNo: r.gameNo, seed: r.seed, message: r.error ? r.error.message : 'unknown error' })),
     heroes,
     pairs: {
-      strongest: listed.slice(0, PAIR_LIST_LENGTH),
-      weakest: listed.slice().reverse().slice(0, PAIR_LIST_LENGTH),
+      // Above and below 50% only, so no pair is in both lists
+      strongest: listed.filter(p => p.winRate > 0.5).slice(0, PAIR_LIST_LENGTH),
+      weakest: listed.filter(p => p.winRate < 0.5).reverse().slice(0, PAIR_LIST_LENGTH),
       all: allPairs
     },
     vs,
@@ -331,12 +333,12 @@ ${rows}
 </tbody></table></div>`;
 }
 
-function pairsTable(title, list) {
+function pairsTable(title, list, empty) {
   const body = list.length
     ? '<div class="scroll"><table><thead><tr><th>Pair</th><th class="num">Win rate</th><th class="num">Margin</th><th class="num">Games</th></tr></thead><tbody>\n'
       + list.map(p => `<tr><td>${esc(p.a)} + ${esc(p.b)}</td><td class="num">${pct(p.winRate)}</td><td class="num">${pts(p.margin)}</td><td class="num">${count(p.games)}</td></tr>`).join('\n')
       + '\n</tbody></table></div>'
-    : `<p class="note">No pair has ${PAIR_LIST_MIN_GAMES} finished games yet. A longer run fills this in.</p>`;
+    : `<p class="note">${empty}</p>`;
   return `<div><h3>${title}</h3>${body}</div>`;
 }
 
@@ -351,8 +353,8 @@ function movesTable(report) {
     const special = report.specials.find(s => s.hero === hero) || { special: null, activatedPerGame: 0, firedPerGame: null };
     const n = Math.max(1, abilities.length);
     const specialCells = `<td rowspan="${n}">${esc(special.special || '—')}</td>`
-      + `<td class="num" rowspan="${n}">${perGame(special.activatedPerGame)}</td>`
-      + `<td class="num" rowspan="${n}">${special.firedPerGame == null ? '—' : perGame(special.firedPerGame)}</td>`;
+      + `<td class="num" rowspan="${n}">${special.activatedPerGame > 0 ? perGame(special.activatedPerGame) : '—'}</td>`
+      + `<td class="num" rowspan="${n}">${special.firedPerGame > 0 ? perGame(special.firedPerGame) : '—'}</td>`;
     return Array.from({ length: n }, (_, i) => (i === 0
       ? `<tr><td rowspan="${n}">${esc(hero)}</td>${abilityCells(abilities[0])}${specialCells}</tr>`
       : `<tr>${abilityCells(abilities[i])}</tr>`)).join('\n');
@@ -362,6 +364,16 @@ function movesTable(report) {
 <tbody>
 ${rows}
 </tbody></table></div>`;
+}
+
+function pairsSection(report) {
+  if (!report.pairs.all.some(p => p.games >= PAIR_LIST_MIN_GAMES)) {
+    return `<p>No pair has ${PAIR_LIST_MIN_GAMES} games yet. A longer run (about 40,000 games) is needed for pairs.</p>`;
+  }
+  return `<div class="split">
+${pairsTable(`Strongest pairs (${PAIR_LIST_MIN_GAMES}+ games)`, report.pairs.strongest, 'No pair with enough games won more than 50%.')}
+${pairsTable(`Weakest pairs (${PAIR_LIST_MIN_GAMES}+ games)`, report.pairs.weakest, 'No pair with enough games won less than 50%.')}
+</div>`;
 }
 
 function errorsTable(report) {
@@ -409,13 +421,11 @@ ${sanityLine(meta)}
 ${heroesTable(report.heroes)}
 
 <h2>Hero pairs on the same team</h2>
-<div class="split">
-${pairsTable(`Strongest pairs (${PAIR_LIST_MIN_GAMES}+ games)`, report.pairs.strongest)}
-${pairsTable(`Weakest pairs (${PAIR_LIST_MIN_GAMES}+ games)`, report.pairs.weakest)}
-</div>
+${pairsSection(report)}
 
 <h2>Abilities and specials</h2>
-<p class="note">Per game means per game the hero was in. ${loggedNote} “Fires per game” counts a special going off by itself (Deflect, Retaliation and the like).</p>
+<p class="note">Per game means per game the hero was in. ${loggedNote}</p>
+<p class="note">Specials work one of two ways. “Used per game” is for specials the player switches on (Mech’s Self Destruct). “Fires per game” is for specials that go off by themselves (Deflect, Retaliation and the like). A dash means the special never did that in this run.</p>
 ${movesTable(report)}
 
 <h2>Engine errors</h2>
