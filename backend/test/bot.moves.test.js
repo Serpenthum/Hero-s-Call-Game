@@ -8,7 +8,7 @@ const { setRandomSource, specialsOf, hasSpecialEffect } = require('../utils');
 const { createRng } = require('../bot/rng');
 const { copyGame, loadInto } = require('../bot/copyGame');
 const { needsAlly, listCandidates, playMove, autoEndIfIdle, turnsOf, sideToAct, moveKey, TURN_CAP } = require('../bot/moves');
-const { randomPolicy, tutorialPolicy, fastPolicy } = require('../bot/policies');
+const { randomPolicy, tutorialPolicy, fastPolicy, quickRoutine } = require('../bot/policies');
 
 afterEach(() => { setRandomSource(null); resetDice(); });
 
@@ -192,7 +192,7 @@ test('Timekeeper: while pendingChronoPick is set, one chronoPick per ability of 
   assert.equal(sideToAct(gm, game), 1);
 });
 
-test('fastPolicy, tutorialPolicy and randomPolicy only return listed candidates', () => {
+test('fastPolicy, quickRoutine, tutorialPolicy and randomPolicy only return listed candidates', () => {
   const gm = arenaManager();
   const rng = createRng(77);
   let states = 0;
@@ -202,7 +202,7 @@ test('fastPolicy, tutorialPolicy and randomPolicy only return listed candidates'
     const candidates = listCandidates(gm, game, side);
     assert.ok(candidates.length > 0);
     const before = stateOf(game);
-    for (const policy of [fastPolicy, tutorialPolicy, randomPolicy]) {
+    for (const policy of [fastPolicy, quickRoutine, tutorialPolicy, randomPolicy]) {
       const memo = {};
       for (let i = 0; i < 5; i++) {
         const move = policy(gm, game, side, candidates, rng, memo);
@@ -212,6 +212,20 @@ test('fastPolicy, tutorialPolicy and randomPolicy only return listed candidates'
     assert.equal(stateOf(game), before, 'choosing changes nothing');
   }
   assert.equal(states, 200);
+});
+
+test('fastPolicy: its random action never ends the turn or returns control while another move is listed', () => {
+  const gm = arenaManager();
+  const game = { players: [] }; // the random action reads nothing from the game
+  // First draw 0: the random action is taken; the second draw picks among the moves it may take
+  const draws = (...values) => { let i = 0; return () => values[Math.min(i++, values.length - 1)]; };
+  const listed = [{ type: 'attack' }, { type: 'returnControl' }, { type: 'endTurn' }];
+  for (const pick of [0, 0.5, 0.999]) {
+    assert.deepEqual(fastPolicy(gm, game, 0, listed, draws(0, pick), {}), { type: 'attack' });
+  }
+  // Nothing else listed: Return control and End turn are fair game
+  const onlyEnds = [{ type: 'returnControl' }, { type: 'endTurn' }];
+  assert.deepEqual(fastPolicy(gm, game, 0, onlyEnds, draws(0, 0.999), {}), { type: 'endTurn' });
 });
 
 test('needsAlly matches the site: Chrono Shift, requires_ally_target, a selected_ally secondary effect', () => {

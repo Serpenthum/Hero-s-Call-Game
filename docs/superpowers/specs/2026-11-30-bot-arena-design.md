@@ -272,7 +272,10 @@ At each battle decision:
    sides to the end. Score 1 for a win, 0.5 for a tie, 0 for a loss.
 4. Within a round, every candidate uses the same list of seeds, so they face the same luck and the comparison is
    fairer.
-5. Play the candidate with the best average.
+5. Play the candidate with the best average, but lean on the quick routine (the fast policy without its random
+   action) in close calls: End turn while an attack or ability is still listed must beat the best of those by 0.10,
+   and any move must beat the quick routine's own choice by 0.05. Without this, noise in the tries made the bot end
+   about one turn in ten with an action unused (fix 2026-12-01, after the first sanity run: see below).
 
 **Dice.** Dice are never predicted. The candidate rolls its own dice inside each copy, differently in each try,
 so the average already covers good and bad luck.
@@ -286,7 +289,16 @@ breaks it:
 focus the living enemy with the fewest HP (ties at random); use an unused ability (random order; a random living
 ally if it needs one); then basic attacks until refused; an activated special with a 1-in-3 chance each turn it is
 available; then end the turn. One action in ten is a random candidate instead, so it does not repeat the same
-mistake in every try. Weak spots of this policy bias the bot's judgement; project 3 replaces it with a learned one.
+mistake in every try; that random action is never End turn or Return control while another move is listed.
+Weak spots of this policy bias the bot's judgement; project 3 replaces it with a learned one.
+
+*Fix 2026-12-01.* The first sanity run failed the tutorial mark (FULL 62.9% v tutorial). The cause: the random
+action ended the turn early in about one turn in ten (3,783 of 39,464 turns in 4,000 quick games), so the fast
+policy lost 60% of its games to the tutorial-style one. Without a random End turn it draws even with the tutorial
+policy (48.7% over 4,000) and beats the old fast policy 58%. The brain had the same fault from noisy tries (22
+early End turns in 481 decisions), hence the leaning rule in step 5. On paired seeds (not the sanity seeds) FULL v
+tutorial went 61.0% (new fast policy only) -> 67.7% (+ End turn margin) -> 71.0% (+ routine margin), 200 games
+each. The sanity run's "fast" opponent is the new fast policy, as it is the one inside the tries.
 
 **Endless games.** The real game has no turn limit. The arena and the tries stop at **200 turns** (my call). A try
 that hits it scores 0.5. A real arena game that hits it is "unfinished": left out of win rates, counted and shown

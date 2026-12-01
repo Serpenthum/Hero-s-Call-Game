@@ -1,6 +1,7 @@
 // Quick move choosers for the bot (brain module: no Node-only features).
 // Each battle policy is (gm, game, side, candidates, rng, memo) -> Move, always one of `candidates` (non-empty).
-// `memo` is a per-game object the caller keeps. fastPolicy names no hero, so a new hero never breaks it.
+// `memo` is a per-game object the caller keeps. fastPolicy and quickRoutine name no hero, so a new hero never
+// breaks them.
 const { TURN_CAP, listCandidates, playMove, autoEndIfIdle, turnsOf, sideToAct } = require('./moves');
 
 const pickOne = (items, rng) => items[Math.floor(rng() * items.length)];
@@ -59,11 +60,22 @@ function tutorialPolicy(gm, game, side, candidates, rng) {
   return candidates[0];
 }
 
-// Spec "Fast policy": one action in ten is a random candidate; else focus the fewest-HP enemy (ties at random),
-// make a pending Chrono Shift pick (random ability), use an ability (random order, unused ones first; a random
-// listed ally), attack, an activated special with a 1-in-3 chance per turn, Return control, End turn.
+// Spec "Fast policy": one action in ten is a random candidate, but never End turn or Return control while
+// anything else is listed (a random End turn threw away about one turn in ten, and the routine lost 60% of its
+// games to the tutorial one); else the quick routine below.
 function fastPolicy(gm, game, side, candidates, rng, memo) {
-  if (rng() < 0.1) return pickOne(candidates, rng);
+  if (rng() < 0.1) {
+    const acts = candidates.filter(c => c.type !== 'endTurn' && c.type !== 'returnControl');
+    return pickOne(acts.length > 0 ? acts : candidates, rng);
+  }
+  return quickRoutine(gm, game, side, candidates, rng, memo);
+}
+
+// The fast policy without its random action (the brain also leans on it, see brain.js): focus the fewest-HP
+// enemy (ties at random), make a pending Chrono Shift pick (random ability), use an ability (random order, unused
+// ones first; a random listed ally), attack, an activated special with a 1-in-3 chance per turn, Return control,
+// End turn.
+function quickRoutine(gm, game, side, candidates, rng, memo) {
 
   const targets = focusTargets(gm, game, side, candidates);
   if (targets.length > 0) {
@@ -164,4 +176,4 @@ function playout(gm, game, side, rng, { cutoff = null } = {}) {
   return hpShare(game, side);
 }
 
-module.exports = { randomPolicy, tutorialPolicy, fastPolicy, randomDraftMove, playout, settleIdle };
+module.exports = { randomPolicy, tutorialPolicy, fastPolicy, quickRoutine, randomDraftMove, playout, settleIdle };

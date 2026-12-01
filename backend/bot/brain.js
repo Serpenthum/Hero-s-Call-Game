@@ -1,15 +1,15 @@
 // The look-ahead brain (brain module: no Node-only features). Spec "Look-ahead" and "Strength dial".
 // A battle decision tries each candidate on copies of the board, lets the fast policy play both sides to the
 // end, and keeps the candidate with the best average, splitting the tries in rounds that drop the worse half
-// ("sequential halving"). Every candidate faces the same seeds within a round. Before the battle (spec "Draft,
-// order and go-first"): ban and picks from the hero and pair win rates in `tables`; attack order and go-first
-// from quick games on copies.
+// ("sequential halving"); a close call goes to the quick routine's move (leanChoice). Every candidate faces the
+// same seeds within a round. Before the battle (spec "Draft, order and go-first"): ban and picks from the hero
+// and pair win rates in `tables`; attack order and go-first from quick games on copies.
 const GameManager = require('../gameManager');
 const { setRandomSource } = require('../utils');
 const { createRng, nextSeed } = require('./rng');
 const { copyGame, loadInto } = require('./copyGame');
-const { permutations, listCandidates, playMove, autoEndIfIdle } = require('./moves');
-const { playout } = require('./policies');
+const { permutations, listCandidates, playMove, autoEndIfIdle, moveKey } = require('./moves');
+const { playout, quickRoutine } = require('./policies');
 
 // Named strength levels (spec anchors 1 / 5 / 10; the dial run measures what each is worth).
 // earlyStop / cutoff are the speed fallbacks, off unless set. Speed runs 2026-12-01 (11 workers, tries spent
@@ -35,6 +35,12 @@ const SLIP_SCALE = 0.05;
 // earlyStop: the leader is clearly ahead when its mean beats the second's by this much, both with enough tries
 const EARLY_MARGIN = 0.25;
 const EARLY_MIN_TRIES = 16;
+// Lean on the quick routine where the tries can't tell moves apart (a sanity run 2026-12-01 had FULL at 62.9% v
+// the tutorial policy, short of 75%; on paired seeds these two rules took it from 61.0% to 71.0%, see leanChoice):
+// End turn with an action still listed must lead the best action by END_MARGIN, and any other move must lead the
+// quick routine's own choice by ROUTINE_MARGIN
+const END_MARGIN = 0.1;
+const ROUTINE_MARGIN = 0.05;
 // Attack order: quick games per (my order, opponent's order) cell, every cell on the same seed list
 const ORDER_GAMES_PER_CELL = 30;
 // Go first or second: quick games each way, both ways on the same seed list
@@ -48,6 +54,24 @@ const meanOf = row => (row.tries > 0 ? row.score / row.tries : 0);
 // Best mean first; equal means keep the candidates' list order
 function byMean(rows) {
   return rows.slice().sort((a, b) => meanOf(b) - meanOf(a) || a.order - b.order);
+}
+
+// leanChoice(best, scored, routineMove) -> the row to play. `best` has the best mean among the candidates still in
+// the running, `scored` is every candidate row with a scored try, `routineMove` the quick routine's choice (or
+// null). Noise in the tries made the brain end about one turn in ten with an attack or ability still unused, and
+// change focus or move order on gaps of a few hundredths.
+function leanChoice(best, scored, routineMove) {
+  let pick = best;
+  if (pick.move.type === 'endTurn') {
+    const action = byMean(scored.filter(row => row.move.type !== 'endTurn'))[0];
+    if (action && meanOf(pick) - meanOf(action) < END_MARGIN) pick = action;
+  }
+  if (routineMove) {
+    const key = moveKey(routineMove);
+    const routine = scored.find(row => moveKey(row.move) === key);
+    if (routine && routine !== pick && meanOf(pick) - meanOf(routine) < ROUTINE_MARGIN) pick = routine;
+  }
+  return pick;
 }
 
 // Pair key in the tables: the two names sorted, joined by '|'
@@ -157,7 +181,7 @@ function createBrain({ heroes, tables } = {}) {
       // Every candidate was refused on the copies: End turn is the move the game falls back to anyway
       return candidates.find(c => c.type === 'endTurn') || candidates[0];
     }
-    const best = byMean(alive)[0];
+    const best = leanChoice(byMean(alive)[0], scored, quickRoutine(scratch, root, side, candidates, rng, {}));
     const others = scored.filter(row => row !== best);
     if (dial.slip > 0 && others.length > 0 && rng() < dial.slip) {
       const top = meanOf(best);
@@ -311,4 +335,7 @@ function createBrain({ heroes, tables } = {}) {
   return { decide, stats, resetStats };
 }
 
-module.exports = { DIAL_LEVELS, FULL, ORDER_GAMES_PER_CELL, GO_FIRST_GAMES, PAIR_MIN_GAMES, createBrain };
+module.exports = {
+  DIAL_LEVELS, FULL, ORDER_GAMES_PER_CELL, GO_FIRST_GAMES, PAIR_MIN_GAMES, END_MARGIN, ROUTINE_MARGIN, createBrain,
+  leanChoice
+};

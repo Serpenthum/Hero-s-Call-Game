@@ -11,7 +11,7 @@ const { setRandomSource } = require('../utils');
 const { createRng } = require('../bot/rng');
 const { copyGame } = require('../bot/copyGame');
 const { moveKey, listCandidates } = require('../bot/moves');
-const { createBrain, DIAL_LEVELS, FULL } = require('../bot/brain');
+const { createBrain, DIAL_LEVELS, FULL, END_MARGIN, ROUTINE_MARGIN, leanChoice } = require('../bot/brain');
 
 afterEach(() => { setRandomSource(null); resetDice(); });
 
@@ -45,6 +45,29 @@ test('DIAL_LEVELS: ten levels from { 4, 0.4 } to FULL = level 10 { 256, 0, early
   assert.equal(FULL, DIAL_LEVELS[10]);
   assert.deepEqual(FULL, { tries: 256, slip: 0, earlyStop: true });
   assert.equal(Object.keys(DIAL_LEVELS).length, 10);
+});
+
+// A candidate row with mean `mean` over 100 tries
+const row = (move, mean, order = 0) => ({ move, order, score: mean * 100, tries: 100, refused: false });
+
+test('leanChoice: End turn with an action listed needs a lead of END_MARGIN over the best action', () => {
+  const end = row({ type: 'endTurn' }, 0.6, 2);
+  const attack = row({ type: 'attack' }, 0.6 - END_MARGIN + 0.01, 0);
+  const ability = row({ type: 'ability', index: 0, ally: null }, 0.4, 1);
+  assert.equal(leanChoice(end, [attack, ability, end], null), attack, 'a lead under the margin: the best action');
+  const farAttack = row({ type: 'attack' }, 0.6 - END_MARGIN - 0.01, 0);
+  assert.equal(leanChoice(end, [farAttack, ability, end], null), end, 'a clear lead: End turn');
+  assert.equal(leanChoice(end, [end], null), end, 'nothing else listed: End turn');
+});
+
+test('leanChoice: another move needs a lead of ROUTINE_MARGIN over the quick routine move', () => {
+  const routine = row({ type: 'focus', target: 'Ranger' }, 0.5, 0);
+  const close = row({ type: 'focus', target: 'Warden' }, 0.5 + ROUTINE_MARGIN - 0.01, 1);
+  const clear = row({ type: 'focus', target: 'Warden' }, 0.5 + ROUTINE_MARGIN + 0.01, 1);
+  assert.equal(leanChoice(close, [routine, close], { type: 'focus', target: 'Ranger' }), routine);
+  assert.equal(leanChoice(clear, [routine, clear], { type: 'focus', target: 'Ranger' }), clear);
+  assert.equal(leanChoice(close, [routine, close], null), close, 'no routine move: the best');
+  assert.equal(leanChoice(close, [close], { type: 'focus', target: 'Ranger' }), close, 'routine move not scored: the best');
 });
 
 test('takes the kill shot', () => {
