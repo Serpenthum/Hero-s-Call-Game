@@ -9,7 +9,7 @@ const { setRandomSource } = require('../utils');
 const { createRng } = require('../bot/rng');
 const { copyGame } = require('../bot/copyGame');
 const { buildBoard } = require('../bot/board');
-const { createBrain } = require('../bot/brain');
+const { createBrain, ORDER_GAMES_PER_CELL, ORDER_FINALISTS, ORDER_FINAL_GAMES } = require('../bot/brain');
 const { listCandidates, playMove, sideToAct, moveKey } = require('../bot/moves');
 const { setupBattle, setupDraft, playGame } = require('../bot/play');
 
@@ -160,6 +160,21 @@ test('decide: attack order and go-first return a listed candidate, the same for 
   const goFirst = brain.decide(buildBoard(game, winner), winner, DIAL, createRng(2));
   assert.ok(listCandidates(gm, game, winner).some(c => moveKey(c) === moveKey(goFirst)), moveKey(goFirst));
   assert.equal(moveKey(brain.decide(buildBoard(game, winner), winner, DIAL, createRng(2))), moveKey(goFirst));
+});
+
+test('attack order: a first pass over all 36 cells, then more games for the finalists; a slip takes the second best finalist', () => {
+  const gm = makeManager();
+  gm.recordBattleLog = false;
+  setRandomSource(createRng(17));
+  const game = setupBattle(gm, { gameId: 'order2', teams: [['Diplomat', 'Barbarian', 'Medic'], ['Ranger', 'Warden', 'Brawler']] });
+  const brain = newBrain();
+  brain.resetStats();
+  const best = brain.decide(buildBoard(game, 0), 0, DIAL, createRng(5));
+  assert.equal(best.type, 'order');
+  assert.equal(brain.stats.tries, 36 * ORDER_GAMES_PER_CELL + ORDER_FINALISTS * 6 * ORDER_FINAL_GAMES, 'every quick game counted, no more');
+  const slipped = brain.decide(buildBoard(game, 0), 0, { tries: 8, slip: 1 }, createRng(5));
+  assert.equal(slipped.type, 'order');
+  assert.notEqual(moveKey(slipped), moveKey(best), 'a slip never takes the best order');
 });
 
 test('playGame: a seeded Draft game drafts 3 + 3 different heroes and plays the battle', async () => {

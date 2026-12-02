@@ -42,8 +42,12 @@ const EARLY_MIN_TRIES = 16;
 // any move must lead the quick routine's own choice by ROUTINE_MARGIN
 const END_MARGIN = 0.1;
 const ROUTINE_MARGIN = 0.05;
-// Attack order: quick games per (my order, opponent's order) cell, every cell on the same seed list
-const ORDER_GAMES_PER_CELL = 30;
+// Attack order, in two passes (decided 2026-12-01 from a measurement of order decisions, see decideOrder): quick
+// games per (my order, opponent's order) cell for every order, every cell on the same seed list; then the best
+// ORDER_FINALISTS orders get ORDER_FINAL_GAMES more per cell, again on one shared seed list
+const ORDER_GAMES_PER_CELL = 40;
+const ORDER_FINALISTS = 3;
+const ORDER_FINAL_GAMES = 80;
 // Go first or second: quick games each way, both ways on the same seed list
 const GO_FIRST_GAMES = 200;
 // A pair's bonus counts only with this many games behind it
@@ -267,30 +271,41 @@ function createBrain({ heroes, tables } = {}) {
     return ranked[0].move;
   }
 
-  // Attack order: each of my orders against each of the opponent's, ORDER_GAMES_PER_CELL quick games a cell,
-  // every cell on one seed list. The opponent's order is set first, then mine (which rolls initiative from the
-  // copy's seed); the initiative winner goes first.
+  // Attack order: each of my orders against each of the opponent's; an order is judged by its average over the
+  // opponent's orders (spec "Draft, order and go-first"). First pass: ORDER_GAMES_PER_CELL quick games a cell,
+  // every cell on one seed list. Second pass: the best ORDER_FINALISTS orders play ORDER_FINAL_GAMES more a cell
+  // on a second shared seed list, and the finalist with the best mean over both passes is taken (a slip takes the
+  // second best finalist). The opponent's order is set first, then mine (which rolls initiative from the copy's
+  // seed); the initiative winner goes first.
   function decideOrder(board, side, candidates, dial, rng) {
     const myId = board.players[side].id;
     const opponent = board.players[1 - side];
     const theirs = permutations(opponent.team.map(h => h.name));
-    const seeds = Array.from({ length: ORDER_GAMES_PER_CELL }, () => nextSeed(rng));
-    const rows = candidates.map((move, order) => {
-      const row = { move, order, score: 0, tries: 0 };
+    const play = (row, seeds) => {
       for (const names of theirs) {
         for (const seed of seeds) {
           row.score += quickGame(board, side, seed, () => {
             if (!scratch.setAttackOrder(opponent.id, names).success) return false;
-            const set = scratch.setAttackOrder(myId, move.names);
+            const set = scratch.setAttackOrder(myId, row.move.names);
             if (!set.success || !set.initiative) return false;
             return scratch.chooseTurnOrder(set.initiative.winner, true).success;
           });
           row.tries++;
         }
       }
+    };
+    const seeds = Array.from({ length: ORDER_GAMES_PER_CELL }, () => nextSeed(rng));
+    const rows = candidates.map((move, order) => {
+      const row = { move, order, score: 0, tries: 0 };
+      play(row, seeds);
       return row;
     });
-    return bestOrSecond(rows, dial, rng);
+    const finalists = byMean(rows).slice(0, ORDER_FINALISTS);
+    if (finalists.length > 1) {
+      const more = Array.from({ length: ORDER_FINAL_GAMES }, () => nextSeed(rng));
+      finalists.forEach(row => play(row, more));
+    }
+    return bestOrSecond(finalists, dial, rng);
   }
 
   // Go first or second: GO_FIRST_GAMES quick games each way from chooseTurnOrder, both ways on one seed list.
@@ -348,6 +363,6 @@ function createBrain({ heroes, tables } = {}) {
 }
 
 module.exports = {
-  DIAL_LEVELS, FULL, ORDER_GAMES_PER_CELL, GO_FIRST_GAMES, PAIR_MIN_GAMES, END_MARGIN, ROUTINE_MARGIN, createBrain,
+  DIAL_LEVELS, FULL, ORDER_GAMES_PER_CELL, ORDER_FINALISTS, ORDER_FINAL_GAMES, GO_FIRST_GAMES, PAIR_MIN_GAMES, END_MARGIN, ROUTINE_MARGIN, createBrain,
   leanChoice
 };
