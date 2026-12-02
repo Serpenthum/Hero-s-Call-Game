@@ -327,3 +327,75 @@ test('writeReport outside bot/out/report leaves bot/tables.json alone; an explic
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// Combos and counters (bot v2 plan, Task 10)
+const BANNED = /weight|regression|feature|log loss|coefficient|model|ridge/i;
+const combosOf = html => {
+  const at = html.indexOf('<h2>Combos and counters</h2>');
+  return at === -1 ? '' : html.slice(at, html.indexOf('<h2>', at + 5));
+};
+
+test('renderHtml shows Combos and counters only when learn data is given, in plain words', () => {
+  const report = summarize([rec(0, 0), rec(1, 1)], {});
+  assert.ok(!renderHtml(report).includes('Combos and counters'));
+  report.combos = {
+    learned: true, games: 2, candidates: 1, holdout: { full: 0.6, heroOnly: 0.62, base: Math.log(2) },
+    picked: { full: 0.66, heroOnly: 0.65 },
+    rows: [{ key: 'with:area+healsAllies', sentence: 'A hero with area damage and a hero that heals allies on the same team', good: true,
+      withRate: 0.55, withoutRate: 0.49, games: 300, withoutGames: 900, examples: ['Medic + Wizard'] }],
+    checklist: [{ label: 'Diplomat in the middle', hero: 'Diplomat', withRate: 0.6, withoutRate: 0.5, withMargin: 0.05,
+      withoutMargin: 0.04, withGames: 200, withoutGames: 400, verdict: 'found' }]
+  };
+  const html = renderHtml(report);
+  const section = combosOf(html);
+  assert.ok(section.includes('Combos and counters'));
+  assert.ok(section.includes('A hero with area damage and a hero that heals allies on the same team'));
+  assert.ok(section.includes('David’s checklist'));
+  assert.ok(section.includes('Diplomat in the middle'));
+  assert.ok(!BANNED.test(section), section.match(BANNED));
+  assert.ok(html.indexOf('<h2>Team shapes</h2>') < html.indexOf('<h2>Combos and counters</h2>'));
+
+  report.combos = { ...report.combos, learned: false, rows: [] };
+  const flat = combosOf(renderHtml(report));
+  assert.ok(flat.includes('did not pick winners any better'));
+  assert.ok(!BANNED.test(flat));
+});
+
+test('writeReport on an unchanged run leaves the tables file byte-identical', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-report-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'results.jsonl'), [rec(0, 0), rec(1, 1)].map(r => JSON.stringify(r) + '\n').join(''));
+    const tables = path.join(dir, 'tables.json');
+    const first = writeReport(dir, { codeVersion: 'abc1234', tablesFile: tables, outRoot: dir, date: '2026-12-01T00:00:00.000Z' });
+    assert.equal(first.tablesChanged, true);
+    const before = fs.readFileSync(tables);
+    const again = writeReport(dir, { codeVersion: 'abc1234', tablesFile: tables, outRoot: dir, date: '2026-12-02T00:00:00.000Z' });
+    assert.equal(again.tablesChanged, false);
+    assert.ok(fs.readFileSync(tables).equals(before));
+    fs.appendFileSync(path.join(dir, 'results.jsonl'), JSON.stringify(rec(2, 0)) + '\n');
+    assert.equal(writeReport(dir, { codeVersion: 'abc1234', tablesFile: tables, outRoot: dir }).tablesChanged, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('writeReport adds combos only when learn.json beside the run was learned from this folder', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-report-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'results.jsonl'), [rec(0, 0), rec(1, 1)].map(r => JSON.stringify(r) + '\n').join(''));
+    const opts = { codeVersion: 'abc1234', tablesFile: null, outRoot: dir };
+    const none = writeReport(dir, opts);
+    assert.equal(none.report.combos, undefined);
+    assert.ok(!fs.readFileSync(path.join(dir, 'report.html'), 'utf8').includes('Combos and counters'));
+    const learnOut = { dir: path.join(os.tmpdir(), 'somewhere-else'), games: 2, holdout: { full: 0.6, heroOnly: 0.62, base: 0.69 }, terms: {} };
+    fs.writeFileSync(path.join(dir, 'learn.json'), JSON.stringify(learnOut));
+    assert.equal(writeReport(dir, opts).report.combos, undefined);
+    fs.writeFileSync(path.join(dir, 'learn.json'), JSON.stringify({ ...learnOut, dir }));
+    const withLearn = writeReport(dir, opts);
+    assert.ok(withLearn.report.combos);
+    assert.equal(withLearn.report.combos.checklist.length, 10);
+    assert.ok(fs.readFileSync(path.join(dir, 'report.html'), 'utf8').includes('Combos and counters'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

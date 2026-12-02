@@ -27,6 +27,8 @@ const {
 } = require('./shapes');
 const { replayAgreement, skillEdges, luckSummary } = require('./luck');
 const { placementSummary, defenderView } = require('./placement');
+const { combosPage } = require('./combos');
+const { createTeamScorer } = require('./teamScore');
 
 // A hero's base Defense from heros.json (0 when unknown)
 const defenseOf = name => {
@@ -511,6 +513,48 @@ ${rows}
   return parts.join('\n');
 }
 
+const checkChip = verdict => {
+  const cls = verdict === 'found' ? 'v-strong' : verdict === 'not found' ? 'v-weak' : 'v-even';
+  return `<span class="verdict ${cls}">${esc(verdict)}</span>`;
+};
+
+// Combos and counters (bot v2 plan, Task 10): only when the learner's file (bot/out/learn.json) is beside the run.
+// Plain words only: the page is read by someone who does not program.
+function combosSection(report) {
+  const c = report.combos;
+  const parts = [];
+  const finished = report.meta.finished;
+  if (c.games && c.games !== finished) {
+    parts.push(`<p class="caveat">These combos were worked out from ${count(c.games)} games; this report now has ${count(finished)}. Run <code>node bot/learn.js</code> again to bring them up to date.</p>`);
+  }
+  if (!c.learned) {
+    parts.push(`<p>Knowing which heroes play together and against whom did not pick winners any better than knowing each hero’s own strength, so no combos or counters are listed from these ${count(c.games)} games.</p>`);
+  } else {
+    parts.push(`<p>Which mixes of heroes win more, or less, than their heroes’ own strength explains, worked out from ${count(c.games)} finished games. ${count(c.looked || 0)} possible combos and counters were looked at. With that many, some would look real by luck alone, so only the ones that stand out clearly from chance are listed: ${count(c.candidates)} did${c.candidates > c.rows.length ? `, and the strongest ${count(c.rows.length)} are shown` : ''}, strongest first. (The games were reshuffled and worked through again ${count(c.resamples || 0)} times to tell.)</p>`);
+    if (c.picked) {
+      parts.push(`<p class="note">On one game in five, kept aside and never used to work these out, knowing the combos picked the winner ${pct(c.picked.full)} of the time; knowing each hero’s own strength alone, ${pct(c.picked.heroOnly)}; a coin toss would pick 50%.</p>`);
+    }
+    parts.push('<p class="note">“Wins with it” and “Wins without it” are plain win rates from the games. They do not allow for how strong the heroes were, so now and then they point the other way from “Helps or hurts”, which does. What “without it” means depends on the kind of line: for two kinds of hero on the same team, every other team; for a hero with another on its right, teams that have both kinds of hero but placed some other way; for a hero at the left end, in the middle or at the right end, teams that have that kind of hero somewhere else; for a hero or team against a kind of enemy, the same hero or team against teams without that kind of enemy. “Games” counts the teams with it.</p>');
+    const rows = c.rows.map(r => `<tr><td class="msg">${esc(r.sentence)}</td><td>${r.good ? '<span class="verdict v-strong">helps</span>' : '<span class="verdict v-weak">hurts</span>'}</td>`
+      + `<td class="num">${pct(r.withRate)}</td><td class="num">${pct(r.withoutRate)}</td><td class="num">${count(r.games)}</td><td class="msg">${r.examples.map(esc).join('; ') || '—'}</td></tr>`).join('\n');
+    parts.push(`<div class="scroll"><table>
+<thead><tr><th>Combo or counter</th><th>Helps or hurts</th><th class="num">Wins with it</th><th class="num">Wins without it</th><th class="num">Games</th><th>Seen most with</th></tr></thead>
+<tbody>
+${rows}
+</tbody></table></div>`);
+  }
+  const list = c.checklist || [];
+  if (list.length) {
+    parts.push(`<h3>David’s checklist</h3><p class="note">For each line: how the teams with that hero did when the line held, and when it did not. “Found” means the teams with it won clearly more: the difference is bigger than the two margins added together, with ${count(150)} or more games on each side. “Not found” means no clear difference: either the bot does not play it well yet, or it is not as strong as it feels. “Too few games” means one side has fewer than ${count(150)} games.</p>`);
+    parts.push(`<div class="scroll"><table>
+<thead><tr><th>Line</th><th class="num">Wins with it</th><th class="num">Games</th><th class="num">Wins without it</th><th class="num">Games</th><th>Verdict</th></tr></thead>
+<tbody>
+${list.map(r => `<tr><td class="msg">${esc(r.label)}</td><td class="num">${r.withGames ? `${pct(r.withRate)} ${pts(r.withMargin)}` : '—'}</td><td class="num">${count(r.withGames)}</td><td class="num">${r.withoutGames ? `${pct(r.withoutRate)} ${pts(r.withoutMargin)}` : '—'}</td><td class="num">${count(r.withoutGames)}</td><td>${checkChip(r.verdict)}</td></tr>`).join('\n')}
+</tbody></table></div>`);
+  }
+  return parts.join('\n');
+}
+
 const LUCK_RUN_HOURS = 'about 1 hour';
 
 // Luck section (spec 2026-12-01 "Luck section")
@@ -655,7 +699,10 @@ ${placementSection(report.placement)}
 <h2>Team shapes</h2>
 ${shapesSection(report)}
 
-<h2>Hero pairs on the same team</h2>
+${report.combos ? `<h2>Combos and counters</h2>
+${combosSection(report)}
+
+` : ''}<h2>Hero pairs on the same team</h2>
 ${pairsSection(report)}
 
 <h2>Luck</h2>
@@ -717,13 +764,19 @@ function readLuck(dir) {
 // - opts.tablesFile when it is a path (the report run passes its tables file); nowhere when it is null;
 // - when it is left out: bot/tables.json, but only if dir is the default report folder (bot/out/report) and the
 //   games are from a report run; otherwise nowhere.
-// The returned tablesFile is the file written, or null.
+// The tables file is left untouched when only its date would change (so an unchanged run does not show up as a
+// change to commit). The returned tablesFile is that file (written or already up to date), or null; tablesChanged
+// says whether it was written.
+// Combos and counters: when the learner's file (opts.learnFile, default outRoot/learn.json, from bot/learn.js) is
+// there and was learned from this same folder, report.combos is added and the page gets that section; otherwise
+// the report is exactly as before.
 function writeReport(dir, opts = {}) {
   const file = path.join(dir, 'results.jsonl');
   if (!fs.existsSync(file)) throw new Error(`No results yet: ${file} does not exist`);
   const runMeta = readJsonOr(path.join(dir, 'meta.json'));
   const outRoot = opts.outRoot || OUT_DIR;
-  const report = summarize(readResults(file), {
+  const records = readResults(file);
+  const report = summarize(records, {
     sanity: readJsonOr(path.join(outRoot, 'sanity-stamp.json')),
     codeVersion: opts.codeVersion || (runMeta && runMeta.codeVersion) || currentCodeVersion(),
     date: opts.date || new Date().toISOString(),
@@ -732,23 +785,39 @@ function writeReport(dir, opts = {}) {
     draftcheck: readJsonOr(path.join(outRoot, 'draftcheck.json')),
     luck: readLuck(opts.luckDir !== undefined ? opts.luckDir : path.join(outRoot, 'luck'))
   });
+  const learnOut = readJsonOr(opts.learnFile || path.join(outRoot, 'learn.json'));
+  if (learnOut && typeof learnOut.dir === 'string' && samePath(learnOut.dir, dir)) {
+    const scorer = createTeamScorer({ heroes: heroData, roles: loadRoles(opts.rolesFile), model: null });
+    report.combos = combosPage(learnOut, records, scorer);
+  }
   fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   fs.writeFileSync(path.join(dir, 'report.html'), renderHtml(report));
   let tablesFile = null;
   if (opts.tablesFile !== undefined) tablesFile = opts.tablesFile;
   else if (samePath(dir, path.join(OUT_DIR, 'report')) && report.meta.run === 'report') tablesFile = TABLES_FILE;
-  if (tablesFile) fs.writeFileSync(tablesFile, JSON.stringify(tablesFrom(report), null, 2) + '\n');
-  return { report, tablesFile };
+  let tablesChanged = false;
+  if (tablesFile) {
+    const tables = tablesFrom(report);
+    const old = readJsonOr(tablesFile);
+    // Only the date differs: leave the file as it is
+    const sameButDate = !!old && JSON.stringify({ ...old, date: null }) === JSON.stringify({ ...tables, date: null });
+    if (!sameButDate) {
+      fs.writeFileSync(tablesFile, JSON.stringify(tables, null, 2) + '\n');
+      tablesChanged = true;
+    }
+  }
+  return { report, tablesFile, tablesChanged };
 }
 
-module.exports = { CAVEAT, margin, readResults, summarize, tablesFrom, renderHtml, writeReport, replayHint };
+module.exports = { CAVEAT, margin, readResults, summarize, tablesFrom, renderHtml, writeReport, replayHint, currentCodeVersion };
 
 if (require.main === module) {
   try {
     const dir = path.resolve(process.argv[2] || path.join(OUT_DIR, 'report'));
-    const { report, tablesFile } = writeReport(dir);
+    const { report, tablesFile, tablesChanged } = writeReport(dir);
     console.log(`Report: ${path.join(dir, 'report.html')} (${report.meta.finished} of ${report.meta.games} games finished)`);
-    console.log(tablesFile ? `${tablesFile} rewritten.`
+    console.log(tablesFile
+      ? (tablesChanged ? `${tablesFile} rewritten.` : `${tablesFile} left as it was (only its date would change).`)
       : 'bot/tables.json was not touched (only the games of a report run in bot/out/report make the draft tables).');
   } catch (err) {
     console.error(err && err.message ? err.message : err);

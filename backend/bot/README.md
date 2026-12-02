@@ -61,7 +61,17 @@ Everything is run from the `backend` folder, in PowerShell.
   - To work the seven figures out again from the saved games, without playing any: `node bot/habits.js`
     (or `node bot/habits.js --dir <folder>`). It rewrites `habits.json`.
 - To rebuild the balance report from the saved games at any time (for example after changing `roles.json`):
-  `node bot/report.js`. It takes a few seconds and plays no games.
+  `node bot/report.js`. It takes a few seconds and plays no games. It leaves `tables.json` as it is when only its
+  date would change.
+- **The team drafter's model** comes from the report's saved games: `node bot/learn.js` (plays no games; about
+  5 minutes for 8,568 games). It writes `backend/bot/teamModel.json` (commit it, like `tables.json`) and
+  `backend/bot/out/learn.json`, and prints three numbers for the games it kept aside: how well it picks winners
+  knowing the combos, knowing each hero alone, and always saying 50-50. If the combos do no better than the heroes
+  alone it prints `NOTHING LEARNED BEYOND SINGLE HEROES`, stops with exit code 2 and writes no model: more games
+  are needed. Then run `node bot/report.js` again: the report gets a **Combos and counters** section (the combos
+  and counters that held up, and David's checklist marked found / not found / too few games).
+  Options: `--dir <run folder>` (default `bot/out/report`), `--model-out <file>`, `--learn-out <file>`,
+  `--resamples N` (default 200; each one is a refit on reshuffled games, about 1.3 seconds each).
 
 ## What v2 plays
 
