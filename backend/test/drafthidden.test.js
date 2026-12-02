@@ -39,7 +39,9 @@ function newDraft() {
 }
 
 const viewFor = (game, viewerId) => gm.draftViewFor(game, gm.getFullGameState(game), viewerId);
-// The view without the yes/no "has chosen" flags, so two views can be compared for anything else
+// The view without the yes/no "has chosen" flags, so two views can be compared for anything else. It is also a
+// deep copy: a view shares arrays with the live game (getFullGameState sends p.team as it is), so a "before" view
+// must be copied when taken, or the next pick (team.push) would change it too.
 const strip = view => JSON.parse(JSON.stringify({ ...view, players: view.players.map(({ draftChosen, ...p }) => p) }));
 const card = (game, i, k = 0) => game.players[i].draftCards[k].name;
 const banBoth = game => { gm.banCard('p0', card(game, 0)); gm.banCard('p1', card(game, 1)); };
@@ -47,7 +49,7 @@ const banBoth = game => { gm.banCard('p0', card(game, 0)); gm.banCard('p1', card
 describe('Draft secrecy: ban', () => {
   test('the opponent learns nothing from the state until both have banned, except that a ban was made', () => {
     const game = newDraft();
-    const before = viewFor(game, 'p1');
+    const before = strip(viewFor(game, 'p1'));
     const banned = card(game, 0, 2);
     const result = gm.banCard('p0', banned);
     assert.equal(result.success, true);
@@ -61,8 +63,8 @@ describe('Draft secrecy: ban', () => {
     assert.equal(theirs.gameState.players[0].draftCards.length, 5);
     assert.deepEqual(theirs.gameState.draftCards.player1, before.draftCards.player1);
     // Apart from the flags, Bob's view is exactly what it was before Alice banned
-    assert.deepEqual(strip(theirs.gameState), strip(before));
-    assert.deepEqual(strip(viewFor(game, 'p1')), strip(before));
+    assert.deepEqual(strip(theirs.gameState), before);
+    assert.deepEqual(strip(viewFor(game, 'p1')), before);
   });
 
   test('the player who banned sees their own ban at once', () => {
@@ -98,7 +100,7 @@ describe('Draft secrecy: picks', () => {
       for (let r = 1; r < round; r++) { gm.pickCard('p0', card(game, 0)); gm.pickCard('p1', card(game, 1)); }
       assert.equal(game.currentDraftPhase, round);
 
-      const before = viewFor(game, 'p0');
+      const before = strip(viewFor(game, 'p0'));
       const bobsPick = card(game, 1, 1);
       const first = gm.pickCard('p1', bobsPick);
       assert.equal(first.success, true);
@@ -111,7 +113,8 @@ describe('Draft secrecy: picks', () => {
       assert.deepEqual(theirs.teams[1], game.players[1].team.slice(0, round - 1).map(h => h.name));
       // Earlier rounds' picks stay visible
       if (round > 1) assert.equal(theirs.gameState.players[1].team[round - 2].name, game.players[1].team[round - 2].name);
-      assert.deepEqual(strip(theirs.gameState), strip(before));
+      assert.deepEqual(strip(theirs.gameState), before);
+      assert.deepEqual(strip(viewFor(game, 'p0')), before);
 
       // Bob sees his own pick at once
       const mine = gm.draftResultFor(game, first, 'p1');
@@ -300,6 +303,11 @@ test('over the socket: bans and picks reach the other player, a watcher and a re
   assert.equal(back.players[ai].draftChosen, true);
   const told = await a.waitFor('player-reconnected');
   assert.equal(told.gameState.players[ai].bannedCard, aBan, 'Admin1 still sees their own ban');
+  // The rejoined Admin2 is also sent player-reconnected: it hides Admin1's ban too, as does every frame so far
+  const toldB = await b2.waitFor('player-reconnected');
+  assert.equal(toldB.gameState.players[ai].bannedCard, null);
+  assert.equal(toldB.gameState.players[ai].draftCards.length, 5);
+  assert.ok(!b2.raw.some(s => s.includes(`"bannedCard":"${aBan}"`)), 'the ban is in no frame sent on rejoin');
 
   // Admin2 bans: both bans are revealed to everyone
   const bBan = game.players[bi].draftCards[0].name;
@@ -323,11 +331,34 @@ test('over the socket: bans and picks reach the other player, a watcher and a re
     assert.equal(seen.gameState.players[bi].draftChosen, true);
     assert.ok(!c.raw.some(s => s.includes(`"teams"`) && s.includes(`"${bPick}"]`)), 'the pick is in no team list sent');
   }
+  const handB = game.players[bi].draftHandBefore.cards.map(h => h.name);
+  const httpPick = await ctx.api('GET', `/api/game/${gameId}`);
+  assert.equal(httpPick.json.players[bi].team.length, 0);
+  assert.deepEqual(httpPick.json.players[bi].draftCards.map(h => h.name), handB);
+
+  // Admin1 refreshes mid pick round: the rejoin hides Admin2's pick and shows Admin2's hand as it was before it
+  a.close();
+  await b2.waitFor('disconnection-countdown-started', d => d.playerName === 'Admin1');
+  const a2 = await ctx.login('Admin1');
+  const backA = await a2.waitFor('reconnect-success');
+  assert.equal(backA.players[bi].team.length, 0);
+  assert.equal(backA.players[bi].draftChosen, true);
+  assert.deepEqual(backA.players[bi].draftCards.map(h => h.name), handB);
+  assert.deepEqual(backA.draftCards[bi === 0 ? 'player1' : 'player2'], handB);
+  const toldA = await a2.waitFor('player-reconnected');
+  assert.equal(toldA.gameState.players[bi].team.length, 0);
+  const toldB2 = await b2.waitFor('player-reconnected', d => d.playerName === 'Admin1');
+  assert.equal(toldB2.gameState.players[bi].team[0].name, bPick, 'Admin2 still sees their own pick');
+  for (const s of a2.raw) {
+    const d = JSON.parse(s).d[0];
+    const st = d && (d.gameState || (d.players ? d : null));
+    if (st && st.phase === 'draft') assert.equal(st.players[bi].team.length, 0, 'no frame on rejoin shows the pick');
+  }
 
   // Admin1 picks: both picks are revealed
   const aPick = game.players[ai].draftCards[0].name;
-  a.send('pick-card', { cardName: aPick });
-  for (const c of [a, b2, watcher]) {
+  a2.send('pick-card', { cardName: aPick });
+  for (const c of [a2, b2, watcher]) {
     const done = await c.waitFor('pick-complete', d => d.currentDraftPhase === 2);
     assert.equal(done.gameState.players[ai].team[0].name, aPick);
     assert.equal(done.gameState.players[bi].team[0].name, bPick);
