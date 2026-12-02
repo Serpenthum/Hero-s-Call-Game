@@ -122,10 +122,14 @@ describe("allies are Hacker's team (rule 5)", () => {
     assert.ok(blocks.some(b => b.name === 'Hacker' && b.label === "Can't be ordered"));
   });
 
-  test('chronoShiftRefusal refuses Hacker outside control too (C13)', () => {
+  test('chronoShiftRefusal accepts Hacker outside control, refuses it inside control (C13 as changed 2026-12-02)', () => {
     const game = startBattle(gm, ['Timekeeper', 'Hacker', 'Druid'], ['Paladin', 'Wizard', 'Warden']);
     const refusal = gm.chronoShiftRefusal(hero(game, 0, 'Hacker'), hero(game, 1, 'Paladin'), null, game);
-    assert.deepEqual(refusal, { error: "Hacker can't be ordered to Hack", label: "Can't be ordered" });
+    assert.equal(refusal, null, 'Chrono Shift may order Hacker to Hack');
+    game.control = { hackerSide: 0, hackerSlot: 1, heroSide: 1, heroSlot: 1, saved: {} };
+    const nested = gm.chronoShiftRefusal(hero(game, 0, 'Hacker'), hero(game, 1, 'Paladin'), null, game);
+    assert.deepEqual(nested, { error: "Hacker can't be ordered to Hack", label: "Can't be ordered" });
+    game.control = null;
   });
 });
 

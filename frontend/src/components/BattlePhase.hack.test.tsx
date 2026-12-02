@@ -265,6 +265,16 @@ describe('BattlePhase under Hack control', () => {
     expect(root.querySelector('[data-hack-stack="me:0"]')?.classList.contains('hack-stack--picking')).toBe(true);
   });
 
+  it("my own Timekeeper's Chrono Shift offers Hacker when no hero is controlled (spec 2026-12-02)", () => {
+    const { gameState, me, them } = state({ myTeam: [HEROES.Timekeeper(), HEROES.Hacker(), HEROES.Cleric()] });
+    gameState.activeHero = { name: 'Timekeeper', playerIndex: 0, heroIndex: 0, abilityTargeting: TARGETING.Timekeeper, chronoShiftBlocks: [] } as GameState['activeHero'];
+    const root = render(<BattlePhase gameState={gameState} currentPlayer={me} opponent={them} playerId="me" isSpectating={false} />);
+    click(button(root, 'Chrono Shift'));
+    expect(barText(root)).not.toContain("Hacker: can't be ordered");
+    expect(root.querySelector('[data-anim-key="me:1"]')?.classList.contains('selectable')).toBe(true);
+    expect(root.querySelector('[data-anim-key="me:2"]')?.classList.contains('selectable')).toBe(true);
+  });
+
   it('the stolen card is not offered as a Focus', () => {
     const root = show({ stolen: 'Paladin', me: { selectedTarget: null, focusLocked: false } });
     click(root.querySelector('.hack-stolen .hero-card'));

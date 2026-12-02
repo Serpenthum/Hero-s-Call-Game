@@ -3275,6 +3275,13 @@ class GameManager {
     player.pendingChronoPick = null;
     player.hasUsedAbility = true;
 
+    // An ordered Hack that hit gave the turn fields to the stolen hero: they stay fresh, and the pick is closed
+    // in the Timekeeper's saved fields (as in useAbility; no Hacker has several abilities today)
+    if (!controlledBefore && game.control) {
+      this.resetControlTurn(player, this.controlledHero(game));
+      game.control.saved.pendingChronoPick = null;
+    }
+
     // Check win condition after any hero deaths from ability effects
     const winner = this.checkWinCondition(game);
     if (winner) {
@@ -3282,10 +3289,10 @@ class GameManager {
       game.winner = winner;
     }
 
-    // Under control: hand the stolen Timekeeper back once it has nothing usable left (or it or Hacker fell)
+    // Under control: hand the stolen hero back once it has nothing usable left (or it or Hacker fell)
     let autoAdvanced = false;
-    if (controlledBefore) {
-      autoAdvanced = this.settleControlAfterAction(game, playerId, currentTurnInfo.hero, true);
+    if (controlledBefore || game.control) {
+      autoAdvanced = this.settleControlAfterAction(game, playerId, currentTurnInfo.hero, controlledBefore);
     }
 
     return {
@@ -7325,7 +7332,10 @@ class GameManager {
     player.pendingChronoPick = null;
   }
 
-  // A Hack hit: save Hacker's turn fields, give the player a fresh turn for the stolen hero, clear the focus
+  // A Hack hit: save the turn's fields, give the player a fresh turn for the stolen hero, clear the focus.
+  // The turn is Hacker's own, or Timekeeper's when Chrono Shift ordered the Hack: getCurrentTurnInfo keeps
+  // returning that turn hero throughout, so ending control resumes its turn. turnAbility: the turn hero's ability
+  // that started control (Hack, or Chrono Shift), marked used when control ends.
   startControl(game, player, hacker, target) {
     const hackerSide = this.getTeamIndex(game, hacker);
     const heroSide = this.getTeamIndex(game, target);
@@ -7342,7 +7352,8 @@ class GameManager {
       heroSide,
       heroSlot: game.players[heroSide].team.indexOf(target),
       saved,
-      acted: false
+      acted: false,
+      turnAbility: this.controlTurnAbility(game, hacker)
     };
     this.resetControlTurn(player, target);
     noteSound(game, {
@@ -7352,9 +7363,20 @@ class GameManager {
     return true;
   }
 
-  // Hands the stolen hero back: Hacker's saved turn fields return with Hack used. reason: 'done' | 'button' |
-  // 'hero_fell' | 'hacker_fell' | 'turn_end' | 'game_over'. Pushes a control_return item onto
-  // game.controlEffects (each action returns them as result.controlEffects). False if no control was on.
+  // The name of the turn hero's ability that is starting control: Hack on Hacker's own turn, Chrono Shift when
+  // Timekeeper ordered it
+  controlTurnAbility(game, hacker) {
+    const turn = this.getCurrentTurnInfo(game);
+    const turnHero = turn && turn.hero ? turn.hero : hacker;
+    const own = turnHero === hacker
+      ? (hacker.Ability || []).find(a => this.isHackAbility(a))
+      : (turnHero.Ability || []).find(a => a.name === 'Chrono Shift');
+    return own ? own.name : 'Hack';
+  }
+
+  // Hands the stolen hero back: the turn's saved fields return with the ability that started control used.
+  // reason: 'done' | 'button' | 'hero_fell' | 'hacker_fell' | 'turn_end' | 'game_over'. Pushes a control_return
+  // item onto game.controlEffects (each action returns them as result.controlEffects). False if no control was on.
   endControl(game, reason) {
     const control = game && game.control;
     if (!control) return false;
@@ -7368,9 +7390,9 @@ class GameManager {
       }
       if (!Array.isArray(player.usedAbilities)) player.usedAbilities = [];
       const hack = (hacker && (hacker.Ability || []).find(a => this.isHackAbility(a))) || null;
-      const hackName = hack ? hack.name : 'Hack';
+      const usedName = control.turnAbility || (hack ? hack.name : 'Hack');
       player.hasUsedAbility = true;
-      if (!player.usedAbilities.includes(hackName)) player.usedAbilities.push(hackName);
+      if (!player.usedAbilities.includes(usedName)) player.usedAbilities.push(usedName);
     }
     game.control = null;
     if (!Array.isArray(game.controlEffects)) game.controlEffects = [];
@@ -7397,12 +7419,14 @@ class GameManager {
   }
 
   // After an action while a hero was controlled (or by the Hack that started it). Ends control when the
-  // action calls for it, and ends the turn only when Hacker himself fell. acted: the stolen hero made the
-  // action (false for Hack). Returns true when the turn was ended.
-  settleControlAfterAction(game, playerId, hacker, acted = true) {
+  // action calls for it, and ends the turn only when the turn hero fell (Hacker on its own turn, Timekeeper
+  // when it ordered the Hack: then Hacker falling only ends control). acted: the stolen hero made the action
+  // (false for Hack). Returns true when the turn was ended.
+  settleControlAfterAction(game, playerId, turnHero, acted = true) {
     if (game.control) {
       if (acted) game.control.acted = true;
       const hero = this.controlledHero(game);
+      const hacker = this.controllingHacker(game);
       let reason = null;
       if (!hacker || hacker.currentHP <= 0) reason = 'hacker_fell';
       else if (!hero || hero.currentHP <= 0) reason = 'hero_fell';
@@ -7410,7 +7434,7 @@ class GameManager {
       else if (this.hasNoActionsLeft(game)) reason = 'done';
       if (reason) this.endControl(game, reason);
     }
-    if (hacker && hacker.currentHP <= 0 && game.phase === 'battle') {
+    if (turnHero && turnHero.currentHP <= 0 && game.phase === 'battle') {
       return !!this.endTurn(playerId).success;
     }
     return false;
@@ -7450,11 +7474,12 @@ class GameManager {
   }
 
   // Hack: rolls Hacker's Accuracy against the focus's Defense with the normal advantage and disadvantage (H1).
-  // A hit starts control; a miss only uses Hack. A crit does nothing extra. No nesting: a controlled Hacker
-  // or one ordered by Chrono Shift does nothing here (useAbility and chronoShiftRefusal refuse it first).
+  // A hit starts control; a miss only uses Hack. A crit does nothing extra. Chrono Shift may order it
+  // (commandContext): control then starts on Timekeeper's turn, and Timekeeper's turn carries on after it.
+  // No nesting: nothing happens while a hero is already controlled (useAbility and chronoShiftRefusal refuse it).
   processHackAbility(ability, caster, primaryTarget, casterPlayer, opponent, game, attackRoll = null, commandContext = null) {
     const target = primaryTarget;
-    if (!target || target === caster || target.currentHP <= 0 || commandContext || game.control) return [];
+    if (!target || target === caster || target.currentHP <= 0 || game.control) return [];
     let roll = attackRoll;
     if (!roll) {
       const advantage = this.hasAdvantageDisadvantage(caster, target, true, game);
@@ -7479,7 +7504,7 @@ class GameManager {
       attackTotal: roll.displayTotal || roll.total,
       message: hit ? `${caster.name} hacked ${target.name}` : `${caster.name}'s Hack missed ${target.name}`
     }];
-    return [this.createAbilityLogEntry(ability, caster, target, roll, hit, results), ...results];
+    return [this.createAbilityLogEntry(ability, caster, target, roll, hit, results, commandContext), ...results];
   }
 
   // Ends control from the Return control button (rule 20). Hacker's own actions come back with Hack used.
@@ -7525,8 +7550,9 @@ class GameManager {
     if (ally.name === 'Timekeeper') {
       return { error: 'Timekeeper cannot command another Timekeeper to avoid paradoxes!', label: null };
     }
-    // No nesting (C13): Chrono Shift never orders Hacker to Hack
-    if ((ally.Ability || []).some(a => this.isHackAbility(a))) {
+    // Chrono Shift may order Hacker to Hack (spec 2026-12-02, changes C13), but never inside control: a
+    // Timekeeper that is itself stolen can't start a Hack (control is on only while the stolen hero acts)
+    if (game && game.control && (ally.Ability || []).some(a => this.isHackAbility(a))) {
       return { error: "Hacker can't be ordered to Hack", label: "Can't be ordered" };
     }
     if (!Array.isArray(ally.Ability) || ally.Ability.length === 0) {
@@ -8057,6 +8083,7 @@ class GameManager {
       result.type === 'damage' ||
       result.type === 'heal' ||
       result.type === 'miss' ||
+      result.type === 'hack' ||
       result.type === 'error'
     );
   }

@@ -197,3 +197,40 @@ describe('no Hacker in the match', () => {
     assert.ok(game.log.every(e => !/hacked|back with its team/.test(e.note || '')));
   });
 });
+
+// Spec 2026-12-02-chrono-shift-hack-design.md: a Hack ordered by Timekeeper's Chrono Shift logs like Hacker's own
+describe('Hack ordered by Chrono Shift', () => {
+  const KEEPERS = ['Timekeeper', 'Hacker', 'Druid'];
+  const ordered = target => { select(gm, 'p0', target); return gm.useAbility('p0', 0, target, 'Hacker'); };
+
+  test("a hit: Hacker's Hack entry, ordered by Timekeeper, a hit row with a Hacked chip; actions under control carry controlledBy", () => {
+    const game = startBattle(gm, KEEPERS, ['Paladin', 'Cleric', 'Warden']);
+    setD20(20);
+    const entries = added(game, () => ordered('Paladin'));
+    const entry = entries.find(e => e.action === 'Hack' && e.kind === 'ability');
+    assert.ok(entry);
+    assert.deepEqual(entry.actor, place('Hacker', 0, 1));
+    assert.equal(entry.note, 'ordered by Timekeeper');
+    const row = entry.rows.find(r => r.target.name === 'Paladin');
+    assert.equal(row.outcome, 'hit');
+    assert.ok(row.chips.some(c => c.text === 'Hacked' && c.tone === 'bad'));
+
+    select(gm, 'p0', 'Cleric');
+    const attack = added(game, () => gm.basicAttack('p0', 'Cleric')).find(e => e.kind === 'attack');
+    assert.deepEqual(attack.actor, place('Paladin', 1, 0));
+    assert.deepEqual(attack.controlledBy, place('Hacker', 0, 1), "credit goes to Hacker's side (rule 23)");
+    const back = added(game, () => gm.returnControl('p0'));
+    assert.ok(back.some(e => e.action === 'Hack' && e.note === 'back with its team'));
+  });
+
+  test('a miss: a miss row, no chip, nothing comes back', () => {
+    const game = startBattle(gm, KEEPERS, ['Paladin', 'Cleric', 'Warden']);
+    setD20(1);
+    const entries = added(game, () => ordered('Paladin'));
+    const entry = entries.find(e => e.action === 'Hack' && e.kind === 'ability');
+    const row = entry.rows.find(r => r.target.name === 'Paladin');
+    assert.equal(row.outcome, 'miss');
+    assert.ok(!row.chips.some(c => c.text === 'Hacked'));
+    assert.ok(!entries.some(e => e.note === 'back with its team'));
+  });
+});
