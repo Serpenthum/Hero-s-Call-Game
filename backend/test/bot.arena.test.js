@@ -5,13 +5,20 @@ const assert = require('node:assert/strict');
 const os = require('os');
 const path = require('path');
 const { Worker } = require('worker_threads');
-const { parseArgs, codeVersion, jobsFor } = require('../bot/arena');
+const { parseArgs, defaultSeed, codeVersion, jobsFor } = require('../bot/arena');
 
 test('parseArgs: defaults', () => {
   assert.deepEqual(parseArgs(['speed']), {
-    run: 'speed', games: null, seed: 1, workers: Math.max(1, os.cpus().length - 1),
+    run: 'speed', games: null, seed: null, workers: Math.max(1, os.cpus().length - 1),
     fresh: false, only: null, a: null, b: null, gameTimeoutMin: 20
   });
+});
+
+test('defaultSeed: luck starts at 100001 (fresh games), every other run at 1', () => {
+  assert.equal(defaultSeed('luck'), 100001);
+  ['speed', 'versus', 'sanity', 'report', 'draftcheck', 'dial'].forEach(run => assert.equal(defaultSeed(run), 1));
+  assert.equal(jobsFor('luck', { games: 2 })[0].seed, 100001);
+  assert.equal(jobsFor('report', { games: 2 })[0].seed, 1);
 });
 
 test('parseArgs: every flag', () => {

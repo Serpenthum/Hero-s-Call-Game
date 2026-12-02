@@ -1,5 +1,6 @@
 // Arena games (brain module: no Node-only features). Battle and Draft setup, and one whole game from a Job to a
 // Record. The brain only ever sees buildBoard(game, side), never the game itself.
+const rollTap = require('./rollTap'); // first: it must wrap utils before anything loads gameManager.js
 const { setRandomSource } = require('../utils');
 const { createRng } = require('./rng');
 const { buildBoard } = require('./board');
@@ -206,6 +207,9 @@ function winnerOf(game) {
 //   picks, attack orders and go-first as makeSeat says; job.firstSide is not used. The record holds the bans,
 //   the picks in pick order and the first player the initiative winner chose. A draft move the engine refuses
 //   ends the game as an error.
+// - job.rolls (the luck run): record.rolls holds the battle's to-hit rolls and damage dice per seat (rollTap.js
+//   createRecorder), taken during the real moves only (never the brain's look-ahead tries); null if the game broke
+//   before the battle. Without job.rolls the record has no `rolls` field. Recording never changes the game.
 async function playGame(gm, job, deps = { brain: null }) {
   const brain = (deps && deps.brain) || null;
   const stats = { decisions: 0, tries: 0, tryErrors: 0, realRefusals: 0, ms: 0 };
@@ -215,6 +219,9 @@ async function playGame(gm, job, deps = { brain: null }) {
     firstSide: job.firstSide === undefined ? null : job.firstSide, status: 'error', winner: null, turns: 0,
     error: null, moves: [{}, {}], brain: stats, log: null
   };
+  if (job.rolls) record.rolls = null;
+  let recorder = null;
+  const real = fn => rollTap.recording(recorder, fn); // a real move, recorded when this is a luck game
   if (brain) brain.resetStats();
   const previous = setRandomSource(createRng(job.seed >>> 0));
   let game = null;
@@ -251,13 +258,17 @@ async function playGame(gm, job, deps = { brain: null }) {
       const orders = job.orders === 'brain' ? seats.map(seat => seat.think('order').names) : teams;
       beginBattle(gm, game, { orders, firstSide: job.firstSide });
     }
+    if (job.rolls) {
+      if (!rollTap.state.effective) throw new Error('playGame: roll recording needs bot/rollTap.js required before gameManager.js');
+      recorder = rollTap.createRecorder(game);
+    }
     const choosers = seats.map(seat => seat.battle);
     record.teams = game.players.map(p => p.attackOrder.slice());
     record.firstSide = game.firstPlayerIndex;
     record.moves = emptyMoves(game);
 
     for (;;) {
-      settleIdle(gm, game);
+      real(() => settleIdle(gm, game));
       if (game.phase !== 'battle') break;
       if (turnsOf(game) >= TURN_CAP) break;
       const side = sideToAct(gm, game);
@@ -269,11 +280,11 @@ async function playGame(gm, job, deps = { brain: null }) {
       const move = choosers[side](candidates);
       const acting = gm.getActingHero(game);
       let played = move;
-      const result = playMove(gm, game, side, move);
+      const result = real(() => playMove(gm, game, side, move));
       if (!result || !result.success) {
         stats.realRefusals++;
         played = { type: 'endTurn' };
-        const ended = playMove(gm, game, side, played);
+        const ended = real(() => playMove(gm, game, side, played));
         if (!ended || !ended.success) {
           throw new Error(`playGame: ${moveKey(move)} refused (${result && result.error}) and endTurn refused (${ended && ended.error})`);
         }
@@ -297,6 +308,7 @@ async function playGame(gm, job, deps = { brain: null }) {
   }
   if (game) record.turns = turnsOf(game);
   if (game && job.logged) record.log = logStats(game.log);
+  if (recorder) record.rolls = recorder.summary();
   return record;
 }
 

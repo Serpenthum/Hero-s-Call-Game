@@ -2,6 +2,7 @@
 // Messages: main -> worker { type: 'init' } | { type: 'job', job } | { type: 'stop' };
 //           worker -> main { type: 'ready' } | { type: 'result', record }.
 // Also exports arenaManager() so the main thread's speed run builds its manager the same way.
+require('./rollTap'); // first: it must wrap utils before gameManager.js is loaded (luck run roll recording)
 const { parentPort } = require('worker_threads');
 const GameManager = require('../gameManager');
 const heroes = require('../heros.json');
