@@ -335,6 +335,9 @@ little gain in v1. Instead:
   cell (100 a cell: 75%, 0.8 points) cost more for less. Judging an order by the opponent's best reply instead of
   the average did worse on both measures, also when scored against the best-reply reference, so the average stays.
   Seeds were already shared across cells.
+  *Note 2026-12-02:* the finalists are picked on the first pass and its games stay in the final average, so the
+  first-pass leader is slightly favoured among the finalists (accepted: the measurement above includes this). Low dial
+  levels still pay the full order search; only a slip (second best finalist) makes them order worse.
 - **Go first or second**: 200 fast-policy games each way from the real teams and orders; take the better.
 - **Survival team pick** (not in David's list, needed if a project 2 bot plays Survival): best 3 by the pick score
   from the heroes it may use. Built in project 2 if Survival bots are wanted.

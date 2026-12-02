@@ -10,7 +10,7 @@ const path = require('path');
 const { arenaManager, handleJob } = require('../bot/arenaWorker');
 const rollTap = require('../bot/rollTap');
 const utils = require('../utils');
-const { playGame, setupBattle, beginBattle } = require('../bot/play');
+const { playGame, setupBattle, beginBattle, drawTeams } = require('../bot/play');
 const { playMove } = require('../bot/moves');
 const { DIAL_LEVELS, FULL, createBrain } = require('../bot/brain');
 const { jobsFor, parseArgs, prepareRun, checkGates, runLong, dealSeedOf, replayCommand } = require('../bot/arena');
@@ -19,6 +19,7 @@ const { summarize, renderHtml, writeReport } = require('../bot/report');
 const heroes = require('../heros.json');
 
 const { chanceToHit, expectedDice, createRecorder, recording } = rollTap;
+const { createRng } = require('../bot/rng');
 const close = (a, b, eps = 1e-12) => Math.abs(a - b) < eps;
 
 function quiet() {
@@ -251,30 +252,50 @@ test('a game plays out identically on the unwrapped engine and with roll recordi
       // the look-ahead brain (a cheap level) in both seats: its tries must leave no trace in the recording
       { job: { ...jobs[5], sides: jobs[5].sides.map(s => ({ ...s, dial: { ...DIAL_LEVELS[3] } })) }, brain }
     ];
+    // A quick-routine game with Arcane Archer in it, so the Arcane Arrows wrapper (rollTap.js wrapBonusRoll) is on
+    // the path: the first deal seed that draws Arcane Archer
+    const names = gm.heroes.map(h => h.name);
+    let archerSeed = 1;
+    while (!drawTeams(names, createRng(archerSeed)).flat().includes('Arcane Archer')) archerSeed++;
+    cases.push({ job: { ...cases[0].job, gameNo: 90, pairNo: 45, seed: 777, dealSeed: archerSeed }, brain: null });
     const unwrapped = await playUnwrapped(cases.map(({ job, brain: b }) => ({ job: { ...job, rolls: false }, useBrain: !!b })));
     assert.equal(unwrapped.effective, false, 'the worker engine runs on the unwrapped functions');
+    // Counts the Arcane Arrows bonus rolls made while a recorder is on (the spy sits over rollTap's wrapper)
+    const GameManager = require('../gameManager');
+    const inner = GameManager.prototype.rollArcaneArrowsBonus;
+    let bonusRolls = 0;
+    GameManager.prototype.rollArcaneArrowsBonus = function spy() {
+      const bonus = inner.apply(this, arguments);
+      if (rollTap.state.recorder && bonus > 0) bonusRolls++;
+      return bonus;
+    };
     let recordedRolls = 0;
-    for (const [k, { job, brain: b }] of cases.entries()) {
-      gm.recordBattleLog = !!job.logged;
-      const on = await playGame(gm, { ...job, rolls: true }, { brain: b });
-      gm.games.clear();
-      gm.playerGameMap.clear();
-      const off = unwrapped.records[k];
-      assert.equal(off.status === 'error', false, `game ${job.gameNo}: ${off.error && off.error.message}`);
-      assert.equal(on.status, off.status, `game ${job.gameNo}`);
-      assert.equal(on.winner, off.winner, `game ${job.gameNo}`);
-      assert.equal(on.turns, off.turns, `game ${job.gameNo}`);
-      assert.deepEqual(on.moves, off.moves, `game ${job.gameNo}`);
-      assert.deepEqual(on.teams, off.teams);
-      assert.equal('rolls' in off, false, 'no rolls field without recording');
-      const ex = on.rolls.excluded;
-      assert.deepEqual([ex.foreign, ex.unpaired, ex.mismatch], [0, 0, 0], `game ${job.gameNo}: ${JSON.stringify(ex)}`);
-      on.rolls.sides.forEach(s => {
-        assert.ok(s.hits <= s.toHit && s.expectedHits >= 0 && s.expectedHits <= s.toHit);
-        recordedRolls += s.toHit;
-      });
+    try {
+      for (const [k, { job, brain: b }] of cases.entries()) {
+        gm.recordBattleLog = !!job.logged;
+        const on = await playGame(gm, { ...job, rolls: true }, { brain: b });
+        gm.games.clear();
+        gm.playerGameMap.clear();
+        const off = unwrapped.records[k];
+        assert.equal(off.status === 'error', false, `game ${job.gameNo}: ${off.error && off.error.message}`);
+        assert.equal(on.status, off.status, `game ${job.gameNo}`);
+        assert.equal(on.winner, off.winner, `game ${job.gameNo}`);
+        assert.equal(on.turns, off.turns, `game ${job.gameNo}`);
+        assert.deepEqual(on.moves, off.moves, `game ${job.gameNo}`);
+        assert.deepEqual(on.teams, off.teams);
+        assert.equal('rolls' in off, false, 'no rolls field without recording');
+        const ex = on.rolls.excluded;
+        assert.deepEqual([ex.foreign, ex.unpaired, ex.mismatch], [0, 0, 0], `game ${job.gameNo}: ${JSON.stringify(ex)}`);
+        on.rolls.sides.forEach(s => {
+          assert.ok(s.hits <= s.toHit && s.expectedHits >= 0 && s.expectedHits <= s.toHit);
+          recordedRolls += s.toHit;
+        });
+      }
+    } finally {
+      GameManager.prototype.rollArcaneArrowsBonus = inner;
     }
     assert.ok(recordedRolls > 20, `rolls were recorded (${recordedRolls})`);
+    assert.ok(bonusRolls > 0, 'an Arcane Arrows bonus was rolled with recording on');
   } finally {
     back();
     gm.games.clear();
@@ -485,26 +506,35 @@ test('the report still renders with no luck run and no roles file: heroes under 
   }
 });
 
-test('a luck folder with no usable game says the run produced none (not "not measured yet")', () => {
+test('a luck folder: not finished while games are missing (never --fresh); "no usable games" only for a complete run', () => {
   const root = tempDir();
   try {
     const dir = path.join(root, 'report');
     fs.mkdirSync(dir);
     fs.writeFileSync(path.join(dir, 'results.jsonl'), reportRecs(10).map(r => JSON.stringify(r) + '\n').join(''));
     const html = () => fs.readFileSync(path.join(dir, 'report.html'), 'utf8');
-    // The folder exists but nothing is saved yet
-    fs.mkdirSync(path.join(root, 'luck'));
+    const luckDir = path.join(root, 'luck');
+    fs.mkdirSync(luckDir);
+    const meta = games => fs.writeFileSync(path.join(luckDir, 'meta.json'), JSON.stringify({ run: 'luck', seed: 100001, games, codeVersion: 'abc1234' }));
+    // Started, nothing saved yet
+    meta(1000);
     writeReport(dir, { tablesFile: null, outRoot: root });
-    assert.match(html(), /The luck run produced no usable games: 0 games were saved/);
-    // Games saved, but none finished with its rolls
+    assert.match(html(), /The luck run is not finished: 0 of 1,000 games saved, none of them usable yet/);
+    assert.doesNotMatch(html(), /--fresh|produced no usable games|Misses are not measured yet/);
+    // Two games saved, none finished with its rolls: still not finished
     const broken = luckRec(0, null, [1, 1, 1], [1, 1, 1], { status: 'error', rolls: null });
     const noRolls = luckRec(1, 0, [1, 1, 1], [1, 1, 1], { rolls: undefined });
-    fs.writeFileSync(path.join(root, 'luck', 'results.jsonl'), [broken, noRolls].map(r => JSON.stringify(r) + '\n').join(''));
+    fs.writeFileSync(path.join(luckDir, 'results.jsonl'), [broken, noRolls].map(r => JSON.stringify(r) + '\n').join(''));
+    writeReport(dir, { tablesFile: null, outRoot: root });
+    assert.match(html(), /The luck run is not finished: 2 of 1,000 games saved/);
+    assert.doesNotMatch(html(), /--fresh/);
+    // The same two games are the whole run: complete, and none usable
+    meta(2);
     const { report } = writeReport(dir, { tablesFile: null, outRoot: root });
     assert.equal(report.luck.run.saved, 2);
     assert.equal(report.luck.run.summary, null);
     assert.match(html(), /The luck run produced no usable games: 2 games were saved/);
-    assert.doesNotMatch(html(), /Misses are not measured yet/);
+    assert.doesNotMatch(html(), /Misses are not measured yet|is not finished/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

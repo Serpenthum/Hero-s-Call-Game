@@ -95,3 +95,31 @@ test('the page: best spot and "Bot put it there" in the hero table, the reading 
   assert.match(html, /<h3>Dual Defender and the ally on its right<\/h3>/);
   assert.match(html, /The bot put the lower-Defense ally on its right in 0\.0% of games\./);
 });
+
+test('placement: no spot with 150 games gives no best spot, and the hero table says "few games"', () => {
+  const few = placementSummary(block(0, 20, ['Ace', 'Ranger', 'Monk'], 30)).heroes.Ace;
+  assert.equal(few.best, null);
+  assert.equal(few.bestShare, null);
+  assert.equal(few.matters, false);
+  const html = renderHtml(summarize(block(0, 20, ['Ace', 'Ranger', 'Monk'], 30), {}));
+  assert.match(html, /<td>few games<\/td><td class="num">—<\/td>/);
+  assert.doesNotMatch(html, /<td>Left \d/);
+});
+
+test('the page: Dual Defender in the middle with a lower-Defense ally (real heros.json Defense) on its right', () => {
+  // Cleric (Defense 10) left, Medic (Defense 6) right: "on"; 150 of 200 won. Medic left, Cleric right: "off"; 50 of 200.
+  const records = [
+    ...block(0, 100, ['Cleric', 'Dual Defender', 'Medic'], 150),
+    ...block(200, 100, ['Medic', 'Dual Defender', 'Cleric'], 50)
+  ];
+  const report = summarize(records, {});
+  const d = report.placement.defender;
+  assert.equal(d.on.games, 200);
+  assert.equal(d.off.games, 200);
+  assert.equal(d.tiedGames, 0);
+  assert.ok(Math.abs(d.gapMargin - (d.on.margin + d.off.margin)) < 1e-12, 'same rule as "position matters"');
+  const html = renderHtml(report);
+  assert.match(html, new RegExp(`With its lower-Defense ally on its right, its team won 75\.0% ±${(d.on.margin * 100).toFixed(1)} of 200 games; otherwise 25\.0%`));
+  assert.match(html, /The bot put the lower-Defense ally on its right in 50\.0% of games\./);
+  assert.match(html, /That is a difference of 50\.0 points \(better with the lower-Defense ally on its right\), more than the two margins added together/);
+});

@@ -342,10 +342,10 @@ function sanityLine(meta) {
 }
 
 // The best-spot cells of one hero: "Middle 33.0% (1,234)", flagged when position matters, and how often the bot
-// put the hero there
+// put the hero there. No place with enough games: "few games" and a dash.
 function spotCells(place) {
   const row = place && place.best ? place.spots.find(s => s.spot === place.best) : null;
-  if (!row) return '<td>—</td><td class="num">—</td>';
+  if (!row) return place ? '<td>few games</td><td class="num">—</td>' : '<td>—</td><td class="num">—</td>';
   const name = row.spot[0].toUpperCase() + row.spot.slice(1);
   return `<td>${name} ${pct(row.winRate)} (${count(row.games)})${place.matters ? ' <span class="flag">position matters</span>' : ''}</td>`
     + `<td class="num">${pct(place.bestShare)}</td>`;
@@ -389,7 +389,7 @@ function placementSection(placement) {
   if (!placement || !placement.heroes || !Object.keys(placement.heroes).length) return '';
   const min = count(placement.minGames);
   const parts = [];
-  parts.push(`<p class="note">Best spot is the place in the team (left, middle or right) where the hero won most often, among the places with ${min} or more games; “Bot put it there” is how often the bot chose that place. Picking the best of three spots flatters every hero a little, so read it as “where it belongs”, not as a new overall win rate. “Position matters” means the best and worst places are clearly apart: their win rates differ by more than their two margins added together, with ${min} or more games in each.</p>`);
+  parts.push(`<p class="note">Best spot is the place in the team (left, middle or right) where the hero won most often, among the places with ${min} or more games; “Bot put it there” is how often the bot chose that place; “few games” means no place has ${min} games yet. Picking the best of three spots flatters every hero a little, so read it as “where it belongs”, not as a new overall win rate. “Position matters” means the best and worst places are clearly apart: their win rates differ by more than their two margins added together, with ${min} or more games in each.</p>`);
   const matters = Object.keys(placement.heroes).sort().filter(hero => placement.heroes[hero].matters);
   if (matters.length) {
     const cell = s => `<td class="num">${s.games ? `${pct(s.winRate)} ${pts(s.margin)}` : '—'}</td><td class="num">${count(s.games)}</td>`;
@@ -404,9 +404,12 @@ ${matters.map(hero => `<tr><td>${esc(hero)}</td>${placement.heroes[hero].spots.m
   parts.push('<p class="note">Every hero’s win rate in each place is in report.json (“placement”).</p>');
   const d = placement.defender;
   if (d) {
+    // Same rule as "position matters": the difference must beat the two margins added together
+    const points = Math.abs(d.gap * 100).toFixed(1);
+    const which = d.gap >= 0 ? 'better' : 'worse';
     const verdict = Math.abs(d.gap) > d.gapMargin
-      ? `The difference is bigger than its margin (${pts(d.gapMargin)}).`
-      : `The difference is within its margin (${pts(d.gapMargin)}), so it may be chance.`;
+      ? `That is a difference of ${points} points (${which} with the lower-Defense ally on its right), more than the two margins added together (${pts(d.gapMargin)}), so it is clear.`
+      : `That is a difference of ${points} points (${which} with the lower-Defense ally on its right), within the two margins added together (${pts(d.gapMargin)}), so it may be chance.`;
     const end = d.rightEnd.games
       ? ` (of those, at the right end with no one to lend to: ${pct(d.rightEnd.winRate)} of ${count(d.rightEnd.games)})`
       : '';
@@ -537,6 +540,14 @@ ${luck.skillEdges.map(e => `<tr><td>${esc(e.label)}</td><td class="num">${pct(e.
   const run = luck.run;
   if (!run) {
     parts.push(`<h3>Misses</h3><p>Misses are not measured yet. From the backend folder run <code>node bot/arena.js luck</code> (1,000 games, ${LUCK_RUN_HOURS}). It saves every roll and rebuilds this page when it ends.</p>`);
+    return parts.join('\n');
+  }
+  // Complete: meta.json gives the run's game count and that many are saved. Without meta.json it can't be told.
+  const runGames = run.meta && Number.isInteger(run.meta.games) ? run.meta.games : null;
+  const complete = runGames !== null && run.saved >= runGames;
+  if (!run.summary && !complete) {
+    const sofar = runGames !== null ? `${count(run.saved)} of ${count(runGames)} games saved` : `${count(run.saved)} game${run.saved === 1 ? '' : 's'} saved so far`;
+    parts.push(`<h3>Misses</h3><p>The luck run is not finished: ${sofar}, none of them usable yet. Run <code>node bot/arena.js luck</code> again to go on; this page is rebuilt when it ends.</p>`);
     return parts.join('\n');
   }
   if (!run.summary) {
