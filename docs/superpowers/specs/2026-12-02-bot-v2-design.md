@@ -160,7 +160,7 @@ hand):
 - Yes / no facts read from the card's effect data: area damage; heals itself; heals allies; hurts itself;
   controls an enemy (Silence, Disarm, Taunt, Hack); summons; gets a bonus from the target's Defense; helps or
   needs a neighbour (an effect aimed at an adjacent ally or the ally on its right); uses another hero's ability;
-  no basic attack; gains from deaths.
+  no basic attack; gains from deaths; its own special is a drawback; takes away its killer's special.
 - David's role (Tank, Support, Burst, AOE, Specialist, DPS).
 
 If a card has an effect type the fact sheet does not know, the build says so loudly instead of guessing.
@@ -187,7 +187,9 @@ those. The fit is repeated on reshuffled games (about 200 times) to get a range 
 - **David's checklist**, each line marked found / not found / too few games: Dual Defender with low-Defense
   allies; Monk with low-Defense allies; Timekeeper with strong-ability allies; three damage heroes against a
   high-health team; Piercer against tanks; Hacker against high-damage or area-damage enemies; Silencer against
-  strong-ability enemies; Diplomat in the middle; Hoarder with a high-damage teammate. A "not found" is looked
+  strong-ability enemies; Diplomat in the middle; Hoarder with a high-damage teammate; Dragon Rider against
+  Hacker (David, 2026-12-02: killing Hacker takes away the killer's special, and Dragon Rider's special is a
+  drawback, so losing it is good for Dragon Rider). A "not found" is looked
   into (a few saved games replayed) before the drafter is trusted: either the bot cannot play the combo yet, or it
   is not as strong as it feels. David decides which.
 
