@@ -14,21 +14,18 @@ const heroData = require('../heros.json');
 
 const CAVEAT = "This shows how THIS BOT plays. A strong human may find different answers. The bot's quick play undervalues heroes that need careful play (heals, Taunt timing, specials).";
 const FULL_RUN_GAMES = 10000; // fewer games than this is a short run
-const PAIR_LIST_MIN_GAMES = 150; // a hero pair needs this many finished games to be listed strongest / weakest
+// A hero pair needs this many finished games to be listed strongest / weakest (was 150, which 10,000 random-team
+// games can never reach: the most any pair had in 8,568 games was 98; spec 2026-12-01 item 5)
+const PAIR_LIST_MIN_GAMES = 80;
 const PAIR_LIST_LENGTH = 10;
 const OUT_DIR = path.join(__dirname, 'out');
 const TABLES_FILE = path.join(__dirname, 'tables.json');
 
-// margin(units) -> the 95% margin of the mean of `units` (e.g. pair scores): 1.96 * sample sd / sqrt(n); 0 for n < 2
-function margin(units) {
-  const n = units.length;
-  if (n < 2) return 0;
-  const mean = units.reduce((sum, u) => sum + u, 0) / n;
-  const variance = units.reduce((sum, u) => sum + (u - mean) ** 2, 0) / (n - 1);
-  return 1.96 * Math.sqrt(variance) / Math.sqrt(n);
-}
-
-const average = list => (list.length ? list.reduce((sum, x) => sum + x, 0) / list.length : 0);
+const { margin, average, isFinished, scoreOf, pairKeyOf, unitTally } = require('./tally');
+const {
+  NO_ROLE, loadRoles, roleOf, roleSummary, shapeSummary, teammateRoles, fitStrengths, withFairRatings
+} = require('./shapes');
+const { replayAgreement, skillEdges, luckSummary } = require('./luck');
 
 // readResults(file) -> Record[]; blank lines and lines that don't parse (a half-written last line) are skipped
 function readResults(file) {
@@ -43,28 +40,7 @@ function readResults(file) {
   return out;
 }
 
-const isFinished = r => r.status === 'done' && (r.winner === 0 || r.winner === 1 || r.winner === 'tie');
-// Score of `side` in a finished game: win 1, tie 0.5, loss 0
-const scoreOf = (r, side) => (r.winner === 'tie' ? 0.5 : r.winner === side ? 1 : 0);
-const pairKeyOf = r => `${r.run}|${r.match}|${r.pairNo != null ? r.pairNo : Math.floor(r.gameNo / 2)}`;
 const nameKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
-
-// Collects scores per thing measured, grouped by pair; units(thing) gives one mean per pair
-function unitTally() {
-  const things = new Map(); // thing -> Map(pairKey -> { sum, n })
-  return {
-    add(thing, pairKey, score) {
-      if (!things.has(thing)) things.set(thing, new Map());
-      const pairs = things.get(thing);
-      const cell = pairs.get(pairKey) || { sum: 0, n: 0 };
-      cell.sum += score;
-      cell.n++;
-      pairs.set(pairKey, cell);
-    },
-    things: () => [...things.keys()],
-    units: thing => [...(things.get(thing) || new Map()).values()].map(c => c.sum / c.n)
-  };
-}
 
 function specialNameOf(hero) {
   const data = heroData.find(h => h.name === hero);
@@ -77,13 +53,19 @@ function abilityNamesOf(hero) {
   return data && Array.isArray(data.Ability) ? data.Ability.map(a => a.name) : [];
 }
 
-// summarize(records, { sanity, codeVersion, date, runMeta }) -> Report (shape: task 7 brief). `sanity` is the stamp
+// summarize(records, { sanity, codeVersion, date, runMeta, roles, draftcheck, luck }) -> Report (shape: task 7
+// brief, plus roles / shapes / teammates / fit / missingRoles (team shapes) and luck). roles: { hero: role } from
+// bot/roles.json (a hero not in it has the role 'none'; null or {} when the file is missing). draftcheck:
+// bot/out/draftcheck.json or null. luck: { records, meta } of the luck run, or null when it has not been run.
+// `sanity` is the stamp
 // bot/out/sanity-stamp.json or null. `runMeta` is the run's meta.json ({ run, seed, games }) or null: it gives
 // meta.seed (else worked out from the first record) and meta.runGames, the games the run plays (null if unknown),
 // which the replay hint needs.
 // Each hero also gets `unfinished` and `errors`: the unfinished (200-turn) and error games with that hero on
 // either team (an error before the teams were set names no hero, so it is in no hero's count).
-function summarize(records, { sanity = null, codeVersion = null, date = new Date().toISOString(), runMeta = null } = {}) {
+function summarize(records, {
+  sanity = null, codeVersion = null, date = new Date().toISOString(), runMeta = null, roles = null, draftcheck = null, luck = null
+} = {}) {
   const finished = records.filter(isFinished);
   const unfinished = records.filter(r => r.status === 'unfinished');
   const errored = records.filter(r => r.status === 'error');
@@ -157,7 +139,7 @@ function summarize(records, { sanity = null, codeVersion = null, date = new Date
   const heroUnfinished = leftOutCounts(unfinished);
   const heroErrors = leftOutCounts(errored);
 
-  const heroes = heroUnits.things().map(name => {
+  const rawHeroes = heroUnits.things().map(name => {
     const units = heroUnits.units(name);
     const winRate = average(units);
     const m = margin(units);
@@ -170,6 +152,15 @@ function summarize(records, { sanity = null, codeVersion = null, date = new Date
       unfinished: heroUnfinished[name] || 0, errors: heroErrors[name] || 0
     };
   }).sort((x, y) => y.winRate - x.winRate || x.name.localeCompare(y.name));
+
+  // Team shapes (spec 2026-12-01): the fair rating allows for teammates and opponents; roles from bot/roles.json
+  const roleMap = roles || {};
+  const fit = fitStrengths(records);
+  const heroes = withFairRatings(rawHeroes, fit);
+  const missingRoles = heroes.map(h => h.name).filter(name => roleOf(roleMap, name) === NO_ROLE).sort();
+  const luckRun = luck && Array.isArray(luck.records) && luck.records.length
+    ? { meta: luck.meta || null, saved: luck.records.length, summary: luckSummary(luck.records, fit) }
+    : null;
 
   const allPairs = pairUnits.things().map(key => {
     const [a, b] = key.split('|');
@@ -235,7 +226,13 @@ function summarize(records, { sanity = null, codeVersion = null, date = new Date
     },
     vs,
     abilities,
-    specials
+    specials,
+    roles: roleSummary(records, roleMap),
+    shapes: shapeSummary(records, roleMap),
+    teammates: teammateRoles(records, roleMap),
+    fit,
+    missingRoles,
+    luck: { replay: replayAgreement(records), skillEdges: skillEdges(sanity, draftcheck), run: luckRun }
   };
 }
 
@@ -312,6 +309,7 @@ td.msg { white-space: normal; min-width: 240px; }
 .fill.up { left: 50%; background: var(--strong); border-radius: 0 3px 3px 0; }
 .fill.down { right: 50%; background: var(--weak); border-radius: 3px 0 0 3px; }
 .fill.even { opacity: .4; }
+.flag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 8px; font-size: .75rem; background: var(--warn-bg); border: 1px solid var(--warn-line); }
 .verdict { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: .85rem; }
 .v-strong { background: var(--strong-bg); color: var(--strong); }
 .v-weak { background: var(--weak-bg); color: var(--weak); }
@@ -341,17 +339,20 @@ function heroesTable(heroes) {
     const width = Math.min(50, (Math.abs(h.distance) / scale) * 50).toFixed(1);
     const dir = h.distance >= 0 ? 'up' : 'down';
     const cls = h.verdict === 'too strong' ? 'v-strong' : h.verdict === 'too weak' ? 'v-weak' : 'v-even';
+    const fair = h.fair === null || h.fair === undefined ? '—'
+      : `${pct(h.fair)}${h.fairFlag ? ' <span class="flag">differs</span>' : ''}`;
     return `<tr><td>${esc(h.name)}</td><td class="num">${pct(h.winRate)}</td><td class="num">${pts(h.margin)}</td>`
-      + `<td class="num">${signed(h.distance)}</td>`
+      + `<td class="num">${fair}</td><td class="num">${signed(h.distance)}</td>`
       + `<td><div class="bar"><div class="fill ${dir}${h.withinMargin ? ' even' : ''}" style="width:${width}%"></div></div></td>`
       + `<td><span class="verdict ${cls}">${esc(h.verdict)}</span></td><td class="num">${count(h.games)}</td>`
       + `<td class="num">${h.unfinished ? count(h.unfinished) : '—'}</td><td class="num">${h.errors ? count(h.errors) : '—'}</td></tr>`;
   }).join('\n');
   return `<div class="scroll"><table>
-<thead><tr><th>Hero</th><th class="num">Win rate</th><th class="num">Margin</th><th class="num">From 50%</th><th>Weaker ← → stronger</th><th>Verdict</th><th class="num">Games</th><th class="num">Unfinished</th><th class="num">Errors</th></tr></thead>
+<thead><tr><th>Hero</th><th class="num">Win rate</th><th class="num">Margin</th><th class="num">Fair rating</th><th class="num">From 50%</th><th>Weaker ← → stronger</th><th>Verdict</th><th class="num">Games</th><th class="num">Unfinished</th><th class="num">Errors</th></tr></thead>
 <tbody>
 ${rows}
 </tbody></table></div>
+<p class="note">Fair rating is the hero’s chance to win with average teammates against an average team. It allows for the teammates and opponents the hero happened to get. Its margin is about the same as the win rate’s. “Differs” marks a hero whose fair rating would get a different verdict from its win rate; the verdict shown is the win rate’s.</p>
 <p class="note">Unfinished and Errors count the games with this hero that hit 200 turns or broke. Those games are left out of the win rate, so a hero with many of them may look stronger or weaker than it is.</p>`;
 }
 
@@ -390,12 +391,135 @@ ${rows}
 
 function pairsSection(report) {
   if (!report.pairs.all.some(p => p.games >= PAIR_LIST_MIN_GAMES)) {
-    return `<p>No pair has ${PAIR_LIST_MIN_GAMES} games yet. A longer run (about 40,000 games) is needed for pairs.</p>`;
+    return `<p>No pair has ${PAIR_LIST_MIN_GAMES} games yet. A longer run is needed for pairs.</p>`;
   }
   return `<div class="split">
 ${pairsTable(`Strongest pairs (${PAIR_LIST_MIN_GAMES}+ games)`, report.pairs.strongest, 'No pair with enough games won more than 50%.')}
 ${pairsTable(`Weakest pairs (${PAIR_LIST_MIN_GAMES}+ games)`, report.pairs.weakest, 'No pair with enough games won less than 50%.')}
 </div>`;
+}
+
+const verdictChip = (verdict) => {
+  const cls = verdict === 'too strong' ? 'v-strong' : verdict === 'too weak' ? 'v-weak' : 'v-even';
+  return `<span class="verdict ${cls}">${esc(verdict)}</span>`;
+};
+
+function rateTable(firstHeader, rows, countHeader) {
+  return `<div class="scroll"><table>
+<thead><tr><th>${firstHeader}</th><th class="num">Win rate</th><th class="num">Margin</th><th>Verdict</th><th class="num">${countHeader}</th></tr></thead>
+<tbody>
+${rows.map(r => `<tr><td>${esc(r.label)}</td><td class="num">${pct(r.winRate)}</td><td class="num">${pts(r.margin)}</td><td>${verdictChip(r.verdict)}</td><td class="num">${count(r.games)}</td></tr>`).join('\n')}
+</tbody></table></div>`;
+}
+
+// A hero's best or worst teammate role: "Tank +4.2 (clear)"; a dash when no role had enough games
+const teammateCell = cell => (cell
+  ? `${esc(cell.role)} ${signed(cell.gap)}${cell.outside ? ' <span class="flag">clear</span>' : ''}`
+  : '—');
+
+// Team shapes section (spec 2026-12-01 items 1-3; the fair rating, item 4, is in the hero table)
+function shapesSection(report) {
+  if (!report.roles || !report.shapes || !report.teammates) return '<p>No team shapes in this report.</p>';
+  const parts = [];
+  parts.push('<p class="note">With random teams the win rate in the hero table already averages over every kind of team, so the fair rating and the win rate are close. The tables below are where team effects show.</p>');
+  if (report.missingRoles && report.missingRoles.length) {
+    parts.push(`<p class="caveat">These heroes have no role in <code>backend/bot/roles.json</code>, so they are counted under role “none”: ${report.missingRoles.map(esc).join(', ')}.</p>`);
+  }
+  parts.push('<h3>Roles</h3><p class="note">Each role’s win rate counts every game of every hero in that role.</p>');
+  parts.push(report.roles.length ? rateTable('Role', report.roles.map(r => ({ ...r, label: r.role })), 'Hero-games') : '<p>No finished games yet.</p>');
+
+  const sh = report.shapes;
+  parts.push(`<h3>Team shapes</h3><p class="note">A team’s shape is its three roles, in any order. Only shapes with ${count(sh.minGames)} or more team-games are shown.</p>`);
+  parts.push(sh.shown.length ? rateTable('Shape', sh.shown.map(r => ({ ...r, label: r.shape })), 'Team-games')
+    : `<p>No shape has ${count(sh.minGames)} team-games yet.</p>`);
+  const left = [];
+  if (sh.tooFew) left.push(`${count(sh.tooFew)} shape${sh.tooFew === 1 ? '' : 's'} had too few games to show`);
+  if (sh.unseen) left.push(`${count(sh.unseen)} of the 56 possible shapes never came up`);
+  if (left.length) parts.push(`<p class="note">${left.join('; ')}.</p>`);
+
+  const tm = report.teammates;
+  parts.push(`<h3>Heroes and their teammates</h3><p class="note">For each hero: the teammate role it does best with and worst with. The number is the change in its win rate, in points, between games with at least one teammate of that role and games with none. “Clear” means the change is bigger than its margin. A role is only compared when both kinds of game have ${count(tm.minGames)} or more games.</p>`);
+  const rows = tm.perHero.map(h => `<tr><td>${esc(h.hero)}</td><td>${teammateCell(h.best)}</td><td>${teammateCell(h.worst)}</td></tr>`).join('\n');
+  parts.push(rows ? `<div class="scroll"><table>
+<thead><tr><th>Hero</th><th>Best with</th><th>Worst with</th></tr></thead>
+<tbody>
+${rows}
+</tbody></table></div>
+<p class="note">The full grid, every hero against every role, is in report.json (“teammates”).</p>` : '<p>No finished games yet.</p>');
+  return parts.join('\n');
+}
+
+const LUCK_RUN_HOURS = 'about 1 hour';
+
+// Luck section (spec 2026-12-01 "Luck section")
+function luckSection(report) {
+  const luck = report.luck;
+  if (!luck) return '<p>No luck numbers in this report.</p>';
+  const parts = [];
+  parts.push('<p class="note">How much do the dice decide? The aim: the better side should win most of the time, not every time.</p>');
+  const rp = luck.replay;
+  const stats = [];
+  if (rp && rp.pairs) {
+    stats.push(`<div class="stat"><b>${pct(rp.agreement)} <small>${pts(rp.margin)}</small></b><span>Same team won both games of a pair</span></div>`);
+    stats.push(`<div class="stat"><b>about ${pct(rp.favoured)}</b><span>Favoured side wins a typical matchup (rough)</span></div>`);
+  }
+  stats.push(`<div class="stat"><b>${pct(report.firstPlayer.winRate)} <small>${pts(report.firstPlayer.margin)}</small></b><span>First player wins</span></div>`);
+  parts.push(`<div class="stats">${stats.join('\n')}</div>`);
+  if (rp && rp.pairs) {
+    parts.push(`<p class="note">Each pair is the same two teams played twice, with fresh dice and the other side going first. In ${count(rp.pairs)} pairs the same team won both games ${pct(rp.agreement)} of the time. 50% would mean the dice decide everything; 100% would mean the teams decide everything. From that, the favoured side of a typical matchup wins about ${pct(rp.favoured)} of the time; this is a rough figure.${rp.ties ? ` ${count(rp.ties)} pairs with a tie are left out.` : ''}</p>`);
+  }
+  if (luck.skillEdges && luck.skillEdges.length) {
+    parts.push('<h3>Skill edges measured so far</h3><p class="note">How often better play or better drafting beat weaker play. If luck decided everything, each would be 50%.</p>');
+    parts.push(`<div class="scroll"><table><thead><tr><th>What was measured</th><th class="num">Win rate</th><th class="num">Margin</th><th class="num">Games</th><th>Code</th></tr></thead><tbody>
+${luck.skillEdges.map(e => `<tr><td>${esc(e.label)}</td><td class="num">${pct(e.winRate)}</td><td class="num">${pts(e.margin || 0)}</td><td class="num">${count(e.games)}</td><td>${esc(e.codeVersion)}</td></tr>`).join('\n')}
+</tbody></table></div>`);
+  }
+
+  const run = luck.run;
+  if (!run || !run.summary) {
+    parts.push(`<h3>Misses</h3><p>Misses are not measured yet. From the backend folder run <code>node bot/arena.js luck</code> (1,000 games, ${LUCK_RUN_HOURS}). It saves every roll and rebuilds this page when it ends.</p>`);
+    return parts.join('\n');
+  }
+  const L = run.summary;
+  const meta = run.meta || {};
+  parts.push(`<h3>Misses (${count(L.games)} games with every roll saved)</h3>`);
+  if (Number.isInteger(meta.games) && run.saved < meta.games) {
+    parts.push(`<p class="note">The luck run is not finished: ${count(run.saved)} of ${count(meta.games)} games saved. Run <code>node bot/arena.js luck</code> again to go on.</p>`);
+  }
+  if (meta.codeVersion && report.meta.codeVersion && meta.codeVersion !== report.meta.codeVersion) {
+    parts.push(`<p class="note">These games were played on code ${esc(meta.codeVersion)}; the rest of this report on ${esc(report.meta.codeVersion)}.</p>`);
+  }
+  parts.push(`<p class="verdict-line"><b>${esc(L.verdict)}</b></p>`);
+  const ls = [];
+  ls.push(`<div class="stat"><b>${pct(L.missRate)}</b><span>Of to-hit rolls missed (the odds said ${pct(L.expectedMissRate)})</span></div>`);
+  ls.push(`<div class="stat"><b>${pct(L.luckier.winRate)} <small>${pts(L.luckier.margin)}</small></b><span>Luckier side won</span></div>`);
+  if (L.upsets) {
+    ls.push(`<div class="stat"><b>${pct(L.upsets.underdogRate)} <small>${pts(L.upsets.margin)}</small></b><span>Weaker team won</span></div>`);
+  }
+  parts.push(`<div class="stats">${ls.join('\n')}</div>`);
+  parts.push(`<p class="note">A side’s luck is how many more hits it got than the odds said it would. The luckier side is the one with more of that luck. It won ${pct(L.luckier.winRate)} of ${count(L.luckier.games)} games${L.luckier.even ? ` (${count(L.luckier.even)} games with exactly equal luck are left out)` : ''}.</p>`);
+  if (L.bands.length) {
+    parts.push('<p class="note">The games split into four equal groups, from the smallest luck gap to the biggest. The gap is how many more extra hits the luckier side got.</p>');
+    parts.push(`<div class="scroll"><table><thead><tr><th>Luck gap (hits)</th><th class="num">Games</th><th class="num">Luckier side won</th><th class="num">Margin</th></tr></thead><tbody>
+${L.bands.map(b => `<tr><td>${b.from.toFixed(1)} to ${b.to.toFixed(1)}</td><td class="num">${count(b.games)}</td><td class="num">${pct(b.winRate)}</td><td class="num">${pts(b.margin)}</td></tr>`).join('\n')}
+</tbody></table></div>`);
+  }
+  if (L.upsets && L.upsets.games) {
+    parts.push(`<p class="note">The weaker team is the one with the lower fair ratings added up. It won ${count(L.upsets.underdogWins)} of ${count(L.upsets.games)} games (${pct(L.upsets.underdogRate)}).${L.upsets.luckierShare !== null ? ` In ${pct(L.upsets.luckierShare)} of those wins it was also the luckier side.` : ''}</p>`);
+  }
+  const d = L.damage;
+  if (d.rolls) {
+    parts.push(`<p class="note">Damage dice: ${count(d.rolls)} damage rolls came to ${count(Math.round(d.rolled))} damage, against ${count(Math.round(d.expected))} expected. The side with luckier damage dice won ${pct(d.luckier.winRate)} ${pts(d.luckier.margin)} of games.</p>`);
+  }
+  const ex = L.excluded || {};
+  const other = (ex.unknownSide || 0) + (ex.foreign || 0) + (ex.unpaired || 0) + (ex.mismatch || 0);
+  const notes = [];
+  if (ex.ownTeam) notes.push(`${count(ex.ownTeam)} to-hit rolls at the roller’s own team (Mech’s Self Destruct)`);
+  if (other) notes.push(`${count(other)} to-hit rolls that could not be matched to a target or a side`);
+  if (ex.critDamage) notes.push(`${count(ex.critDamage)} critical hits’ damage (always the maximum, so no dice were rolled)`);
+  if (ex.otherDamage) notes.push(`${count(ex.otherDamage)} damage rolls with no hero behind them`);
+  parts.push(`<p class="note">Left out of the luck numbers: ${notes.length ? notes.join('; ') : 'nothing'}. Only the damage dice of attacks, abilities and counter-attacks are counted; healing, Poison and other dice are not.</p>`);
+  return parts.join('\n');
 }
 
 function errorsTable(report) {
@@ -412,7 +536,7 @@ ${rows}
 function replayHint(meta) {
   const run = meta.run || 'RUN';
   const parts = ['node bot/arena.js', run, '--seed', meta.seed === null || meta.seed === undefined ? 'SEED' : meta.seed];
-  if (run === 'report') parts.push('--games', meta.runGames === null || meta.runGames === undefined ? 'GAMES' : meta.runGames);
+  if (run === 'report' || run === 'luck') parts.push('--games', meta.runGames === null || meta.runGames === undefined ? 'GAMES' : meta.runGames);
   parts.push('--only', 'GAME');
   return parts.join(' ');
 }
@@ -452,8 +576,14 @@ ${sanityLine(meta)}
 <h2>Heroes</h2>
 ${heroesTable(report.heroes)}
 
+<h2>Team shapes</h2>
+${shapesSection(report)}
+
 <h2>Hero pairs on the same team</h2>
 ${pairsSection(report)}
+
+<h2>Luck</h2>
+${luckSection(report)}
 
 <h2>Abilities and specials</h2>
 <p class="note">Per game means per game the hero was in. ${loggedNote}</p>
@@ -466,14 +596,6 @@ ${errorsTable(report)}
 </body>
 </html>
 `;
-}
-
-function readStamp() {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(OUT_DIR, 'sanity-stamp.json'), 'utf8'));
-  } catch (err) {
-    return null;
-  }
 }
 
 // Same stamp as arena.js codeVersion(): short HEAD, plus '-dirty' if git lists a change outside backend/bot/out/.
@@ -497,9 +619,24 @@ const samePath = (a, b) => {
   return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
 };
 
-// writeReport(dir, { codeVersion, date, tablesFile }) -> { report, tablesFile }. Reads dir/results.jsonl,
-// dir/meta.json and bot/out/sanity-stamp.json (the last two may be absent), writes dir/report.json and
-// dir/report.html. codeVersion defaults to the current code. The draft tables are written to:
+// readJsonOr(file) -> the parsed file, or null when it is missing or unreadable
+function readJsonOr(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (err) { return null; }
+}
+
+// readLuck(dir) -> { records, meta } of the luck run in dir, or null when it has no results
+function readLuck(dir) {
+  const file = path.join(dir, 'results.jsonl');
+  if (!dir || !fs.existsSync(file)) return null;
+  const records = readResults(file);
+  return records.length ? { records, meta: readJsonOr(path.join(dir, 'meta.json')) } : null;
+}
+
+// writeReport(dir, { codeVersion, date, tablesFile, outRoot, rolesFile, luckDir }) -> { report, tablesFile }. Reads
+// dir/results.jsonl, dir/meta.json, and from outRoot (default bot/out) sanity-stamp.json, draftcheck.json and the luck
+// run (luckDir, default outRoot/luck), and the roles (rolesFile, default bot/roles.json); all but the results may
+// be absent. Writes dir/report.json and dir/report.html. codeVersion defaults to the one in dir/meta.json (the code
+// the games were played on), else the current code. The draft tables are written to:
 // - opts.tablesFile when it is a path (the report run passes its tables file); nowhere when it is null;
 // - when it is left out: bot/tables.json, but only if dir is the default report folder (bot/out/report) and the
 //   games are from a report run; otherwise nowhere.
@@ -507,13 +644,16 @@ const samePath = (a, b) => {
 function writeReport(dir, opts = {}) {
   const file = path.join(dir, 'results.jsonl');
   if (!fs.existsSync(file)) throw new Error(`No results yet: ${file} does not exist`);
-  let runMeta = null;
-  try { runMeta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')); } catch (err) { /* absent */ }
+  const runMeta = readJsonOr(path.join(dir, 'meta.json'));
+  const outRoot = opts.outRoot || OUT_DIR;
   const report = summarize(readResults(file), {
-    sanity: readStamp(),
-    codeVersion: opts.codeVersion || currentCodeVersion(),
+    sanity: readJsonOr(path.join(outRoot, 'sanity-stamp.json')),
+    codeVersion: opts.codeVersion || (runMeta && runMeta.codeVersion) || currentCodeVersion(),
     date: opts.date || new Date().toISOString(),
-    runMeta
+    runMeta,
+    roles: loadRoles(opts.rolesFile),
+    draftcheck: readJsonOr(path.join(outRoot, 'draftcheck.json')),
+    luck: readLuck(opts.luckDir !== undefined ? opts.luckDir : path.join(outRoot, 'luck'))
   });
   fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   fs.writeFileSync(path.join(dir, 'report.html'), renderHtml(report));

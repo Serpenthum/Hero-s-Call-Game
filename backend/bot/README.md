@@ -26,10 +26,15 @@ Everything is run from the `backend` folder, in PowerShell.
 | 3 | `node bot/arena.js report` | The balance report: 10,000 games. | about 11 hours |
 | 4 | `node bot/arena.js draftcheck` | Checks that the bot drafts better using the report's numbers. | about half an hour |
 | 5 | `node bot/arena.js dial` | Measures how much weaker each difficulty level is. | about 3 to 4 hours |
+| 6 | `node bot/arena.js luck` | Plays 1,000 more games and saves every dice roll, to show how much luck decides. | about 1 hour |
 
 - `report` only starts after `sanity` has passed on the same code.
 - A shorter report: `node bot/arena.js report --games 4000` (about 4.4 hours). Its numbers are less precise.
 - After the report, commit `backend/bot/tables.json` before step 4 (or after step 5, not in between).
+- `luck` can run any time after the report, on committed code. It does not need a new sanity run. When it ends it
+  rebuilds the balance report with the luck numbers in it (it never changes `tables.json`).
+- To rebuild the balance report from the saved games at any time (for example after changing `roles.json`):
+  `node bot/report.js`. It takes a few seconds and plays no games.
 
 ## Stopping and going on
 
@@ -42,7 +47,13 @@ Everything is run from the `backend` folder, in PowerShell.
 
 ## Where the results are
 
-- The balance report: `backend\bot\out\report\report.html` (open it in a browser).
+- The balance report: `backend\bot\out\report\report.html` (open it in a browser). Besides the heroes it has:
+  - **Team shapes**: how each role does (Tank, Support, Burst, AOE, Specialist, DPS), how each mix of three roles
+    does, and which teammate role helps or hurts each hero. The roles are in `backend\bot\roles.json`.
+  - **Fair rating** (in the hero table): each hero's chance to win with average teammates against an average team.
+  - **Luck**: how often the same two teams give the same winner twice, the first-player edge, and, once `luck` has
+    run, how often misses decide a game.
+- The luck run's games: `backend\bot\out\luck\` (shown in the balance report).
 - The sanity result: `backend\bot\out\sanity-stamp.json`; draftcheck and dial: `backend\bot\out\draftcheck.json` and
   `backend\bot\out\dial.json`. Each run also prints its result at the end.
 - If a game broke, the report lists it with the exact command that replays it (`... --only <game number>`).

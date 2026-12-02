@@ -112,7 +112,7 @@ test('a hero whose margin crosses 50% is even, within the margin; clear ones are
   assert.equal(hero(sweep, 'Bomber').verdict, 'too weak');
 });
 
-test('pairs under 150 games are in all but not listed; strongest is above 50%, weakest below, none in both', () => {
+test('pairs under 80 games are in all but not listed; strongest is above 50%, weakest below, none in both', () => {
   const records = [];
   for (let g = 0; g < 152; g++) records.push(rec(g, Math.floor(g / 2) % 3 === 0 ? 1 : 0)); // 76 pairs
   records.push(rec(152, 0, { teams: [['Mech', 'Hacker', 'Knight'], BLUE] }), rec(153, 0, { teams: [['Mech', 'Hacker', 'Knight'], BLUE] }));
@@ -128,18 +128,18 @@ test('pairs under 150 games are in all but not listed; strongest is above 50%, w
   const small = report.pairs.all.find(p => name(p) === 'Hacker|Mech');
   assert.equal(small.games, 2);
   assert.equal(small.winRate, 1);
-  assert.ok(report.pairs.strongest.every(p => p.games >= 150));
+  assert.ok(report.pairs.strongest.every(p => p.games >= 80));
   assert.equal(report.pairs.all.find(p => name(p) === 'Cleric|Mech').games, 152);
   assert.equal(report.pairs.all.find(p => name(p) === 'Bomber|Medic').games, 154);
 });
 
-test('with no pair at 150 games the lists are empty and the page says so in words', () => {
+test('with no pair at 80 games the lists are empty and the page says so in words', () => {
   const report = summarize([rec(0, 0), rec(1, 1)], {});
   assert.deepEqual(report.pairs.strongest, []);
   assert.deepEqual(report.pairs.weakest, []);
   assert.equal(report.pairs.all.length, 6);
   const html = renderHtml(report);
-  assert.ok(html.includes('No pair has 150 games yet. A longer run (about 40,000 games) is needed for pairs.'));
+  assert.ok(html.includes('No pair has 80 games yet. A longer run is needed for pairs.'));
   assert.doesNotMatch(html, /Strongest pairs/);
 });
 
