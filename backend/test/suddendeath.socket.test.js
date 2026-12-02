@@ -96,9 +96,13 @@ test('the turn clock ending turn 40 applies the loss once; players, spectators a
   assert.deepEqual(manual.gameState.suddenDeath, {
     startsAtTurn: 40, warningAtTurn: 35, turn: 40, warning: false, active: true, turnsLeft: 0, nextLoss: 1
   });
-  // A poisoned hero on the side that is not moving: its sudden-death loss is not a Poison tick
-  const idle = 1 - ctx.gm.getCurrentTurnInfo(game).playerIndex;
+  // A poisoned hero on the side that is not moving: its sudden-death loss is not a Poison tick. And the hero
+  // whose turn ends is poisoned too: its tick and its sudden-death loss are two numbers
+  const mover = ctx.gm.getCurrentTurnInfo(game);
+  const idle = 1 - mover.playerIndex;
   game.players[idle].team[0].statusEffects.poison = 1;
+  mover.hero.statusEffects.poison = 1;
+  const moverKey = `${mover.player.id}:${mover.heroIndex}`;
   const before = game.players.map(p => p.team.map(h => h.currentHP));
 
   // Nobody moves: the clock ends turn 40
@@ -107,14 +111,20 @@ test('the turn clock ending turn 40 applies the loss once; players, spectators a
   assert.equal(timed.suddenDeath.loss, 1);
   timed.suddenDeath.hits.forEach(hit => {
     assert.equal(hit.lost, 1);
-    assert.equal(hit.hp, before[hit.side][hit.slot] - 1);
+    const ticked = hit.side === mover.playerIndex && hit.slot === mover.heroIndex ? 1 : 0;
+    assert.equal(hit.hp, before[hit.side][hit.slot] - ticked - 1);
   });
   assert.equal(timed.suddenDeath.hits.length, 6);
   assert.equal(game.log.filter(e => e.action === 'Sudden death').length, 1, 'applied once');
   assert.ok(timed.gameState.log.some(e => e.action === 'Sudden death' && e.note === 'every hero loses 1 health'));
-  // The health numbers move like any other loss: the battle event carries every hero's change
-  assert.equal(timed.battleEvent.targets.filter(x => x.delta === -1).length, 6);
-  assert.equal(timed.battleEvent.targets.some(x => x.poisoned), false, 'no hero reads as poisoned');
+  // The health numbers: the turn's own end (the Poison tick) first, then sudden death as its own step
+  assert.deepEqual(timed.battleEvent.targets.map(x => [x.key, x.delta, x.poisoned]), [[moverKey, -1, true]]);
+  assert.equal(timed.suddenDeathEvent.suddenDeath, 1);
+  assert.equal(timed.suddenDeathEvent.targets.length, 6);
+  timed.suddenDeathEvent.targets.forEach(x => {
+    assert.equal(x.delta, -1);
+    assert.equal(x.poisoned, false, 'no hero reads as poisoned');
+  });
   // The spectator got the same turn change
   const seen = await watcher.waitFor('turn-ended', r => r.suddenDeath);
   assert.equal(seen.suddenDeath.loss, 1);

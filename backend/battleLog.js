@@ -594,14 +594,18 @@ function build(game, kind, before, result, meta) {
 
   // ---- sudden death: every standing hero lost HP at the turn's end (endTurn, or a Mech's Self Destruct) ----
   const raisedAfterSuddenDeath = new Set(); // Angels whose Resurrect the sudden-death entry already shows
+  const suddenFell = new Set(); // heroes sudden death took to 0: its row is the blow that defeated them
+  let suddenEntry = null;
   const sudden = result.suddenDeath || (result.results || []).find(r => r && r.type === 'sudden_death');
   if (sudden && Array.isArray(sudden.hits)) {
     const entry = makeEntry(null, 'Sudden death', 'effect', {
       when: 'end', note: `every hero loses ${sudden.loss} health`, suddenDeath: { turn: sudden.turn, loss: sudden.loss }
     });
+    suddenEntry = entry;
     sudden.hits.forEach(hit => {
       const k = key(hit.side, hit.slot);
       if (!A[k] || !B[k]) return;
+      if (hit.lost > 0 && hit.hp <= 0) suddenFell.add(k);
       const raised = hit.hp <= 0 && A[k].hp > 0; // fell to it, and an Angel raised it
       if (raised) ledger.takeAll(k);
       else ledger.take(k, -hit.lost);
@@ -778,13 +782,21 @@ function build(game, kind, before, result, meta) {
   entries.forEach(entry => {
     const mark = rows => rows.forEach(row => {
       const k = key(row.target.side, row.target.slot);
-      if (fallen.includes(k) && row.amount < 0) row.killed = true;
+      if (!fallen.includes(k) || !(row.amount < 0)) return;
+      // A hero sudden death took to 0 was defeated by that loss alone (not by a Poison tick before it)
+      if (suddenFell.has(k) && entry !== suddenEntry) return;
+      row.killed = true;
     });
     mark(entry.rows);
     entry.reactions.forEach(r => mark(r.rows));
   });
-  if (lastEntry) lastEntry.falls = stillDown.map(k => ref(A[k]));
-  else if (stillDown.length) entries.push(makeEntry(null, 'Defeated', 'effect', { falls: stillDown.map(k => ref(A[k])) }));
+  // Who sudden death defeated falls under its own entry; any other fall under the last entry, as always
+  const suddenDown = stillDown.filter(k => suddenFell.has(k));
+  const rest = suddenEntry ? stillDown.filter(k => !suddenFell.has(k)) : stillDown;
+  if (suddenEntry) suddenEntry.falls = suddenDown.map(k => ref(A[k]));
+  if (lastEntry === suddenEntry && suddenEntry) suddenEntry.falls.push(...rest.map(k => ref(A[k])));
+  else if (lastEntry) lastEntry.falls = rest.map(k => ref(A[k]));
+  else if (rest.length) entries.push(makeEntry(null, 'Defeated', 'effect', { falls: rest.map(k => ref(A[k])) }));
 
   // ---- Hacker's control ----
   if (controlledBy) {

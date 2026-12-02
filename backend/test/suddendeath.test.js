@@ -344,3 +344,96 @@ describe('matches that end before turn 40 are untouched', () => {
     assert.ok(on.record.turns <= 50, `ended at turn ${on.record.turns}`);
   });
 });
+
+describe('the log: falls and the killing blow', () => {
+  test('a hero Poison hurts and sudden death finishes: only the sudden-death row is the blow, and it falls there', () => {
+    // Side 1 opens with Plague Spreader, whose Aura of Death makes a start-of-turn entry after the loss
+    const game = startBattle(gm, PLAIN_A, ['Plague Spreader', 'Cleric', 'Warden']);
+    atTurn(game, 40);
+    const fighter = hero(game, 0, 'Fighter');
+    setHp(fighter, 2);
+    fighter.statusEffects.poison = 1;
+    endTurn(game);
+    assert.equal(fighter.currentHP, 0);
+    const poison = game.log.find(e => e.action === 'Poison');
+    const sd = sdEntries(game)[0];
+    assert.equal(poison.rows[0].amount, -1);
+    assert.equal(poison.rows[0].killed, false, 'the Poison tick did not defeat it');
+    assert.equal(sd.rows.find(r => r.target.name === 'Fighter').killed, true);
+    assert.deepEqual(sd.falls.map(f => f.name), ['Fighter']);
+    const later = game.log.slice(game.log.indexOf(sd) + 1);
+    assert.ok(later.length > 0, 'precondition: a start-of-turn entry follows');
+    later.forEach(e => assert.equal(e.falls.some(f => f.name === 'Fighter'), false));
+    // The tally credits the Poison's side with no defeat
+    const { tallyBattle } = require('../tally');
+    const sides = tallyBattle({ log: game.log, teams: [[], []], winnerSide: null });
+    assert.equal(sides[1].counters.defeats, 0);
+  });
+});
+
+describe('the animation step', () => {
+  const { splitSuddenDeath, heroKey } = require('../battleEvents');
+  const target = (key, delta, hpAfter, extra = {}) => ({
+    key, playerId: key.split(':')[0], heroIndex: Number(key.split(':')[1]), name: 'H', delta, hpAfter,
+    died: false, revived: false, poisoned: false, statusesAdded: [], ...extra
+  });
+  const game = { players: [{ id: 'p0' }, { id: 'p1' }] };
+
+  test('the engine hands each sudden-death loss to the action that ended the turn', () => {
+    const g = startBattle(gm, PLAIN_A, PLAIN_B);
+    atTurn(g, 40);
+    g.suddenDeathNotes = [];
+    endTurn(g);
+    assert.equal(g.suddenDeathNotes.length, 1);
+    assert.equal(g.suddenDeathNotes[0].loss, 1);
+  });
+
+  test("an attack that ended the turn keeps its own numbers; sudden death's are a second step after it", () => {
+    // Fighter (p0:0) attacked, took 3 from Retaliation and fell to 0, which ended turn 41: sudden death took 2
+    // from everyone still standing. The diff saw Fighter -3, Warden (p1:0) -2, Swordsman (p0:1) -2.
+    const event = {
+      id: 'e1', kind: 'attack', actor: { playerId: 'p0', heroIndex: 0, key: 'p0:0' }, targets: [
+        target('p0:0', -3, 0, { died: true }),
+        target('p1:0', -6, 10),
+        target('p0:1', -2, 15)
+      ]
+    };
+    const notes = [{ loss: 2, hits: [
+      { side: 1, slot: 0, name: 'Warden', lost: 2, hp: 10 },
+      { side: 0, slot: 1, name: 'Swordsman', lost: 2, hp: 15 }
+    ] }];
+    const { event: action, suddenDeathEvent: sd } = splitSuddenDeath(event, game, notes);
+    assert.deepEqual(action.targets.map(t => [t.key, t.delta, t.hpAfter]), [['p0:0', -3, 0], ['p1:0', -4, 12]]);
+    assert.equal(action.actor.key, 'p0:0');
+    assert.equal(sd.kind, 'tick');
+    assert.equal(sd.actor, null);
+    assert.equal(sd.suddenDeath, 2);
+    assert.equal(sd.id, 'e1-sd');
+    assert.deepEqual(sd.targets.map(t => [t.key, t.delta, t.hpAfter, t.died, t.poisoned]),
+      [['p1:0', -2, 10, false, false], ['p0:1', -2, 15, false, false]]);
+    assert.equal(heroKey('p1', 0), 'p1:0');
+  });
+
+  test("the ending hero's Poison tick and its sudden-death loss are two numbers", () => {
+    const event = { id: 'e2', kind: 'tick', actor: null, targets: [target('p0:0', -3, 0, { poisoned: true, died: true })] };
+    const notes = [{ loss: 2, hits: [{ side: 0, slot: 0, name: 'Fighter', lost: 2, hp: 0 }] }];
+    const { event: tick, suddenDeathEvent: sd } = splitSuddenDeath(event, game, notes);
+    assert.deepEqual(tick.targets.map(t => [t.delta, t.hpAfter, t.poisoned, t.died]), [[-1, 2, true, false]]);
+    assert.deepEqual(sd.targets.map(t => [t.delta, t.hpAfter, t.poisoned, t.died]), [[-2, 0, false, true]]);
+  });
+
+  test('a hero an Angel raised from it lands on its final health', () => {
+    const event = { id: 'e3', kind: 'tick', actor: null, targets: [target('p0:2', 7, 9, { revived: false })] };
+    const notes = [{ loss: 3, hits: [{ side: 0, slot: 2, name: 'Fighter', lost: 2, hp: 0 }] }];
+    const { event: tick, suddenDeathEvent: sd } = splitSuddenDeath(event, game, notes);
+    assert.equal(tick.targets.length, 0);
+    assert.deepEqual(sd.targets.map(t => [t.delta, t.hpAfter, t.died, t.revived]), [[-2, 9, true, true]]);
+  });
+
+  test('no sudden death: the event is left as it was', () => {
+    const event = { id: 'e4', kind: 'tick', actor: null, targets: [target('p0:0', -1, 5)] };
+    const out = splitSuddenDeath(event, game, []);
+    assert.equal(out.event, event);
+    assert.equal(out.suddenDeathEvent, null);
+  });
+});

@@ -5046,7 +5046,10 @@ class GameManager {
       if (hero.currentHP <= 0) this.updatePassiveEffectsOnDeath(game, hero, null, 'sudden_death');
     });
     debugLog(` Sudden death at the end of turn ${turn}: every hero loses ${loss} HP`);
-    return { type: 'sudden_death', turn, loss, hits };
+    const item = { type: 'sudden_death', turn, loss, hits };
+    // The server's animation step for it (gameServer.js withBattleEvent), whichever action ended the turn
+    if (Array.isArray(game.suddenDeathNotes)) game.suddenDeathNotes.push(item);
+    return item;
   }
 
   // Advance to the next player's turn (strict alternation)

@@ -1,6 +1,6 @@
 const { v4: uuidv4 } = require('uuid');
 const GameManager = require('./gameManager');
-const { snapshotBattle, buildBattleEvent, classifyCast, heroKey } = require('./battleEvents');
+const { snapshotBattle, buildBattleEvent, classifyCast, heroKey, splitSuddenDeath } = require('./battleEvents');
 const { ProgressService } = require('./progress');
 const { createAuth } = require('./auth');
 const { createShopRouter } = require('./shop');
@@ -722,11 +722,12 @@ function withBattleEvent(socketId, kind, abilityIndex, run, options = {}) {
 
   // Sound notes (commanded allies, turret shots, triggered specials) are collected only during run()
   if (game && before) game.soundNotes = [];
+  if (game && before) game.suddenDeathNotes = []; // sudden death at a turn's end inside this action
   let result;
   try {
     result = run();
   } catch (err) {
-    if (game) delete game.soundNotes;
+    if (game) { delete game.soundNotes; delete game.suddenDeathNotes; }
     throw err;
   }
 
@@ -765,11 +766,15 @@ function withBattleEvent(socketId, kind, abilityIndex, run, options = {}) {
         targetName,
         tickHeroKey
       });
+      // Sudden death plays as its own step after the action: result.suddenDeathEvent
+      const split = splitSuddenDeath(result.battleEvent, game, game.suddenDeathNotes);
+      result.battleEvent = split.event;
+      if (split.suddenDeathEvent) result.suddenDeathEvent = split.suddenDeathEvent;
     } catch (err) {
       console.error('battleEvent build failed:', err.message);
     }
   }
-  if (game) delete game.soundNotes;
+  if (game) { delete game.soundNotes; delete game.suddenDeathNotes; }
   return result;
 }
 
