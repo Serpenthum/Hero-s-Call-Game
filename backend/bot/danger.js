@@ -379,7 +379,9 @@ function selfDestructPlan(gm, game, side, acting, candidates, mean) {
   if (!(toFoes - toMine > 0)) return 'no';
   if (!mineActing) return 'now';
   if (foesLeft === 0 && mineLeft > 0) return 'now'; // expected to end the game in my favour
-  return acting.currentHP <= lossBeforeNextTurn(gm, game, side, acting) ? 'now' : 'no';
+  // "It would fall anyway" only pays if my side goes on without it: mineLeft counts my other heroes expected to
+  // still stand after the blast, so a last hero, or a blast that finishes my last allies, waits instead
+  return mineLeft > 0 && acting.currentHP <= lossBeforeNextTurn(gm, game, side, acting) ? 'now' : 'no';
 }
 
 // A heal special pays when the health it can fill is at least its mean; one that heals both sides counts only
@@ -406,7 +408,12 @@ function specialPlan(gm, game, side, acting, candidates) {
   if (!special) return 'no';
   if (special.selfDestruct) return selfDestructPlan(gm, game, side, acting, candidates, special.mean);
   if (special.kind === 'heal') return healPlan(game, side, acting, special.mean);
-  return 'now'; // damage without a cost; 'other': used the first time it is listed (a once-only one is then gone)
+  // Damage without a cost, and 'other': 'now'. For 'other' this is the brief's "on the first turn it is listed",
+  // with no memo needed: the engine marks every activated special used for the battle once it is played
+  // (activateSpecial sets permanentDisables.special, which canHeroActivateSpecial reads, whatever its frequency
+  // field says), so the special is listed again only if it was never played; the only way it is listed and not
+  // played is an engine refusal, and then the next listing is still its first use
+  return 'now';
 }
 
 module.exports = {

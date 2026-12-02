@@ -353,3 +353,25 @@ test('dangerOf: a drawback special lost (Dismount) does not lower danger', () =>
   assert.equal(rider.currentHP, 8);
   assert.equal(dangerOf(gm, game, rider), before, 'no Dismount: ability kept');
 });
+
+// "It would fall anyway" pays only if my side goes on without it (Task 4 review): a last Mech, or a blast that is
+// expected to finish my last allies, keeps the special when it cannot finish the enemies
+test('specialPlan: Mech at low health keeps Self Destruct when no hero of mine is expected to stand after it', () => {
+  const afterActions = [{ type: 'special' }, { type: 'endTurn' }]; // attack and ability used
+  const gm = makeManager();
+  const game = mechGame(gm);
+  const mech = hero(game, 0, 'Mech');
+  mech.currentHP = 5;
+  assert.equal(specialPlan(gm, game, 0, mech, afterActions), 'now', 'with allies standing it would blast');
+  for (const name of ['Cleric', 'Fighter']) gm.dealDamage(game, hero(game, 0, name), 99, null, plainHit);
+  assert.equal(game.phase, 'battle');
+  assert.equal(specialPlan(gm, game, 0, mech, afterActions), 'no', 'Mech alone');
+
+  const gm2 = makeManager();
+  const game2 = mechGame(gm2);
+  const mech2 = hero(game2, 0, 'Mech');
+  mech2.currentHP = 5;
+  hero(game2, 0, 'Cleric').currentHP = 2;
+  hero(game2, 0, 'Fighter').currentHP = 2;
+  assert.equal(specialPlan(gm2, game2, 0, mech2, afterActions), 'no', 'the blast would finish my last allies');
+});
