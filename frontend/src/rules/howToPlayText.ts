@@ -20,10 +20,7 @@ export const RULE_BOXES: RuleBox[] = [
     title: 'Win',
     paragraphs: [
       ['Defeat all three enemy heroes.'],
-      [
-        { bold: 'Sudden death' },
-        ': from turn 40, every hero loses health at the end of each turn, more each time. A warning shows 5 turns before.',
-      ],
+      ['Long matches go to ', { bold: 'sudden death' }, ': every hero loses health at the end of each turn, more each time. You get a warning 5 turns before.'],
     ],
   },
   {

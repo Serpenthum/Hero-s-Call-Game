@@ -29,3 +29,22 @@ export const warningText = (sd: SuddenDeathState) =>
 // The second line while sudden death is on: what the end of this turn takes
 export const nextLossText = (sd: SuddenDeathState) =>
   `This turn: every hero loses ${sd.nextLoss} health`;
+
+// The standing line on a short screen (a sideways phone), where the sidebar is narrow
+export const shortLineText = (sd: SuddenDeathState) => `Sudden death: −${sd.nextLoss} health this turn`;
+
+// When each notice was first shown in this page session, by game and stage: a sidebar that is rebuilt (a remount)
+// only shows what is left of its time, and nothing after that. A reload (a reconnect from a fresh page) or another
+// game starts clean.
+const announced = new Map<string, number>();
+export function announcedAt(gameId: string | null | undefined, stage: Exclude<SuddenDeathStage, null>, now: number): number {
+  const key = `${gameId ?? ''}:${stage}`;
+  const at = announced.get(key);
+  if (at !== undefined) return at;
+  announced.set(key, now);
+  return now;
+}
+/** Tests only */
+export function resetAnnounced(): void {
+  announced.clear();
+}

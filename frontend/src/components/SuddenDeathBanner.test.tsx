@@ -5,7 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import SidebarBattleInfo from './SidebarBattleInfo';
 import { SuddenDeathAnnouncement } from './SuddenDeathBanner';
-import { suddenDeathStage, warningText, type SuddenDeathState } from '../battle/suddenDeath';
+import { resetAnnounced, suddenDeathStage, warningText, type SuddenDeathState } from '../battle/suddenDeath';
 import { RULE_BOXES } from '../rules/howToPlayText';
 
 // The field as the server sends it at a given turn (backend/gameManager.js suddenDeathState)
@@ -40,6 +40,10 @@ describe('sudden death in the sidebar', () => {
     expect(sidebar(at(43))).toContain('This turn: every hero loses 4 health');
   });
 
+  it('has the short standing line a sideways phone shows instead', () => {
+    expect(sidebar(at(42))).toContain('<span class="sudden-death-line__short">Sudden death: −3 health this turn</span>');
+  });
+
   it('shows the same to a spectator, and to a player back from a reconnect (state alone)', () => {
     expect(sidebar(at(41), { isSpectating: true })).toContain('This turn: every hero loses 2 health');
     expect(sidebar(at(41), { isMyTurn: false })).toContain('Sudden death:');
@@ -66,13 +70,15 @@ describe('the announcement over the board', () => {
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
+    resetAnnounced();
   });
   afterEach(() => {
     act(() => root.unmount());
     host.remove();
     vi.useRealTimers();
   });
-  const show = (sd: SuddenDeathState) => act(() => root.render(<SuddenDeathAnnouncement suddenDeath={sd} />));
+  const show = (sd: SuddenDeathState, gameId = 'g1') =>
+    act(() => root.render(<SuddenDeathAnnouncement key={gameId} suddenDeath={sd} gameId={gameId} />));
 
   it('announces the warning at turn 35 and the start at turn 40, each once, then goes away', () => {
     show(at(34));
@@ -94,11 +100,29 @@ describe('the announcement over the board', () => {
     show(at(42));
     expect(host.textContent).toContain('Sudden death:');
   });
+
+  it('a rebuilt sidebar does not show it again; another game does', () => {
+    show(at(40));
+    act(() => { vi.advanceTimersByTime(4000); });
+    act(() => root.unmount());
+    root = createRoot(host);
+    show(at(40));
+    expect(host.textContent).toContain('Sudden death:'); // the 2 seconds it had left
+    act(() => { vi.advanceTimersByTime(2100); });
+    expect(host.textContent).toBe('');
+    act(() => root.unmount());
+    root = createRoot(host);
+    show(at(41));
+    expect(host.textContent).toBe('');
+    show(at(41), 'g2');
+    expect(host.textContent).toContain('Sudden death:');
+  });
 });
 
 describe('How to play', () => {
   it('has a Sudden death entry', () => {
     const text = RULE_BOXES.flatMap(b => b.paragraphs || []).map(p => p.map(x => (typeof x === 'string' ? x : x.bold)).join(''));
-    expect(text.some(t => t.startsWith('Sudden death: from turn 40, every hero loses health at the end of each turn'))).toBe(true);
+    expect(text).toContain('Long matches go to sudden death: every hero loses health at the end of each turn, more each time. You get a warning 5 turns before.');
+    expect(text.join(' ')).not.toMatch(/turn 40/);
   });
 });

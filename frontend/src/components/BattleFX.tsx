@@ -3,6 +3,7 @@ import {
   BattleEvent,
   CastType,
   battleEventBus,
+  SUDDEN_DEATH_AFTER_MS,
   getAnimSpeed,
   speedFactor,
   sfx
@@ -482,7 +483,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
         actorEl.animate(lunge, { duration: (ev.hit ? 420 : 500) * f, easing: 'ease-in-out' });
       }
     } else if (ev.kind === 'tick') {
-      impactDelay = 80 * f;
+      impactDelay = (80 + (ev.suddenDeath ? SUDDEN_DEATH_AFTER_MS : 0)) * f;
     } else {
       impactDelay = 300 * f;
       if (actorEl) {

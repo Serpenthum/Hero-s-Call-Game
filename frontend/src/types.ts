@@ -244,6 +244,7 @@ export interface AttackResult {
   damage: number;
   isCritical: boolean;
   battleEvent?: import('./battleAnimations').BattleEvent;
+  suddenDeathEvent?: import('./battleAnimations').BattleEvent; // sudden death at the turn's end this action caused
   roll: number; // Legacy - prefer attackRoll
   total: number; // Legacy - prefer attackTotal
   attackRoll?: number;

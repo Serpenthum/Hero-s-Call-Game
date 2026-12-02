@@ -13,6 +13,8 @@ interface SidebarBattleInfoProps {
   hasPlayers: boolean;
   /** Sudden death as the server sends it (absent on an old server) */
   suddenDeath?: SuddenDeathState | null;
+  /** The game's id: the sudden-death notice shows once per stage and game */
+  gameId?: string | null;
   /** The active hero and the battle log */
   children?: ReactNode;
 }
@@ -23,7 +25,7 @@ interface SidebarBattleInfoProps {
  * of `initiative` and does not reflow when the battle starts.
  */
 export default function SidebarBattleInfo({
-  phase, isMyTurn, isSpectating, activePlayerName, hasPlayers, suddenDeath, children,
+  phase, isMyTurn, isSpectating, activePlayerName, hasPlayers, suddenDeath, gameId, children,
 }: SidebarBattleInfoProps) {
   if (phase !== 'initiative' && phase !== 'battle') return null;
 
@@ -45,7 +47,7 @@ export default function SidebarBattleInfo({
             {turnLine}
             {phase === 'battle' && <SuddenDeathLine suddenDeath={suddenDeath} />}
           </div>
-          {phase === 'battle' && <SuddenDeathAnnouncement suddenDeath={suddenDeath} />}
+          {phase === 'battle' && <SuddenDeathAnnouncement suddenDeath={suddenDeath} gameId={gameId} />}
           {children}
         </>
       ) : null}

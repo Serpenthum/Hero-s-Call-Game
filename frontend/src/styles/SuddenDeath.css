@@ -67,17 +67,32 @@
   .sudden-death-announce { animation: none; }
 }
 
-/* ==================== Short screens (sideways phones) ==================== */
-@media (max-height: 500px) {
+.sudden-death-line__short { display: none; }
+
+/* ==================== Phone battle layout (the same screens as BattlePhone.css) ====================
+   The sidebar is narrow: one short standing line, and the notice sits over the sidebar's top (the battle
+   heading and turn line), never over the cards. */
+@media (max-width: 600px), (max-width: 1000px) and (max-height: 600px), (max-width: 1400px) and (max-height: 720px) {
   .App:has(.battle-layout) .turn-info .sudden-death-line {
     margin-top: 2px;
     padding: 4px;
     font-size: var(--phone-sidebar-font);
+    font-weight: 700;
   }
 
-  .sudden-death-announce {
-    top: calc(var(--space-1) + var(--safe-top, 0px));
-    padding: var(--space-1) var(--space-3);
-    font-size: var(--text-xs);
+  .App:has(.battle-layout) .sudden-death-line__long { display: none; }
+  .App:has(.battle-layout) .sudden-death-line__short { display: inline; }
+
+  .App:has(.battle-layout) .sudden-death-announce {
+    top: calc(4px + var(--safe-top, 0px));
+    left: calc(4px + var(--safe-left, 0px));
+    width: calc(var(--phone-sidebar-width) - 8px);
+    max-width: none;
+    box-sizing: border-box;
+    transform: none;
+    padding: 6px 8px;
+    font-size: var(--phone-sidebar-font);
+    text-align: left;
+    animation: none;
   }
 }

@@ -38,6 +38,9 @@ export interface BattleEvent {
   control?: BattleEventControl[];
   // System Failure: heroes that lost their special in this event. Played by battle/hackMotion.ts.
   specialLost?: BattleEventSpecialLost[];
+  // Sudden death's loss at a turn's end, as its own step (the server's suddenDeathEvent): the HP every hero lost.
+  // It plays SUDDEN_DEATH_AFTER_MS after it arrives, so the action or end-of-turn event before it lands first.
+  suddenDeath?: number;
   // Client only (never from the server): 'rushed' when the dice gate rushed the drain this event played in.
   // BattleFX then plays its numbers at the Fast factor and skips its input shield.
   pace?: 'rushed';
@@ -94,6 +97,9 @@ export interface BattleEventTrigger {
   name: string;
   special: string;
 }
+
+// How long a sudden-death event waits before its numbers fly (the action it follows plays first)
+export const SUDDEN_DEATH_AFTER_MS = 900;
 
 type Listener = (event: BattleEvent) => void;
 const listeners = new Set<Listener>();
