@@ -1,0 +1,167 @@
+// Focus by danger (bot/danger.js, bot v2 Task 2): danger is what an enemy can do now (a Dismounted Dragon Rider, a
+// Silenced hero and a Hoarder that has collected dice are read live), pickFocus finishes first, never wastes the
+// focus on the tank, and always answers with one of its rows; and the quick routine without play options is still
+// the v1 routine, move for move.
+const { test, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const { makeManager, startBattle, hero, resetDice } = require('./support/battle');
+const { setRandomSource } = require('../utils');
+const { createRng } = require('../bot/rng');
+const { listCandidates, playMove, moveKey, sideToAct, turnsOf, TURN_CAP } = require('../bot/moves');
+const { quickRoutine, settleIdle, focusTargets } = require('../bot/policies');
+const { setupBattle, beginBattle } = require('../bot/play');
+const { dangerOf, turnsToDown, pickFocus } = require('../bot/danger');
+
+afterEach(() => { setRandomSource(null); resetDice(); });
+
+// Seat 0's focus rows at the start of its first turn (Ranger acts)
+const rowsOf = (gm, game) => focusTargets(gm, game, 0, listCandidates(gm, game, 0));
+const plainHit = { reducible: false }; // HP loss through the engine's own damage path (conditions, deaths)
+
+test('dangerOf: a Dragon Rider at 8 health (Dismounted, ability gone) is less dangerous than at full health', () => {
+  const gm = makeManager();
+  const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Medic', 'Warden']);
+  const rider = hero(game, 1, 'Dragon Rider');
+  const full = dangerOf(gm, game, rider);
+  gm.dealDamage(game, rider, 14, null, plainHit);
+  assert.equal(rider.currentHP, 8);
+  assert.equal(rider.permanentDisables && rider.permanentDisables.abilities, true, 'the engine dismounted it');
+  const dismounted = dangerOf(gm, game, rider);
+  assert.ok(dismounted > 0, 'its basic attack still counts');
+  assert.ok(full > dismounted, `full ${full} > dismounted ${dismounted}`);
+});
+
+test('dangerOf: Hoarder grows when an enemy is defeated (collected dice)', () => {
+  const gm = makeManager();
+  const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Hoarder', 'Medic', 'Warden']);
+  const hoarder = hero(game, 1, 'Hoarder');
+  const before = dangerOf(gm, game, hoarder);
+  gm.dealDamage(game, hero(game, 0, 'Cleric'), 99, null, plainHit);
+  assert.equal(hero(game, 0, 'Cleric').currentHP, 0);
+  assert.ok(hoarder.scalingBuffs && hoarder.scalingBuffs.collectedDice.length === 1, 'the engine gave it the dice');
+  const after = dangerOf(gm, game, hoarder);
+  assert.ok(after > before, `after ${after} > before ${before}`);
+});
+
+test('dangerOf: a Silenced hero is less dangerous than the same hero unsilenced; a fallen one is 0', () => {
+  const gm = makeManager();
+  const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Medic', 'Warden']);
+  const rider = hero(game, 1, 'Dragon Rider');
+  rider.statusEffects.silenced = false;
+  const open = dangerOf(gm, game, rider);
+  rider.statusEffects.silenced = true;
+  const silenced = dangerOf(gm, game, rider);
+  assert.ok(open > silenced, `unsilenced ${open} > silenced ${silenced}`);
+  rider.currentHP = 0;
+  assert.equal(dangerOf(gm, game, rider), 0);
+});
+
+test('turnsToDown: at least 1, more for a tougher target, Infinity when the attacker has nothing to hurt with', () => {
+  const gm = makeManager();
+  const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Medic', 'Warden']);
+  const ranger = hero(game, 0, 'Ranger');
+  const medic = hero(game, 1, 'Medic');
+  medic.currentHP = 1;
+  assert.equal(turnsToDown(gm, game, ranger, medic), 1);
+  medic.currentHP = 20;
+  // Warden: more health and more Defense than Medic
+  assert.ok(turnsToDown(gm, game, ranger, hero(game, 1, 'Warden')) > turnsToDown(gm, game, ranger, medic));
+  ranger.statusEffects.stun = { active: true };
+  assert.equal(turnsToDown(gm, game, ranger, medic), Infinity);
+});
+
+test('pickFocus: the enemy at 1 health comes first while the acting hero still has its attack', () => {
+  const gm = makeManager();
+  const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Medic', 'Hoarder']);
+  hero(game, 1, 'Hoarder').currentHP = 1;
+  assert.equal(game.players[0].hasUsedAttack, false);
+  const rows = rowsOf(gm, game);
+  assert.equal(rows.length, 3);
+  assert.equal(pickFocus(gm, game, 0, rows).move.target, 'Hoarder');
+});
+
+test('pickFocus: Dragon Rider / Medic / Warden all full: never the Warden', () => {
+  const gm = makeManager();
+  const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Medic', 'Warden']);
+  const rows = rowsOf(gm, game);
+  assert.deepEqual(rows.map(r => r.move.target).sort(), ['Dragon Rider', 'Medic', 'Warden']);
+  assert.notEqual(pickFocus(gm, game, 0, rows).move.target, 'Warden');
+});
+
+test('pickFocus: under a Taunt, with a Vanished enemy, and with one row, it answers with a row of `targets`', () => {
+  const gm = makeManager();
+  const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Medic', 'Warden']);
+  const ranger = hero(game, 0, 'Ranger');
+  ranger.statusEffects.taunt = { target: 'Warden', duration: 1 };
+  const taunted = rowsOf(gm, game);
+  assert.ok(taunted.includes(pickFocus(gm, game, 0, taunted)));
+
+  const rider = hero(game, 1, 'Dragon Rider');
+  rider.statusEffects.untargetable = true;
+  rider.statusEffects.untargetableAttackerId = 'someone else';
+  const vanished = rowsOf(gm, game);
+  assert.ok(!vanished.some(r => r.move.target === 'Dragon Rider'), 'focusTargets skips the Vanished enemy');
+  const pick = pickFocus(gm, game, 0, vanished);
+  assert.ok(vanished.includes(pick));
+
+  const one = [vanished[vanished.length - 1]];
+  assert.equal(pickFocus(gm, game, 0, one), one[0]);
+});
+
+test('quickRoutine with play { focus: "danger" } focuses the pickFocus row and draws no rng for it', () => {
+  const gm = makeManager();
+  const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Medic', 'Warden']);
+  const candidates = listCandidates(gm, game, 0);
+  let draws = 0;
+  const rng = () => { draws++; return 0.5; };
+  const move = quickRoutine(gm, game, 0, candidates, rng, {}, { focus: 'danger' });
+  assert.equal(move.type, 'focus');
+  assert.equal(move, pickFocus(gm, game, 0, focusTargets(gm, game, 0, candidates)).move);
+  assert.equal(draws, 0);
+});
+
+// v1, captured with the routine before the play options were added (2026-12-02): seed 7, these teams, seat 0
+// first, quickRoutine in both seats; each entry is '<seat> <moveKey>' of an accepted move
+const V1_TEAMS = [['Dragon Rider', 'Medic', 'Warden'], ['Hoarder', 'Ranger', 'Cleric']];
+const V1_MOVES = [
+  '0 focus:Hoarder', '0 attack', '1 focus:Medic', '1 ability:0:', '1 attack', '0 focus:Hoarder',
+  '0 ability:0:', '0 attack', '1 focus:Medic', '1 ability:0:', '1 attack', '0 focus:Hoarder',
+  '0 ability:0:', '0 attack', '1 focus:Medic', '1 ability:0:', '1 attack', '0 focus:Hoarder',
+  '0 ability:0:', '0 attack', '1 focus:Medic', '1 ability:0:', '0 focus:Ranger', '0 ability:0:',
+  '0 attack', '1 focus:Warden', '1 ability:0:', '1 attack', '0 focus:Ranger', '0 ability:0:',
+  '0 attack', '1 focus:Warden', '1 ability:0:', '1 attack', '0 focus:Ranger', '0 ability:0:',
+  '1 focus:Warden', '1 ability:0:', '1 attack', '0 focus:Cleric', '0 ability:0:', '0 attack',
+  '1 focus:Warden', '1 ability:0:', '1 attack', '0 focus:Cleric', '0 ability:0:', '0 attack',
+  '1 focus:Warden', '1 ability:0:', '1 attack', '0 focus:Cleric', '0 ability:0:', '0 attack',
+  '1 focus:Dragon Rider', '1 ability:0:', '1 attack', '0 focus:Cleric', '0 ability:0:'
+];
+
+// One seeded game with quickRoutine in both seats; `extra` is the play argument list ([] = none passed)
+function v1Game(extra) {
+  const gm = makeManager();
+  setRandomSource(createRng(7));
+  const rng = createRng((7 ^ 0xa5a5a5a5) >>> 0);
+  const game = setupBattle(gm, { gameId: 'v1-seed-7', teams: V1_TEAMS });
+  beginBattle(gm, game, { orders: V1_TEAMS, firstSide: 0 });
+  const memos = [{}, {}];
+  const keys = [];
+  for (;;) {
+    settleIdle(gm, game);
+    if (game.phase !== 'battle' || turnsOf(game) >= TURN_CAP) break;
+    const side = sideToAct(gm, game);
+    let candidates = listCandidates(gm, game, side);
+    for (;;) {
+      const move = quickRoutine(gm, game, side, candidates, rng, memos[side], ...extra);
+      const result = playMove(gm, game, side, move);
+      if (result && result.success) { keys.push(`${side} ${moveKey(move)}`); break; }
+      candidates = candidates.filter(c => c !== move);
+    }
+  }
+  assert.equal(game.phase, 'ended');
+  return keys;
+}
+
+test('quickRoutine with no play argument, and with {}, is still the v1 routine move for move', () => {
+  assert.deepEqual(v1Game([]), V1_MOVES);
+  assert.deepEqual(v1Game([{}]), V1_MOVES);
+});

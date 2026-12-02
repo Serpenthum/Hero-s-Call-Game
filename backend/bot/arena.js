@@ -80,18 +80,46 @@ function jsonFlag(name, value) {
   try { return JSON.parse(value); } catch (err) { throw new Error(`${name} is not valid JSON: ${err.message}`); }
 }
 
+// --play-a / --play-b option names and what each sets in the dial's play options (bot v2, policies.js)
+const PLAY_OPTIONS = { focus: ['focus', 'danger'], ally: ['ally', 'best'], special: ['special', 'timed'], lines: ['lines', true] };
+
+// playFlag('--play-a', 'focus,ally') -> { ...FULL, play: { focus: 'danger', ally: 'best' } }; 'none' -> play {}
+function playFlag(name, value) {
+  if (value === undefined || value.startsWith('--')) {
+    throw new Error(`${name} needs a list from ${Object.keys(PLAY_OPTIONS).join(',')} or none`);
+  }
+  const play = {};
+  if (value !== 'none') {
+    for (const option of value.split(',').map(x => x.trim())) {
+      if (!PLAY_OPTIONS[option]) {
+        throw new Error(`${name}: unknown play option '${option}' (${Object.keys(PLAY_OPTIONS).join(', ')} or none)`);
+      }
+      const [key, setting] = PLAY_OPTIONS[option];
+      play[key] = setting;
+    }
+  }
+  return { ...FULL, play };
+}
+
 // defaultSeed(run) -> the base seed a run uses when --seed is not given
 const defaultSeed = run => (run === 'luck' ? LUCK_SEED : DEFAULT_SEED);
 
 // parseArgs(argv) -> { run, games, seed, workers, fresh, only, a, b, gameTimeoutMin }; argv without node and the script.
-// seed is null when --seed is not given: the run's own default applies (defaultSeed).
+// seed is null when --seed is not given: the run's own default applies (defaultSeed). --play-a / --play-b set a / b
+// to FULL with play options (playFlag); each refuses to go with --a / --b for the same seat.
 function parseArgs(argv) {
   const out = {
     run: null, games: null, seed: null, workers: defaultWorkers(), fresh: false, only: null, a: null, b: null,
     gameTimeoutMin: GAME_TIMEOUT_MIN
   };
+  const set = new Set();
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
+    if (['--a', '--play-a', '--b', '--play-b'].includes(arg)) {
+      const seat = arg.endsWith('a') ? 'a' : 'b';
+      if (set.has(seat)) throw new Error(`${arg}: seat ${seat} is set twice (--${seat} or --play-${seat}, once)`);
+      set.add(seat);
+    }
     switch (arg) {
       case '--games': out.games = countFlag(arg, argv[++i]); break;
       case '--seed': out.seed = intFlag(arg, argv[++i]); break;
@@ -100,6 +128,8 @@ function parseArgs(argv) {
       case '--only': out.only = countFlag(arg, argv[++i]); break;
       case '--a': out.a = jsonFlag(arg, argv[++i]); break;
       case '--b': out.b = jsonFlag(arg, argv[++i]); break;
+      case '--play-a': out.a = playFlag(arg, argv[++i]); break;
+      case '--play-b': out.b = playFlag(arg, argv[++i]); break;
       case '--game-timeout-min': out.gameTimeoutMin = countFlag(arg, argv[++i]); break;
       default:
         if (arg.startsWith('--')) throw new Error(`Unknown flag ${arg}`);
@@ -268,7 +298,7 @@ function jobsFor(run, opts = {}) {
     }));
   }
   if (run === 'versus') {
-    if (!opts.a || !opts.b) throw new Error('versus needs --a <dial json> and --b <dial json>');
+    if (!opts.a || !opts.b) throw new Error('versus needs --a <dial json> (or --play-a <list>) and --b <dial json> (or --play-b <list>)');
     const games = opts.games !== undefined && opts.games !== null ? opts.games : VERSUS_GAMES;
     if (games < 2 || games % 2 !== 0) throw new Error(`versus needs an even number of games, got ${games}`);
     return Array.from({ length: games }, (_, gameNo) => versusJob(gameNo, seed, opts.a, opts.b));
@@ -413,7 +443,8 @@ function runJobs(jobs, opts = {}, onRecord = () => {}) {
 const timeoutMs = args => (args.gameTimeoutMin === undefined || args.gameTimeoutMin === null ? GAME_TIMEOUT_MIN : args.gameTimeoutMin) * 60000;
 
 // replayCommand(run, { seed, games, a, b }, gameNo) -> the command that replays one game of a run, from backend/.
-// --games is given for the runs that take it (report, luck, versus); a versus game also needs its two dials.
+// --games is given for the runs that take it (report, luck, versus); a versus game also needs its two dials, given as
+// --a / --b JSON (a --play-a / --play-b dial is written out in full, play options included, so it replays the same).
 function replayCommand(run, { seed, games, a, b } = {}, gameNo) {
   const parts = ['node bot/arena.js', run, '--seed', seed === undefined || seed === null ? 'SEED' : seed];
   if (run === 'report' || run === 'luck' || run === 'versus') parts.push('--games', games === undefined || games === null ? 'GAMES' : games);
@@ -1009,7 +1040,7 @@ async function runSpeed(args) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.run) {
-    console.log('usage: node bot/arena.js <run> [--games N] [--seed S] [--workers W] [--fresh] [--only GAMENO] [--a <dial json>] [--b <dial json>] [--game-timeout-min M]');
+    console.log('usage: node bot/arena.js <run> [--games N] [--seed S] [--workers W] [--fresh] [--only GAMENO] [--a <dial json>] [--b <dial json>] [--play-a <list>] [--play-b <list>] [--game-timeout-min M]');
     process.exitCode = 1;
     return;
   }

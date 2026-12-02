@@ -85,6 +85,8 @@ async function setupDraft(gm, { gameId }) {
   return game;
 }
 
+// 'fast' is the frozen v1 routine: makeSeat calls it with no play options, so the sanity match's yardstick never
+// moves when the dial's play options (brain seats only) change
 const POLICIES = { random: randomPolicy, tutorial: tutorialPolicy, fast: fastPolicy };
 
 // Bot stream for seat s (shared.md "Seeds")

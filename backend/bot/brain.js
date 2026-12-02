@@ -12,10 +12,11 @@ const { permutations, listCandidates, playMove, autoEndIfIdle, moveKey } = requi
 const { playout, quickRoutine } = require('./policies');
 
 // Named strength levels (spec anchors 1 / 5 / 10; the dial run measures what each is worth).
-// earlyStop / cutoff are the speed fallbacks, off unless set. Speed runs 2026-12-01 (11 workers, tries spent
-// in full): level 10 at 0.26 games/s without earlyStop, 0.29 with it, short of 0.5; earlyStop kept (47.5% ±5.4
-// v without); cutoff 8 (33.3%) and 128 tries (40.3%, measured before the budget fix) were weaker, so level 10
-// stays at 256 tries (spec: strength first).
+// earlyStop / cutoff are the speed fallbacks, off unless set. `play` (bot v2) holds the quick routine's play
+// options (policies.js), used in every playout and in leanChoice's routine move; absent is the v1 routine.
+// Speed runs 2026-12-01 (11 workers, tries spent in full): level 10 at 0.26 games/s without earlyStop, 0.29
+// with it, short of 0.5; earlyStop kept (47.5% ±5.4 v without); cutoff 8 (33.3%) and 128 tries (40.3%, measured
+// before the budget fix) were weaker, so level 10 stays at 256 tries (spec: strength first).
 const DIAL_LEVELS = {
   1: { tries: 4, slip: 0.4 },
   2: { tries: 6, slip: 0.33 },
@@ -125,7 +126,8 @@ function createBrain({ heroes, tables } = {}) {
       const result = playMove(scratch, copy, side, row.move);
       if (!result || !result.success) return false;
       autoEndIfIdle(scratch, copy);
-      row.score += playout(scratch, copy, side, createRng((seed ^ 0xa5a5a5a5) >>> 0), { cutoff: dial.cutoff });
+      row.score += playout(scratch, copy, side, createRng((seed ^ 0xa5a5a5a5) >>> 0),
+        { cutoff: dial.cutoff, play: dial.play });
     } catch (err) {
       stats.tryErrors++;
     } finally {
@@ -192,7 +194,8 @@ function createBrain({ heroes, tables } = {}) {
       // Every candidate was refused on the copies: End turn is the move the game falls back to anyway
       return candidates.find(c => c.type === 'endTurn') || candidates[0];
     }
-    const best = leanChoice(byMean(alive)[0], scored, quickRoutine(scratch, root, side, candidates, rng, {}));
+    const routineMove = quickRoutine(scratch, root, side, candidates, rng, {}, dial.play);
+    const best = leanChoice(byMean(alive)[0], scored, routineMove);
     const others = scored.filter(row => row !== best);
     if (dial.slip > 0 && others.length > 0 && rng() < dial.slip) {
       // From the top mean, which is not best's when leanChoice switched, so no weight goes over 1
@@ -241,8 +244,9 @@ function createBrain({ heroes, tables } = {}) {
 
   // One quick game on a copy of `board` under dice seed `seed`: `prepare()` makes the pre-battle moves on the
   // copy loaded in the scratch manager (false if the engine refused one), then the fast policy plays both
-  // sides out. Returns `side`'s score; a refusal or a throw scores 0 and counts as a try error.
-  function quickGame(board, side, seed, prepare) {
+  // sides out with the play options `play`. Returns `side`'s score; a refusal or a throw scores 0 and counts as a
+  // try error.
+  function quickGame(board, side, seed, prepare, play) {
     stats.tries++;
     const prev = setRandomSource(createRng(seed));
     try {
@@ -251,7 +255,7 @@ function createBrain({ heroes, tables } = {}) {
         stats.tryErrors++;
         return 0;
       }
-      return playout(scratch, copy, side, createRng((seed ^ 0xa5a5a5a5) >>> 0));
+      return playout(scratch, copy, side, createRng((seed ^ 0xa5a5a5a5) >>> 0), { play });
     } catch (err) {
       stats.tryErrors++;
       return 0;
@@ -284,7 +288,7 @@ function createBrain({ heroes, tables } = {}) {
             const set = scratch.setAttackOrder(myId, move.names);
             if (!set.success || !set.initiative) return false;
             return scratch.chooseTurnOrder(set.initiative.winner, true).success;
-          });
+          }, dial && dial.play);
           row.tries++;
         }
       }
@@ -301,7 +305,8 @@ function createBrain({ heroes, tables } = {}) {
     const rows = candidates.map((move, order) => {
       const row = { move, order, score: 0, tries: 0 };
       for (const seed of seeds) {
-        row.score += quickGame(board, side, seed, () => scratch.chooseTurnOrder(myId, move.value).success);
+        row.score += quickGame(board, side, seed, () => scratch.chooseTurnOrder(myId, move.value).success,
+          dial && dial.play);
         row.tries++;
       }
       return row;

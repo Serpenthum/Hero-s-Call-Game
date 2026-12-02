@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const os = require('os');
 const path = require('path');
 const { Worker } = require('worker_threads');
-const { parseArgs, defaultSeed, codeVersion, jobsFor } = require('../bot/arena');
+const { parseArgs, defaultSeed, codeVersion, jobsFor, replayCommand } = require('../bot/arena');
 
 test('parseArgs: defaults', () => {
   assert.deepEqual(parseArgs(['speed']), {
@@ -35,6 +35,28 @@ test('parseArgs: every flag', () => {
 test('parseArgs: unknown flags and bad numbers are refused', () => {
   assert.throws(() => parseArgs(['speed', '--fast']), /Unknown flag/);
   assert.throws(() => parseArgs(['speed', '--games', 'many']), /whole number/);
+});
+
+test('parseArgs: --play-a / --play-b build FULL dials with play options; unknown names and doubled seats are refused', () => {
+  const args = parseArgs(['versus', '--play-a', 'focus,ally', '--play-b', 'none']);
+  assert.deepEqual(args.a.play, { focus: 'danger', ally: 'best' });
+  assert.deepEqual(args.b.play, {});
+  assert.deepEqual(args.a, { tries: 256, slip: 0, earlyStop: true, play: { focus: 'danger', ally: 'best' } });
+  assert.deepEqual(parseArgs(['versus', '--play-a', 'focus,ally,special,lines']).a.play,
+    { focus: 'danger', ally: 'best', special: 'timed', lines: true });
+  // Same dial as the JSON flag would give, so a --play-a game replays from its --a JSON
+  assert.deepEqual(parseArgs(['versus', '--play-a', 'focus']).a,
+    parseArgs(['versus', '--a', '{"tries":256,"slip":0,"earlyStop":true,"play":{"focus":"danger"}}']).a);
+  assert.throws(() => parseArgs(['versus', '--play-a', 'wings']), /unknown play option/);
+  assert.throws(() => parseArgs(['versus', '--play-a']), /needs a list/);
+  assert.throws(() => parseArgs(['versus', '--a', '{"tries":4,"slip":0}', '--play-a', 'focus']), /set twice/);
+  // --a / --b still work alongside the other seat's --play flag
+  const mixed = parseArgs(['versus', '--a', '{"tries":4,"slip":0}', '--play-b', 'focus']);
+  assert.deepEqual(mixed.a, { tries: 4, slip: 0 });
+  assert.deepEqual(mixed.b.play, { focus: 'danger' });
+  assert.equal(replayCommand('versus', { seed: 1, games: 8, a: args.a, b: args.b }, 3),
+    `node bot/arena.js versus --seed 1 --games 8 --a '{"tries":256,"slip":0,"earlyStop":true,"play":{"focus":"danger","ally":"best"}}' ` +
+    `--b '{"tries":256,"slip":0,"earlyStop":true,"play":{}}' --only 3`);
 });
 
 test('codeVersion: short commit, maybe -dirty', () => {

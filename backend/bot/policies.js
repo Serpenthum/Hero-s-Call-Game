@@ -1,8 +1,12 @@
 // Quick move choosers for the bot (brain module: no Node-only features).
 // Each battle policy is (gm, game, side, candidates, rng, memo) -> Move, always one of `candidates` (non-empty).
 // `memo` is a per-game object the caller keeps. fastPolicy and quickRoutine name no hero, so a new hero never
-// breaks them.
+// breaks them. They take the dial's play options last (`play`, bot v2): absent or {} is the v1 routine, the same
+// moves from the same rng draws; { focus: 'danger' } focuses by danger (danger.js) instead of fewest HP.
 const { TURN_CAP, listCandidates, playMove, autoEndIfIdle, turnsOf, sideToAct } = require('./moves');
+const { pickFocus } = require('./danger');
+
+const NO_PLAY = Object.freeze({});
 
 const pickOne = (items, rng) => items[Math.floor(rng() * items.length)];
 const ofType = (candidates, type) => candidates.filter(c => c.type === type);
@@ -62,23 +66,25 @@ function tutorialPolicy(gm, game, side, candidates, rng) {
 
 // Spec "Fast policy": one action in ten is a random candidate, but never End turn or Return control while
 // anything else is listed (a random End turn threw away about one turn in ten, and the routine lost 60% of its
-// games to the tutorial one); else the quick routine below.
-function fastPolicy(gm, game, side, candidates, rng, memo) {
+// games to the tutorial one); else the quick routine below, with the same play options.
+function fastPolicy(gm, game, side, candidates, rng, memo, play = NO_PLAY) {
   if (rng() < 0.1) {
     const acts = candidates.filter(c => c.type !== 'endTurn' && c.type !== 'returnControl');
     return pickOne(acts.length > 0 ? acts : candidates, rng);
   }
-  return quickRoutine(gm, game, side, candidates, rng, memo);
+  return quickRoutine(gm, game, side, candidates, rng, memo, play);
 }
 
 // The fast policy without its random action (the brain also leans on it, see brain.js): focus the fewest-HP
 // enemy (ties at random), make a pending Chrono Shift pick (random ability), use an ability (random order, unused
 // ones first; a random listed ally), attack, an activated special with a 1-in-3 chance per turn, Return control,
-// End turn.
-function quickRoutine(gm, game, side, candidates, rng, memo) {
+// End turn. play.focus 'danger' replaces only the fewest-HP focus (pickFocus, no rng draw).
+function quickRoutine(gm, game, side, candidates, rng, memo, play = NO_PLAY) {
+  const p = play || NO_PLAY;
 
   const targets = focusTargets(gm, game, side, candidates);
   if (targets.length > 0) {
+    if (p.focus === 'danger') return pickFocus(gm, game, side, targets).move;
     const low = Math.min(...targets.map(t => hpOf(t.hero)));
     return pickOne(targets.filter(t => hpOf(t.hero) === low), rng).move;
   }
@@ -144,10 +150,10 @@ function settleIdle(gm, game) {
   while (game.phase === 'battle' && turnsOf(game) < TURN_CAP && autoEndIfIdle(gm, game)) { /* next turn */ }
 }
 
-// playout(gm, game, side, rng, { cutoff }) -> 1 | 0.5 | 0 for `side` (or its HP share with `cutoff`).
-// Both sides play fastPolicy on `game`, which must be registered in gm (a copy in a scratch manager). A refused
-// move is dropped from that step's list and the policy asks again. Stops at 'ended' or the turn cap (0.5).
-function playout(gm, game, side, rng, { cutoff = null } = {}) {
+// playout(gm, game, side, rng, { cutoff, play }) -> 1 | 0.5 | 0 for `side` (or its HP share with `cutoff`).
+// Both sides play fastPolicy with the play options `play` on `game`, which must be registered in gm (a copy in a
+// scratch manager). A refused move is dropped from that step's list and the policy asks again. Stops at 'ended' or the turn cap (0.5).
+function playout(gm, game, side, rng, { cutoff = null, play = NO_PLAY } = {}) {
   const memo = {};
   const stopAt = cutoff === null || cutoff === undefined ? TURN_CAP : Math.min(TURN_CAP, turnsOf(game) + cutoff);
   for (;;) {
@@ -161,7 +167,7 @@ function playout(gm, game, side, rng, { cutoff = null } = {}) {
     let candidates = listCandidates(gm, game, seat);
     let accepted = false;
     while (candidates.length > 0) {
-      const move = fastPolicy(gm, game, seat, candidates, rng, memo);
+      const move = fastPolicy(gm, game, seat, candidates, rng, memo, play);
       const result = playMove(gm, game, seat, move);
       if (result && result.success) { accepted = true; break; }
       candidates = candidates.filter(c => c !== move);
@@ -176,4 +182,6 @@ function playout(gm, game, side, rng, { cutoff = null } = {}) {
   return hpShare(game, side);
 }
 
-module.exports = { randomPolicy, tutorialPolicy, fastPolicy, quickRoutine, randomDraftMove, playout, settleIdle };
+module.exports = {
+  randomPolicy, tutorialPolicy, fastPolicy, quickRoutine, randomDraftMove, playout, settleIdle, focusTargets
+};
