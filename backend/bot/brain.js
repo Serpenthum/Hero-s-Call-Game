@@ -5,13 +5,16 @@
 // same seeds within a round. With dial.play.lines (bot v2, an experiment) the candidates are whole-turn lines
 // (moves.js turnLines) and the decision is the first move of the best line: the brain thinks again after it.
 // Before the battle (spec "Draft, order and go-first"): ban and picks from the hero and pair win rates in
-// `tables`; attack order and go-first from quick games on copies.
+// `tables`; attack order and go-first from quick games on copies. With dial.drafter 'team' (bot v2) and a team
+// model, ban and picks come from the team drafter (drafter.js) instead.
 const GameManager = require('../gameManager');
 const { setRandomSource } = require('../utils');
 const { createRng, nextSeed } = require('./rng');
 const { copyGame, loadInto } = require('./copyGame');
 const { permutations, listCandidates, playMove, autoEndIfIdle, moveKey, turnLines, playLine } = require('./moves');
 const { playout, quickRoutine } = require('./policies');
+const { createTeamScorer } = require('./teamScore');
+const { createDrafter } = require('./drafter');
 
 // Named strength levels (spec anchors 1 / 5 / 10; the dial run measures what each is worth).
 // earlyStop / cutoff are the speed fallbacks, off unless set. `play` (bot v2) holds the quick routine's play
@@ -130,10 +133,18 @@ function shuffled(items, rng) {
   return out;
 }
 
-// createBrain({ heroes, tables }) -> { decide(board, side, dial, rng) -> Move, stats, resetStats() }
+// createBrain({ heroes, tables, teamModel, roles }) -> { decide(board, side, dial, rng) -> Move, stats, resetStats() }
 // `tables` = { codeVersion, date, games, heroes: { [name]: { winRate, games } }, pairs: { 'A|B': { winRate,
-// games } } } (bot/tables.json), used by the ban and the picks.
-function createBrain({ heroes, tables } = {}) {
+// games } } } (bot/tables.json), used by the ban and the picks. `teamModel` (bot/teamModel.json, or null) and
+// `roles` (bot/roles.json) feed the team drafter; without a model that has weights the tables drafter runs.
+function createBrain({ heroes, tables, teamModel = null, roles = null } = {}) {
+  const hasWeights = !!(teamModel && teamModel.weights && typeof teamModel.weights === 'object' &&
+    Object.keys(teamModel.weights).length > 0);
+  // Every enabled hero can be dealt (the arena owns them all): the ban samples the hand to come from these
+  const drafter = hasWeights
+    ? createDrafter(createTeamScorer({ heroes, roles, model: teamModel }),
+      { allHeroes: heroes.filter(h => h && h.disabled !== true).map(h => h.name) })
+    : null;
   const heroRates = (tables && tables.heroes) || {};
   const pairRates = (tables && tables.pairs) || {};
   const scratch = new GameManager(JSON.parse(JSON.stringify(heroes)), null);
@@ -280,6 +291,44 @@ function createBrain({ heroes, tables } = {}) {
     return ranked[0].move;
   }
 
+  // The team drafter's choice among `candidates` (ban or pick moves). ranked: the drafter's card first, then the
+  // rest by score, higher first (ties: name order). A slip takes the 2nd or 3rd, equal chance, as draftChoice.
+  function teamChoice(candidates, chosen, scores, dial, rng) {
+    const rest = candidates.filter(move => move.card !== chosen)
+      .sort((a, b) => scores[b.card] - scores[a.card] || (a.card < b.card ? -1 : a.card > b.card ? 1 : 0));
+    const first = candidates.find(move => move.card === chosen);
+    const ranked = first ? [first, ...rest] : rest;
+    if (dial && dial.slip > 0 && ranked.length > 1 && rng() < dial.slip) {
+      const others = ranked.slice(1, 3);
+      return others[Math.floor(rng() * others.length)];
+    }
+    return ranked[0];
+  }
+
+  // Team drafter ban: from my hand (the ban candidates' cards); a slip ranks by the mean over the samples
+  function teamBan(candidates, dial, rng) {
+    const out = drafter.ban({ hand: candidates.map(move => move.card) }, rng);
+    return teamChoice(candidates, out.card, out.means, dial, rng);
+  }
+
+  // Team drafter pick: both teams as the board shows them, my hand and the opponent's hand as the round began;
+  // a slip ranks by the average row value at the root
+  function teamPick(board, side, candidates, dial, rng) {
+    const state = {
+      mine: board.players[side].team.map(h => h.name),
+      theirs: board.players[1 - side].team.map(h => h.name),
+      myHand: board.players[side].draftCards.map(h => h.name),
+      theirHand: board.draftKnown.theirHand
+    };
+    const out = drafter.pick(state, rng);
+    return teamChoice(candidates, out.card, out.rows, dial, rng);
+  }
+
+  // The team drafter runs when the dial asks for it and there is a model; a pick also needs the opponent's hand
+  const teamDrafts = dial => !!(drafter && dial && dial.drafter === 'team');
+  const knowsTheirHand = board => !!(board.draftKnown && Array.isArray(board.draftKnown.theirHand) &&
+    board.draftKnown.theirHand.length > 0);
+
   // Pick score: win rate + the mean pair bonus with the heroes already on my team
   function pickScore(board, side) {
     const mine = board.players[side].team.map(h => h.name);
@@ -365,8 +414,12 @@ function createBrain({ heroes, tables } = {}) {
     if (candidates.length === 0) throw new Error(`brain: no candidates for seat ${side} in phase ${board.phase}`);
     if (candidates.length === 1) return candidates[0];
     switch (candidates[0].type) {
-      case 'ban': return draftChoice(candidates, winRate, dial, rng);
-      case 'pick': return draftChoice(candidates, pickScore(board, side), dial, rng);
+      case 'ban':
+        if (teamDrafts(dial)) return teamBan(candidates, dial, rng);
+        return draftChoice(candidates, winRate, dial, rng);
+      case 'pick':
+        if (teamDrafts(dial) && knowsTheirHand(board)) return teamPick(board, side, candidates, dial, rng);
+        return draftChoice(candidates, pickScore(board, side), dial, rng);
       case 'order': return decideOrder(board, side, candidates, dial, rng);
       case 'goFirst': return decideGoFirst(board, side, candidates, dial, rng);
       default: throw new Error(`brain: unexpected ${candidates[0].type} move in phase ${board.phase}`);

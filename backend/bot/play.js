@@ -96,7 +96,9 @@ const seatRng = (seed, side) => createRng((seed ^ (0x9e3779b9 * (side + 1))) >>>
 // makeSeat(...) -> { think(type), battle(candidates), draft(), order(), goFirst() }: who makes each choice for
 // one seat. `getGame()` returns the game being played. The brain is handed buildBoard(game, side) only.
 // - battle: the brain for a brain seat, else the seat's quick policy.
-// - draft: the brain from the tables ('tables'), else a uniform ban or pick ('random').
+// - draft: the brain from the tables ('tables'), the brain's team drafter ('team': it thinks with
+//   { ...dial, drafter: 'team' }, and falls back to the tables when the brain has no team model), else a uniform
+//   ban or pick ('random').
 // - attack order and go-first: the brain for a brain seat or when job.orders is 'brain' (a seat without a dial
 //   then uses FULL, which never slips); otherwise the pick order, and going first.
 function makeSeat(gm, getGame, job, spec, side, brain, stats) {
@@ -104,18 +106,20 @@ function makeSeat(gm, getGame, job, spec, side, brain, stats) {
   const isBrain = spec.battle === 'brain';
   const brainPlans = isBrain || job.orders === 'brain';
   if (isBrain && !spec.dial) throw new Error(`playGame: seat ${side} is a brain seat with no dial`);
-  const needsBrain = isBrain || job.orders === 'brain' || (job.kind === 'draft' && spec.draft === 'tables');
+  const brainDrafts = spec.draft === 'tables' || spec.draft === 'team';
+  const needsBrain = isBrain || job.orders === 'brain' || (job.kind === 'draft' && brainDrafts);
   if (needsBrain && !brain) throw new Error(`playGame: seat ${side} needs a brain but no brain was given`);
-  if (job.kind === 'draft' && spec.draft !== 'tables' && spec.draft !== 'random') {
+  if (job.kind === 'draft' && !brainDrafts && spec.draft !== 'random') {
     throw new Error(`playGame: seat ${side} draft '${spec.draft}' is not supported`);
   }
   const dial = spec.dial || FULL;
+  const draftDial = spec.draft === 'team' ? { ...dial, drafter: 'team' } : dial;
 
-  const think = (type) => {
+  const think = (type, thinkDial = dial) => {
     const t0 = Date.now();
     let move;
     try {
-      move = brain.decide(buildBoard(getGame(), side), side, dial, rng);
+      move = brain.decide(buildBoard(getGame(), side), side, thinkDial, rng);
     } finally {
       stats.ms += Date.now() - t0;
     }
@@ -136,7 +140,7 @@ function makeSeat(gm, getGame, job, spec, side, brain, stats) {
   return {
     think,
     battle,
-    draft: () => (spec.draft === 'tables' ? think(null) : randomDraftMove(getGame(), side, rng)),
+    draft: () => (brainDrafts ? think(null, draftDial) : randomDraftMove(getGame(), side, rng)),
     order: () => (brainPlans ? think('order')
       : { type: 'order', names: getGame().players[side].team.map(h => h.name) }),
     goFirst: () => (brainPlans ? think('goFirst') : { type: 'goFirst', value: true })
