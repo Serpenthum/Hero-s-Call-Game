@@ -49,7 +49,12 @@ Everything is run from the `backend` folder, in PowerShell.
   - **First focus is the most dangerous enemy**: of the teams, how often the first enemy they hit was the most
     dangerous one then.
   - **Focus leaves a hero that lost its ability** (Dragon Rider once dismounted): when the enemy being hit lost
-    its ability and a more dangerous enemy stood, how often the bot switched within its next two turns.
+    its ability for good (a one-turn Silence or Stun does not count) and a more dangerous enemy stood, how often
+    the bot switched within its next two turns.
+  - The figures run slightly low: a side forced onto a Taunting enemy counts as a miss in the two focus figures,
+    and a special used by a hero under Hack control is not counted.
+  - To work the seven figures out again from the saved games, without playing any: `node bot/habits.js`
+    (or `node bot/habits.js --dir <folder>`). It rewrites `habits.json`.
 - To rebuild the balance report from the saved games at any time (for example after changing `roles.json`):
   `node bot/report.js`. It takes a few seconds and plays no games.
 

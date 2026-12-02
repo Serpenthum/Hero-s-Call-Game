@@ -45,6 +45,9 @@ const R2_ENEMIES1 = [e('Diplomat', 20, true, 7), e('Monk', 16, true, 7), e('Ninj
 const R3_ENEMIES = [e('Elementalist', 18, true, 6), e('Bomber', 14, true, 9), e('Dual Defender', 20, true, 5)];
 const DR_FRESH = [e('Dragon Rider', 22, true, 9), e('Elementalist', 18, true, 6), e('Mech', 16, true, 5)];
 const DR_SPENT = [e('Dragon Rider', 8, false, 3), e('Elementalist', 18, true, 6), e('Mech', 16, true, 5)];
+// Elementalist silenced for one turn (canAbility false, its danger down), then back: no case
+const TEMP_FRESH = [e('Dragon Rider', 22, true, 5), e('Elementalist', 18, true, 9), e('Mech', 16, true, 4)];
+const TEMP_SILENCED = [e('Dragon Rider', 22, true, 5), e('Elementalist', 18, false, 2), e('Mech', 16, true, 4)];
 const SIDE0 = [e('Monk', 16, true, 7), e('Ninja', 15, true, 6), e('Bomber', 14, true, 8)];
 
 const RECORDS = [
@@ -82,21 +85,34 @@ const RECORDS = [
     turn(0, 'Bomber', 14, ['focus:Dragon Rider', 'attack', 'endTurn'], DR_SPENT),
     turn(0, 'Monk', 16, ['focus:Elementalist', 'endTurn'], DR_SPENT)
   ]),
+  // A one-turn loss (a Silence): the focus stays on Elementalist, rightly; it gets its ability back, so no case
+  record(6, [['Monk', 'Ninja', 'Bomber'], ['Dragon Rider', 'Elementalist', 'Mech']], [
+    turn(0, 'Monk', 16, ['focus:Elementalist', 'attack', 'endTurn'], TEMP_FRESH),
+    turn(0, 'Ninja', 15, ['focus:Elementalist', 'attack', 'endTurn'], TEMP_SILENCED),
+    turn(0, 'Bomber', 14, ['focus:Elementalist', 'attack', 'endTurn'], TEMP_FRESH)
+  ]),
+  // Dragon Rider loses its ability for good at side 0's last turn of the game: no later turn to switch in, no case
+  record(7, [['Monk', 'Ninja', 'Bomber'], ['Dragon Rider', 'Elementalist', 'Mech']], [
+    turn(0, 'Monk', 16, ['focus:Dragon Rider', 'attack', 'endTurn'], DR_FRESH),
+    turn(0, 'Ninja', 15, ['focus:Dragon Rider', 'attack'], DR_SPENT)
+  ]),
   // A broken game counts nowhere, though it has Diplomat in the middle healing first
   record(5, [['Monk', 'Diplomat', 'Ninja'], ['Dual Defender', 'Elementalist', 'Bomber']], [
     turn(0, 'Diplomat', 20, ['focus:Elementalist', 'special', 'endTurn'], R1_ENEMIES)
   ], 'error')
 ];
 
-test('habitsSummary: the seven figures on six hand-written records', () => {
+test('habitsSummary: the seven figures on eight hand-written records', () => {
   const s = habitsSummary(RECORDS, CARDS);
   assert.deepEqual(s.diplomatMiddle, { share: 1 / 2, games: 2 });
   assert.deepEqual(s.defenderLowOnRight, { share: 2 / 3, games: 3 });
   assert.deepEqual(s.healAllSpecialFirst, { share: 1 / 2, games: 2 });
   assert.deepEqual(s.selfDestructLast, { share: 1 / 2, games: 2 });
   assert.deepEqual(s.selfDestructHealth, { mean: 7, games: 2 });
-  // first focus top: r0 side 0 yes; r1 side 0 no, side 1 yes (tie); r2 side 0 yes; r3 side 0 yes, side 1 no; r4 side 0 yes
-  assert.deepEqual(s.firstFocusIsTopDanger, { share: 5 / 7, games: 7 });
+  // first focus top: r0 side 0 yes; r1 side 0 no, side 1 yes (tie); r2 side 0 yes; r3 side 0 yes, side 1 no; r4, r6,
+  // r7 side 0 yes
+  assert.deepEqual(s.firstFocusIsTopDanger, { share: 7 / 9, games: 9 });
+  // cases: r3 (a hit) and r4 (a miss); r6's one-turn Silence and r7's loss at the last turn are no cases
   assert.deepEqual(s.focusLeavesSpentHero, { share: 1 / 2, games: 2 });
 });
 

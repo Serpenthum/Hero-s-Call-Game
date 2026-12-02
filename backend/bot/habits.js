@@ -4,23 +4,27 @@
 // for (Diplomat, Dual Defender, Mech, Dragon Rider).
 // Units: the two placement figures count team-sides of finished games (as placement.js does); the turn figures
 // count turns, or team-sides of traced games that did not break.
+const fs = require('fs');
+const path = require('path');
 const { cardOf } = require('./facts');
 const { isFinished } = require('./tally');
 const { defenderView } = require('./placement');
 
 // habitCards(heroes) -> { [name]: Card }: cardOf for each enabled hero, plus two facts only these checks need, read
 // from the structured effect data: commandsNeighbours (an ability makes the adjacent allies act) and lendsRight
-// (an effect aimed at the ally on its right).
+// (an ability or special effect aimed at the ally on its right).
+const listOf = x => (Array.isArray(x) ? x : x ? [x] : []);
 function habitCards(heroes) {
   const out = {};
   for (const h of heroes) {
     if (h.disabled === true) continue;
-    const abilityEffects = (Array.isArray(h.Ability) ? h.Ability : [])
-      .flatMap(a => [...[].concat(a.primary_effects || []), ...[].concat(a.secondary_effects || [])]);
+    const abilityEffects = listOf(h.Ability)
+      .flatMap(a => [...listOf(a.primary_effects), ...listOf(a.secondary_effects)]);
+    const specialEffects = listOf(h.Special).flatMap(sp => listOf(sp.effects));
     out[h.name] = {
       ...cardOf(h),
       commandsNeighbours: abilityEffects.some(e => e && e.type === 'command_adjacent_allies'),
-      lendsRight: JSON.stringify(h).includes('"target":"ally_right"')
+      lendsRight: [...abilityEffects, ...specialEffects].some(e => e && e.target === 'ally_right')
     };
   }
   return out;
@@ -133,14 +137,17 @@ function firstFocusIsTopDanger(records) {
 }
 
 // A case: at the start of a side's turn its focus (the last enemy it focused) still stands but lost its ability
-// since that side's turn before, while another standing enemy has a higher danger. Counted when the side focuses
-// someone else within its next two turns (this turn and the one after).
+// since that side's turn before, for good (it never shows canAbility again in a later traced turn of either side
+// while it stands: a one-turn Silence or Stun is no case), while another standing enemy has a higher danger, and
+// the side has a later turn in which to switch (a case at its last turn of the game is no case). A hit when the side
+// focuses someone else within its next two turns (this turn and the one after).
 function focusLeavesSpentHero(records) {
   let hits = 0;
   let cases = 0;
   for (const r of tracedRecords(records)) {
     for (const side of [0, 1]) {
       const turns = sideTurns(r, side);
+      const lastTurn = turns.length - 1;
       let focus = null;
       for (let i = 0; i < turns.length; i++) {
         const turn = turns[i];
@@ -149,7 +156,7 @@ function focusLeavesSpentHero(records) {
           const before = turns[i - 1].enemies.find(e => e.name === focus);
           const lost = now && before && now.health > 0 && before.canAbility && !now.canAbility;
           const higher = now && turn.enemies.some(e => e.name !== focus && e.health > 0 && e.danger > now.danger);
-          if (lost && higher) {
+          if (lost && higher && i < lastTurn && neverBack(r.trace, turns[i], focus)) {
             cases++;
             const moved = turns.slice(i, i + 2).some(t => t.steps.some(s => focusOf(s) !== null && focusOf(s) !== focus));
             if (moved) hits++;
@@ -160,6 +167,15 @@ function focusLeavesSpentHero(records) {
     }
   }
   return share(hits, cases);
+}
+
+// Whether `name` never shows canAbility again while standing, in any traced turn after `from` (either side's view)
+function neverBack(trace, from, name) {
+  for (let k = trace.indexOf(from) + 1; k < trace.length; k++) {
+    const seen = trace[k].enemies.find(e => e.name === name);
+    if (seen && seen.health > 0 && seen.canAbility) return false;
+  }
+  return true;
 }
 
 // habitsSummary(records, cards) -> the seven figures, each { share, games } (selfDestructHealth { mean, games });
@@ -193,4 +209,36 @@ function habitsLines(summary) {
   ];
 }
 
-module.exports = { habitCards, habitsSummary, habitsLines };
+// The summary again from a habits run's saved games, without playing any: node bot/habits.js [--dir bot/out/habits]
+// reads <dir>/results.jsonl, prints the lines the run prints and rewrites bot/out/habits.json.
+function summarizeSaved(dir) {
+  const file = path.join(dir, 'results.jsonl');
+  const records = fs.readFileSync(file, 'utf8').split('\n').filter(line => line.trim())
+    .map(line => { try { return JSON.parse(line); } catch (err) { return null; } }) // a cut-off last line
+    .filter(Boolean);
+  let meta = {};
+  try { meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')); } catch (err) { /* no meta */ }
+  const summary = habitsSummary(records, habitCards(require('../heros.json')));
+  const out = path.join(__dirname, 'out', 'habits.json');
+  fs.writeFileSync(out, JSON.stringify({
+    codeVersion: meta.codeVersion || null, date: new Date().toISOString(), games: records.length, summary
+  }, null, 2) + '\n');
+  return { records, summary, out };
+}
+
+if (require.main === module) {
+  try {
+    const argv = process.argv.slice(2);
+    const at = argv.indexOf('--dir');
+    const dir = path.resolve(at !== -1 && argv[at + 1] ? argv[at + 1] : path.join(__dirname, 'out', 'habits'));
+    const { records, summary, out } = summarizeSaved(dir);
+    console.log(`Does it play like a human (${records.length} saved games in ${dir}):`);
+    for (const line of habitsLines(summary)) console.log(`  ${line}`);
+    console.log(`Wrote ${out}`);
+  } catch (err) {
+    console.error(err && err.message ? err.message : err);
+    process.exitCode = 1;
+  }
+}
+
+module.exports = { habitCards, habitsSummary, habitsLines, summarizeSaved };
