@@ -5,8 +5,9 @@ const { setRandomSource } = require('../utils');
 const { createRng } = require('./rng');
 const { buildBoard } = require('./board');
 const { FULL } = require('./brain');
-const { TURN_CAP, listCandidates, playMove, turnsOf, sideToAct, moveKey } = require('./moves');
+const { TURN_CAP, listCandidates, playMove, autoEndIfIdle, turnsOf, sideToAct, moveKey } = require('./moves');
 const { randomPolicy, tutorialPolicy, fastPolicy, randomDraftMove, settleIdle } = require('./policies');
+const { dangerOf } = require('./danger');
 
 // Same fields as newPlayer in test/support/battle.js (bot code must not require test files)
 function newPlayer(id, name) {
@@ -194,6 +195,50 @@ function logStats(log) {
   return out;
 }
 
+// ---- Turn traces (job.trace, the habits run) ----
+// A trace only reads the game (dangerOf and the engine's can-do checks change nothing and roll no dice), so a traced
+// game plays the same moves as an untraced one. Untraced games never reach this code.
+
+// A player at the start of its turn, as danger.js's TURN_START: whether a hero could use its ability on its next turn
+const TURN_START = Object.freeze({
+  hasUsedAttack: false, hasUsedAbility: false, usedAbilities: Object.freeze([]), usedAttacks: 0,
+  monkAttacksRemaining: 1, twinSpellActive: false
+});
+
+// A new Turn when a turn has started since the last one traced: { side, hero, health, steps, enemies } with the
+// enemies (the heroes in the other side's slots, fallen ones at health 0) as they stand now
+function noteTurn(gm, game, trace) {
+  if (game.phase !== 'battle') return;
+  const turn = turnsOf(game);
+  if (turn === trace.lastTurn) return;
+  const info = gm.getCurrentTurnInfo(game);
+  if (!info || !info.hero) return;
+  trace.lastTurn = turn;
+  const side = info.playerIndex;
+  trace.turns.push({
+    side,
+    hero: info.hero.name,
+    health: Math.max(0, info.hero.currentHP || 0),
+    steps: [],
+    enemies: gm.standingTeam(game, 1 - side).filter(Boolean).map(h => ({
+      name: h.name,
+      health: Math.max(0, h.currentHP || 0),
+      canAbility: h.currentHP > 0 && gm.canHeroUseAbility(TURN_START, h),
+      danger: dangerOf(gm, game, h)
+    }))
+  });
+}
+
+// settleIdle with a Turn noted for every turn that starts, the ones the auto end-turn skips included (same engine
+// calls in the same order as settleIdle)
+function settleTraced(gm, game, trace) {
+  noteTurn(gm, game, trace);
+  while (game.phase === 'battle' && turnsOf(game) < TURN_CAP && autoEndIfIdle(gm, game)) noteTurn(gm, game, trace);
+}
+
+// The step a played move adds to its turn: 'focus:<name>' or the move type
+const stepOf = move => (move.type === 'focus' ? `focus:${move.target}` : move.type);
+
 function winnerOf(game) {
   if (game.phase !== 'ended') return null;
   if (game.winner === 'TIE') return 'tie';
@@ -212,6 +257,11 @@ function winnerOf(game) {
 // - job.rolls (the luck run): record.rolls holds the battle's to-hit rolls and damage dice per seat (rollTap.js
 //   createRecorder), taken during the real moves only (never the brain's look-ahead tries); null if the game broke
 //   before the battle. Without job.rolls the record has no `rolls` field. Recording never changes the game.
+// - job.trace (the habits run): record.trace holds one Turn per battle turn started, in order: { side, hero (the
+//   turn's own hero), health (its health then), steps (the moves played that turn: 'focus:<name>', 'ability',
+//   'attack', 'special', 'chronoPick', 'returnControl', 'endTurn'; a turn the engine ends by itself has no
+//   'endTurn'), enemies: [{ name, health, canAbility, danger }] as they stood when the turn began }. Without
+//   job.trace the record has no `trace` field and no trace code runs. Tracing never changes the game.
 async function playGame(gm, job, deps = { brain: null }) {
   const brain = (deps && deps.brain) || null;
   const stats = { decisions: 0, tries: 0, tryErrors: 0, realRefusals: 0, ms: 0 };
@@ -222,6 +272,8 @@ async function playGame(gm, job, deps = { brain: null }) {
     error: null, moves: [{}, {}], brain: stats, log: null
   };
   if (job.rolls) record.rolls = null;
+  const trace = job.trace ? { lastTurn: 0, turns: [] } : null;
+  if (trace) record.trace = trace.turns;
   let recorder = null;
   const real = fn => rollTap.recording(recorder, fn); // a real move, recorded when this is a luck game
   if (brain) brain.resetStats();
@@ -270,7 +322,8 @@ async function playGame(gm, job, deps = { brain: null }) {
     record.moves = emptyMoves(game);
 
     for (;;) {
-      real(() => settleIdle(gm, game));
+      if (trace) real(() => settleTraced(gm, game, trace));
+      else real(() => settleIdle(gm, game));
       if (game.phase !== 'battle') break;
       if (turnsOf(game) >= TURN_CAP) break;
       const side = sideToAct(gm, game);
@@ -292,6 +345,7 @@ async function playGame(gm, job, deps = { brain: null }) {
         }
       }
       countMove(record.moves, side, acting, played);
+      if (trace && trace.turns.length > 0) trace.turns[trace.turns.length - 1].steps.push(stepOf(played));
     }
 
     record.status = game.phase === 'ended' ? 'done' : 'unfinished';

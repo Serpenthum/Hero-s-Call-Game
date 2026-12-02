@@ -3,7 +3,8 @@
 //                           [--game-timeout-min M]
 // Plays games in worker threads (arenaWorker.js), one job per worker at a time. Output goes to bot/out/.
 // Runs: speed, versus (--a / --b dials, 400 games by default), and the long runs sanity, report (--games, 10,000
-// by default), draftcheck, dial and luck (--games, 1,000 by default, base seed 100001: every roll saved). A long run saves every game to bot/out/<run>/results.jsonl as it comes back;
+// by default), draftcheck, dial, luck (--games, 1,000 by default, base seed 100001: every roll saved) and habits (--games,
+// 1,000 by default, base seed 200001: every turn traced). A long run saves every game to bot/out/<run>/results.jsonl as it comes back;
 // the same command again resumes it (see prepareRun). Ctrl+C stops it (a report run still writes its report);
 // games in progress then are played again on resume.
 // --only N plays just game N of the run in one worker, prints its record, writes no files.
@@ -28,6 +29,7 @@ const { DIAL_LEVELS, FULL, V1_FULL, createBrain } = require('./brain');
 const heroes = require('../heros.json');
 const { margin, writeReport } = require('./report');
 const { luckSummary } = require('./luck');
+const { habitCards, habitsSummary, habitsLines } = require('./habits');
 
 const OUT_DIR = path.join(__dirname, 'out');
 const TABLES_FILE = path.join(__dirname, 'tables.json');
@@ -44,7 +46,7 @@ const FULL_SECONDS = 60; // full-strength games are handed out for this long, on
 const PRE_BATTLE_SAMPLES = 5; // attack-order and go-first decisions timed
 const VERSUS_GAMES = 400;
 const TARGETS = { fastPerThread: 250, fullPerSecond: 0.5 };
-const LONG_RUNS = ['sanity', 'report', 'draftcheck', 'dial', 'luck'];
+const LONG_RUNS = ['sanity', 'report', 'draftcheck', 'dial', 'luck', 'habits'];
 // 'v1' (bot v2): FULL against the bot before v2 (V1_FULL), twice the games of the others for a tighter margin
 const SANITY_MATCHES = ['random', 'tutorial', 'fast', 'self', 'v1'];
 const SANITY_GAMES = { random: 400, tutorial: 400, fast: 400, self: 400, v1: 800 };
@@ -58,6 +60,8 @@ const DIAL_RUN_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const DIAL_GAMES_PER_LEVEL = 400;
 const LUCK_GAMES = 1000;
 const LUCK_SEED = 100001; // fresh games, not a replay of the report run's first 1,000 (spec 2026-12-01)
+const HABITS_GAMES = 1000;
+const HABITS_SEED = 200001; // fresh games again, apart from the report's and the luck run's
 const DEFAULT_SEED = 1;
 const LOG_EVERY = 10; // one game in 10 runs with the battle log on
 const REPLAY_PASSES = 3; // a game whose record never came back is handed out again up to this many times
@@ -109,7 +113,7 @@ function playFlag(name, value) {
 }
 
 // defaultSeed(run) -> the base seed a run uses when --seed is not given
-const defaultSeed = run => (run === 'luck' ? LUCK_SEED : DEFAULT_SEED);
+const defaultSeed = run => (run === 'luck' ? LUCK_SEED : run === 'habits' ? HABITS_SEED : DEFAULT_SEED);
 
 // parseArgs(argv) -> { run, games, seed, workers, fresh, only, a, b, gameTimeoutMin }; argv without node and the script.
 // seed is null when --seed is not given: the run's own default applies (defaultSeed). --play-a / --play-b set a / b
@@ -328,13 +332,13 @@ function dialJob(gameNo, baseSeed) {
 }
 
 // jobsFor(run, opts) -> Job[]: 'speed' (its main-thread games; --only replays one in a worker), 'versus', and the
-// long runs 'sanity' (2,400), 'report' (opts.games, 10,000 by default), 'draftcheck' (400), 'dial' (3,600) and
-// 'luck' (opts.games, 1,000 by default). opts.seed null or left out: defaultSeed(run).
+// long runs 'sanity' (2,400), 'report' (opts.games, 10,000 by default), 'draftcheck' (400), 'dial' (3,600),
+// 'luck' and 'habits' (opts.games, 1,000 by default each). opts.seed null or left out: defaultSeed(run).
 function jobsFor(run, opts = {}) {
   const seed = opts.seed === undefined || opts.seed === null ? defaultSeed(run) : opts.seed;
   const games = opts.games !== undefined && opts.games !== null ? opts.games : null;
   const fixed = (count, make) => {
-    if (games !== null && games !== count) throw new Error(`${run} always plays ${count} games; --games is for report, luck and versus`);
+    if (games !== null && games !== count) throw new Error(`${run} always plays ${count} games; --games is for report, luck, habits and versus`);
     return Array.from({ length: count }, (_, gameNo) => make(gameNo, seed));
   };
   if (run === 'sanity') return fixed(SANITY_TOTAL, sanityJob);
@@ -353,6 +357,15 @@ function jobsFor(run, opts = {}) {
     return Array.from({ length: count }, (_, gameNo) => ({
       ...longJob('luck', 'full', gameNo, seed, 'battle', [brainSeat(FULL, 'random'), brainSeat(FULL, 'random')], gameNo % 2),
       rolls: true
+    }));
+  }
+  if (run === 'habits') {
+    // Like report (random teams, FULL brain in both seats, brain orders, pairs), with every turn traced
+    const count = games !== null ? games : HABITS_GAMES;
+    if (count < 2 || count % 2 !== 0) throw new Error(`habits needs an even number of games, got ${count}`);
+    return Array.from({ length: count }, (_, gameNo) => ({
+      ...longJob('habits', 'full', gameNo, seed, 'battle', [brainSeat(FULL, 'random'), brainSeat(FULL, 'random')], gameNo % 2),
+      trace: true
     }));
   }
   if (run === 'versus') {
@@ -501,11 +514,11 @@ function runJobs(jobs, opts = {}, onRecord = () => {}) {
 const timeoutMs = args => (args.gameTimeoutMin === undefined || args.gameTimeoutMin === null ? GAME_TIMEOUT_MIN : args.gameTimeoutMin) * 60000;
 
 // replayCommand(run, { seed, games, a, b }, gameNo) -> the command that replays one game of a run, from backend/.
-// --games is given for the runs that take it (report, luck, versus); a versus game also needs its two dials, given as
+// --games is given for the runs that take it (report, luck, habits, versus); a versus game also needs its two dials, given as
 // --a / --b JSON (a --play-a / --play-b dial is written out in full, play options included, so it replays the same).
 function replayCommand(run, { seed, games, a, b } = {}, gameNo) {
   const parts = ['node bot/arena.js', run, '--seed', seed === undefined || seed === null ? 'SEED' : seed];
-  if (run === 'report' || run === 'luck' || run === 'versus') parts.push('--games', games === undefined || games === null ? 'GAMES' : games);
+  if (run === 'report' || run === 'luck' || run === 'habits' || run === 'versus') parts.push('--games', games === undefined || games === null ? 'GAMES' : games);
   if (run === 'versus') parts.push('--a', `'${JSON.stringify(a)}'`, '--b', `'${JSON.stringify(b)}'`);
   parts.push('--only', gameNo);
   return parts.join(' ');
@@ -583,11 +596,11 @@ function prepareRun(dir, meta, { fresh = false, now = new Date() } = {}) {
 }
 
 // checkGates(run, { version, outRoot, tablesFile }): throws a refusal when the run may not start.
-// sanity, report and luck: not on a -dirty code version. report: only after a passed sanity stamp on the same
-// version (luck needs none: it measures the dice, and the brain is the one sanity passed). draftcheck and dial:
+// sanity, report, luck and habits: not on a -dirty code version. report: only after a passed sanity stamp on the same
+// version (luck and habits need none: they measure the dice and the bot's habits, and the brain is the one sanity passed). draftcheck and dial:
 // only once tables.json has heroes (the first report writes it).
 function checkGates(run, { version, outRoot = OUT_DIR, tablesFile = TABLES_FILE }) {
-  if ((run === 'sanity' || run === 'report' || run === 'luck') && /-dirty$/.test(version)) {
+  if ((run === 'sanity' || run === 'report' || run === 'luck' || run === 'habits') && /-dirty$/.test(version)) {
     throw refusal(`${run} refuses to run on uncommitted code (${version}). Commit first, so its results name the code that made them.`);
   }
   if (run === 'report') {
@@ -850,6 +863,14 @@ async function runLong(args, env = {}) {
       console.log(summary.verdict);
     }
     console.log(`luck done: ${records.length} games (${leftOut(records)}) in ${dir}`);
+  } else if (run === 'habits') {
+    // Reported, not pass marks: the owner reads them
+    const summary = habitsSummary(records, habitCards(heroes));
+    fs.writeFileSync(path.join(outRoot, 'habits.json'),
+      JSON.stringify({ ...stamp, games: records.length, summary }, null, 2) + '\n');
+    console.log('Does it play like a human:');
+    for (const line of habitsLines(summary)) console.log(`  ${line}`);
+    console.log(`habits done: ${records.length} games (${leftOut(records)}) in ${dir}; wrote ${path.join(outRoot, 'habits.json')}`);
   } else if (run === 'sanity') {
     const s = sanityStamp(records, stamp);
     fs.writeFileSync(path.join(outRoot, 'sanity-stamp.json'), JSON.stringify(s, null, 2) + '\n');

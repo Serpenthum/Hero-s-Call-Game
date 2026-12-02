@@ -27,6 +27,7 @@ Everything is run from the `backend` folder, in PowerShell.
 | 4 | `node bot/arena.js draftcheck` | Checks that the bot drafts better using the report's numbers. | about half an hour |
 | 5 | `node bot/arena.js dial` | Measures how much weaker each difficulty level is. | about 3 to 4 hours |
 | 6 | `node bot/arena.js luck` | Plays 1,000 more games and saves every dice roll, to show how much luck decides. | about 1 hour |
+| 7 | `node bot/arena.js habits` | Plays 1,000 more games and writes down what each hero did each turn, to check the bot plays the way a person would (seven figures, below). | about 1 hour |
 
 - `report` only starts after `sanity` has passed on the same code.
 - A shorter report: `node bot/arena.js report --games 4000` (about 4.4 hours). Its numbers are less precise.
@@ -36,6 +37,19 @@ Everything is run from the `backend` folder, in PowerShell.
 - After the report, commit `backend/bot/tables.json` before step 4 (or after step 5, not in between).
 - `luck` can run any time after the report, on committed code. It does not need a new sanity run. When it ends it
   rebuilds the balance report with the luck numbers in it (it never changes `tables.json`).
+- `habits` can run any time, on committed code; it needs no sanity run. Its seven figures are for reading, not
+  pass marks. Each is a share (or, for Mech's health, an average):
+  - **Diplomat in the middle**: of the teams with Diplomat, how often the bot put it in the middle.
+  - **Dual Defender, lowest-Defense ally on its right**: of the teams with Dual Defender, how often its weaker
+    ally stood on its right.
+  - **Diplomat heals first**: of the turns Diplomat used its heal-everyone special, how often before its ability
+    and attack.
+  - **Mech blows up last**: of the turns Mech used its self-destruct, how often after both its attack and ability.
+  - **Mech's health when it blows up**: its average health at the start of those turns (low is good).
+  - **First focus is the most dangerous enemy**: of the teams, how often the first enemy they hit was the most
+    dangerous one then.
+  - **Focus leaves a hero that lost its ability** (Dragon Rider once dismounted): when the enemy being hit lost
+    its ability and a more dangerous enemy stood, how often the bot switched within its next two turns.
 - To rebuild the balance report from the saved games at any time (for example after changing `roles.json`):
   `node bot/report.js`. It takes a few seconds and plays no games.
 
@@ -81,6 +95,7 @@ worse than v1" on 2026-12-02.
   - **Luck**: how often the same two teams give the same winner twice, the first-player edge, and, once `luck` has
     run, how often misses decide a game.
 - The luck run's games: `backend\bot\out\luck\` (shown in the balance report).
+- The habits run: `backend\bot\out\habits.json` (the seven figures) and its games in `backend\bot\out\habits\`.
 - The sanity result: `backend\bot\out\sanity-stamp.json`; draftcheck and dial: `backend\bot\out\draftcheck.json` and
   `backend\bot\out\dial.json`. Each run also prints its result at the end.
 - If a game broke, the report lists it with the exact command that replays it (`... --only <game number>`).
