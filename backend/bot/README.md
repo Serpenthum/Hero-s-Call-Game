@@ -30,6 +30,9 @@ Everything is run from the `backend` folder, in PowerShell.
 
 - `report` only starts after `sanity` has passed on the same code.
 - A shorter report: `node bot/arena.js report --games 4000` (about 4.4 hours). Its numbers are less precise.
+- Two bots against each other: `node bot/arena.js versus --games N (--a <dial json> | --play-a <list>)
+  (--b <dial json> | --play-b <list>) [--tries N | --tries-a N --tries-b N]`. `--tries` sets the look-forwards of
+  both bots, `--tries-a` / `--tries-b` of one each. Fewer tries on both sides makes a fair, faster comparison.
 - After the report, commit `backend/bot/tables.json` before step 4 (or after step 5, not in between).
 - `luck` can run any time after the report, on committed code. It does not need a new sanity run. When it ends it
   rebuilds the balance report with the luck numbers in it (it never changes `tables.json`).

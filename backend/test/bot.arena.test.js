@@ -59,6 +59,32 @@ test('parseArgs: --play-a / --play-b build FULL dials with play options; unknown
     `--b '{"tries":256,"slip":0,"earlyStop":true,"play":{}}' --only 3`);
 });
 
+test('parseArgs: --tries / --tries-a / --tries-b replace tries in the versus dials; mixes, 0 and other runs are refused', () => {
+  const both = parseArgs(['versus', '--tries', '128', '--play-a', 'focus', '--play-b', 'none']);
+  assert.equal(both.a.tries, 128);
+  assert.equal(both.b.tries, 128);
+  assert.deepEqual(both.a.play, { focus: 'danger' });
+  assert.deepEqual(both.b.play, {});
+  for (const dial of [both.a, both.b]) {
+    assert.equal(dial.slip, 0);
+    assert.equal(dial.earlyStop, true);
+  }
+  const split = parseArgs(['versus', '--play-a', 'focus', '--play-b', 'focus', '--tries-a', '128', '--tries-b', '256']);
+  assert.equal(split.a.tries, 128);
+  assert.equal(split.b.tries, 256);
+  // Only tries flags: each seat is FULL with those tries
+  assert.deepEqual(parseArgs(['versus', '--tries', '64']).a, { tries: 64, slip: 0, earlyStop: true });
+  assert.deepEqual(parseArgs(['versus', '--tries', '64']).b, { tries: 64, slip: 0, earlyStop: true });
+  // A seat set by --a keeps its own dial, with the new tries
+  assert.deepEqual(parseArgs(['versus', '--a', '{"tries":4,"slip":0.2}', '--tries-a', '16']).a, { tries: 16, slip: 0.2 });
+  // The replay command carries the replaced tries
+  assert.match(replayCommand('versus', { seed: 1, games: 8, a: both.a, b: both.b }, 0),
+    /--a '\{"tries":128,"slip":0,"earlyStop":true,"play":\{"focus":"danger"\}\}' --b '\{"tries":128,/);
+  assert.throws(() => parseArgs(['versus', '--tries', '128', '--tries-a', '64']), /--tries sets both seats/);
+  assert.throws(() => parseArgs(['versus', '--tries', '0']), /at least 1/);
+  assert.throws(() => parseArgs(['report', '--tries', '128']), /versus only/);
+});
+
 test('codeVersion: short commit, maybe -dirty', () => {
   assert.match(codeVersion(), /^[0-9a-f]{7,}(-dirty)?$/);
 });

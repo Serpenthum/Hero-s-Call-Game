@@ -106,13 +106,17 @@ const defaultSeed = run => (run === 'luck' ? LUCK_SEED : DEFAULT_SEED);
 
 // parseArgs(argv) -> { run, games, seed, workers, fresh, only, a, b, gameTimeoutMin }; argv without node and the script.
 // seed is null when --seed is not given: the run's own default applies (defaultSeed). --play-a / --play-b set a / b
-// to FULL with play options (playFlag); each refuses to go with --a / --b for the same seat.
+// to FULL with play options (playFlag); each refuses to go with --a / --b for the same seat. versus only: --tries N
+// (both seats), --tries-a N, --tries-b N replace tries in that seat's dial (FULL if no other flag set it), so two
+// bots can be compared on fewer tries (fair and faster) or on different budgets; they are written into a / b, so
+// replayCommand's dial JSON carries them.
 function parseArgs(argv) {
   const out = {
     run: null, games: null, seed: null, workers: defaultWorkers(), fresh: false, only: null, a: null, b: null,
     gameTimeoutMin: GAME_TIMEOUT_MIN
   };
   const set = new Set();
+  const tries = { both: null, a: null, b: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (['--a', '--play-a', '--b', '--play-b'].includes(arg)) {
@@ -131,13 +135,35 @@ function parseArgs(argv) {
       case '--play-a': out.a = playFlag(arg, argv[++i]); break;
       case '--play-b': out.b = playFlag(arg, argv[++i]); break;
       case '--game-timeout-min': out.gameTimeoutMin = countFlag(arg, argv[++i]); break;
+      case '--tries': tries.both = triesFlag(arg, argv[++i]); break;
+      case '--tries-a': tries.a = triesFlag(arg, argv[++i]); break;
+      case '--tries-b': tries.b = triesFlag(arg, argv[++i]); break;
       default:
         if (arg.startsWith('--')) throw new Error(`Unknown flag ${arg}`);
         if (out.run !== null) throw new Error(`Only one run name, got ${out.run} and ${arg}`);
         out.run = arg;
     }
   }
+  if (tries.both !== null || tries.a !== null || tries.b !== null) {
+    // Checked after the loop: the run name may come after the flags
+    if (out.run !== 'versus') throw refusal(`--tries / --tries-a / --tries-b are for versus only, not ${out.run}`);
+    if (tries.both !== null && (tries.a !== null || tries.b !== null)) {
+      throw refusal('--tries sets both seats: use it alone, or --tries-a / --tries-b');
+    }
+    // A seat no other flag set plays FULL; a seat with no tries flag of its own keeps its dial's tries
+    for (const seat of ['a', 'b']) {
+      const n = tries.both !== null ? tries.both : tries[seat];
+      out[seat] = { ...(out[seat] || FULL), ...(n !== null ? { tries: n } : {}) };
+    }
+  }
   return out;
+}
+
+// A look-forward count for --tries / --tries-a / --tries-b: a whole number, at least 1
+function triesFlag(name, value) {
+  const n = intFlag(name, value);
+  if (n < 1) throw refusal(`${name} needs a whole number of at least 1, got ${n}`);
+  return n;
 }
 
 // codeVersion({ withTables }) -> short HEAD, plus '-dirty' if git lists any change outside backend/bot/out/.
@@ -1040,7 +1066,7 @@ async function runSpeed(args) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.run) {
-    console.log('usage: node bot/arena.js <run> [--games N] [--seed S] [--workers W] [--fresh] [--only GAMENO] [--a <dial json>] [--b <dial json>] [--play-a <list>] [--play-b <list>] [--game-timeout-min M]');
+    console.log('usage: node bot/arena.js <run> [--games N] [--seed S] [--workers W] [--fresh] [--only GAMENO] [--a <dial json>] [--b <dial json>] [--play-a <list>] [--play-b <list>] [--tries N] [--tries-a N] [--tries-b N] [--game-timeout-min M]');
     process.exitCode = 1;
     return;
   }
