@@ -2171,6 +2171,7 @@ function App() {
             isSpectating={state.isSpectating}
             activePlayerName={state.gameState.players[state.gameState.currentTurn]?.name}
             hasPlayers={!!(currentPlayer && opponent) || state.isSpectating}
+            suddenDeath={state.gameState.suddenDeath}
           >
 
                   

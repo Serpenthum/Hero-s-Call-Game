@@ -56,6 +56,8 @@ export interface LogEntry {
   revives: LogHero[];
   // Made by a hero Hacker controlled: the Hacker (only in a match with Hacker). The actor is the stolen hero.
   controlledBy?: LogHero | null;
+  // Sudden death's loss at the end of a turn (actor null, a row per hero that was standing)
+  suddenDeath?: { turn: number; loss: number };
 }
 
 // The server sends only the newest entries with each game state; the client keeps the whole match.

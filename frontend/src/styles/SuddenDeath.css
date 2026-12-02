@@ -1,0 +1,83 @@
+/* Sudden death (components/SuddenDeathBanner.tsx). The sidebar line is drawn like the turn banner above it
+   (BattleLog.css "Turn banner"), with an ember rule; the announcement over the board is drawn like the
+   reconnecting banner (Reconnecting.css). */
+
+.turn-info .sudden-death-line {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font: 700 var(--text-sm) / 1.25 var(--font-ui);
+  color: var(--bone);
+  background: color-mix(in srgb, var(--ember) 14%, var(--leather));
+  border-left: 3px solid var(--brass);
+  border-radius: var(--radius-control);
+}
+
+.turn-info .sudden-death-line--active {
+  font-weight: 400;
+  background: color-mix(in srgb, var(--ember) 24%, var(--leather));
+  border-left-color: var(--ember-hi);
+}
+
+.sudden-death-line__title {
+  font-weight: 700;
+  color: var(--ember-hi);
+}
+
+.sudden-death-line__next {
+  display: block;
+  margin-top: var(--space-1);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sudden-death-announce {
+  position: fixed;
+  top: calc(var(--space-3) + var(--safe-top, 0px));
+  left: 50%;
+  z-index: 2500;
+  max-width: min(92vw, 560px);
+  transform: translateX(-50%);
+  padding: var(--space-2) var(--space-4);
+  color: var(--bone);
+  background: var(--walnut);
+  border: 1px solid var(--brass);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+  font: 700 var(--text-md) / 1.3 var(--font-ui);
+  text-align: center;
+  pointer-events: none;
+  animation: sudden-death-in 240ms ease-out;
+}
+
+.sudden-death-announce--active {
+  font-weight: 400;
+  border-color: var(--ember-hi);
+}
+
+.sudden-death-announce b {
+  color: var(--ember-hi);
+}
+
+@keyframes sudden-death-in {
+  from { opacity: 0; transform: translate(-50%, -8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sudden-death-announce { animation: none; }
+}
+
+/* ==================== Short screens (sideways phones) ==================== */
+@media (max-height: 500px) {
+  .App:has(.battle-layout) .turn-info .sudden-death-line {
+    margin-top: 2px;
+    padding: 4px;
+    font-size: var(--phone-sidebar-font);
+  }
+
+  .sudden-death-announce {
+    top: calc(var(--space-1) + var(--safe-top, 0px));
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--text-xs);
+  }
+}

@@ -141,3 +141,35 @@ describe('log helpers', () => {
     expect(tutorialEntry(entry(4, { rows: [row({ outcome: 'crit' })] }))).toEqual({ id: '4', crit: true, attacker: 'Reaper' });
   });
 });
+
+describe('BattleLog: sudden death', () => {
+  const sd = (id: number, loss: number, rows: LogRow[], over: Partial<LogEntry> = {}) => entry(id, {
+    turn: { n: 39, side: 0, hero: 'Medic' }, actor: null, action: 'Sudden death', kind: 'effect', when: 'end',
+    note: `every hero loses ${loss} health`, suddenDeath: { turn: 40, loss }, rows, ...over,
+  });
+
+  it('is one line saying what every hero lost, then each hero and its loss', () => {
+    const out = text([sd(1, 2, [
+      row({ target: hero('Medic', 0, 0), outcome: 'hit', amount: -2 }),
+      row({ target: hero('Druid', 1, 1), outcome: 'hit', amount: -2 }),
+    ])]);
+    expect(out).toContain('Sudden death every hero loses 2 health end of turn');
+    expect(out).toContain('Medic −2');
+    expect(out).toContain('Druid −2');
+    expect(out).not.toContain('Medic › ');
+  });
+
+  it('shows a hero that fell to it and who falls', () => {
+    const html = renderToStaticMarkup(<BattleLog entries={[sd(1, 3, [
+      row({ target: hero('Medic', 0, 0), outcome: 'hit', amount: -2, killed: true }),
+    ], { falls: [hero('Medic', 0, 0)] })]} mySide={0} playerNames={['a', 'b']} />);
+    expect(html).toContain('aria-label="defeated"');
+    expect(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).toContain('Medic falls');
+  });
+
+  it('a log line with only one hero left still reads as sudden death, not as that hero acting', () => {
+    const html = renderToStaticMarkup(<BattleLog entries={[sd(1, 1, [row({ target: hero('Medic', 0, 0), outcome: 'hit', amount: -1 })])]} mySide={0} playerNames={['a', 'b']} />);
+    expect(html).toContain('log-entry sudden-death');
+    expect(html).not.toContain('log-tok');
+  });
+});

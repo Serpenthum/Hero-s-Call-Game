@@ -133,7 +133,34 @@ function Reaction({ reaction, mySide }: { reaction: LogReaction; mySide: number 
   );
 }
 
+// Sudden death: no hero acted. The line says what every hero lost, then each hero's own loss.
+function SuddenDeathEntry({ entry, mySide }: { entry: LogEntry; mySide: number }) {
+  return (
+    <div data-log-id={entry.id} className="log-entry sudden-death">
+      <div className="log-main">
+        <div className="log-head">
+          <span className="log-who"><b className="log-name">Sudden death</b></span>
+        </div>
+        <div className="log-what">
+          {entry.note && <span className="log-note">{entry.note}</span>}
+          <span className="log-note">end of turn</span>
+        </div>
+        <div className="log-rows">
+          {entry.rows.map((row, i) => (
+            <div key={i} className="log-row">
+              <span className="log-row-who"><Name hero={row.target} mySide={mySide} /></span>
+              <Outcome row={row} />
+            </div>
+          ))}
+        </div>
+        {entry.reactions.map((reaction, i) => <Reaction key={i} reaction={reaction} mySide={mySide} />)}
+      </div>
+    </div>
+  );
+}
+
 function Entry({ entry, mySide }: { entry: LogEntry; mySide: number }) {
+  if (entry.suddenDeath) return <SuddenDeathEntry entry={entry} mySide={mySide} />;
   const lead = entry.actor || entry.rows[0]?.target || null;
   const single = entry.rows.length === 1 ? entry.rows[0] : null;
   const self = !!single && sameHero(single.target, entry.actor);

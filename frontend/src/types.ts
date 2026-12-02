@@ -214,6 +214,8 @@ export interface GameState {
   };
   log?: import('./battle/log').LogEntry[]; // The battle log's newest entries (backend/battleLog.js)
   pendingTaunts?: PendingTaunt[]; // Paladin taunts that land at end of turn; absent on older servers
+  // Sudden death (from turn 40 every hero loses health at each turn's end); absent on older servers
+  suddenDeath?: import('./battle/suddenDeath').SuddenDeathState | null;
 }
 
 // One hero's seat in a match: side = player index, slot = its place in the team
