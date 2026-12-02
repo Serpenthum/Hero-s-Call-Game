@@ -133,9 +133,18 @@ he decides between another try at the play rules and a report on v1 play with su
 4 starts without a passed proof run. A proof run that misses one mark by less than its margin may be run once
 more on a new seed; both results are shown to David. Any other miss stops and goes to him.
 
+**Outcome and David's decision (2026-12-02).** Measured at 128 look-forwards against the old play: focus by
+danger 49.94% ±3.70; right ally 53.37% ±3.61; special timing 53.06% ±3.76; whole-turn lines 48.63% ±3.73 (800
+games each); right ally + special timing 52.53% ±2.69 and all three without lines 50.97% ±2.61 (1,600 games each).
+Nothing passed the keep rule. David chose to accept focus by danger, right ally and special timing as the v2 play
+on a **"not worse than the old bot"** mark (win rate at least 50% minus the margin), because they play the way he
+described at the same strength, and danger targeting is the only way bait effects can appear. Whole-turn lines are
+dropped. The proof run's v1 check below uses the same "not worse" mark.
+
 **Proof run.** `sanity` again, same marks as v1 (random 90%, tutorial 65%, self even within the margin), with two
 changes: the "beats its own quick routine 65%" check is played against the **frozen v1 routine**, and a new check
-is added: **v2 bot beats v1 bot** on paired seeds, more than half by more than the margin (800 games).
+is added: **v2 bot is not worse than v1 bot** on paired seeds: win rate at least 50% minus the margin (800
+games; changed from "clearly beats" by David's decision above).
 
 **Human-play checks, reported, not pass marks.** From a 1,000-game run with the bot choosing orders: how often
 Diplomat is in the middle and Dual Defender has its lowest-Defense ally on its right (v1 figures are in the old
