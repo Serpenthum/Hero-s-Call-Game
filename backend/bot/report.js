@@ -26,6 +26,13 @@ const {
   NO_ROLE, loadRoles, roleOf, roleSummary, shapeSummary, teammateRoles, fitStrengths, withFairRatings
 } = require('./shapes');
 const { replayAgreement, skillEdges, luckSummary } = require('./luck');
+const { placementSummary, defenderView } = require('./placement');
+
+// A hero's base Defense from heros.json (0 when unknown)
+const defenseOf = name => {
+  const data = heroData.find(h => h.name === name);
+  return data && Number.isFinite(Number(data.Defense)) ? Number(data.Defense) : 0;
+};
 
 // readResults(file) -> Record[]; blank lines and lines that don't parse (a half-written last line) are skipped
 function readResults(file) {
@@ -158,7 +165,8 @@ function summarize(records, {
   const fit = fitStrengths(records);
   const heroes = withFairRatings(rawHeroes, fit);
   const missingRoles = heroes.map(h => h.name).filter(name => roleOf(roleMap, name) === NO_ROLE).sort();
-  const luckRun = luck && Array.isArray(luck.records) && luck.records.length
+  // A luck folder that exists gives a run even with no usable game (summary null): the page then says so
+  const luckRun = luck && Array.isArray(luck.records)
     ? { meta: luck.meta || null, saved: luck.records.length, summary: luckSummary(luck.records, fit) }
     : null;
 
@@ -230,6 +238,7 @@ function summarize(records, {
     roles: roleSummary(records, roleMap),
     shapes: shapeSummary(records, roleMap),
     teammates: teammateRoles(records, roleMap),
+    placement: { ...placementSummary(records), defender: defenderView(records, defenseOf) },
     fit,
     missingRoles,
     luck: { replay: replayAgreement(records), skillEdges: skillEdges(sanity, draftcheck), run: luckRun }
@@ -332,8 +341,19 @@ function sanityLine(meta) {
   return line;
 }
 
-function heroesTable(heroes) {
+// The best-spot cells of one hero: "Middle 33.0% (1,234)", flagged when position matters, and how often the bot
+// put the hero there
+function spotCells(place) {
+  const row = place && place.best ? place.spots.find(s => s.spot === place.best) : null;
+  if (!row) return '<td>—</td><td class="num">—</td>';
+  const name = row.spot[0].toUpperCase() + row.spot.slice(1);
+  return `<td>${name} ${pct(row.winRate)} (${count(row.games)})${place.matters ? ' <span class="flag">position matters</span>' : ''}</td>`
+    + `<td class="num">${pct(place.bestShare)}</td>`;
+}
+
+function heroesTable(heroes, placement = null) {
   if (!heroes.length) return '<p>No finished games yet.</p>';
+  const places = (placement && placement.heroes) || {};
   const scale = Math.max(0.1, ...heroes.map(h => Math.abs(h.distance))); // half the bar stands for this distance
   const rows = heroes.map(h => {
     const width = Math.min(50, (Math.abs(h.distance) / scale) * 50).toFixed(1);
@@ -345,15 +365,54 @@ function heroesTable(heroes) {
       + `<td class="num">${fair}</td><td class="num">${signed(h.distance)}</td>`
       + `<td><div class="bar"><div class="fill ${dir}${h.withinMargin ? ' even' : ''}" style="width:${width}%"></div></div></td>`
       + `<td><span class="verdict ${cls}">${esc(h.verdict)}</span></td><td class="num">${count(h.games)}</td>`
+      + spotCells(places[h.name])
       + `<td class="num">${h.unfinished ? count(h.unfinished) : '—'}</td><td class="num">${h.errors ? count(h.errors) : '—'}</td></tr>`;
   }).join('\n');
   return `<div class="scroll"><table>
-<thead><tr><th>Hero</th><th class="num">Win rate</th><th class="num">Margin</th><th class="num">Fair rating</th><th class="num">From 50%</th><th>Weaker ← → stronger</th><th>Verdict</th><th class="num">Games</th><th class="num">Unfinished</th><th class="num">Errors</th></tr></thead>
+<thead><tr><th>Hero</th><th class="num">Win rate</th><th class="num">Margin</th><th class="num">Fair rating</th><th class="num">From 50%</th><th>Weaker ← → stronger</th><th>Verdict</th><th class="num">Games</th><th>Best spot</th><th class="num">Bot put it there</th><th class="num">Unfinished</th><th class="num">Errors</th></tr></thead>
 <tbody>
 ${rows}
 </tbody></table></div>
 <p class="note">Fair rating is the hero’s chance to win with average teammates against an average team. It allows for the teammates and opponents the hero happened to get. Its margin is about the same as the win rate’s. “Differs” marks a hero whose fair rating would get a different verdict from its win rate; the verdict shown is the win rate’s.</p>
 <p class="note">Unfinished and Errors count the games with this hero that hit 200 turns or broke. Those games are left out of the win rate, so a hero with many of them may look stronger or weaker than it is.</p>`;
+}
+
+// A plain warning when the fair-rating fit did not settle (shapes.js fitStrengths: converged false)
+function fitWarning(fit) {
+  if (!fit || fit.converged !== false) return '';
+  return `<p class="caveat">The fair ratings below did not settle: they were still changing after ${count(fit.steps)} round${fit.steps === 1 ? '' : 's'} of working out. Read the fair rating column as rough.</p>\n`;
+}
+
+// Best placement (no new games): how to read the best spot, the heroes where position matters with their three
+// rates, and Dual Defender with the ally on its right
+function placementSection(placement) {
+  if (!placement || !placement.heroes || !Object.keys(placement.heroes).length) return '';
+  const min = count(placement.minGames);
+  const parts = [];
+  parts.push(`<p class="note">Best spot is the place in the team (left, middle or right) where the hero won most often, among the places with ${min} or more games; “Bot put it there” is how often the bot chose that place. Picking the best of three spots flatters every hero a little, so read it as “where it belongs”, not as a new overall win rate. “Position matters” means the best and worst places are clearly apart: their win rates differ by more than their two margins added together, with ${min} or more games in each.</p>`);
+  const matters = Object.keys(placement.heroes).sort().filter(hero => placement.heroes[hero].matters);
+  if (matters.length) {
+    const cell = s => `<td class="num">${s.games ? `${pct(s.winRate)} ${pts(s.margin)}` : '—'}</td><td class="num">${count(s.games)}</td>`;
+    parts.push(`<h3>Heroes where position matters</h3><div class="scroll"><table>
+<thead><tr><th>Hero</th><th class="num">Left</th><th class="num">Games</th><th class="num">Middle</th><th class="num">Games</th><th class="num">Right</th><th class="num">Games</th></tr></thead>
+<tbody>
+${matters.map(hero => `<tr><td>${esc(hero)}</td>${placement.heroes[hero].spots.map(cell).join('')}</tr>`).join('\n')}
+</tbody></table></div>`);
+  } else {
+    parts.push('<p class="note">No hero’s best and worst places are clearly apart yet.</p>');
+  }
+  parts.push('<p class="note">Every hero’s win rate in each place is in report.json (“placement”).</p>');
+  const d = placement.defender;
+  if (d) {
+    const verdict = Math.abs(d.gap) > d.gapMargin
+      ? `The difference is bigger than its margin (${pts(d.gapMargin)}).`
+      : `The difference is within its margin (${pts(d.gapMargin)}), so it may be chance.`;
+    const end = d.rightEnd.games
+      ? ` (of those, at the right end with no one to lend to: ${pct(d.rightEnd.winRate)} of ${count(d.rightEnd.games)})`
+      : '';
+    parts.push(`<h3>${esc(d.hero)} and the ally on its right</h3><p class="note">${esc(d.hero)} lends its Defense to the ally on its right. With its lower-Defense ally on its right, its team won ${pct(d.on.winRate)} ${pts(d.on.margin)} of ${count(d.on.games)} games${d.tiedGames ? ` (in ${count(d.tiedGames)} of them both allies had the same Defense, so either one counts)` : ''}; otherwise ${pct(d.off.winRate)} ${pts(d.off.margin)} of ${count(d.off.games)} games${end}. The bot put the lower-Defense ally on its right in ${pct(d.onShare)} of games. ${verdict}</p>`);
+  }
+  return parts.join('\n');
 }
 
 function pairsTable(title, list, empty) {
@@ -476,8 +535,12 @@ ${luck.skillEdges.map(e => `<tr><td>${esc(e.label)}</td><td class="num">${pct(e.
   }
 
   const run = luck.run;
-  if (!run || !run.summary) {
+  if (!run) {
     parts.push(`<h3>Misses</h3><p>Misses are not measured yet. From the backend folder run <code>node bot/arena.js luck</code> (1,000 games, ${LUCK_RUN_HOURS}). It saves every roll and rebuilds this page when it ends.</p>`);
+    return parts.join('\n');
+  }
+  if (!run.summary) {
+    parts.push(`<h3>Misses</h3><p>The luck run produced no usable games: ${count(run.saved)} game${run.saved === 1 ? ' was' : 's were'} saved, but no finished game has its rolls saved, so nothing about misses can be said. Look at the luck run’s results in <code>backend\\bot\\out\\luck\\</code>, or run <code>node bot/arena.js luck --fresh</code> to play it again.</p>`);
     return parts.join('\n');
   }
   const L = run.summary;
@@ -517,8 +580,9 @@ ${L.bands.map(b => `<tr><td>${b.from.toFixed(1)} to ${b.to.toFixed(1)}</td><td c
   if (ex.ownTeam) notes.push(`${count(ex.ownTeam)} to-hit rolls at the roller’s own team (Mech’s Self Destruct)`);
   if (other) notes.push(`${count(other)} to-hit rolls that could not be matched to a target or a side`);
   if (ex.critDamage) notes.push(`${count(ex.critDamage)} critical hits’ damage (always the maximum, so no dice were rolled)`);
-  if (ex.otherDamage) notes.push(`${count(ex.otherDamage)} damage rolls with no hero behind them`);
-  parts.push(`<p class="note">Left out of the luck numbers: ${notes.length ? notes.join('; ') : 'nothing'}. Only the damage dice of attacks, abilities and counter-attacks are counted; healing, Poison and other dice are not.</p>`);
+  if (ex.otherDamage) notes.push(`${count(ex.otherDamage)} damage rolls that could not be given to a side (rolled with advantage, or with no hero behind them)`);
+  parts.push(`<p class="note">Left out of the luck numbers: ${notes.length ? notes.join('; ') : 'nothing'}. Only the damage dice of attacks, abilities and counter-attacks are counted, with Arcane Archer’s extra Arcane Arrows dice given to Arcane Archer; specials’ own damage dice are not counted, and neither are healing, Poison and other dice.</p>`);
+  parts.push('<p class="note">A hit that Monk’s Deflect then stops still counts as a hit here: the roll was good enough, the Monk took it away afterwards.</p>');
   return parts.join('\n');
 }
 
@@ -574,7 +638,8 @@ ${sanityLine(meta)}
 <p class="note">Every hero is meant to be equally strong, so each number is shown as its distance from even (50%). The margin is how far the true number could be from the one shown (95% sure); a hero is “even, within the margin” when 50% lies inside it. Unfinished games and engine errors are left out of every win rate.</p>
 
 <h2>Heroes</h2>
-${heroesTable(report.heroes)}
+${fitWarning(report.fit)}${heroesTable(report.heroes, report.placement)}
+${placementSection(report.placement)}
 
 <h2>Team shapes</h2>
 ${shapesSection(report)}
@@ -624,12 +689,13 @@ function readJsonOr(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (err) { return null; }
 }
 
-// readLuck(dir) -> { records, meta } of the luck run in dir, or null when it has no results
+// readLuck(dir) -> { records, meta } of the luck run in dir (records [] when the folder exists but holds no saved
+// game yet), or null when there is no such folder
 function readLuck(dir) {
+  if (!dir || !fs.existsSync(dir)) return null;
   const file = path.join(dir, 'results.jsonl');
-  if (!dir || !fs.existsSync(file)) return null;
-  const records = readResults(file);
-  return records.length ? { records, meta: readJsonOr(path.join(dir, 'meta.json')) } : null;
+  const records = fs.existsSync(file) ? readResults(file) : [];
+  return { records, meta: readJsonOr(path.join(dir, 'meta.json')) };
 }
 
 // writeReport(dir, { codeVersion, date, tablesFile, outRoot, rolesFile, luckDir }) -> { report, tablesFile }. Reads

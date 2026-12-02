@@ -155,12 +155,13 @@ function solve(A, b) {
   return x;
 }
 
-// fitStrengths(records, { ridge }) -> { strengths: { hero: s }, first, games, steps }.
+// fitStrengths(records, { ridge, maxSteps }) -> { strengths: { hero: s }, first, games, steps, converged }.
 // The model: P(seat 0 wins) = sigmoid(sum of s over seat 0's heroes - sum over seat 1's + first * (+1 when seat 0
 // went first, -1 when seat 1 did, 0 when unknown)). Fitted on every finished game (a tie counts half a win) by
 // Newton steps on the log-loss plus ridge/2 * (every s^2 + first^2). Heroes in name order, games in the order
-// given: the same records always give the same numbers.
-function fitStrengths(records, { ridge = RIDGE } = {}) {
+// given: the same records always give the same numbers. converged is false when the steps were still moving after
+// maxSteps (the numbers are then the last step's, and the page shows a warning).
+function fitStrengths(records, { ridge = RIDGE, maxSteps = FIT_MAX_STEPS } = {}) {
   const games = records.filter(r => isFinished(r) && r.teams && r.teams[0] && r.teams[0].length && r.teams[1] && r.teams[1].length);
   const heroes = [...new Set(games.flatMap(r => [...r.teams[0], ...r.teams[1]]))].sort();
   const index = new Map(heroes.map((h, i) => [h, i]));
@@ -175,7 +176,8 @@ function fitStrengths(records, { ridge = RIDGE } = {}) {
   });
   const theta = new Array(n).fill(0);
   let steps = 0;
-  for (; steps < FIT_MAX_STEPS; steps++) {
+  let converged = false;
+  for (; steps < maxSteps; steps++) {
     const grad = theta.map(t => ridge * t);
     const H = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (__, j) => (i === j ? ridge : 0)));
     for (const { x, y } of rows) {
@@ -191,11 +193,11 @@ function fitStrengths(records, { ridge = RIDGE } = {}) {
     const step = solve(H, grad);
     let biggest = 0;
     step.forEach((d, i) => { theta[i] -= d; biggest = Math.max(biggest, Math.abs(d)); });
-    if (biggest < 1e-10) { steps++; break; }
+    if (biggest < 1e-10) { steps++; converged = true; break; }
   }
   const strengths = {};
   heroes.forEach((h, i) => { strengths[h] = theta[i]; });
-  return { strengths, first: theta[n - 1], games: games.length, steps };
+  return { strengths, first: theta[n - 1], games: games.length, steps, converged };
 }
 
 // fairRatingOf(fit, hero) -> the fitted chance that the hero's team wins with average teammates against an average

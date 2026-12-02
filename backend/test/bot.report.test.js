@@ -116,12 +116,17 @@ test('pairs under 80 games are in all but not listed; strongest is above 50%, we
   const records = [];
   for (let g = 0; g < 152; g++) records.push(rec(g, Math.floor(g / 2) % 3 === 0 ? 1 : 0)); // 76 pairs
   records.push(rec(152, 0, { teams: [['Mech', 'Hacker', 'Knight'], BLUE] }), rec(153, 0, { teams: [['Mech', 'Hacker', 'Knight'], BLUE] }));
+  // Pairs with 100 games: listed at the 80-game rule, would not be at the old 150 (60 of 100 won by seat 0)
+  const GOLD = ['Ace', 'Ranger', 'Monk'];
+  const GREY = ['Piercer', 'Wizard', 'Sorcerer'];
+  for (let g = 154; g < 254; g++) records.push(rec(g, g < 214 ? 0 : 1, { teams: [GOLD, GREY] }));
   const report = summarize(records, {});
   const name = p => `${p.a}|${p.b}`;
   const strongest = report.pairs.strongest.map(name);
   const weakest = report.pairs.weakest.map(name);
-  assert.deepEqual(strongest.sort(), ['Cleric|Druid', 'Cleric|Mech', 'Druid|Mech']);
-  assert.deepEqual(weakest.sort(), ['Bomber|Medic', 'Bomber|Ninja', 'Medic|Ninja']);
+  assert.equal(report.pairs.all.find(p => name(p) === 'Ace|Ranger').games, 100);
+  assert.deepEqual(strongest.sort(), ['Ace|Monk', 'Ace|Ranger', 'Cleric|Druid', 'Cleric|Mech', 'Druid|Mech', 'Monk|Ranger']);
+  assert.deepEqual(weakest.sort(), ['Bomber|Medic', 'Bomber|Ninja', 'Medic|Ninja', 'Piercer|Sorcerer', 'Piercer|Wizard', 'Sorcerer|Wizard']);
   assert.ok(report.pairs.strongest.every(p => p.winRate > 0.5));
   assert.ok(report.pairs.weakest.every(p => p.winRate < 0.5));
   assert.ok(!strongest.includes('Hacker|Mech') && !weakest.includes('Hacker|Mech'));

@@ -19,7 +19,8 @@ const utils = require('../utils');
 const GM_PATH = require.resolve('../gameManager');
 const AUTO_HIT_TOTAL = 999; // what the engine sets an Ace Up The Sleeve total to
 
-const state = { recorder: null, effective: null };
+// bonusCaster: the attacker while gameManager.js rollArcaneArrowsBonus runs (it rolls its dice with no caster)
+const state = { recorder: null, effective: null, bonusCaster: null };
 
 // chanceToHit({ bonus, defense, adv, autoOnOne }) -> the chance that a d20 roll + bonus reaches defense.
 // adv: 'advantage' (higher of two d20s), 'disadvantage' (lower of two) or null. autoOnOne: a chosen 1 hits anyway
@@ -40,6 +41,29 @@ function emptySide() {
   return { toHit: 0, hits: 0, expectedHits: 0, damageRolls: 0, damageRolled: 0, damageExpected: 0 };
 }
 
+// wrapBonusRoll(): puts a thin wrapper on GameManager.prototype.rollArcaneArrowsBonus (once per thread, when the
+// first recorder is made: gameManager.js is loaded by then). While a recorder is on it notes the attacker in
+// state.bonusCaster for the length of the call; it passes the same arguments and returns the result untouched.
+// If the engine method is ever renamed nothing is wrapped and those dice are counted as otherDamage again.
+function wrapBonusRoll() {
+  const loaded = require.cache[GM_PATH];
+  const proto = loaded && loaded.exports && loaded.exports.prototype;
+  const real = proto && proto.rollArcaneArrowsBonus;
+  if (typeof real !== 'function' || real.rollTapWrapped) return;
+  const wrapped = function rollArcaneArrowsBonus(attacker) {
+    if (!state.recorder) return real.apply(this, arguments);
+    const before = state.bonusCaster;
+    state.bonusCaster = attacker || null;
+    try {
+      return real.apply(this, arguments);
+    } finally {
+      state.bonusCaster = before;
+    }
+  };
+  wrapped.rollTapWrapped = true;
+  proto.rollArcaneArrowsBonus = wrapped;
+}
+
 // createRecorder(game) -> a recorder for one real game. summary() -> Record['rolls']:
 // { sides: [seat 0, seat 1] each { toHit, hits, expectedHits, damageRolls, damageRolled, damageExpected },
 //   excluded: { ownTeam, unknownSide, foreign, unpaired, mismatch, critDamage, otherDamage } }
@@ -47,8 +71,12 @@ function emptySide() {
 // unknownSide (a roller on neither team), foreign (a target not in this game: should never happen), unpaired (a
 // roll with no Defense check after it), mismatch (a roll whose numbers do not add up as the rules say: should
 // never happen), critDamage (a critical hit's damage: maximum, not rolled), otherDamage (damage with advantage, or
-// with no roller).
+// with no roller; Arcane Arrows bonus dice are credited to their attacker, see wrapBonusRoll).
+// Not seen at all: damage dice rolled with utils.rollDiceString instead of calculateDamage (specials' own damage,
+// e.g. a special's damage after its to-hit roll, damage to a killer, area damage, Engineer turrets). A hit that
+// Monk's Deflect then stops still counts as a hit (the roll did reach the Defense).
 function createRecorder(game) {
+  wrapBonusRoll();
   const sides = [emptySide(), emptySide()];
   const excluded = { ownTeam: 0, unknownSide: 0, foreign: 0, unpaired: 0, mismatch: 0, critDamage: 0, otherDamage: 0 };
   let pending = null;
@@ -66,7 +94,9 @@ function createRecorder(game) {
     onAttackRoll(roll, caster) {
       if (pending) excluded.unpaired++;
       // Ace Up The Sleeve applies to Ace's own attacks and abilities (also when ordered by Timekeeper or controlled
-      // by Hacker), but not to the basic attack Diplomat's Declare War orders
+      // by Hacker), but not to the basic attack Diplomat's Declare War orders. That attack is recognised by the
+      // engine function's name in the call stack, so renaming gameManager.js processDiplomatAbility breaks this
+      // check; a test in test/bot.luck.test.js ("Declare War") fails if that happens.
       const aceRule = !!(caster && caster.name === 'Ace' && utils.isSpecialOn(caster)) &&
         !/processDiplomatAbility/.test(new Error().stack || '');
       pending = roll && typeof roll === 'object' ? { roll, caster, aceRule } : null;
@@ -97,7 +127,9 @@ function createRecorder(game) {
       const sizes = result && Array.isArray(result.sides) ? result.sides : [];
       if (rolls.length === 0) return; // fixed damage: no dice
       if (isCritical) { excluded.critDamage++; return; }
-      const side = sideOfHero(caster);
+      // Arcane Archer's Arcane Arrows bonus is rolled with no caster (gameManager.js rollArcaneArrowsBonus) and
+      // joins the attacker's own damage roll, so it is credited to that attacker (see wrapBonusRoll)
+      const side = sideOfHero(caster || state.bonusCaster);
       if (advantage || side === null || sizes.length !== rolls.length) { excluded.otherDamage++; return; }
       const s = sides[side];
       s.damageRolls++;

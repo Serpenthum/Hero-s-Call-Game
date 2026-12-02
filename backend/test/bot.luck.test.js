@@ -129,7 +129,117 @@ test('in a real game: Ace’s natural 1 is an auto-hit, counted with its chance;
   }
 });
 
-test('a game plays out identically with roll recording on and off (same seed, same winner, same turns)', async () => {
+// playUnwrapped(jobs) -> Promise<{ effective, records }>: the jobs played in a fresh worker thread that loads
+// gameManager.js BEFORE rollTap.js, so the engine keeps the real, unwrapped utils functions (state.effective false)
+function playUnwrapped(jobs) {
+  const { Worker } = require('worker_threads');
+  const code = `
+    const { workerData, parentPort } = require('worker_threads');
+    console.log = () => {};
+    console.warn = () => {};
+    const B = workerData.backend;
+    require(B + '/gameManager');
+    const rollTap = require(B + '/bot/rollTap');
+    const { arenaManager } = require(B + '/bot/arenaWorker');
+    const { playGame } = require(B + '/bot/play');
+    const { createBrain } = require(B + '/bot/brain');
+    (async () => {
+      const gm = arenaManager();
+      const brain = createBrain({ heroes: require(B + '/heros.json'), tables: require(B + '/bot/tables.json') });
+      const records = [];
+      for (const { job, useBrain } of workerData.jobs) {
+        gm.recordBattleLog = !!job.logged;
+        records.push(await playGame(gm, job, { brain: useBrain ? brain : null }));
+        gm.games.clear();
+        gm.playerGameMap.clear();
+      }
+      parentPort.postMessage({ effective: rollTap.state.effective, records });
+    })().catch(err => parentPort.postMessage({ error: String(err && err.stack || err) }));
+  `;
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(code, { eval: true, workerData: { backend: path.join(__dirname, '..'), jobs } });
+    worker.once('message', message => {
+      worker.terminate();
+      if (message.error) reject(new Error(message.error));
+      else resolve(message);
+    });
+    worker.once('error', reject);
+  });
+}
+
+// Plays `moves` for seat 0 of a fresh battle (seat 0 first), the last one recorded with every d20 rigged to `d20`;
+// returns the recorder's summary
+function recordOne(gm, id, teams, moves, d20, prepare = () => {}) {
+  gm.games.clear();
+  gm.playerGameMap.clear();
+  const game = realBattle(gm, id, teams);
+  prepare(game);
+  const rec = createRecorder(game);
+  utils.rig.value = d20;
+  try {
+    moves.forEach((move, i) => {
+      const play = () => playMove(gm, game, 0, move);
+      const result = i === moves.length - 1 ? recording(rec, play) : play();
+      assert.equal(result.success, true, `${move.type}: ${result.error}`);
+    });
+  } finally {
+    utils.rig.value = null;
+    gm.games.clear();
+    gm.playerGameMap.clear();
+  }
+  return rec.summary();
+}
+
+test('Arcane Archer’s Arcane Arrows dice are credited to Arcane Archer’s side, not left out', () => {
+  const back = quiet();
+  const gm = arenaManager();
+  try {
+    const out = recordOne(gm, 'tap-arcane', [['Arcane Archer', 'Mech', 'Cleric'], ['Warden', 'Medic', 'Barbarian']],
+      [{ type: 'focus', target: 'Warden' }, { type: 'attack' }], 15, game => {
+        // A mark as if Arcane Archer had already damaged Warden
+        const archer = game.players[0].team[0];
+        const warden = game.players[1].team.find(h => h.name === 'Warden');
+        archer.damagedEnemyIds = [...(archer.damagedEnemyIds || []), warden.id];
+      });
+    assert.equal(out.sides[0].toHit, 1);
+    assert.equal(out.sides[0].hits, 1);
+    assert.equal(out.sides[0].damageRolls, 2, 'the 1D4 attack and the 1D4 Arcane Arrows bonus');
+    assert.equal(out.sides[0].damageExpected, 5);
+    assert.equal(out.excluded.otherDamage, 0);
+  } finally {
+    back();
+  }
+});
+
+test('Declare War: the attack Diplomat orders Ace to make gets no Ace Up The Sleeve auto-hit (fails if processDiplomatAbility is renamed)', () => {
+  const GameManager = require('../gameManager');
+  assert.equal(typeof GameManager.prototype.processDiplomatAbility, 'function',
+    'bot/rollTap.js finds the Declare War attack by this engine function name: update it there too');
+  const back = quiet();
+  const gm = arenaManager();
+  try {
+    // Every d20 a 1: Ace's natural 1 +2 misses Warden (Defense 11). With the name check broken the recorder would
+    // expect an auto-hit (total 999) and file the roll as a mismatch.
+    let game = null;
+    const out = recordOne(gm, 'tap-declare', [['Diplomat', 'Ace', 'Cleric'], ['Warden', 'Medic', 'Barbarian']],
+      [{ type: 'focus', target: 'Warden' }, { type: 'ability', index: 0 }], 1, g => {
+        game = g;
+        delete g.players[0].team[0].statusEffects.silenced; // First Pick Disadvantage would block the ability
+      });
+    assert.equal(out.excluded.mismatch, 0);
+    assert.equal(out.sides[0].toHit, 1, 'Ace’s ordered attack');
+    assert.equal(out.sides[0].hits, 0);
+    const ace = game.players[0].team[1];
+    const warden = game.players[1].team.find(h => h.name === 'Warden');
+    const bonus = parseInt(String(ace.modifiedAccuracy).replace('+', ''), 10) || 0;
+    const want = chanceToHit({ bonus, defense: utils.calculateEffectiveDefense(warden) });
+    assert.ok(close(out.sides[0].expectedHits, want), `${out.sides[0].expectedHits} v ${want}`);
+  } finally {
+    back();
+  }
+});
+
+test('a game plays out identically on the unwrapped engine and with roll recording on (same seed, same winner, same turns)', async () => {
   const back = quiet();
   const gm = arenaManager();
   const brain = createBrain({ heroes, tables: require('../bot/tables.json') });
@@ -141,15 +251,16 @@ test('a game plays out identically with roll recording on and off (same seed, sa
       // the look-ahead brain (a cheap level) in both seats: its tries must leave no trace in the recording
       { job: { ...jobs[5], sides: jobs[5].sides.map(s => ({ ...s, dial: { ...DIAL_LEVELS[3] } })) }, brain }
     ];
+    const unwrapped = await playUnwrapped(cases.map(({ job, brain: b }) => ({ job: { ...job, rolls: false }, useBrain: !!b })));
+    assert.equal(unwrapped.effective, false, 'the worker engine runs on the unwrapped functions');
     let recordedRolls = 0;
-    for (const { job, brain: b } of cases) {
+    for (const [k, { job, brain: b }] of cases.entries()) {
       gm.recordBattleLog = !!job.logged;
       const on = await playGame(gm, { ...job, rolls: true }, { brain: b });
       gm.games.clear();
       gm.playerGameMap.clear();
-      const off = await playGame(gm, { ...job, rolls: false }, { brain: b });
-      gm.games.clear();
-      gm.playerGameMap.clear();
+      const off = unwrapped.records[k];
+      assert.equal(off.status === 'error', false, `game ${job.gameNo}: ${off.error && off.error.message}`);
       assert.equal(on.status, off.status, `game ${job.gameNo}`);
       assert.equal(on.winner, off.winner, `game ${job.gameNo}`);
       assert.equal(on.turns, off.turns, `game ${job.gameNo}`);
@@ -369,6 +480,31 @@ test('the report still renders with no luck run and no roles file: heroes under 
     assert.match(html, /Misses are not measured yet\. From the backend folder run <code>node bot\/arena\.js luck<\/code>/);
     assert.match(html, /Same team won both games of a pair/);
     assert.doesNotMatch(html, /https?:\/\//, 'still links to nothing outside');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a luck folder with no usable game says the run produced none (not "not measured yet")', () => {
+  const root = tempDir();
+  try {
+    const dir = path.join(root, 'report');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'results.jsonl'), reportRecs(10).map(r => JSON.stringify(r) + '\n').join(''));
+    const html = () => fs.readFileSync(path.join(dir, 'report.html'), 'utf8');
+    // The folder exists but nothing is saved yet
+    fs.mkdirSync(path.join(root, 'luck'));
+    writeReport(dir, { tablesFile: null, outRoot: root });
+    assert.match(html(), /The luck run produced no usable games: 0 games were saved/);
+    // Games saved, but none finished with its rolls
+    const broken = luckRec(0, null, [1, 1, 1], [1, 1, 1], { status: 'error', rolls: null });
+    const noRolls = luckRec(1, 0, [1, 1, 1], [1, 1, 1], { rolls: undefined });
+    fs.writeFileSync(path.join(root, 'luck', 'results.jsonl'), [broken, noRolls].map(r => JSON.stringify(r) + '\n').join(''));
+    const { report } = writeReport(dir, { tablesFile: null, outRoot: root });
+    assert.equal(report.luck.run.saved, 2);
+    assert.equal(report.luck.run.summary, null);
+    assert.match(html(), /The luck run produced no usable games: 2 games were saved/);
+    assert.doesNotMatch(html(), /Misses are not measured yet/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

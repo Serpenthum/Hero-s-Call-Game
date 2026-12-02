@@ -77,6 +77,14 @@ Shown:
 
 If `bot/out/luck/` is absent the Luck section shows only the existing-games part and says how to run the rest.
 
+## Best placement (added 2026-12-01, after the first report)
+
+Asked for by the owner: Diplomat, Timekeeper, Warlock, Paladin and Dual Defender only have value in the right spot. From the report games (no new games), `bot/placement.js`:
+
+- Per hero: win rate, margin and games at left, middle and right (each record's `teams[side]` is the order the brain chose; position 0 is the left end), pair units as the hero table.
+- The hero table gains "Best spot" (the best of the spots with 150+ games, its rate and games) and "Bot put it there" (the share of the hero's games in that spot). "Position matters" when the best and worst spots each have 150+ games and their rates differ by more than their two margins added together. One sentence on the page: the best of three spots flatters every hero a little, so it reads as "where it belongs", not a new overall rate. Full grid in `report.json` (`placement`).
+- Dual Defender: its team's rate when its lowest-Defense ally (base Defense; on a tie either counts) stands on its right, against every other game (other ally on its right, or Dual Defender at the right end, also shown on its own).
+
 ## Constraints
 
 - No change to `gameManager.js` rules, `utils.js`, `gameServer.js`, the brain's choices, pass marks or existing seeds. A logging-only hook in the engine is allowed only if the builder shows the battle log cannot give the numbers, and it must be inert when off.

@@ -153,3 +153,20 @@ test('withFairRatings: a hero whose fair rating gets another verdict than its wi
   assert.equal(rows[2].fair, null, 'a hero the fit never saw');
   assert.equal(rows[2].fairFlag, false);
 });
+
+test('fair-rating fit: converged says whether the steps settled, and the page warns when they did not', () => {
+  const { summarize, renderHtml } = require('../bot/report');
+  const truth = { H1: -0.9, H2: -0.6, H3: -0.3, H4: 0, H5: 0.3, H6: 0.6, H7: 0.9, H8: 1.2 };
+  const records = syntheticGames(truth, 2000, 4243);
+  const settled = fitStrengths(records);
+  assert.equal(settled.converged, true);
+  assert.ok(settled.steps < 50);
+  const cut = fitStrengths(records, { maxSteps: 1 });
+  assert.equal(cut.converged, false);
+  assert.equal(cut.steps, 1);
+
+  const report = summarize(records, {});
+  assert.equal(report.fit.converged, true);
+  assert.doesNotMatch(renderHtml(report), /did not settle/);
+  assert.match(renderHtml({ ...report, fit: cut }), /The fair ratings below did not settle: they were still changing after 1 round of working out/);
+});

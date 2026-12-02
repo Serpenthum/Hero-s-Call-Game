@@ -51,6 +51,9 @@ Everything is run from the `backend` folder, in PowerShell.
   - **Team shapes**: how each role does (Tank, Support, Burst, AOE, Specialist, DPS), how each mix of three roles
     does, and which teammate role helps or hurts each hero. The roles are in `backend\bot\roles.json`.
   - **Fair rating** (in the hero table): each hero's chance to win with average teammates against an average team.
+  - **Best spot** (in the hero table): where in the team (left, middle, right) each hero wins most, how often the bot
+    put it there, and which heroes clearly need the right spot ("position matters"); also Dual Defender with its
+    lower-Defense ally on its right or not.
   - **Luck**: how often the same two teams give the same winner twice, the first-player edge, and, once `luck` has
     run, how often misses decide a game.
 - The luck run's games: `backend\bot\out\luck\` (shown in the balance report).
