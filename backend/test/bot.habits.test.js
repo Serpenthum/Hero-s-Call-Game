@@ -48,6 +48,8 @@ const DR_SPENT = [e('Dragon Rider', 8, false, 3), e('Elementalist', 18, true, 6)
 // Elementalist silenced for one turn (canAbility false, its danger down), then back: no case
 const TEMP_FRESH = [e('Dragon Rider', 22, true, 5), e('Elementalist', 18, true, 9), e('Mech', 16, true, 4)];
 const TEMP_SILENCED = [e('Dragon Rider', 22, true, 5), e('Elementalist', 18, false, 2), e('Mech', 16, true, 4)];
+// Side 0 of the mirror record as side 1 sees it: its own Dragon Rider standing with its ability
+const MIRROR_SIDE0 = [e('Dragon Rider', 22, true, 9), e('Ninja', 15, true, 6), e('Bomber', 14, true, 8)];
 const SIDE0 = [e('Monk', 16, true, 7), e('Ninja', 15, true, 6), e('Bomber', 14, true, 8)];
 
 const RECORDS = [
@@ -96,13 +98,21 @@ const RECORDS = [
     turn(0, 'Monk', 16, ['focus:Dragon Rider', 'attack', 'endTurn'], DR_FRESH),
     turn(0, 'Ninja', 15, ['focus:Dragon Rider', 'attack'], DR_SPENT)
   ]),
+  // A mirror: both teams field Dragon Rider. Side 1's turns list side 0's own Dragon Rider (ability kept); side 0's
+  // focus, the enemy Dragon Rider, lost its for good: a case, and the focus moves on (a hit)
+  record(8, [['Dragon Rider', 'Ninja', 'Bomber'], ['Dragon Rider', 'Elementalist', 'Mech']], [
+    turn(0, 'Ninja', 15, ['focus:Dragon Rider', 'attack', 'endTurn'], DR_FRESH),
+    turn(0, 'Bomber', 14, ['focus:Dragon Rider', 'attack', 'endTurn'], DR_SPENT), // the case starts here
+    turn(1, 'Elementalist', 18, ['focus:Ninja', 'attack', 'endTurn'], MIRROR_SIDE0),
+    turn(0, 'Ninja', 15, ['focus:Elementalist', 'attack', 'endTurn'], DR_SPENT) // moved
+  ]),
   // A broken game counts nowhere, though it has Diplomat in the middle healing first
   record(5, [['Monk', 'Diplomat', 'Ninja'], ['Dual Defender', 'Elementalist', 'Bomber']], [
     turn(0, 'Diplomat', 20, ['focus:Elementalist', 'special', 'endTurn'], R1_ENEMIES)
   ], 'error')
 ];
 
-test('habitsSummary: the seven figures on eight hand-written records', () => {
+test('habitsSummary: the seven figures on nine hand-written records', () => {
   const s = habitsSummary(RECORDS, CARDS);
   assert.deepEqual(s.diplomatMiddle, { share: 1 / 2, games: 2 });
   assert.deepEqual(s.defenderLowOnRight, { share: 2 / 3, games: 3 });
@@ -111,9 +121,11 @@ test('habitsSummary: the seven figures on eight hand-written records', () => {
   assert.deepEqual(s.selfDestructHealth, { mean: 7, games: 2 });
   // first focus top: r0 side 0 yes; r1 side 0 no, side 1 yes (tie); r2 side 0 yes; r3 side 0 yes, side 1 no; r4, r6,
   // r7 side 0 yes
-  assert.deepEqual(s.firstFocusIsTopDanger, { share: 7 / 9, games: 9 });
-  // cases: r3 (a hit) and r4 (a miss); r6's one-turn Silence and r7's loss at the last turn are no cases
-  assert.deepEqual(s.focusLeavesSpentHero, { share: 1 / 2, games: 2 });
+  // r8 side 0 yes, side 1 no (Ninja 6, Dragon Rider 9 is top)
+  assert.deepEqual(s.firstFocusIsTopDanger, { share: 8 / 11, games: 11 });
+  // cases: r3 (a hit), r4 (a miss) and r8 (the mirror, a hit); r6's one-turn Silence and r7's loss at the last turn
+  // are no cases
+  assert.deepEqual(s.focusLeavesSpentHero, { share: 2 / 3, games: 3 });
 });
 
 test('habitsSummary: no games gives share (or mean) null and games 0', () => {

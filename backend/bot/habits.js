@@ -137,7 +137,7 @@ function firstFocusIsTopDanger(records) {
 }
 
 // A case: at the start of a side's turn its focus (the last enemy it focused) still stands but lost its ability
-// since that side's turn before, for good (it never shows canAbility again in a later traced turn of either side
+// since that side's turn before, for good (it never shows canAbility again in a later traced turn of that side
 // while it stands: a one-turn Silence or Stun is no case), while another standing enemy has a higher danger, and
 // the side has a later turn in which to switch (a case at its last turn of the game is no case). A hit when the side
 // focuses someone else within its next two turns (this turn and the one after).
@@ -169,9 +169,11 @@ function focusLeavesSpentHero(records) {
   return share(hits, cases);
 }
 
-// Whether `name` never shows canAbility again while standing, in any traced turn after `from` (either side's view)
+// Whether `name` never shows canAbility again while standing, in any later traced turn of `from`'s side (only that
+// side's turns list the enemy; the other side's turns list its own team, where a mirror copy could stand)
 function neverBack(trace, from, name) {
   for (let k = trace.indexOf(from) + 1; k < trace.length; k++) {
+    if (trace[k].side !== from.side) continue;
     const seen = trace[k].enemies.find(e => e.name === name);
     if (seen && seen.health > 0 && seen.canAbility) return false;
   }
