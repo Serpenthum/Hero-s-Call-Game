@@ -3,9 +3,10 @@
 // `memo` is a per-game object the caller keeps. fastPolicy and quickRoutine name no hero, so a new hero never
 // breaks them. They take the dial's play options last (`play`, bot v2): absent or {} is the v1 routine, the same
 // moves from the same rng draws; { focus: 'danger' } focuses by danger (danger.js) instead of fewest HP;
-// { ally: 'best' } gives an ability that asks for an ally to the ally it helps most (danger.js pickAlly).
+// { ally: 'best' } gives an ability that asks for an ally to the ally it helps most (danger.js pickAlly);
+// { special: 'timed' } uses an activated special when it pays, at any point of the turn (danger.js specialPlan).
 const { TURN_CAP, listCandidates, playMove, autoEndIfIdle, turnsOf, sideToAct } = require('./moves');
-const { pickFocus, pickAlly, pickAllyAbility } = require('./danger');
+const { pickFocus, pickAlly, pickAllyAbility, specialPlan } = require('./danger');
 
 const NO_PLAY = Object.freeze({});
 
@@ -81,6 +82,9 @@ function fastPolicy(gm, game, side, candidates, rng, memo, play = NO_PLAY) {
 // ones first; a random listed ally), attack, an activated special with a 1-in-3 chance per turn, Return control,
 // End turn. play.focus 'danger' replaces only the fewest-HP focus (pickFocus, no rng draw); play.ally 'best'
 // replaces the random ally and the random Chrono Shift pick (pickAlly, pickAllyAbility, no rng draw for either).
+// play.special 'timed' replaces the 1-in-3 special: before the ability and the attack it asks specialPlan; 'now'
+// plays the special, 'later' goes on and asks again on the next move, 'no' leaves it for the rest of this hero's
+// turn (memo.specialNo). No rng draw for it.
 function quickRoutine(gm, game, side, candidates, rng, memo, play = NO_PLAY) {
   const p = play || NO_PLAY;
 
@@ -96,6 +100,19 @@ function quickRoutine(gm, game, side, candidates, rng, memo, play = NO_PLAY) {
   if (chronoPicks.length > 0) {
     if (p.ally === 'best') return pickAllyAbility(gm, game, side, chronoPicks);
     return pickOne(chronoPicks, rng);
+  }
+
+  if (p.special === 'timed') {
+    const special = candidates.find(c => c.type === 'special');
+    if (special) {
+      const acting = gm.getActingHero(game);
+      const key = `${turnsOf(game)}:${acting ? acting.id : ''}`;
+      if (memo.specialNo !== key) {
+        const plan = specialPlan(gm, game, side, acting, candidates);
+        if (plan === 'now') return special;
+        if (plan === 'no') memo.specialNo = key;
+      }
+    }
   }
 
   const abilities = ofType(candidates, 'ability');
@@ -116,7 +133,7 @@ function quickRoutine(gm, game, side, candidates, rng, memo, play = NO_PLAY) {
   const attack = candidates.find(c => c.type === 'attack');
   if (attack) return attack;
 
-  const special = candidates.find(c => c.type === 'special');
+  const special = p.special === 'timed' ? null : candidates.find(c => c.type === 'special');
   if (special) {
     const turn = turnsOf(game);
     if (memo.specialTurn !== turn) {

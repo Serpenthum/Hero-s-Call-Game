@@ -10,7 +10,7 @@ const { createRng } = require('../bot/rng');
 const { listCandidates, playMove, moveKey, sideToAct, turnsOf, TURN_CAP } = require('../bot/moves');
 const { quickRoutine, settleIdle, focusTargets } = require('../bot/policies');
 const { setupBattle, beginBattle } = require('../bot/play');
-const { dangerOf, turnsToDown, pickFocus, pickAlly, pickAllyAbility } = require('../bot/danger');
+const { dangerOf, turnsToDown, pickFocus, pickAlly, pickAllyAbility, specialPlan } = require('../bot/danger');
 
 afterEach(() => { setRandomSource(null); resetDice(); });
 
@@ -269,4 +269,87 @@ test('pickAlly: a heal on a chosen ally goes to the ally missing the most health
   assert.equal(pickAlly(gm, game, 0, cleric, 0, moves).ally, 'Ranger');
   fighter.currentHP = fighter.HP - 12;
   assert.equal(pickAlly(gm, game, 0, cleric, 0, moves).ally, 'Fighter');
+});
+
+// Specials at the right time (bot v2 Task 4): play { special: 'timed' }
+// The move types seat `side` plays in the current turn with the quick routine (refused moves dropped and asked
+// again, as in a playout), dice and routine seeded
+function turnMoves(gm, game, side, play, seed = 1) {
+  setRandomSource(createRng(seed));
+  const rng = createRng(seed + 1);
+  const memo = {};
+  const start = turnsOf(game);
+  const types = [];
+  while (game.phase === 'battle' && turnsOf(game) === start) {
+    let candidates = listCandidates(gm, game, side);
+    for (;;) {
+      const move = quickRoutine(gm, game, side, candidates, rng, memo, play);
+      const result = playMove(gm, game, side, move);
+      if (result && result.success) { types.push(move.type); break; }
+      candidates = candidates.filter(c => c !== move);
+    }
+  }
+  return types;
+}
+
+const TIMED = { special: 'timed' };
+const mechGame = gm => startBattle(gm, ['Mech', 'Cleric', 'Fighter'], ['Medic', 'Warden', 'Hacker']);
+const diplomatGame = gm => startBattle(gm, ['Diplomat', 'Fighter', 'Cleric'], ['Medic', 'Warden', 'Hacker']);
+
+// The owner: Mech uses its attack and ability first, then Self Destruct, and only when low enough to fall anyway
+test('timed special: Mech at 5 health plays ability, attack, then Self Destruct', () => {
+  for (const seed of [1, 2, 3]) {
+    const gm = makeManager();
+    const game = mechGame(gm);
+    const mech = hero(game, 0, 'Mech');
+    mech.currentHP = 5;
+    assert.equal(specialPlan(gm, game, 0, mech, listCandidates(gm, game, 0)), 'later', 'attack and ability still listed');
+    const types = turnMoves(gm, game, 0, TIMED, seed).filter(t => t !== 'focus');
+    assert.deepEqual(types, ['ability', 'attack', 'special'], `seed ${seed}`);
+    assert.equal(mech.currentHP, 0);
+  }
+});
+
+test('timed special: Mech at 20 health keeps Self Destruct this turn', () => {
+  for (const seed of [1, 2, 3]) {
+    const gm = makeManager();
+    const game = mechGame(gm);
+    hero(game, 0, 'Mech').currentHP = 20;
+    const types = turnMoves(gm, game, 0, TIMED, seed);
+    assert.ok(!types.includes('special'), `seed ${seed}: ${types}`);
+    assert.deepEqual(types.filter(t => t !== 'focus'), ['ability', 'attack', 'endTurn']);
+  }
+});
+
+// The owner: Diplomat uses Peace Treaty first, then its ability and attack, when its side gains more
+test('timed special: Diplomat with allies at 6 and 7 health and enemies at full uses Peace Treaty first', () => {
+  const gm = makeManager();
+  const game = diplomatGame(gm);
+  hero(game, 0, 'Fighter').currentHP = 6;
+  hero(game, 0, 'Cleric').currentHP = 7;
+  const types = turnMoves(gm, game, 0, TIMED);
+  // The engine wants a focus before any action, so the focus comes first; the special is the first action
+  assert.equal(types[0], 'focus');
+  assert.deepEqual(types.slice(1), ['special', 'ability', 'attack', 'endTurn']);
+});
+
+test('timed special: Diplomat with everyone at full health keeps Peace Treaty', () => {
+  const gm = makeManager();
+  const game = diplomatGame(gm);
+  assert.equal(specialPlan(gm, game, 0, hero(game, 0, 'Diplomat'), listCandidates(gm, game, 0)), 'no');
+  const types = turnMoves(gm, game, 0, TIMED);
+  assert.ok(!types.includes('special'), `${types}`);
+});
+
+// A drawback special lost to System Failure is no lost harm: the Dragon Rider then keeps its ability below 9 health
+test('dangerOf: a drawback special lost (Dismount) does not lower danger', () => {
+  const gm = makeManager();
+  const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Medic', 'Warden']);
+  const rider = hero(game, 1, 'Dragon Rider');
+  const before = dangerOf(gm, game, rider);
+  assert.equal(gm.loseSpecial(game, rider, null).lost, true);
+  assert.equal(dangerOf(gm, game, rider), before);
+  gm.dealDamage(game, rider, 14, null, plainHit);
+  assert.equal(rider.currentHP, 8);
+  assert.equal(dangerOf(gm, game, rider), before, 'no Dismount: ability kept');
 });

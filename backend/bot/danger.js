@@ -8,6 +8,8 @@
 // No hero is named here; the card numbers come from facts.js and the live numbers from the engine's own fields.
 // pickAlly (Task 3, dial.play.ally = 'best') gives an ability that asks for an ally to the ally it helps most, and
 // pickAllyAbility makes a pending borrowed-ability pick (the engine's chronoPick moves) by expected damage.
+// specialPlan (Task 4, dial.play.special = 'timed') says whether the acting hero's activated special pays now,
+// later in the turn, or not this turn, from the special's effect type and the live game.
 // Called in every playout turn, so cards are cached per hero name and nothing is copied.
 const { cardOf, abilityDamage } = require('./facts');
 
@@ -309,4 +311,105 @@ function pickAllyAbility(gm, game, side, picks) {
   return best;
 }
 
-module.exports = { dangerOf, turnsToDown, pickFocus, pickAlly, pickAllyAbility, hitChance, CONTROL_HARM, SUMMON_DIE, SPECIAL_SPREAD, DANGER_POWER };
+// --- Specials at the right time (Task 4) ---
+
+// Who an activated special's heal reaches, read from its heal effects' targets (per hero name):
+// 'both' (both sides), 'team' (all my heroes), 'self', or 'one' (a single hero of mine)
+const HEAL_BOTH_TARGETS = new Set(['all_heroes', 'all_others']);
+const healReachCache = new Map();
+function healReachOf(hero) {
+  let reach = healReachCache.get(hero.name);
+  if (reach) return reach;
+  const special = asList(hero.Special).find(s => typeof s.category === 'string' && s.category.startsWith('activated'));
+  const targets = special ? asList(special.effects).filter(e => e && HEAL_TYPES.has(e.type)).map(e => e.target) : [];
+  reach = targets.some(t => HEAL_BOTH_TARGETS.has(t)) ? 'both'
+    : targets.includes('all_allies') ? 'team'
+    : targets.length > 0 && targets.every(t => t === 'self') ? 'self' : 'one';
+  healReachCache.set(hero.name, reach);
+  return reach;
+}
+
+const isUp = h => !!h && h.currentHP > 0;
+// How much of a heal of `mean` one hero can take (the engine heals up to its HP)
+const healRoom = (h, mean) => (isUp(h) ? Math.min(mean, Math.max(0, (Number(h.HP) || 0) - h.currentHP)) : 0);
+
+// What the enemies are expected to take off `hero` before its next turn, if they focus it: one enemy turn follows
+// each of my side's turns, and my side takes one turn per standing hero before `hero` acts again; each enemy turn
+// is counted at the standing enemies' mean expected damage on it (a whole turn each)
+function lossBeforeNextTurn(gm, game, side, hero) {
+  let mine = 0;
+  for (const h of game.players[side].team) if (isUp(h)) mine++;
+  let enemies = 0;
+  let damage = 0;
+  for (const e of game.players[1 - side].team) {
+    if (!isUp(e) || e === hero) continue;
+    enemies++;
+    damage += damageTo(gm, e, hero, TURN_START);
+  }
+  return enemies === 0 ? 0 : Math.max(1, mine) * damage / enemies;
+}
+
+// A special that costs the hero itself and hits every hero (each its own hit roll, as the engine does). Waits for
+// the attack and the ability; then pays only if it does more expected damage to the enemies than to my other
+// heroes and the hero would likely fall before its next turn anyway, or the blast is expected to win the game.
+// A stolen hero (Hacker's control) blasting is an enemy gone as well: its own health counts as damage to them.
+function selfDestructPlan(gm, game, side, acting, candidates, mean) {
+  if (candidates.some(c => c.type === 'attack' || c.type === 'ability')) return 'later';
+  const accuracy = accuracyOf(acting);
+  const mineActing = game.players[side].team.includes(acting);
+  let toFoes = mineActing ? 0 : acting.currentHP;
+  let toMine = 0;
+  let foesLeft = 0;
+  let mineLeft = 0;
+  for (let s = 0; s < 2; s++) {
+    for (const h of game.players[s].team) {
+      if (!isUp(h) || h === acting) continue;
+      const expected = mean * hitChance(accuracy, defenseOf(h));
+      const taken = Math.min(expected, h.currentHP);
+      const stands = expected < h.currentHP;
+      if (s === side) {
+        toMine += taken;
+        if (stands) mineLeft++;
+      } else {
+        toFoes += taken;
+        if (stands) foesLeft++;
+      }
+    }
+  }
+  if (!(toFoes - toMine > 0)) return 'no';
+  if (!mineActing) return 'now';
+  if (foesLeft === 0 && mineLeft > 0) return 'now'; // expected to end the game in my favour
+  return acting.currentHP <= lossBeforeNextTurn(gm, game, side, acting) ? 'now' : 'no';
+}
+
+// A heal special pays when the health it can fill is at least its mean; one that heals both sides counts only
+// what my side gains beyond the other side's gain
+function healPlan(game, side, acting, mean) {
+  const reach = healReachOf(acting);
+  const roomOf = s => game.players[s].team.reduce((sum, h) => sum + healRoom(h, mean), 0);
+  let room;
+  if (reach === 'both') room = roomOf(side) - roomOf(1 - side);
+  else if (reach === 'team') room = roomOf(side);
+  else if (reach === 'self') room = healRoom(acting, mean);
+  else room = Math.max(0, ...game.players[side].team.map(h => healRoom(h, mean)));
+  return room >= mean ? 'now' : 'no';
+}
+
+// specialPlan(gm, game, side, acting, candidates) -> 'now' | 'later' | 'no' for the acting hero's activated special
+// (dial.play.special = 'timed'), judged from the special's effect type (facts.js activatedSpecial) and the live
+// game: a self-destruct after the attack and the ability, and only when it pays (selfDestructPlan); a heal when
+// it fills enough (healPlan); damage without a cost, or any other effect, at once. Draws no rng.
+// A drawback special (one that only weakens its hero) is never activated and never counted by dangerOf, so losing
+// it to an enemy that removes its killer's special costs nothing here: who finishes that enemy is the look-ahead's call.
+function specialPlan(gm, game, side, acting, candidates) {
+  const special = acting ? infoOf(acting).card.activatedSpecial : null;
+  if (!special) return 'no';
+  if (special.selfDestruct) return selfDestructPlan(gm, game, side, acting, candidates, special.mean);
+  if (special.kind === 'heal') return healPlan(game, side, acting, special.mean);
+  return 'now'; // damage without a cost; 'other': used the first time it is listed (a once-only one is then gone)
+}
+
+module.exports = {
+  dangerOf, turnsToDown, pickFocus, pickAlly, pickAllyAbility, specialPlan, hitChance,
+  CONTROL_HARM, SUMMON_DIE, SPECIAL_SPREAD, DANGER_POWER
+};
