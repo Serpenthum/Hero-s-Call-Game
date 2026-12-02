@@ -12,7 +12,7 @@ const {
 const { arenaManager, handleJob } = require('../bot/arenaWorker');
 const { drawTeams, logStats } = require('../bot/play');
 const { createRng } = require('../bot/rng');
-const { FULL } = require('../bot/brain');
+const { FULL, V1_FULL, V2_PLAY } = require('../bot/brain');
 const heroes = require('../heros.json');
 
 function tempDir() {
@@ -22,9 +22,9 @@ function tempDir() {
 const meta = (over = {}) => ({ run: 'sanity', seed: 1, games: 1600, codeVersion: 'abc1234', startedAt: '2026-12-01T00:00:00.000Z', ...over });
 const line = gameNo => JSON.stringify({ run: 'sanity', match: 'random', gameNo, pairNo: Math.floor(gameNo / 2), seed: 1 + gameNo, status: 'done', winner: 0 });
 
-test('sanity: 1,600 battle jobs in four matches of 400; a pair shares deal seed and teams, swaps first side, keeps the brain seat', () => {
+test('sanity: 2,400 battle jobs, four matches of 400 then v1 of 800; a pair shares deal seed and teams, swaps first side, keeps the brain seat', () => {
   const jobs = jobsFor('sanity', { seed: 1 });
-  assert.equal(jobs.length, 1600);
+  assert.equal(jobs.length, 2400);
   const names = heroes.map(h => h.name);
   jobs.forEach((job, gameNo) => {
     assert.equal(job.gameNo, gameNo);
@@ -34,17 +34,33 @@ test('sanity: 1,600 battle jobs in four matches of 400; a pair shares deal seed 
     assert.equal(job.dealSeed, dealSeedOf(1, Math.floor(gameNo / 2)));
     assert.notEqual(job.dealSeed, job.seed);
     assert.equal(job.logged, gameNo % 10 === 0);
-    assert.equal(job.match, ['random', 'tutorial', 'fast', 'self'][Math.floor(gameNo / 400)]);
+    assert.equal(job.match, ['random', 'tutorial', 'fast', 'self', 'v1', 'v1'][Math.floor(gameNo / 400)]);
     assert.equal(job.firstSide, gameNo % 2);
     const brainSeats = [0, 1].filter(s => job.sides[s].battle === 'brain');
     if (job.match === 'self') assert.deepEqual(brainSeats, [0, 1]);
-    else {
+    else if (job.match === 'v1') {
+      // FULL (the v2 play) in the measured seat, the bot before v2 (no play key) in the other
+      assert.deepEqual(brainSeats, [0, 1]);
+      const seat = job.pairNo % 2;
+      assert.deepEqual(job.sides[seat].dial, FULL);
+      assert.deepEqual(job.sides[seat].dial.play, V2_PLAY);
+      assert.deepEqual(job.sides[1 - seat].dial, V1_FULL);
+      assert.equal('play' in job.sides[1 - seat].dial, false);
+      job.sides.forEach(side => assert.equal(side.draft, 'random'));
+    } else {
       assert.deepEqual(brainSeats, [job.pairNo % 2]);
       assert.equal(job.sides[1 - job.pairNo % 2].battle, job.match);
+      assert.equal(job.sides[1 - job.pairNo % 2].dial, null);
     }
-    brainSeats.forEach(s => assert.deepEqual(job.sides[s].dial, FULL));
+    if (job.match !== 'v1') brainSeats.forEach(s => assert.deepEqual(job.sides[s].dial, FULL));
+    // A seat's dial is its own copy: nothing a game does to it reaches FULL
+    brainSeats.forEach(s => assert.notEqual(job.sides[s].dial, FULL));
+    if (job.sides[0].dial && job.sides[0].dial.play) assert.notEqual(job.sides[0].dial.play, FULL.play);
   });
-  for (let k = 0; k < 800; k++) {
+  assert.equal(jobs.filter(j => j.match === 'v1').length, 800);
+  assert.ok(jobs.slice(1600).every(j => j.match === 'v1'));
+  assert.ok(jobs.slice(0, 1600).every(j => j.match !== 'v1'));
+  for (let k = 0; k < 1200; k++) {
     const [a, b] = [jobs[2 * k], jobs[2 * k + 1]];
     assert.equal(a.pairNo, k);
     assert.equal(b.pairNo, k);
@@ -179,6 +195,24 @@ test('draft runs: refused when a file other than tables.json is uncommitted; the
   assert.notEqual(draftCodeVersion('abc1234', [TABLES], tables.replace('0.5', '0.6')), clean);
 });
 
+test('draft runs: the team model is hashed with the tables when it exists, and may be uncommitted', () => {
+  const TABLES = 'backend/bot/tables.json';
+  const MODEL = 'backend/bot/teamModel.json';
+  const tables = JSON.stringify({ heroes: { Mech: { winRate: 0.5, games: 10 } }, pairs: {} }, null, 2);
+  const model = JSON.stringify({ terms: { a: 0.1 } }, null, 2);
+  const clean = draftCodeVersion('abc1234', [], tables);
+  // No model file (null or left out): the same version as before the team model existed
+  assert.equal(draftCodeVersion('abc1234', [], tables, null), clean);
+  const withModel = draftCodeVersion('abc1234', [], tables, model);
+  assert.match(withModel, /^abc1234\+t[0-9a-f]{8}$/);
+  assert.notEqual(withModel, clean);
+  assert.notEqual(draftCodeVersion('abc1234', [], tables, model.replace('0.1', '0.2')), withModel);
+  assert.equal(draftCodeVersion('abc1234', [], tables, model.replace(/\n/g, '\r\n')), withModel); // line endings don't count
+  assert.equal(draftCodeVersion('abc1234', [MODEL], tables, model), withModel);
+  assert.equal(draftCodeVersion('abc1234', [TABLES, MODEL], tables, model), withModel);
+  assert.throws(() => draftCodeVersion('abc1234', [MODEL, 'backend/bot/brain.js'], tables, model), err => err.refusal === true);
+});
+
 test('draft runs: resume refused after tables.json changes, allowed when nothing changed', () => {
   const root = tempDir();
   try {
@@ -246,6 +280,36 @@ test('sanity stamp: brain-seat win rates as fractions against the pass marks', (
   assert.equal(by.random.games, 40);
   assert.equal(stamp.passed, false);
   assert.equal(stamp.codeVersion, 'abc1234');
+});
+
+test('sanity stamp, v1 match: passes on win rate >= 50% - margin (not worse than v1)', () => {
+  // 1,000 pairs, both games of a pair won (or lost) by the FULL seat (pairNo % 2): the margin is about 0.031
+  const v1Records = wonPairs => {
+    const records = [];
+    for (let k = 0; k < 1000; k++) {
+      const seat = k % 2;
+      const winner = k < wonPairs ? seat : 1 - seat;
+      for (const gameNo of [1600 + 2 * k, 1601 + 2 * k]) records.push({ match: 'v1', gameNo, pairNo: k, status: 'done', winner });
+    }
+    return records;
+  };
+  const v1Of = wonPairs => sanityStamp(v1Records(wonPairs), { codeVersion: 'abc1234', date: 'd' }).results.find(r => r.match === 'v1');
+  const ahead = v1Of(510);
+  assert.ok(Math.abs(ahead.winRate - 0.51) < 1e-9);
+  assert.ok(Math.abs(ahead.margin - 0.03) < 0.005, `margin ${ahead.margin}`);
+  assert.equal(ahead.passMark, 0.5);
+  assert.equal(ahead.games, 2000);
+  assert.equal(ahead.passed, true);
+  const behindWithin = v1Of(480); // 48% + 3.1 points reaches 50%
+  assert.ok(Math.abs(behindWithin.winRate - 0.48) < 1e-9);
+  assert.ok(Math.abs(behindWithin.margin - 0.03) < 0.005);
+  assert.equal(behindWithin.passed, true);
+  const clearlyWorse = v1Of(450); // 45% + 3.1 points stays under 50%
+  assert.ok(Math.abs(clearlyWorse.winRate - 0.45) < 1e-9);
+  assert.ok(Math.abs(clearlyWorse.margin - 0.03) < 0.005);
+  assert.equal(clearlyWorse.passed, false);
+  // No v1 games at all: not passed
+  assert.equal(sanityStamp([], { codeVersion: 'abc1234', date: 'd' }).results.find(r => r.match === 'v1').passed, false);
 });
 
 test('an engine throw in a real game is recorded with its seed, and the next job still runs and is saved', async () => {

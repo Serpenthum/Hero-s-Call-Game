@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const os = require('os');
 const path = require('path');
 const { Worker } = require('worker_threads');
-const { parseArgs, defaultSeed, codeVersion, jobsFor, replayCommand } = require('../bot/arena');
+const { parseArgs, defaultSeed, codeVersion, versionOf, jobsFor, replayCommand } = require('../bot/arena');
+const { FULL, V2_PLAY } = require('../bot/brain');
 
 test('parseArgs: defaults', () => {
   assert.deepEqual(parseArgs(['speed']), {
@@ -72,9 +73,11 @@ test('parseArgs: --tries / --tries-a / --tries-b replace tries in the versus dia
   const split = parseArgs(['versus', '--play-a', 'focus', '--play-b', 'focus', '--tries-a', '128', '--tries-b', '256']);
   assert.equal(split.a.tries, 128);
   assert.equal(split.b.tries, 256);
-  // Only tries flags: each seat is FULL with those tries
-  assert.deepEqual(parseArgs(['versus', '--tries', '64']).a, { tries: 64, slip: 0, earlyStop: true });
-  assert.deepEqual(parseArgs(['versus', '--tries', '64']).b, { tries: 64, slip: 0, earlyStop: true });
+  // Only tries flags: each seat is FULL (the v2 play) with those tries, on its own copy of FULL's play
+  const v2 = { focus: 'danger', ally: 'best', special: 'timed' };
+  assert.deepEqual(parseArgs(['versus', '--tries', '64']).a, { tries: 64, slip: 0, earlyStop: true, play: v2 });
+  assert.deepEqual(parseArgs(['versus', '--tries', '64']).b, { tries: 64, slip: 0, earlyStop: true, play: v2 });
+  assert.notEqual(parseArgs(['versus', '--tries', '64']).a.play, FULL.play);
   // A seat set by --a keeps its own dial, with the new tries
   assert.deepEqual(parseArgs(['versus', '--a', '{"tries":4,"slip":0.2}', '--tries-a', '16']).a, { tries: 16, slip: 0.2 });
   // The replay command carries the replaced tries
@@ -85,8 +88,27 @@ test('parseArgs: --tries / --tries-a / --tries-b replace tries in the versus dia
   assert.throws(() => parseArgs(['report', '--tries', '128']), /versus only/);
 });
 
+test('parseArgs: with FULL on the v2 play, --play-a none is the v1 play and --play-b focus is focus alone', () => {
+  assert.deepEqual(FULL.play, V2_PLAY);
+  const args = parseArgs(['versus', '--play-a', 'none', '--play-b', 'focus']);
+  assert.deepEqual(args.a.play, {});
+  assert.deepEqual(args.b.play, { focus: 'danger' });
+  assert.deepEqual(args.a, { tries: 256, slip: 0, earlyStop: true, play: {} });
+  assert.deepEqual(FULL.play, V2_PLAY, 'FULL itself is untouched');
+});
+
 test('codeVersion: short commit, maybe -dirty', () => {
   assert.match(codeVersion(), /^[0-9a-f]{7,}(-dirty)?$/);
+});
+
+test('codeVersion: without tables, an uncommitted tables.json or teamModel.json does not make the code dirty', () => {
+  const TABLES = 'backend/bot/tables.json';
+  const MODEL = 'backend/bot/teamModel.json';
+  assert.equal(versionOf('abc1234', [MODEL], { withTables: false }), 'abc1234');
+  assert.equal(versionOf('abc1234', [TABLES, MODEL], { withTables: false }), 'abc1234');
+  assert.equal(versionOf('abc1234', [MODEL, 'backend/bot/brain.js'], { withTables: false }), 'abc1234-dirty');
+  assert.equal(versionOf('abc1234', [MODEL]), 'abc1234-dirty', 'with the tables counted, the model counts too');
+  assert.equal(versionOf('abc1234', []), 'abc1234');
 });
 
 // Rejects after `ms` instead of hanging when the worker never answers

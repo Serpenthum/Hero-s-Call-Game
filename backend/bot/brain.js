@@ -15,21 +15,27 @@ const { playout, quickRoutine } = require('./policies');
 
 // Named strength levels (spec anchors 1 / 5 / 10; the dial run measures what each is worth).
 // earlyStop / cutoff are the speed fallbacks, off unless set. `play` (bot v2) holds the quick routine's play
-// options (policies.js), used in every playout and in leanChoice's routine move; absent is the v1 routine.
+// options (policies.js), used in every playout and in leanChoice's routine move; absent or {} is the v1 routine.
 // Speed runs 2026-12-01 (11 workers, tries spent in full): level 10 at 0.26 games/s without earlyStop, 0.29
 // with it, short of 0.5; earlyStop kept (47.5% ±5.4 v without); cutoff 8 (33.3%) and 128 tries (40.3%, measured
 // before the budget fix) were weaker, so level 10 stays at 256 tries (spec: strength first).
+// V2_PLAY: the play set kept by the keep-or-drop runs 2026-12-02 (each option against the old play, 800 games at
+// 128 tries: focus 49.9%, ally 53.4%, special 53.1%, lines 48.6% so lines is off; focus+ally+special 51.0% on
+// 1,600 games), accepted by the owner as "not worse than v1". 128 tries scored 46.8% against 256, so 256 stays.
+// V1_FULL is the bot before v2 (no play key: the v1 routine), kept for the proof run's v1 match.
+const V2_PLAY = Object.freeze({ focus: 'danger', ally: 'best', special: 'timed' });
+const V1_FULL = { tries: 256, slip: 0, earlyStop: true };
 const DIAL_LEVELS = {
-  1: { tries: 4, slip: 0.4 },
-  2: { tries: 6, slip: 0.33 },
-  3: { tries: 8, slip: 0.27 },
-  4: { tries: 16, slip: 0.2 },
-  5: { tries: 32, slip: 0.15 },
-  6: { tries: 48, slip: 0.1 },
-  7: { tries: 64, slip: 0.06 },
-  8: { tries: 96, slip: 0.03 },
-  9: { tries: 128, slip: 0.01 },
-  10: { tries: 256, slip: 0, earlyStop: true }
+  1: { tries: 4, slip: 0.4, play: { ...V2_PLAY } },
+  2: { tries: 6, slip: 0.33, play: { ...V2_PLAY } },
+  3: { tries: 8, slip: 0.27, play: { ...V2_PLAY } },
+  4: { tries: 16, slip: 0.2, play: { ...V2_PLAY } },
+  5: { tries: 32, slip: 0.15, play: { ...V2_PLAY } },
+  6: { tries: 48, slip: 0.1, play: { ...V2_PLAY } },
+  7: { tries: 64, slip: 0.06, play: { ...V2_PLAY } },
+  8: { tries: 96, slip: 0.03, play: { ...V2_PLAY } },
+  9: { tries: 128, slip: 0.01, play: { ...V2_PLAY } },
+  10: { ...V1_FULL, play: { ...V2_PLAY } }
 };
 const FULL = DIAL_LEVELS[10];
 
@@ -392,6 +398,6 @@ function createBrain({ heroes, tables } = {}) {
 }
 
 module.exports = {
-  DIAL_LEVELS, FULL, ORDER_GAMES_PER_CELL, GO_FIRST_GAMES, PAIR_MIN_GAMES, END_MARGIN, ROUTINE_MARGIN, createBrain,
+  DIAL_LEVELS, FULL, V1_FULL, V2_PLAY, ORDER_GAMES_PER_CELL, GO_FIRST_GAMES, PAIR_MIN_GAMES, END_MARGIN, ROUTINE_MARGIN, createBrain,
   leanChoice
 };

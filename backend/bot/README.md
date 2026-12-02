@@ -22,7 +22,7 @@ Everything is run from the `backend` folder, in PowerShell.
 | Step | Command | What it does | How long |
 |---|---|---|---|
 | 1 | `node bot/arena.js speed` | Measures how fast your PC plays games. | about 2 minutes |
-| 2 | `node bot/arena.js sanity` | Proves the bot plays well: it must beat random moves (90%), the tutorial routine (65%) and its own quick routine (65%), and draw even with itself. | about 2 hours |
+| 2 | `node bot/arena.js sanity` | Proves the bot plays well, five marks: it must beat random moves (90%), the tutorial routine (65%) and the old quick routine (65%), draw even with itself, and be no worse than the bot before v2 (50% less the margin, 800 games). | about 3 hours |
 | 3 | `node bot/arena.js report` | The balance report: 10,000 games. | about 11 hours |
 | 4 | `node bot/arena.js draftcheck` | Checks that the bot drafts better using the report's numbers. | about half an hour |
 | 5 | `node bot/arena.js dial` | Measures how much weaker each difficulty level is. | about 3 to 4 hours |
@@ -38,6 +38,26 @@ Everything is run from the `backend` folder, in PowerShell.
   rebuilds the balance report with the luck numbers in it (it never changes `tables.json`).
 - To rebuild the balance report from the saved games at any time (for example after changing `roles.json`):
   `node bot/report.js`. It takes a few seconds and plays no games.
+
+## What v2 plays
+
+The bot's quick routine (the one it plays forward with to judge a move) now uses three of the four new play
+options: `focus` (hit the most dangerous enemy), `ally` (give a helping ability to the ally it helps most) and
+`special` (use a special when it pays, not at random). `lines` (plan the whole turn) is dropped: its code stays,
+switched off. The bot still looks forward 256 times a move. Measured against the old play:
+
+| What was tried | Win rate | Games |
+|---|---|---|
+| focus | 49.94% ±3.70 | 800 |
+| ally | 53.37% ±3.61 | 800 |
+| special | 53.06% ±3.76 | 800 |
+| lines | 48.63% ±3.73 | 800 |
+| ally + special | 52.53% ±2.69 | 1,600 |
+| focus + ally + special | 50.97% ±2.61 | 1,600 |
+| 128 look-forwards against 256 | 46.81% ±3.78 | 800 |
+
+The first six lines were played at 128 look-forwards on both sides; the last line is why 256 stays. Accepted by the owner as "not
+worse than v1" on 2026-12-02.
 
 ## Stopping and going on
 

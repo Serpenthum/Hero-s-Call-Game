@@ -24,7 +24,7 @@ const { randomPolicy, settleIdle } = require('./policies');
 const { drawTeams, setupBattle, beginBattle, playGame } = require('./play');
 const { buildBoard } = require('./board');
 const { arenaManager, errorRecord } = require('./arenaWorker');
-const { DIAL_LEVELS, FULL, createBrain } = require('./brain');
+const { DIAL_LEVELS, FULL, V1_FULL, createBrain } = require('./brain');
 const heroes = require('../heros.json');
 const { margin, writeReport } = require('./report');
 const { luckSummary } = require('./luck');
@@ -32,6 +32,10 @@ const { luckSummary } = require('./luck');
 const OUT_DIR = path.join(__dirname, 'out');
 const TABLES_FILE = path.join(__dirname, 'tables.json');
 const TABLES_PATH = 'backend/bot/tables.json'; // as git status prints it
+// The team model (a later task writes it): drafting reads it beside tables.json, so it is treated like the tables
+const TEAM_MODEL_FILE = path.join(__dirname, 'teamModel.json');
+const TEAM_MODEL_PATH = 'backend/bot/teamModel.json';
+const DATA_PATHS = [TABLES_PATH, TEAM_MODEL_PATH];
 const WORKER_FILE = path.join(__dirname, 'arenaWorker.js');
 const SPEED_POLICIES = ['random', 'tutorial', 'fast'];
 const SPEED_SECONDS = 20; // per policy
@@ -41,11 +45,13 @@ const PRE_BATTLE_SAMPLES = 5; // attack-order and go-first decisions timed
 const VERSUS_GAMES = 400;
 const TARGETS = { fastPerThread: 250, fullPerSecond: 0.5 };
 const LONG_RUNS = ['sanity', 'report', 'draftcheck', 'dial', 'luck'];
-const SANITY_MATCHES = ['random', 'tutorial', 'fast', 'self'];
-const SANITY_GAMES_PER_MATCH = 400;
+// 'v1' (bot v2): FULL against the bot before v2 (V1_FULL), twice the games of the others for a tighter margin
+const SANITY_MATCHES = ['random', 'tutorial', 'fast', 'self', 'v1'];
+const SANITY_GAMES = { random: 400, tutorial: 400, fast: 400, self: 400, v1: 800 };
 // tutorial 0.65 (was 0.75): owner's decision 2026-12-01, the tutorial routine proved as strong as the bot's own
-// quick routine
-const PASS_MARKS = { random: 0.90, tutorial: 0.65, fast: 0.65, self: 0.5 }; // self passes on |winRate - 0.5| <= margin
+// quick routine. self passes on |winRate - 0.5| <= margin; v1 on winRate >= 0.5 - margin ("not worse than v1",
+// the owner's mark for accepting v2, 2026-12-02)
+const PASS_MARKS = { random: 0.90, tutorial: 0.65, fast: 0.65, self: 0.5, v1: 0.5 };
 const REPORT_GAMES = 10000;
 const DRAFTCHECK_GAMES = 400;
 const DIAL_RUN_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -83,7 +89,8 @@ function jsonFlag(name, value) {
 // --play-a / --play-b option names and what each sets in the dial's play options (bot v2, policies.js)
 const PLAY_OPTIONS = { focus: ['focus', 'danger'], ally: ['ally', 'best'], special: ['special', 'timed'], lines: ['lines', true] };
 
-// playFlag('--play-a', 'focus,ally') -> { ...FULL, play: { focus: 'danger', ally: 'best' } }; 'none' -> play {}
+// playFlag('--play-a', 'focus,ally') -> { ...FULL, play: { focus: 'danger', ally: 'best' } }: exactly the options
+// named, in place of FULL's own set; 'none' -> play {} (the v1 routine, i.e. V1_FULL's play)
 function playFlag(name, value) {
   if (value === undefined || value.startsWith('--')) {
     throw new Error(`${name} needs a list from ${Object.keys(PLAY_OPTIONS).join(',')} or none`);
@@ -153,7 +160,7 @@ function parseArgs(argv) {
     // A seat no other flag set plays FULL; a seat with no tries flag of its own keeps its dial's tries
     for (const seat of ['a', 'b']) {
       const n = tries.both !== null ? tries.both : tries[seat];
-      out[seat] = { ...(out[seat] || FULL), ...(n !== null ? { tries: n } : {}) };
+      out[seat] = { ...copyDial(out[seat] || FULL), ...(n !== null ? { tries: n } : {}) };
     }
   }
   return out;
@@ -167,12 +174,18 @@ function triesFlag(name, value) {
 }
 
 // codeVersion({ withTables }) -> short HEAD, plus '-dirty' if git lists any change outside backend/bot/out/.
-// withTables false also ignores backend/bot/tables.json: the sanity and report runs never read it (only drafting
-// does), and a report run rewrites it itself, so its own partial or finished tables must not make it (or the
-// sanity stamp check) see different code. The draft runs (draftcheck, dial) use draftCodeVersion instead.
+// withTables false also ignores backend/bot/tables.json and backend/bot/teamModel.json: the sanity and report
+// runs never read them (only drafting does), and a report run rewrites the tables itself, so its own partial or
+// finished tables must not make it (or the sanity stamp check) see different code. The draft runs (draftcheck,
+// dial) use draftCodeVersion instead.
 function codeVersion({ withTables = true } = {}) {
   const { head, changed } = gitState();
-  const counted = changed.filter(p => withTables || p !== TABLES_PATH);
+  return versionOf(head, changed, { withTables });
+}
+
+// versionOf(head, changed, { withTables }) -> codeVersion's answer from a git state (split out for the tests)
+function versionOf(head, changed, { withTables = true } = {}) {
+  const counted = changed.filter(p => withTables || !DATA_PATHS.includes(p));
   return counted.length > 0 ? `${head}-dirty` : head;
 }
 
@@ -194,16 +207,20 @@ function tablesHash(text) {
   return crypto.createHash('sha1').update(String(text).replace(/\r\n/g, '\n')).digest('hex').slice(0, 8);
 }
 
-// draftCodeVersion(head, changed, tablesText) -> '<head>+t<tables hash>': the version of a draft run (draftcheck,
-// dial). Everything but backend/bot/tables.json must be committed (else a refusal is thrown), and the hash names
-// the exact tables the draft used, so a run resumed on other tables is refused like a run on other code.
-function draftCodeVersion(head, changed, tablesText) {
-  const other = changed.filter(p => p !== TABLES_PATH);
+// draftCodeVersion(head, changed, tablesText, modelText) -> '<head>+t<hash>': the version of a draft run
+// (draftcheck, dial). Everything but backend/bot/tables.json and backend/bot/teamModel.json must be committed (else
+// a refusal is thrown), and the hash names the exact tables (and team model, when modelText is given: the file
+// exists) the draft used, so a run resumed on other data is refused like a run on other code. With no model the
+// hash is the tables' alone, as before the team model existed.
+function draftCodeVersion(head, changed, tablesText, modelText = null) {
+  const other = changed.filter(p => !DATA_PATHS.includes(p));
   if (other.length > 0) {
-    throw refusal('Draft runs refuse to run on uncommitted code (only backend/bot/tables.json may be uncommitted): ' +
-      `${other.slice(0, 5).join(', ')}${other.length > 5 ? ', ...' : ''}. Commit first.`);
+    throw refusal('Draft runs refuse to run on uncommitted code (only backend/bot/tables.json and teamModel.json may ' +
+      `be uncommitted): ${other.slice(0, 5).join(', ')}${other.length > 5 ? ', ...' : ''}. Commit first.`);
   }
-  return `${head}+t${tablesHash(tablesText)}`;
+  const text = modelText === null || modelText === undefined ? String(tablesText)
+    : `${tablesText}\n--- teamModel.json ---\n${modelText}`;
+  return `${head}+t${tablesHash(text)}`;
 }
 
 const DEAL_SALT = 0x6a09e667;
@@ -262,21 +279,36 @@ function longJob(run, match, gameNo, baseSeed, kind, sides, firstSide) {
   };
 }
 
-const brainSeat = (dial, draft) => ({ battle: 'brain', dial: { ...dial }, draft });
+// A dial copy that does not share its play options with the dial it came from (FULL's own stay untouched)
+const copyDial = dial => (dial.play ? { ...dial, play: { ...dial.play } } : { ...dial });
+const brainSeat = (dial, draft) => ({ battle: 'brain', dial: copyDial(dial), draft });
 
-// The seat whose win rate a long run measures: sanity's FULL brain against a quick policy (seat pairNo % 2); in
-// sanity's 'self' match seat 0 in every game (both seats are FULL and the first player swaps within each pair, so
-// a seat-0 advantage shows instead of cancelling out between pairs); in draftcheck the table drafter and in dial
-// the lower level, both seat gameNo % 2 (seats swap in odd games)
+// The seat whose win rate a long run measures: sanity's FULL brain against a quick policy or V1_FULL (seat
+// pairNo % 2); in sanity's 'self' match seat 0 in every game (both seats are FULL and the first player swaps within
+// each pair, so a seat-0 advantage shows instead of cancelling out between pairs); in draftcheck the table drafter
+// and in dial the lower level, both seat gameNo % 2 (seats swap in odd games)
 const sanitySeat = pairNo => pairNo % 2;
 const measuredSanitySeat = r => (r.match === 'self' ? 0 : sanitySeat(r.pairNo));
 const swappedSeat = gameNo => gameNo % 2;
 
+// sanityMatchOf(gameNo) -> the match game gameNo plays: the matches in SANITY_MATCHES order, SANITY_GAMES each
+// (0-399 random, ..., 1200-1599 self, 1600-2399 v1)
+function sanityMatchOf(gameNo) {
+  let start = 0;
+  for (const match of SANITY_MATCHES) {
+    start += SANITY_GAMES[match];
+    if (gameNo < start) return match;
+  }
+  throw new Error(`sanity has no game ${gameNo}`);
+}
+const SANITY_TOTAL = SANITY_MATCHES.reduce((sum, match) => sum + SANITY_GAMES[match], 0);
+
+// The other seat: the quick policy named by the match, or in 'v1' the bot before v2 (brain orders as FULL's)
 function sanityJob(gameNo, baseSeed) {
-  const match = SANITY_MATCHES[Math.floor(gameNo / SANITY_GAMES_PER_MATCH)];
+  const match = sanityMatchOf(gameNo);
   const seat = sanitySeat(Math.floor(gameNo / 2));
-  const sides = [0, 1].map(side => (match === 'self' || side === seat ? brainSeat(FULL, 'random')
-    : { battle: match, dial: null, draft: 'random' }));
+  const other = match === 'v1' ? brainSeat(V1_FULL, 'random') : { battle: match, dial: null, draft: 'random' };
+  const sides = [0, 1].map(side => (match === 'self' || side === seat ? brainSeat(FULL, 'random') : other));
   return longJob('sanity', match, gameNo, baseSeed, 'battle', sides, gameNo % 2);
 }
 
@@ -296,7 +328,7 @@ function dialJob(gameNo, baseSeed) {
 }
 
 // jobsFor(run, opts) -> Job[]: 'speed' (its main-thread games; --only replays one in a worker), 'versus', and the
-// long runs 'sanity' (1,600), 'report' (opts.games, 10,000 by default), 'draftcheck' (400), 'dial' (3,600) and
+// long runs 'sanity' (2,400), 'report' (opts.games, 10,000 by default), 'draftcheck' (400), 'dial' (3,600) and
 // 'luck' (opts.games, 1,000 by default). opts.seed null or left out: defaultSeed(run).
 function jobsFor(run, opts = {}) {
   const seed = opts.seed === undefined || opts.seed === null ? defaultSeed(run) : opts.seed;
@@ -305,7 +337,7 @@ function jobsFor(run, opts = {}) {
     if (games !== null && games !== count) throw new Error(`${run} always plays ${count} games; --games is for report, luck and versus`);
     return Array.from({ length: count }, (_, gameNo) => make(gameNo, seed));
   };
-  if (run === 'sanity') return fixed(SANITY_MATCHES.length * SANITY_GAMES_PER_MATCH, sanityJob);
+  if (run === 'sanity') return fixed(SANITY_TOTAL, sanityJob);
   if (run === 'draftcheck') return fixed(DRAFTCHECK_GAMES, draftcheckJob);
   if (run === 'dial') return fixed(DIAL_RUN_LEVELS.length * DIAL_GAMES_PER_LEVEL, dialJob);
   if (run === 'report') {
@@ -605,14 +637,15 @@ function leftOut(records) {
 }
 
 // sanityStamp(records, { codeVersion, date }) -> the stamp: per match, the FULL brain seat's win rate (fractions)
-// against its pass mark (for 'self', seat 0's win rate); self passes when |winRate - 0.5| <= margin
+// against its pass mark (for 'self', seat 0's win rate); self passes when |winRate - 0.5| <= margin, v1 when
+// winRate >= 0.5 - margin (not worse than v1)
 function sanityStamp(records, { codeVersion: version, date }) {
   const results = SANITY_MATCHES.map(match => {
     const rate = seatRate(records.filter(r => r.match === match), measuredSanitySeat);
     const passMark = PASS_MARKS[match];
-    const passed = rate.units > 0 && (match === 'self'
-      ? Math.abs(rate.winRate - 0.5) <= rate.margin
-      : rate.winRate >= passMark);
+    const passed = rate.units > 0 && (match === 'self' ? Math.abs(rate.winRate - 0.5) <= rate.margin
+      : match === 'v1' ? rate.winRate >= passMark - rate.margin
+        : rate.winRate >= passMark);
     return { match, games: rate.games, winRate: rate.winRate, margin: rate.margin, passMark, passed };
   });
   return { codeVersion: version, date, passed: results.every(r => r.passed), results };
@@ -701,19 +734,21 @@ async function playJobs(jobs, dir, done, opts = {}) {
 }
 
 // runLong(args, env) -> Promise<void>: one of the long runs, from gates to its output file. env (for tests and
-// hand checks): { outRoot, tablesFile, codeVersion, runner, signals }.
+// hand checks): { outRoot, tablesFile, teamModelFile, codeVersion, runner, signals }.
 async function runLong(args, env = {}) {
   const run = args.run;
   if (args.seed === null || args.seed === undefined) args = { ...args, seed: defaultSeed(run) };
   const outRoot = env.outRoot || OUT_DIR;
   const tablesFile = env.tablesFile || TABLES_FILE;
+  const teamModelFile = env.teamModelFile || TEAM_MODEL_FILE;
   const drafting = run === 'draftcheck' || run === 'dial';
   let version = env.codeVersion || null;
   if (!version && !drafting) version = codeVersion({ withTables: false });
   checkGates(run, { version, outRoot, tablesFile }); // a draft run's gate needs no version
   if (!version) {
     const { head, changed } = gitState();
-    version = draftCodeVersion(head, changed, fs.readFileSync(tablesFile, 'utf8'));
+    const modelText = fs.existsSync(teamModelFile) ? fs.readFileSync(teamModelFile, 'utf8') : null;
+    version = draftCodeVersion(head, changed, fs.readFileSync(tablesFile, 'utf8'), modelText);
   }
   const jobs = jobsFor(run, args);
   const dir = path.join(outRoot, run);
@@ -820,7 +855,8 @@ async function runLong(args, env = {}) {
     fs.writeFileSync(path.join(outRoot, 'sanity-stamp.json'), JSON.stringify(s, null, 2) + '\n');
     console.log('match     win rate          pass mark                 games   (win rate: the FULL brain; in self, seat 0)');
     for (const r of s.results) {
-      const mark = r.match === 'self' ? 'seat 0 50% within margin' : `>= ${pct(r.passMark)}`;
+      const mark = r.match === 'self' ? 'seat 0 50% within margin'
+        : r.match === 'v1' ? `>= ${pct(r.passMark)} - margin` : `>= ${pct(r.passMark)}`;
       console.log(`${r.match.padEnd(9)} ${pct(r.winRate).padStart(7)} ${pts(r.margin).padEnd(9)} ${mark.padEnd(25)} ` +
         `${String(r.games).padStart(5)}  ${r.passed ? 'passed' : 'FAILED'}  (${leftOut(records.filter(x => x.match === r.match))})`);
     }
@@ -1091,6 +1127,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  parseArgs, defaultSeed, codeVersion, draftCodeVersion, tablesHash, jobsFor, runJobs, loadResults, prepareRun, checkGates, seatRate, sanityStamp,
+  parseArgs, defaultSeed, codeVersion, versionOf, draftCodeVersion, tablesHash, jobsFor, runJobs, loadResults, prepareRun, checkGates, seatRate, sanityStamp,
   draftcheckResult, dialLadder, playJobs, runLong, dealSeedOf, replayCommand
 };
