@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const os = require('os');
 const path = require('path');
 const { Worker } = require('worker_threads');
-const { parseArgs, defaultSeed, codeVersion, versionOf, jobsFor, replayCommand } = require('../bot/arena');
+const { parseArgs, defaultSeed, codeVersion, versionOf, jobsFor, replayCommand, draftcheckResult } = require('../bot/arena');
 const { FULL, V2_PLAY } = require('../bot/brain');
 
 test('parseArgs: defaults', () => {
@@ -13,6 +13,56 @@ test('parseArgs: defaults', () => {
     run: 'speed', games: null, seed: null, workers: Math.max(1, os.cpus().length - 1),
     fresh: false, only: null, a: null, b: null, gameTimeoutMin: 20
   });
+});
+
+// Made-up draftcheck records: `pairs` pairs of `match`, the team drafter (seat gameNo % 2) winning both games of
+// the first `won` pairs and losing both of the rest. 1,000 pairs give a margin of about 0.03.
+const draftRecords = (match, won, pairs = 1000) => {
+  const records = [];
+  for (let k = 0; k < pairs; k++) {
+    for (const gameNo of [2 * k, 2 * k + 1]) {
+      const team = gameNo % 2;
+      records.push({ match, gameNo, pairNo: k, status: 'done', winner: k < won ? team : 1 - team });
+    }
+  }
+  return records;
+};
+
+test('draftcheckResult: one result per match; passed on win rate v the strength list - margin > 50%, goal met at 60%', () => {
+  const resultAt = won => draftcheckResult([...draftRecords('team v tables', won), ...draftRecords('team v random', 140, 200)],
+    { codeVersion: 'abc1234+t00000000', date: 'd' });
+  const near = (x, y, tol) => Math.abs(x - y) < tol;
+
+  const clear = resultAt(560); // 0.56 +- 0.03: clearly better, short of the goal
+  assert.equal(clear.codeVersion, 'abc1234+t00000000');
+  assert.equal(clear.date, 'd');
+  assert.deepEqual(clear.results.map(r => r.match), ['team v tables', 'team v random']);
+  assert.deepEqual(Object.keys(clear.results[0]).sort(), ['games', 'margin', 'match', 'winRate']);
+  assert.ok(near(clear.results[0].winRate, 0.56, 1e-9));
+  assert.ok(near(clear.results[0].margin, 0.03, 0.005), `margin ${clear.results[0].margin}`);
+  assert.equal(clear.results[0].games, 2000);
+  assert.ok(near(clear.results[1].winRate, 0.7, 1e-9));
+  assert.equal(clear.results[1].games, 400);
+  assert.equal(clear.passed, true);
+  assert.equal(clear.goalMet, false);
+
+  const goal = resultAt(620); // 0.62 +- 0.03
+  assert.ok(near(goal.results[0].winRate, 0.62, 1e-9));
+  assert.ok(near(goal.results[0].margin, 0.03, 0.005));
+  assert.equal(goal.passed, true);
+  assert.equal(goal.goalMet, true);
+
+  const within = resultAt(520); // 0.52 +- 0.03 reaches 50%: not clearly better
+  assert.ok(near(within.results[0].winRate, 0.52, 1e-9));
+  assert.ok(near(within.results[0].margin, 0.03, 0.005));
+  assert.equal(within.passed, false);
+  assert.equal(within.goalMet, false);
+
+  // Only the strength-list match decides: a strong showing v random alone does not pass
+  const randomOnly = draftcheckResult(draftRecords('team v random', 200, 200), { codeVersion: 'x', date: 'd' });
+  assert.equal(randomOnly.results[0].games, 0);
+  assert.equal(randomOnly.passed, false);
+  assert.equal(randomOnly.goalMet, false);
 });
 
 test('defaultSeed: luck starts at 100001 (fresh games), every other run at 1', () => {

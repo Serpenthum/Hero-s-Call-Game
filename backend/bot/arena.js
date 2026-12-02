@@ -3,8 +3,8 @@
 //                           [--game-timeout-min M]
 // Plays games in worker threads (arenaWorker.js), one job per worker at a time. Output goes to bot/out/.
 // Runs: speed, versus (--a / --b dials, 400 games by default), and the long runs sanity, report (--games, 10,000
-// by default), draftcheck, dial, luck (--games, 1,000 by default, base seed 100001: every roll saved) and habits (--games,
-// 1,000 by default, base seed 200001: every turn traced). A long run saves every game to bot/out/<run>/results.jsonl as it comes back;
+// by default), draftcheck (1,200 games: the team drafter v the strength list, then v random), dial, luck
+// (--games, 1,000 by default, base seed 100001: every roll saved) and habits (--games, 1,000 by default, base seed 200001: every turn traced). A long run saves every game to bot/out/<run>/results.jsonl as it comes back;
 // the same command again resumes it (see prepareRun). Ctrl+C stops it (a report run still writes its report);
 // games in progress then are played again on resume.
 // --only N plays just game N of the run in one worker, prints its record, writes no files.
@@ -55,7 +55,12 @@ const SANITY_GAMES = { random: 400, tutorial: 400, fast: 400, self: 400, v1: 800
 // the owner's mark for accepting v2, 2026-12-02)
 const PASS_MARKS = { random: 0.90, tutorial: 0.65, fast: 0.65, self: 0.5, v1: 0.5 };
 const REPORT_GAMES = 10000;
-const DRAFTCHECK_GAMES = 400;
+// draftcheck (bot v2): the team drafter against the old strength-list ("tables") drafter, then against random
+// drafting, in this order; games 0-799 and 800-1,199
+const DRAFTCHECK_MATCHES = [{ match: 'team v tables', other: 'tables', games: 800 }, { match: 'team v random', other: 'random', games: 400 }];
+const DRAFTCHECK_GAMES = DRAFTCHECK_MATCHES.reduce((sum, m) => sum + m.games, 0);
+const DRAFT_GOAL = 0.6; // the team drafter's goal against the strength list (reported, the pass rule is the usual one)
+const TABLES_V_RANDOM = 0.649; // the strength-list drafter's win rate v random in the last draftcheck before v2, for comparison
 const DIAL_RUN_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const DIAL_GAMES_PER_LEVEL = 400;
 const LUCK_GAMES = 1000;
@@ -289,7 +294,7 @@ const brainSeat = (dial, draft) => ({ battle: 'brain', dial: copyDial(dial), dra
 
 // The seat whose win rate a long run measures: sanity's FULL brain against a quick policy or V1_FULL (seat
 // pairNo % 2); in sanity's 'self' match seat 0 in every game (both seats are FULL and the first player swaps within
-// each pair, so a seat-0 advantage shows instead of cancelling out between pairs); in draftcheck the table drafter
+// each pair, so a seat-0 advantage shows instead of cancelling out between pairs); in draftcheck the team drafter
 // and in dial the lower level, both seat gameNo % 2 (seats swap in odd games)
 const sanitySeat = pairNo => pairNo % 2;
 const measuredSanitySeat = r => (r.match === 'self' ? 0 : sanitySeat(r.pairNo));
@@ -316,11 +321,23 @@ function sanityJob(gameNo, baseSeed) {
   return longJob('sanity', match, gameNo, baseSeed, 'battle', sides, gameNo % 2);
 }
 
+// draftcheckMatchOf(gameNo) -> the DRAFTCHECK_MATCHES entry game gameNo plays
+function draftcheckMatchOf(gameNo) {
+  let start = 0;
+  for (const m of DRAFTCHECK_MATCHES) {
+    start += m.games;
+    if (gameNo < start) return m;
+  }
+  throw new Error(`draftcheck has no game ${gameNo}`);
+}
+
+// FULL plays every seat; only the drafter differs. The team drafter sits in seat gameNo % 2.
 function draftcheckJob(gameNo, baseSeed) {
-  const tables = brainSeat(FULL, 'tables');
-  const random = brainSeat(FULL, 'random');
-  return longJob('draftcheck', 'tables v random', gameNo, baseSeed, 'draft',
-    swappedSeat(gameNo) === 0 ? [tables, random] : [random, tables], null);
+  const { match, other } = draftcheckMatchOf(gameNo);
+  const team = brainSeat(FULL, 'team');
+  const rival = brainSeat(FULL, other);
+  return longJob('draftcheck', match, gameNo, baseSeed, 'draft',
+    swappedSeat(gameNo) === 0 ? [team, rival] : [rival, team], null);
 }
 
 function dialJob(gameNo, baseSeed) {
@@ -332,7 +349,7 @@ function dialJob(gameNo, baseSeed) {
 }
 
 // jobsFor(run, opts) -> Job[]: 'speed' (its main-thread games; --only replays one in a worker), 'versus', and the
-// long runs 'sanity' (2,400), 'report' (opts.games, 10,000 by default), 'draftcheck' (400), 'dial' (3,600),
+// long runs 'sanity' (2,400), 'report' (opts.games, 10,000 by default), 'draftcheck' (1,200), 'dial' (3,600),
 // 'luck' and 'habits' (opts.games, 1,000 by default each). opts.seed null or left out: defaultSeed(run).
 function jobsFor(run, opts = {}) {
   const seed = opts.seed === undefined || opts.seed === null ? defaultSeed(run) : opts.seed;
@@ -595,11 +612,12 @@ function prepareRun(dir, meta, { fresh = false, now = new Date() } = {}) {
   return { meta, done: new Map(), dropped: 0, resumed: false, movedTo };
 }
 
-// checkGates(run, { version, outRoot, tablesFile }): throws a refusal when the run may not start.
+// checkGates(run, { version, outRoot, tablesFile, teamModelFile }): throws a refusal when the run may not start.
 // sanity, report, luck and habits: not on a -dirty code version. report: only after a passed sanity stamp on the same
 // version (luck and habits need none: they measure the dice and the bot's habits, and the brain is the one sanity passed). draftcheck and dial:
-// only once tables.json has heroes (the first report writes it).
-function checkGates(run, { version, outRoot = OUT_DIR, tablesFile = TABLES_FILE }) {
+// only once tables.json has heroes (the first report writes it). draftcheck also needs teamModel.json with weights:
+// without them the brain falls back to the tables and the run would measure the strength list against itself.
+function checkGates(run, { version, outRoot = OUT_DIR, tablesFile = TABLES_FILE, teamModelFile = TEAM_MODEL_FILE }) {
   if ((run === 'sanity' || run === 'report' || run === 'luck' || run === 'habits') && /-dirty$/.test(version)) {
     throw refusal(`${run} refuses to run on uncommitted code (${version}). Commit first, so its results name the code that made them.`);
   }
@@ -618,6 +636,14 @@ function checkGates(run, { version, outRoot = OUT_DIR, tablesFile = TABLES_FILE 
     try { tables = readJson(tablesFile); } catch (err) { /* missing or unreadable */ }
     if (!tables || !tables.heroes || Object.keys(tables.heroes).length === 0) {
       throw refusal(`${run} refuses: ${tablesFile} has no heroes yet. A report run writes it.`);
+    }
+  }
+  if (run === 'draftcheck') {
+    let model = null;
+    try { model = readJson(teamModelFile); } catch (err) { /* missing or unreadable */ }
+    const weights = model && model.weights;
+    if (!weights || typeof weights !== 'object' || Object.keys(weights).length === 0) {
+      throw refusal(`draftcheck refuses: ${teamModelFile} is missing, unreadable or has no weights. Fit the team model first.`);
     }
   }
 }
@@ -664,13 +690,17 @@ function sanityStamp(records, { codeVersion: version, date }) {
   return { codeVersion: version, date, passed: results.every(r => r.passed), results };
 }
 
-// draftcheckResult(records, ...) -> { codeVersion, date, games, winRate, margin, passed }: the table drafter's
-// win rate; passed when it is clear of 50% by more than the margin
+// draftcheckResult(records, ...) -> { codeVersion, date, results: [{ match, games, winRate, margin }], passed,
+// goalMet }: the team drafter's win rate in each match. passed: against the strength list it is clear of 50% by
+// more than the margin; goalMet: against the strength list it wins DRAFT_GOAL or more.
 function draftcheckResult(records, { codeVersion: version, date }) {
-  const rate = seatRate(records, r => swappedSeat(r.gameNo));
+  const rates = DRAFTCHECK_MATCHES.map(({ match }) => ({ match, ...seatRate(records.filter(r => r.match === match), r => swappedSeat(r.gameNo)) }));
+  const vTables = rates[0];
   return {
-    codeVersion: version, date, games: rate.games, winRate: rate.winRate, margin: rate.margin,
-    passed: rate.units > 0 && rate.winRate - rate.margin > 0.5
+    codeVersion: version, date,
+    results: rates.map(r => ({ match: r.match, games: r.games, winRate: r.winRate, margin: r.margin })),
+    passed: vTables.units > 0 && vTables.winRate - vTables.margin > 0.5,
+    goalMet: vTables.units > 0 && vTables.winRate >= DRAFT_GOAL
   };
 }
 
@@ -757,7 +787,7 @@ async function runLong(args, env = {}) {
   const drafting = run === 'draftcheck' || run === 'dial';
   let version = env.codeVersion || null;
   if (!version && !drafting) version = codeVersion({ withTables: false });
-  checkGates(run, { version, outRoot, tablesFile }); // a draft run's gate needs no version
+  checkGates(run, { version, outRoot, tablesFile, teamModelFile }); // a draft run's gate needs no version
   if (!version) {
     const { head, changed } = gitState();
     const modelText = fs.existsSync(teamModelFile) ? fs.readFileSync(teamModelFile, 'utf8') : null;
@@ -885,9 +915,14 @@ async function runLong(args, env = {}) {
   } else if (run === 'draftcheck') {
     const d = draftcheckResult(records, stamp);
     fs.writeFileSync(path.join(outRoot, 'draftcheck.json'), JSON.stringify(d, null, 2) + '\n');
-    console.log(`Table drafting v random drafting: ${pct(d.winRate)} ${pts(d.margin)} over ${d.games} finished games ` +
-      `(${leftOut(records)})`);
-    console.log(`Draftcheck ${d.passed ? 'PASSED' : 'FAILED'} (needs win rate - margin > 50%); wrote ${path.join(outRoot, 'draftcheck.json')}`);
+    const labels = { 'team v tables': 'Team drafter v strength list', 'team v random': 'Team drafter v random' };
+    for (const r of d.results) {
+      console.log(`${labels[r.match].padEnd(29)} ${pct(r.winRate).padStart(7)} ${pts(r.margin).padEnd(7)} over ${r.games} finished games ` +
+        `(${leftOut(records.filter(x => x.match === r.match))})`);
+    }
+    console.log(`${'Strength list v random'.padEnd(29)} ${pct(TABLES_V_RANDOM).padStart(7)}         (the draftcheck before v2, for comparison)`);
+    console.log(`Draftcheck ${d.passed ? 'PASSED' : 'FAILED'} (needs win rate v strength list - margin > 50%); ` +
+      `goal of ${pct(DRAFT_GOAL)} v strength list ${d.goalMet ? 'met' : 'not met'}; wrote ${path.join(outRoot, 'draftcheck.json')}`);
   } else if (run === 'dial') {
     const l = dialLadder(records, stamp);
     fs.writeFileSync(path.join(outRoot, 'dial.json'), JSON.stringify(l, null, 2) + '\n');

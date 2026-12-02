@@ -72,18 +72,28 @@ test('sanity: 2,400 battle jobs, four matches of 400 then v1 of 800; a pair shar
 });
 
 test('draftcheck and dial: draft games, the two seats swapped within a pair', () => {
+  // draftcheck: 1,200 games, 0-799 team v tables, 800-1,199 team v random; the team drafter in seat gameNo % 2
   const check = jobsFor('draftcheck', { seed: 5 });
-  assert.equal(check.length, 400);
-  for (let k = 0; k < 200; k++) {
+  assert.equal(check.length, 1200);
+  check.forEach((job, gameNo) => {
+    const vTables = gameNo < 800;
+    assert.equal(job.gameNo, gameNo);
+    assert.equal(job.match, vTables ? 'team v tables' : 'team v random');
+    assert.equal(job.kind, 'draft');
+    assert.equal(job.sides[gameNo % 2].draft, 'team');
+    assert.equal(job.sides[1 - gameNo % 2].draft, vTables ? 'tables' : 'random');
+    job.sides.forEach(s => { assert.equal(s.battle, 'brain'); assert.deepEqual(s.dial, FULL); });
+  });
+  assert.equal(check.filter(j => j.match === 'team v tables').length, 800);
+  assert.equal(check.filter(j => j.match === 'team v random').length, 400);
+  for (let k = 0; k < 600; k++) {
     const [a, b] = [check[2 * k], check[2 * k + 1]];
-    assert.equal(a.kind, 'draft');
+    assert.equal(a.match, b.match);
     assert.equal(a.dealSeed, b.dealSeed);
-    assert.deepEqual(a.sides.map(s => s.draft), ['tables', 'random']);
-    assert.deepEqual(b.sides.map(s => s.draft), ['random', 'tables']);
     assert.deepEqual(a.sides[0], b.sides[1]);
     assert.deepEqual(a.sides[1], b.sides[0]);
-    [a, b].forEach(j => j.sides.forEach(s => { assert.equal(s.battle, 'brain'); assert.deepEqual(s.dial, FULL); }));
   }
+  assert.throws(() => jobsFor('draftcheck', { games: 400 }), /1200 games/);
   const dial = jobsFor('dial', {});
   assert.equal(dial.length, 3600);
   assert.equal(dial[0].match, 'level-1');
@@ -152,12 +162,13 @@ test('a run with a different code version refuses without --fresh; --fresh moves
   }
 });
 
-test('gates: report needs a passed sanity stamp on the same version; sanity and report refuse dirty code; draft runs need tables', () => {
+test('gates: report needs a passed sanity stamp on the same version; sanity and report refuse dirty code; draft runs need tables; draftcheck needs the team model', () => {
   const root = tempDir();
   try {
     const stampFile = path.join(root, 'sanity-stamp.json');
     const tablesFile = path.join(root, 'tables.json');
-    const gate = (run, version = 'abc1234') => () => checkGates(run, { version, outRoot: root, tablesFile });
+    const teamModelFile = path.join(root, 'teamModel.json');
+    const gate = (run, version = 'abc1234') => () => checkGates(run, { version, outRoot: root, tablesFile, teamModelFile });
     const refused = err => err.refusal === true;
 
     assert.throws(gate('report'), refused); // no stamp
@@ -176,6 +187,15 @@ test('gates: report needs a passed sanity stamp on the same version; sanity and 
     assert.throws(gate('draftcheck'), refused);
     assert.throws(gate('dial'), refused);
     fs.writeFileSync(tablesFile, JSON.stringify({ heroes: { Mech: { winRate: 0.5, games: 10 } }, pairs: {} }));
+    // Tables but no team model: draftcheck is refused (it would measure the strength list against itself); dial
+    // drafts from the tables only and runs
+    assert.throws(gate('draftcheck', 'abc1234-dirty'), err => err.refusal === true && /teamModel\.json/.test(err.message));
+    assert.doesNotThrow(gate('dial', 'abc1234-dirty'));
+    fs.writeFileSync(teamModelFile, JSON.stringify({ codeVersion: 'x', date: null, games: 0, weights: {} }));
+    assert.throws(gate('draftcheck', 'abc1234-dirty'), refused); // a model with no weights
+    fs.writeFileSync(teamModelFile, JSON.stringify({ codeVersion: 'x', date: null, games: 0 }));
+    assert.throws(gate('draftcheck', 'abc1234-dirty'), refused);
+    fs.writeFileSync(teamModelFile, JSON.stringify({ codeVersion: 'x', date: null, games: 10, weights: { 'hero:Mech': 0.1 } }));
     assert.doesNotThrow(gate('draftcheck', 'abc1234-dirty'));
     assert.doesNotThrow(gate('dial', 'abc1234-dirty'));
   } finally {

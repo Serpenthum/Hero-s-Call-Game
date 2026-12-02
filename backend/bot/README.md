@@ -24,7 +24,7 @@ Everything is run from the `backend` folder, in PowerShell.
 | 1 | `node bot/arena.js speed` | Measures how fast your PC plays games. | about 2 minutes |
 | 2 | `node bot/arena.js sanity` | Proves the bot plays well, five marks: it must beat random moves (90%), the tutorial routine (65%) and the old quick routine (65%), draw even with itself, and be no worse than the bot before v2 (50% less the margin, 800 games). | about 3 hours |
 | 3 | `node bot/arena.js report` | The balance report: 10,000 games. | about 11 hours |
-| 4 | `node bot/arena.js draftcheck` | Checks that the bot drafts better using the report's numbers. | about half an hour |
+| 4 | `node bot/arena.js draftcheck` | Checks the new team drafter: 1,200 draft games, 800 against the old strength-list drafter and 400 against random drafting. It needs `backend/bot/teamModel.json` (the fitted team model). | about 1.5 to 2 hours |
 | 5 | `node bot/arena.js dial` | Measures how much weaker each difficulty level is. | about 3 to 4 hours |
 | 6 | `node bot/arena.js luck` | Plays 1,000 more games and saves every dice roll, to show how much luck decides. | about 1 hour |
 | 7 | `node bot/arena.js habits` | Plays 1,000 more games and writes down what each hero did each turn, to check the bot plays the way a person would (seven figures, below). | about 1 hour |
@@ -35,6 +35,11 @@ Everything is run from the `backend` folder, in PowerShell.
   (--b <dial json> | --play-b <list>) [--tries N | --tries-a N --tries-b N]`. `--tries` sets the look-forwards of
   both bots, `--tries-a` / `--tries-b` of one each. Fewer tries on both sides makes a fair, faster comparison.
 - After the report, commit `backend/bot/tables.json` before step 4 (or after step 5, not in between).
+- `draftcheck` prints two lines. **Team drafter v strength list**: how often the new drafter beats the old one
+  (both bots play the battles at full strength, so only the drafting differs). It passes when this win rate less
+  its margin is above 50%; the goal is 60% or more. **Team drafter v random**: how often it beats picking at random,
+  shown next to the old drafter's 64.9% against random for comparison. It refuses to start without a fitted
+  `teamModel.json`.
 - `luck` can run any time after the report, on committed code. It does not need a new sanity run. When it ends it
   rebuilds the balance report with the luck numbers in it (it never changes `tables.json`).
 - `habits` can run any time, on committed code; it needs no sanity run. Its seven figures are for reading, not
