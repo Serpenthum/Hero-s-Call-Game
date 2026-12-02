@@ -309,4 +309,4 @@ function createTeamScorer({ heroes, roles, model }) {
   return { winChance: fastWinChance, bestOrders: fastBestOrders, facts, cards };
 }
 
-module.exports = { sideFeatures, matchFeatures, winChance, bestOrders, createTeamScorer };
+module.exports = { sideFeatures, matchFeatures, winChance, bestOrders, createTeamScorer, teamHealthCuts, teamLevel };

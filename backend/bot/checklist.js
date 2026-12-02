@@ -5,6 +5,7 @@
 // Verdict, the same rule as "position matters" (placement.js): 'too few games' under 150 games on either side;
 // 'found' when the with rate beats the without rate by more than the two margins added together; else 'not found'.
 const { isFinished, scoreOf, pairKeyOf, unitTally, rateOf } = require('./tally');
+const { teamHealthCuts, teamLevel } = require('./teamScore');
 
 const CHECK_MIN_GAMES = 150;
 const DAMAGE_ROLES = ['roleBurst', 'roleAOE', 'roleDPS'];
@@ -18,24 +19,18 @@ const besideOf = (team, hero) => {
   return [team[i - 1], team[i + 1]].filter(n => n !== undefined);
 };
 
-// The thirds of all three-hero health totals (the same cut as teamScore.js teamHealthLow|Mid|High)
-function healthCuts(cards) {
-  const hp = Object.values(cards || {}).map(c => Number(c.health) || 0);
-  const totals = [];
-  for (let i = 0; i < hp.length; i++) {
-    for (let j = i + 1; j < hp.length; j++) for (let k = j + 1; k < hp.length; k++) totals.push(hp[i] + hp[j] + hp[k]);
-  }
-  if (!totals.length) return [0, 0];
-  totals.sort((a, b) => a - b);
-  const third = Math.ceil(totals.length / 3);
-  return [totals[third - 1], totals[totals.length - third]];
-}
-
-// makeContext(scorer) -> { facts, cards, highHealth(team) }
+// makeContext(scorer) -> { facts, cards, teamLevelOf(team), highHealth(team) }. The team level is teamScore.js's own
+// (teamHealthLow|Mid|High, from the thirds of all three-hero health totals), so these figures match what the learner
+// was fitted on. teamLevelOf gives null for a team that is not three heroes.
+const LEVEL_KEYS = ['teamHealthLow', 'teamHealthMid', 'teamHealthHigh'];
 function makeContext({ facts, cards }) {
-  const [, high] = healthCuts(cards);
-  const healthOf = n => (cards && cards[n] ? Number(cards[n].health) || 0 : 0);
-  return { facts, cards, highHealth: team => team.length === 3 && team.reduce((s, n) => s + healthOf(n), 0) > high };
+  const cuts = teamHealthCuts(cards);
+  const levelOf = team => (team.length === 3 ? teamLevel(team, cards, cuts) : -1);
+  return {
+    facts, cards,
+    teamLevelOf: team => LEVEL_KEYS[levelOf(team)] || null,
+    highHealth: team => levelOf(team) === 2
+  };
 }
 
 // CHECKLIST: { label, hero, has(team, other, ctx), among?(team, other, ctx) }. `hero`: the teams compared are the

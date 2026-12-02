@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const heroes = require('../heros.json');
 const roles = require('../bot/roles.json');
 const { createTeamScorer, matchFeatures } = require('../bot/teamScore');
-const { CHECKLIST, checkItems } = require('../bot/checklist');
+const { CHECKLIST, checkItems, makeContext } = require('../bot/checklist');
+const { teamHealthCuts, teamLevel } = require('../bot/teamScore');
 const { combosPage, sentenceOf, parseTerm, MAX_ROWS } = require('../bot/combos');
 
 const scorer = createTeamScorer({ heroes, roles, model: null });
@@ -111,4 +112,17 @@ test('combosPage: strongest first, only ranges that leave out zero, nothing list
   const flat = combosPage({ holdout: { full: 0.62, heroOnly: 0.62, base: 0.69 }, games: 4, terms }, records, scorer);
   assert.equal(flat.learned, false);
   assert.deepEqual(flat.rows, []);
+});
+
+test('the checklist and combos page read team health levels from teamScore.js itself', () => {
+  const ctx = makeContext(scorer);
+  const cuts = teamHealthCuts(scorer.cards);
+  const names = Object.keys(scorer.facts);
+  for (let i = 0; i + 2 < names.length; i++) {
+    const team = names.slice(i, i + 3);
+    const level = teamLevel(team, scorer.cards, cuts);
+    assert.equal(ctx.teamLevelOf(team), ['teamHealthLow', 'teamHealthMid', 'teamHealthHigh'][level]);
+    assert.equal(ctx.highHealth(team), level === 2);
+  }
+  assert.equal(ctx.teamLevelOf(['Ace', 'Ninja']), null);
 });

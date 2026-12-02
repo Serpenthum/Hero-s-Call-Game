@@ -103,11 +103,7 @@ function judge(term, team, other, ctx) {
     return hasF(at, a) ? { yes: true, examples: [at] } : { yes: false, examples: [] };
   }
   // vs
-  const level = list => {
-    if (list.length !== 3) return null;
-    return ctx.teamLevelOf(list);
-  };
-  const sideHas = (list, k) => (isTeamLevel(k) ? level(list) === k : list.some(n => hasF(n, k)));
+  const sideHas = (list, k) => (isTeamLevel(k) ? ctx.teamLevelOf(list) === k : list.some(n => hasF(n, k)));
   if (!sideHas(team, a)) return null;
   if (!sideHas(other, b)) return { yes: false, examples: [] };
   const mine = isTeamLevel(a) ? [] : team.filter(n => hasF(n, a));
@@ -119,24 +115,6 @@ function judge(term, team, other, ctx) {
   return { yes: true, examples: ex };
 }
 
-// Team health level as 'teamHealthLow|Mid|High' (the same thirds as teamScore.js), for vs: terms
-function withLevels(ctx) {
-  const healthOf = n => (ctx.cards && ctx.cards[n] ? Number(ctx.cards[n].health) || 0 : 0);
-  const hp = Object.keys(ctx.cards || {}).map(healthOf);
-  const totals = [];
-  for (let i = 0; i < hp.length; i++) for (let j = i + 1; j < hp.length; j++) for (let k = j + 1; k < hp.length; k++) totals.push(hp[i] + hp[j] + hp[k]);
-  totals.sort((x, y) => x - y);
-  const third = Math.ceil(totals.length / 3);
-  const [low, high] = totals.length ? [totals[third - 1], totals[totals.length - third]] : [0, 0];
-  return {
-    ...ctx,
-    teamLevelOf: list => {
-      const t = list.reduce((s, n) => s + healthOf(n), 0);
-      return t <= low ? 'teamHealthLow' : t > high ? 'teamHealthHigh' : 'teamHealthMid';
-    }
-  };
-}
-
 const learnedSomething = learnOut => !!(learnOut && learnOut.holdout && learnOut.holdout.full < learnOut.holdout.heroOnly);
 
 // combosPage(learnOut, records, scorer, { maxRows }) -> { rows, checklist, holdout, picked, learned, games,
@@ -144,7 +122,7 @@ const learnedSomething = learnOut => !!(learnOut && learnOut.holdout && learnOut
 // empty when the learner found nothing beyond single heroes. candidates: how many lines had a range that leaves out
 // zero; looked: how many combo and counter lines were checked (a vs: mirror pair counted once).
 function combosPage(learnOut, records, scorer, { maxRows = MAX_ROWS } = {}) {
-  const ctx = withLevels(makeContext(scorer));
+  const ctx = makeContext(scorer);
   const learned = learnedSomething(learnOut);
   const terms = (learnOut && learnOut.terms) || {};
   // vs:XxY and vs:YxX are the same counter seen from the two sides: in every game one is exactly minus the other

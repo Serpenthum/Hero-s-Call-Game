@@ -517,6 +517,9 @@ function main(argv) {
   console.log(`${learnOut} written.`);
   if (!(h.full < h.heroOnly)) {
     console.log('NOTHING LEARNED BEYOND SINGLE HEROES');
+    console.log(fs.existsSync(modelOut)
+      ? `${modelOut} was NOT rewritten: the one there is left in place and comes from earlier games.`
+      : `No model was written (${modelOut} does not exist).`);
     return 2;
   }
   fs.writeFileSync(modelOut, sortedJson({ codeVersion, date, games: out.games, weights }));
