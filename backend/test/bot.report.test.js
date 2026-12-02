@@ -293,7 +293,7 @@ test('each hero counts its unfinished and error games (either team); the table s
 
 test('the replay hint names the run, its base seed, --games for a report run, and --only', () => {
   assert.equal(replayHint({ run: 'report', seed: 7, runGames: 4000 }), 'node bot/arena.js report --seed 7 --games 4000 --only GAME');
-  assert.equal(replayHint({ run: 'sanity', seed: 1, runGames: 1600 }), 'node bot/arena.js sanity --seed 1 --only GAME');
+  assert.equal(replayHint({ run: 'sanity', seed: 1, runGames: 2400 }), 'node bot/arena.js sanity --seed 1 --only GAME');
   assert.equal(replayHint({ run: 'report', seed: 3, runGames: null }), 'node bot/arena.js report --seed 3 --games GAMES --only GAME');
   // From the run's meta.json: the base seed and the run's own game count (not the games saved so far)
   const report = summarize([rec(0, 0), rec(1, null, { status: 'error', error: { message: 'boom' } })],

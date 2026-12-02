@@ -44,7 +44,7 @@ Everything is run from the `backend` folder, in PowerShell.
 The bot's quick routine (the one it plays forward with to judge a move) now uses three of the four new play
 options: `focus` (hit the most dangerous enemy), `ally` (give a helping ability to the ally it helps most) and
 `special` (use a special when it pays, not at random). `lines` (plan the whole turn) is dropped: its code stays,
-switched off. The bot still looks forward 256 times a move. Measured against the old play:
+switched off. The bot still looks forward 256 times a move. The first six lines were measured against the old play:
 
 | What was tried | Win rate | Games |
 |---|---|---|
@@ -54,9 +54,10 @@ switched off. The bot still looks forward 256 times a move. Measured against the
 | lines | 48.63% ±3.73 | 800 |
 | ally + special | 52.53% ±2.69 | 1,600 |
 | focus + ally + special | 50.97% ±2.61 | 1,600 |
-| 128 look-forwards against 256 | 46.81% ±3.78 | 800 |
+| v2 play on both sides: 128 look-forwards against 256 | 46.81% ±3.78 | 800 |
 
-The first six lines were played at 128 look-forwards on both sides; the last line is why 256 stays. Accepted by the owner as "not
+The first six lines were played at 128 look-forwards on both sides. The last line is not against the old play:
+both sides play v2, one at 128 look-forwards and one at 256; it is why 256 stays. Accepted by the owner as "not
 worse than v1" on 2026-12-02.
 
 ## Stopping and going on

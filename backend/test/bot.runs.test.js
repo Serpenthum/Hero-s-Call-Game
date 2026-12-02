@@ -19,7 +19,7 @@ function tempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'bot-runs-'));
 }
 
-const meta = (over = {}) => ({ run: 'sanity', seed: 1, games: 1600, codeVersion: 'abc1234', startedAt: '2026-12-01T00:00:00.000Z', ...over });
+const meta = (over = {}) => ({ run: 'sanity', seed: 1, games: 2400, codeVersion: 'abc1234', startedAt: '2026-12-01T00:00:00.000Z', ...over });
 const line = gameNo => JSON.stringify({ run: 'sanity', match: 'random', gameNo, pairNo: Math.floor(gameNo / 2), seed: 1 + gameNo, status: 'done', winner: 0 });
 
 test('sanity: 2,400 battle jobs, four matches of 400 then v1 of 800; a pair shares deal seed and teams, swaps first side, keeps the brain seat', () => {
@@ -117,7 +117,7 @@ test('resume: games 0-9 saved and a cut-off 11th line leave exactly games 10.. t
     assert.equal(again.dropped, 1);
     const left = jobsFor('sanity', { seed: 1 }).filter(j => !again.done.has(j.gameNo)).map(j => j.gameNo);
     assert.equal(left[0], 10);
-    assert.deepEqual(left, Array.from({ length: 1590 }, (_, i) => 10 + i));
+    assert.deepEqual(left, Array.from({ length: 2390 }, (_, i) => 10 + i));
 
     // The cut-off line is gone, so the next record starts on its own line
     const text = fs.readFileSync(file, 'utf8');
@@ -573,7 +573,7 @@ test('a timed-out game is saved, so a resume does not play it again', async () =
 
 test('replayCommand: run, base seed, --games where the run takes it, --only; --game-timeout-min', () => {
   assert.equal(replayCommand('report', { seed: 9, games: 4000 }, 12), 'node bot/arena.js report --seed 9 --games 4000 --only 12');
-  assert.equal(replayCommand('sanity', { seed: 1, games: 1600 }, 3), 'node bot/arena.js sanity --seed 1 --only 3');
+  assert.equal(replayCommand('sanity', { seed: 1, games: 2400 }, 3), 'node bot/arena.js sanity --seed 1 --only 3');
   assert.equal(replayCommand('versus', { seed: 2, games: 40, a: { tries: 8 }, b: { tries: 4 } }, 5),
     'node bot/arena.js versus --seed 2 --games 40 --a \'{"tries":8}\' --b \'{"tries":4}\' --only 5');
   assert.equal(parseArgs(['report', '--game-timeout-min', '0']).gameTimeoutMin, 0);
