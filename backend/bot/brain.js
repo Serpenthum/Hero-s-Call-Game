@@ -125,8 +125,8 @@ function firstMoveRows(winner, scored) {
 }
 
 // bindSpecial(gm, game, side, candidates) -> the candidates the special-timing rule allows (dial.play.bind
-// 'special'). A run with the look-ahead free to choose had Mech blowing itself up at 13.5 health of 22 and
-// Diplomat's heal-all before its ability and attack in only 24% of its uses; the owner wants the rule kept.
+// 'special'). A run with the look-ahead free to choose had a self-destruct used at 13.5 health of 22 and a
+// heal-all before its hero's ability and attack in only 24% of its uses; the owner wants the rule kept.
 // 'no' or 'later': the special is dropped (offered again at the turn's next decision). 'now' for a special the
 // rest of the turn builds on (specialLeadsTurn): ability and attack are dropped for this decision, so it comes
 // before them (focus stays: the engine wants a focus first; ending moves stay). Any other 'now' (a self-destruct
