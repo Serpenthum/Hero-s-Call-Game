@@ -60,3 +60,6 @@ Everything is run from the `backend` folder, in PowerShell.
 - The sanity result: `backend\bot\out\sanity-stamp.json`; draftcheck and dial: `backend\bot\out\draftcheck.json` and
   `backend\bot\out\dial.json`. Each run also prints its result at the end.
 - If a game broke, the report lists it with the exact command that replays it (`... --only <game number>`).
+- **Sudden death (since 2026-12-02):** from turn 40 every hero loses health at the end of each turn, so every game
+  now ends a few turns after turn 40. The bot looks ahead with the real rules, so it plays long games differently
+  too: `--only` on games from a run made before this replays them as different games.
