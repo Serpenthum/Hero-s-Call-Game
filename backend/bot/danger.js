@@ -12,6 +12,7 @@
 // later in the turn, or not this turn, from the special's effect type and the live game.
 // Called in every playout turn, so cards are cached per hero name and nothing is copied.
 const { cardOf, abilityDamage } = require('./facts');
+const { classifyAbility, lostWithFallenFocus } = require('../abilityTargeting');
 
 // My calls (a measured run decides whether danger focus is kept):
 const CONTROL_HARM = 3; // a usable control ability (taunt, silence, disarm, take a turn) counts as this much harm
@@ -349,12 +350,27 @@ function lossBeforeNextTurn(gm, game, side, hero) {
   return enemies === 0 ? 0 : Math.max(1, mine) * damage / enemies;
 }
 
+// Whether an attack or ability candidate is one the engine would play now. Listing does not check a fallen focus
+// (canHeroAttack / canHeroUseAbility don't), but the engine refuses a basic attack then (basicAttack:
+// focusError(game, player, true)) and a single-target damaging ability (useAbility: lostWithFallenFocus and
+// isFocusFallen); a self or area ability still plays. Without this a hero whose first action finished its focus
+// waited for a dead action all turn. Read-only engine calls; with the focus standing (or not yet set) every listed
+// action counts, as before.
+function hasPlayableAction(gm, game, side, acting, candidates) {
+  const actions = candidates.filter(c => c.type === 'attack' || c.type === 'ability');
+  if (actions.length === 0) return false;
+  const player = game.players[side];
+  if (!player.selectedTarget || !gm.isFocusFallen(game, player)) return true;
+  return actions.some(c => c.type === 'ability' && acting && acting.Ability && acting.Ability[c.index] &&
+    !lostWithFallenFocus(classifyAbility(acting.Ability[c.index], acting)));
+}
+
 // A special that costs the hero itself and hits every hero (each its own hit roll, as the engine does). Waits for
 // the attack and the ability; then pays only if it does more expected damage to the enemies than to my other
 // heroes and the hero would likely fall before its next turn anyway, or the blast is expected to win the game.
 // A stolen hero (Hacker's control) blasting is an enemy gone as well: its own health counts as damage to them.
 function selfDestructPlan(gm, game, side, acting, candidates, mean) {
-  if (candidates.some(c => c.type === 'attack' || c.type === 'ability')) return 'later';
+  if (hasPlayableAction(gm, game, side, acting, candidates)) return 'later';
   const accuracy = accuracyOf(acting);
   const mineActing = game.players[side].team.includes(acting);
   let toFoes = mineActing ? 0 : acting.currentHP;

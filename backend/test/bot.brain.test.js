@@ -420,3 +420,73 @@ test('bind unset: the kill-shot board gives the same decisions as before Task 4b
     assert.equal(moveKey(move), 'ability:0:', `seed ${seed}`);
   }
 });
+
+// Mech after focus, ability and attack (dice seed 3), its allies reset to full health
+function mechSpentBoard(gm, mechHP) {
+  setRandomSource(createRng(3));
+  const game = mechGame(gm);
+  playFirst(gm, game, 'focus');
+  playFirst(gm, game, 'ability');
+  playFirst(gm, game, 'attack');
+  setRandomSource(null);
+  for (const name of ['Cleric', 'Fighter']) hero(game, 0, name).currentHP = hero(game, 0, name).HP;
+  hero(game, 0, 'Mech').currentHP = mechHP;
+  return game;
+}
+
+test('bind: Mech at 20 health after its attack and ability, enemies healthy: End turn, no blast', () => {
+  const gm = makeManager();
+  const game = mechSpentBoard(gm, 20);
+  for (const enemy of game.players[1].team) enemy.currentHP = enemy.HP;
+  const listed = listCandidates(gm, copyGame(game), 0);
+  assert.deepEqual(listed.map(moveKey), ['special', 'endTurn']);
+  assert.equal(specialPlan(gm, game, 0, hero(game, 0, 'Mech'), listed), 'no');
+  const brain = newBrain();
+  for (let seed = 1; seed <= 3; seed++) {
+    assert.equal(brain.decide(copyGame(game), 0, BIND, createRng(seed)).type, 'endTurn', `seed ${seed}`);
+  }
+});
+
+// Review round 1: listing does not check a fallen focus, so after Mech's attack finishes its focus the ability
+// stays listed though the engine refuses it; the blast must not wait for it all turn
+test('bind: Mech whose attack finished its focus, at 4 health: Self Destruct stays a candidate', () => {
+  setD20(20);
+  const gm = makeManager();
+  const game = mechGame(gm);
+  hero(game, 1, 'Medic').currentHP = 1;
+  const focus = listCandidates(gm, game, 0).find(c => c.type === 'focus' && c.target === 'Medic');
+  assert.ok(playMove(gm, game, 0, focus).success);
+  playFirst(gm, game, 'attack');
+  resetDice();
+  assert.equal(hero(game, 1, 'Medic').currentHP, 0);
+  assert.equal(gm.isFocusFallen(game, game.players[0]), true);
+  const mech = hero(game, 0, 'Mech');
+  mech.currentHP = 4;
+  const listed = listCandidates(gm, copyGame(game), 0);
+  assert.deepEqual(listed.map(moveKey), ['ability:0:', 'special', 'endTurn'], 'the dead ability is still listed');
+  assert.equal(specialPlan(gm, game, 0, mech, listed), 'now');
+  const brain = newBrain();
+  const chosen = [];
+  for (let seed = 1; seed <= 5; seed++) {
+    brain.resetStats();
+    chosen.push(brain.decide(copyGame(game), 0, BIND, createRng(seed)).type);
+    // The probe refuses the ability; special and End turn share the rest (End turn alone would take no try)
+    assert.ok(brain.stats.tries > 2, `seed ${seed}: ${brain.stats.tries} tries`);
+  }
+  assert.ok(chosen.includes('special'), `some seed blows up: ${chosen}`);
+});
+
+// Captured from commit 36bfde3 (before the fallen-focus fix): bind unset on boards that list the special
+test('bind unset: Mech boards with the special listed give the same decisions as before', () => {
+  const timed = { tries: 64, slip: 0, play: { special: 'timed' } };
+  const brain = newBrain();
+  const spent = mechSpentBoard(makeManager(), 4);
+  assert.deepEqual([1, 2, 3, 4, 5].map(seed => moveKey(brain.decide(copyGame(spent), 0, timed, createRng(seed)))),
+    ['special', 'special', 'endTurn', 'special', 'special']);
+  const gm = makeManager();
+  const fresh = mechGame(gm);
+  hero(fresh, 0, 'Mech').currentHP = 20;
+  playFirst(gm, fresh, 'focus');
+  assert.deepEqual([1, 2, 3, 4, 5].map(seed => moveKey(brain.decide(copyGame(fresh), 0, timed, createRng(seed)))),
+    ['attack', 'ability:0:', 'attack', 'ability:0:', 'ability:0:']);
+});

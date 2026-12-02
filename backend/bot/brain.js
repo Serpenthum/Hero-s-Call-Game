@@ -137,6 +137,7 @@ function bindSpecial(gm, game, side, candidates) {
   const plan = specialPlan(gm, game, side, acting, candidates);
   if (plan !== 'now') return candidates.filter(c => c.type !== 'special');
   if (!specialLeadsTurn(acting)) return candidates;
+  // Trade-off: the look-ahead then only weighs the special against ending the turn (ability first is never tried)
   return candidates.filter(c => c.type !== 'ability' && c.type !== 'attack');
 }
 

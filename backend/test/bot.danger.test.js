@@ -4,9 +4,10 @@
 // the v1 routine, move for move.
 const { test, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { makeManager, startBattle, hero, resetDice } = require('./support/battle');
+const { makeManager, startBattle, hero, resetDice, setD20 } = require('./support/battle');
 const { setRandomSource } = require('../utils');
 const { createRng } = require('../bot/rng');
+const { copyGame, loadInto } = require('../bot/copyGame');
 const { listCandidates, playMove, moveKey, sideToAct, turnsOf, TURN_CAP } = require('../bot/moves');
 const { quickRoutine, settleIdle, focusTargets } = require('../bot/policies');
 const { setupBattle, beginBattle } = require('../bot/play');
@@ -374,4 +375,29 @@ test('specialPlan: Mech at low health keeps Self Destruct when no hero of mine i
   hero(game2, 0, 'Cleric').currentHP = 2;
   hero(game2, 0, 'Fighter').currentHP = 2;
   assert.equal(specialPlan(gm2, game2, 0, mech2, afterActions), 'no', 'the blast would finish my last allies');
+});
+
+// Review of Task 4b: listing does not check a fallen focus, so after Mech's attack finishes its focus its
+// single-target damaging ability stays listed though the engine refuses it. specialPlan waits only for a playable
+// action, so the blast is not put off all turn (the quick routine with special 'timed' gets this too).
+test('specialPlan: Mech whose attack finished its focus does not wait for its refused ability', () => {
+  setD20(20);
+  const gm = makeManager();
+  const game = mechGame(gm);
+  hero(game, 1, 'Medic').currentHP = 1;
+  const focus = listCandidates(gm, game, 0).find(c => c.type === 'focus' && c.target === 'Medic');
+  assert.ok(playMove(gm, game, 0, focus).success);
+  const mech = hero(game, 0, 'Mech');
+  mech.currentHP = 4;
+  assert.equal(specialPlan(gm, game, 0, mech, listCandidates(gm, game, 0)), 'later', 'focus standing: attack first');
+  const attack = listCandidates(gm, game, 0).find(c => c.type === 'attack');
+  assert.ok(playMove(gm, game, 0, attack).success);
+  resetDice();
+  assert.equal(gm.isFocusFallen(game, game.players[0]), true);
+  const listed = listCandidates(gm, game, 0);
+  assert.deepEqual(listed.map(moveKey), ['ability:0:', 'special', 'endTurn']);
+  const other = makeManager(); // a copy in its own manager, so the board itself stays registered
+  const ability = playMove(other, loadInto(other, copyGame(game)), 0, listed[0]);
+  assert.equal(ability.success, false, 'the engine refuses the listed ability');
+  assert.equal(specialPlan(gm, game, 0, mech, listed), 'now');
 });
