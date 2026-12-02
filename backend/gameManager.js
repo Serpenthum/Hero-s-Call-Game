@@ -55,6 +55,13 @@ const debugLog = DEBUG ? console.log.bind(console) : () => {};
 // Draft Mode unlocks at this player level, and each ban-phase hand has this many heroes
 const DRAFT_HAND_SIZE = 5;
 
+// Sudden death (docs/superpowers/specs/2026-12-02-sudden-death-design.md): a match that reaches turn 40 (both
+// sides' turns counted) ends for sure. At the end of turn 40 every standing hero loses 1 HP, 2 at the end of
+// turn 41, and so on. The players are warned when turn 35 starts.
+const SUDDEN_DEATH_START = 40;
+const SUDDEN_DEATH_WARNING = 35;
+const suddenDeathLoss = turn => (turn >= SUDDEN_DEATH_START ? turn - (SUDDEN_DEATH_START - 1) : 0);
+
 // Copies of the heroes marked with the owner's equipped looks (looks.js stampLooks: holo, enchanted, gilded,
 // legacy), whatever the input said. `owner` is the owner's account, or a plain list of holographic names (older
 // callers and tests: holographics only). Never touches the objects passed in.
@@ -4991,6 +4998,57 @@ class GameManager {
     game.turnsTaken[nextTurnInfo.playerIndex] += 1;
   }
 
+  // The turn in progress, counted over both sides (turn 1 is the first hero's turn)
+  turnNumber(game) {
+    return Array.isArray(game.turnsTaken) ? game.turnsTaken[0] + game.turnsTaken[1] : 0;
+  }
+
+  // What the client shows about sudden death; it never counts turns itself
+  suddenDeathState(game) {
+    const turn = this.turnNumber(game);
+    return {
+      startsAtTurn: SUDDEN_DEATH_START,
+      warningAtTurn: SUDDEN_DEATH_WARNING,
+      turn,
+      warning: turn >= SUDDEN_DEATH_WARNING && turn < SUDDEN_DEATH_START,
+      active: turn >= SUDDEN_DEATH_START,
+      turnsLeft: Math.max(0, SUDDEN_DEATH_START - turn), // turns that start before sudden death does
+      nextLoss: suddenDeathLoss(turn) // HP every hero loses at the end of this turn (0 before turn 40)
+    };
+  }
+
+  // Sudden death, at the end of a turn from turn 40 on, after the turn's own end-of-turn work. Every standing
+  // hero on both teams loses (turn - 39) HP at once: plain HP loss, so no Defense, shield, negation, Health Link
+  // or "when damaged" special answers it, and summons (Beast, Turrets, Totems, Med Bots) are not hit. HP-based
+  // conditions (Frenzy, Dismount...) follow the new HP. Then each hero at 0 goes through the normal death path
+  // (credited to nobody); an Angel that fell in the same loss can't raise anyone. Applied once per turn, whichever
+  // way the turn ends. A battle the turn's own end already decided is left alone (a win is never turned into a tie).
+  // Returns the log item { type: 'sudden_death', turn, loss, hits: [{ side, slot, name, lost, hp }] } or null.
+  applySuddenDeath(game) {
+    if (!game || game.phase !== 'battle' || !Array.isArray(game.turnsTaken)) return null;
+    const turn = this.turnNumber(game);
+    const loss = suddenDeathLoss(turn);
+    if (loss <= 0 || game.suddenDeathTurn === turn) return null;
+    if (game.players.some(p => !(p.team || []).some(h => h.currentHP > 0))) return null;
+    game.suddenDeathTurn = turn;
+
+    const standing = [];
+    game.players.forEach((player, side) => player.team.forEach((hero, slot) => {
+      if (hero.currentHP > 0) standing.push({ hero, side, slot });
+    }));
+    const hits = standing.map(({ hero, side, slot }) => {
+      const before = hero.currentHP;
+      hero.currentHP = Math.max(0, before - loss);
+      return { side, slot, name: hero.name, lost: before - hero.currentHP, hp: hero.currentHP };
+    });
+    standing.forEach(({ hero }) => this.checkHPConditions(game, hero));
+    standing.forEach(({ hero }) => {
+      if (hero.currentHP <= 0) this.updatePassiveEffectsOnDeath(game, hero, null, 'sudden_death');
+    });
+    debugLog(` Sudden death at the end of turn ${turn}: every hero loses ${loss} HP`);
+    return { type: 'sudden_death', turn, loss, hits };
+  }
+
   // Advance to the next player's turn (strict alternation)
   advanceToNextValidTurn(game) {
     // A stolen hero is never still controlled when the next turn starts (endTurn has already handed it back)
@@ -5527,6 +5585,23 @@ class GameManager {
       player.focusLocked = false;
       player.pendingChronoPick = null;
 
+      // The Mech's turn ends here: sudden death applies as at any other turn's end
+      const suddenDeath = this.applySuddenDeath(game);
+      if (suddenDeath) {
+        results.push(suddenDeath);
+        const decided = this.checkWinCondition(game);
+        if (decided) {
+          game.phase = 'ended';
+          game.winner = decided;
+          return {
+            success: true,
+            gameId,
+            results,
+            gameState: this.getFullGameState(game)
+          };
+        }
+      }
+
       // Advance to next player's turn since current hero died
       const nextTurnInfo = this.advanceToNextValidTurn(game);
       if (nextTurnInfo) {
@@ -5988,6 +6063,9 @@ class GameManager {
       game.pendingTaunts = [];
     }
 
+    // Sudden death: the last thing a turn's end does
+    const suddenDeath = this.applySuddenDeath(game);
+
     // Advance to next turn
     const nextTurnInfo = this.advanceToNextValidTurn(game);
     if (nextTurnInfo) {
@@ -6015,6 +6093,7 @@ class GameManager {
       currentTurn: game.currentTurn,
       endTurnEffects,
       turnStartEffects,
+      suddenDeath, // null unless every hero lost HP to sudden death at this turn's end
       winner: game.winner,
       // Only the return this endTurn made itself; an action that ended control first returns its own
       ...(endedControl ? this.takeControlEffects(game) : {}),
@@ -6687,6 +6766,8 @@ class GameManager {
       // Hack: who is controlled and by whom ({ by: { side, slot, name }, hero: { side, slot, name } }), or null.
       // The board draws the stolen card over Hacker from this alone (reconnect and spectators included).
       control: this.controlState(game),
+      // Sudden death: { startsAtTurn, warningAtTurn, turn, warning, active, turnsLeft, nextLoss }
+      suddenDeath: this.suddenDeathState(game),
       currentDraftPhase: game.currentDraftPhase || 0,
       draftTurn: game.draftTurn || 0,
       winner: game.winner,
@@ -10315,3 +10396,5 @@ Object.keys(LOGGED).forEach(method => {
 module.exports = GameManager;
 
 GameManager.DRAFT_TIME_MS = DRAFT_TIME_MS;
+GameManager.SUDDEN_DEATH_START = SUDDEN_DEATH_START;
+GameManager.SUDDEN_DEATH_WARNING = SUDDEN_DEATH_WARNING;

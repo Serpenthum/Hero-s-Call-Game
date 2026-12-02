@@ -135,7 +135,9 @@ function buildBattleEvent(before, game, meta) {
       hpAfter: now.hp,
       died: prev.hp > 0 && now.hp <= 0,
       revived: prev.hp <= 0 && now.hp > 0,
-      poisoned: meta.kind === 'tick' && delta < 0 && prev.statuses.includes('poison'),
+      // A Poison tick hits only the hero whose turn ends; a loss on another poisoned hero (a Turret, sudden death)
+      // is not Poison
+      poisoned: meta.kind === 'tick' && delta < 0 && prev.statuses.includes('poison') && (!meta.tickHeroKey || key === meta.tickHeroKey),
       statusesAdded
     });
   });

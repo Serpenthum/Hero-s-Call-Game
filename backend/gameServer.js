@@ -693,9 +693,11 @@ function withBattleEvent(socketId, kind, abilityIndex, run, options = {}) {
   let abilityName = null;
   let cast = null;
   let variant = null;
+  let tickHeroKey = null; // a turn change: the hero whose turn ends (the only one its Poison can hit)
   try {
     before = snapshotBattle(game);
     const turn = game && game.phase === 'battle' ? gameManager.getCurrentTurnInfo(game) : null;
+    if (turn && kind === 'tick') tickHeroKey = heroKey(turn.player.id, turn.heroIndex);
     if (turn && kind !== 'tick') {
       const hero = gameManager.getActingHero(game, turn) || turn.hero;
       const seat = hero === turn.hero ? turn.playerIndex : gameManager.getTeamIndex(game, hero);
@@ -760,7 +762,8 @@ function withBattleEvent(socketId, kind, abilityIndex, run, options = {}) {
         abilityName,
         hit: kind === 'attack' ? result.hit !== false : kind === 'tick' || abilityHit,
         crit: kind === 'attack' ? !!result.isCritical : kind === 'ability' && results.some(r => r.isCritical),
-        targetName
+        targetName,
+        tickHeroKey
       });
     } catch (err) {
       console.error('battleEvent build failed:', err.message);
