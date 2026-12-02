@@ -14,6 +14,15 @@ const CONTROL_HARM = 3; // a usable control ability (taunt, silence, disarm, tak
 // Each standing Turret (1D4 damage), Med Bot (1D4 heal) or Totem (+1D4 on the next ability), read from the engine's
 // own counters on the hero (statusEffects turret_count, med_bot_count, totem_count); a usable summon ability adds one
 const SUMMON_DIE = 2.5;
+// An activated special can be used once (isSpecialOn goes off after it, or it costs the hero itself): its effect is
+// spread over this many turns rather than counted every turn
+const SPECIAL_SPREAD = 3;
+
+// Danger counts more than speed of the kill: score = danger^DANGER_POWER / turnsToDown. With the plain ratio
+// (power 1) a Dismounted Dragon Rider at 8 health (ability gone, little damage) stayed the pick because it falls
+// fast; the owner wants the routine to switch to a more dangerous enemy then (design doc, focus by danger). A kill
+// available this turn still comes first, whatever the power.
+const DANGER_POWER = 2;
 
 // A player at the start of its turn: what a hero could do on its next turn, whatever its side did this turn.
 // canHeroAttack / canHeroUseAbility read only these fields of the player.
@@ -56,7 +65,18 @@ function abilityHeal(ability) {
   return total;
 }
 
-// Per hero name: { card, attacks (basic attacks per turn), heal (best ability heal) }
+// The damage of one ability that hits every enemy (target all_enemies). The card counts it once; danger counts it once
+// per standing foe. Damage at a neighbour (adjacent_enemy_*) is already summed into the card's ability damage.
+function abilityAllDamage(ability) {
+  let total = 0;
+  for (const e of [...asList(ability.primary_effects), ...asList(ability.secondary_effects)]) {
+    if (e && (e.type === 'damage' || e.type === 'lifesteal_damage') && e.target === 'all_enemies') total += diceTotal(e.value);
+  }
+  return total;
+}
+
+// Per hero name: { card, attacks (basic attacks per turn), heal (best ability heal), allDamage (best every-enemy
+// ability damage) }
 const infoCache = new Map();
 function infoOf(hero) {
   let info = infoCache.get(hero.name);
@@ -66,7 +86,8 @@ function infoOf(hero) {
   info = {
     card,
     attacks: card.noBasic || one <= 0 ? 0 : card.basicMean / one,
-    heal: Math.max(0, ...asList(hero.Ability).map(abilityHeal))
+    heal: Math.max(0, ...asList(hero.Ability).map(abilityHeal)),
+    allDamage: Math.max(0, ...asList(hero.Ability).map(abilityAllDamage))
   };
   infoCache.set(hero.name, info);
   return info;
@@ -107,20 +128,29 @@ function dangerOf(gm, game, hero) {
     defense += defenseOf(foe);
   }
   if (foes === 0) return 0;
-  const { card, attacks, heal } = infoOf(hero);
+  const { card, attacks, heal, allDamage } = infoOf(hero);
   const hit = hitChance(accuracyOf(hero), defense / foes);
   let harm = SUMMON_DIE * summonsOf(hero);
   if (attacks > 0 && gm.canHeroAttack(TURN_START, hero)) harm += basicDice(hero) * attacks * hit;
   if (gm.canHeroUseAbility(TURN_START, hero)) {
     const damage = card.abilityMean + SUMMON_DIE * totemsOf(hero);
-    harm += damage * (card.abilityArea ? foes : 1) * hit + heal;
+    harm += (damage + allDamage * (foes - 1)) * hit + heal;
     if (card.controls) harm += CONTROL_HARM;
     if (card.summons) harm += SUMMON_DIE; // one more helper standing from next turn on
   }
-  // An activated special, while it can still be used; a special that only weakens the hero itself is no harm
+  // An activated special, while it can still be used (spread, see SPECIAL_SPREAD); one that heals everyone counts
+  // per standing ally, one that hits everyone per standing foe. A special that only weakens the hero itself is no harm.
   const special = card.activatedSpecial;
   if (special && !card.specialIsDrawback && gm.canHeroActivateSpecial(hero)) {
-    harm += special.mean * (special.all ? foes : 1);
+    let reach = 1;
+    if (special.all) {
+      reach = foes;
+      if (special.kind === 'heal') {
+        reach = 0;
+        for (const ally of gm.standingTeam(game, side)) if (ally && ally.currentHP > 0) reach++;
+      }
+    }
+    harm += special.mean * reach / SPECIAL_SPREAD;
   }
   return harm;
 }
@@ -151,7 +181,7 @@ const hpOf = hero => (hero ? hero.currentHP : Infinity);
 
 // pickFocus(gm, game, side, targets) -> one of `targets` (focusTargets rows { move, hero }). A target the acting hero
 // can finish this turn (expected damage of its remaining attack and ability >= its health) comes first, the most
-// dangerous of those; else the highest danger / turnsToDown. Ties: lowest health, then list order. Draws no rng.
+// dangerous of those; else the highest danger^DANGER_POWER / turnsToDown. Ties: lowest health, then list order. Draws no rng.
 function pickFocus(gm, game, side, targets) {
   if (targets.length === 1) return targets[0];
   const acting = gm.getActingHero(game);
@@ -165,7 +195,7 @@ function pickFocus(gm, game, side, targets) {
     const hp = hpOf(hero);
     const danger = hero ? dangerOf(gm, game, hero) : 0;
     const finish = !!(hero && acting && player && damageTo(gm, acting, hero, player) >= hero.currentHP);
-    const score = finish ? danger : danger / turnsToDown(gm, game, acting, hero);
+    const score = finish ? danger : Math.pow(danger, DANGER_POWER) / turnsToDown(gm, game, acting, hero);
     const better = best === null ||
       (finish !== bestFinish ? finish : score !== bestScore ? score > bestScore : hp < bestHp);
     if (better) {
@@ -178,4 +208,4 @@ function pickFocus(gm, game, side, targets) {
   return best;
 }
 
-module.exports = { dangerOf, turnsToDown, pickFocus, hitChance, CONTROL_HARM, SUMMON_DIE };
+module.exports = { dangerOf, turnsToDown, pickFocus, hitChance, CONTROL_HARM, SUMMON_DIE, SPECIAL_SPREAD, DANGER_POWER };

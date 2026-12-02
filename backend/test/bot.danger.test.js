@@ -88,6 +88,36 @@ test('pickFocus: Dragon Rider / Medic / Warden all full: never the Warden', () =
   assert.notEqual(pickFocus(gm, game, 0, rows).move.target, 'Warden');
 });
 
+// The owner's example (design doc): hit Dragon Rider first, and once it is low and has dismounted (no ability, little
+// damage), switch to a more dangerous enemy, unless it can be finished this turn
+test('pickFocus: a Dismounted Dragon Rider at 8 health it cannot finish loses the focus to a more dangerous enemy', () => {
+  const gm = makeManager();
+  const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Warden', 'Wizard']);
+  const rider = hero(game, 1, 'Dragon Rider');
+  gm.dealDamage(game, rider, 14, null, plainHit);
+  assert.equal(rider.currentHP, 8);
+  assert.equal(rider.permanentDisables && rider.permanentDisables.abilities, true, 'the engine dismounted it');
+  const ranger = hero(game, 0, 'Ranger');
+  assert.ok(turnsToDown(gm, game, ranger, rider) > 1, 'Ranger cannot finish it this turn');
+  const wizard = hero(game, 1, 'Wizard');
+  assert.ok(dangerOf(gm, game, wizard) > dangerOf(gm, game, hero(game, 1, 'Warden')));
+  assert.ok(dangerOf(gm, game, wizard) > dangerOf(gm, game, rider));
+  assert.equal(pickFocus(gm, game, 0, rowsOf(gm, game)).move.target, 'Wizard');
+});
+
+// The plain ratio danger / turnsToDown kept the Dismounted Dragon Rider here (2.31 v 1.74); danger squared does not
+test('pickFocus: danger counts more than a quick kill (Dismounted Dragon Rider v a full Barbarian)', () => {
+  const gm = makeManager();
+  const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Warden', 'Barbarian']);
+  gm.dealDamage(game, hero(game, 1, 'Dragon Rider'), 14, null, plainHit);
+  const two = rowsOf(gm, game).filter(r => r.move.target !== 'Warden');
+  assert.equal(two.length, 2);
+  assert.equal(pickFocus(gm, game, 0, two).move.target, 'Barbarian');
+  // A kill this turn still comes first
+  hero(game, 1, 'Dragon Rider').currentHP = 1;
+  assert.equal(pickFocus(gm, game, 0, two).move.target, 'Dragon Rider');
+});
+
 test('pickFocus: under a Taunt, with a Vanished enemy, and with one row, it answers with a row of `targets`', () => {
   const gm = makeManager();
   const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Medic', 'Warden']);
