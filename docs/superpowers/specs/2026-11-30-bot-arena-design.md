@@ -325,19 +325,11 @@ little gain in v1. Instead:
   hero-against-hero counts so a later project can use them; they are not shown on the page.
 - **Attack order** (both teams known after the draft): try my 6 orders against each of the opponent's 6 orders with
   fast-policy games (about 30 per cell, ~1,000 quick games, a few seconds) and take the order with the best average.
-  *Changed 2026-12-01 (branch bot-order):* the search runs in two passes. All 36 cells get 40 quick games each on one
-  shared seed list; the best 3 orders then get 80 more per cell on a second shared list, and the finalist with the
-  best average over both passes is taken (a slipping dial takes the second best finalist). 2,880 quick games, about
-  7 s on an idle core (was 1,080, about 2.2 s). Why: a measurement of 300 order decisions (150 seeded matchups,
-  weighted towards Diplomat, Timekeeper, Warlock, Dual Defender, Paladin, Fighter, Mech, Elementalist; reference =
-  1,500 quick games per order) found the old search picked an order within 1 point of the reference best 62% of
-  the time, losing 1.4 points of win rate on average; the two-pass search: 76%, 0.7 points. More games for every
-  cell (100 a cell: 75%, 0.8 points) cost more for less. Judging an order by the opponent's best reply instead of
-  the average did worse on both measures, also when scored against the best-reply reference, so the average stays.
-  Seeds were already shared across cells.
-  *Note 2026-12-02:* the finalists are picked on the first pass and its games stay in the final average, so the
-  first-pass leader is slightly favoured among the finalists (accepted: the measurement above includes this). Low dial
-  levels still pay the full order search; only a slip (second best finalist) makes them order worse.
+  *Tried and taken out 2026-12-02:* a two-pass search (40 quick games a cell, then 80 more for the best 3 orders;
+  commit 9ad20b4, reverted) picked a near-best order more often in an offline measurement (76% v 62% within 1 point),
+  but with it seat 0 won 56.6%, 52.4% and 54.6% of full-bot v full-bot games in three runs (about 54% of 1,600;
+  the one-pass search: about 50% of 1,800). No cause was found in the code. See
+  `2026-12-02-bot-arena-results.md`. The one-pass search above stays until the lean is explained.
 - **Go first or second**: 200 fast-policy games each way from the real teams and orders; take the better.
 - **Survival team pick** (not in David's list, needed if a project 2 bot plays Survival): best 3 by the pick score
   from the heroes it may use. Built in project 2 if Survival bots are wanted.

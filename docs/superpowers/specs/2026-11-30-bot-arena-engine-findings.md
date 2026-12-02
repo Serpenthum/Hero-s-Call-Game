@@ -29,3 +29,24 @@ Warlock") and the Warlock takes the damage. `useAbility`'s Chrono Shift check (`
 unless someone sends the message by hand.
 
 **Bot:** `listCandidates` offers living allies only (as the site does), so the bot never plays this.
+
+## 2. Healing stalemates never end (no turn limit in the live game)
+
+**Found by:** the balance report run (8,568 games, code 7163b4e). 21 games did not finish; 17 first showed up as
+"timed out after 20 min". They were not hangs: they were still being played.
+
+**What happens:** when the last heroes alive heal about as much as the other side deals, neither team can win.
+The arena stops a game at 200 turns and counts it unfinished. Medic was in 13 of the 13 timed-out games whose teams
+could be read, and in every game that hit the 200-turn cap. David's read (2026-12-01): healers left alone at the
+end heal more than they deal (Medic, Druid).
+
+**Live game:** `gameManager.js` has no turn limit. The only tie is both teams dead. A real match in this state
+ends only when a player gives up or leaves.
+
+**Not done:** the exact loop was not replayed with the log on. To replay one, take an unfinished game number from
+`backend/bot/out/report/results.jsonl` (`status` not `done`) and run
+`node bot/arena.js report --only <gameNo>` with `--game-timeout-min 40`.
+
+**Decision for David:** whether the live game gets a rule for matches that cannot end (a turn limit with a tie or a
+most-health-left win, or healing that weakens over time). Long arena runs use `--game-timeout-min 40` so these
+games reach the 200-turn cap and are counted, not timed out.
