@@ -46,12 +46,12 @@ export function getBadges(hero: Hero, ctx: BadgeContext = {}): Badge[] {
 
   // Buffs
   if (se.turret_count && se.turret_count > 0) {
-    const n = clamp(se.turret_count, 2);
+    const n = clamp(se.turret_count, 3);
     // An Engineer that lost Protective Gear to System Failure gives no Turret up to block damage
     const blocks = hero.specialLost ? '' : ' One is given up to block damage.';
     badges.push({
-      key: 'turrets', symbol: 'i-golem', rim: 'buff', count: `${n}`, short: `Turrets ${n}/2`,
-      full: `${n} of 2 Turrets. At the end of Engineer's turn each deals 1D4 damage to a random enemy.${blocks}`,
+      key: 'turrets', symbol: 'i-golem', rim: 'buff', count: `${n}`, short: `Turrets ${n}/3`,
+      full: `${n} of 3 Turrets. At the end of Engineer's turn each deals 1D4 damage to a random enemy.${blocks}`,
     });
   }
   if (se.totem_count && se.totem_count > 0) {
@@ -104,7 +104,7 @@ export function getBadges(hero: Hero, ctx: BadgeContext = {}): Badge[] {
   if (shieldUp) {
     badges.push({
       key: 'arcaneShield', symbol: 'i-ashield', rim: 'buff', short: 'Arcane Shield',
-      full: 'The first hit of more than 5 damage is reduced to 0.',
+      full: 'The first hit of more than 7 damage is reduced to 0.',
     });
   }
   const wind = se.windWallAC?.bonus;

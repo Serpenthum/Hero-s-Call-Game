@@ -30,13 +30,19 @@ describe('getBadges', () => {
     expect(getBadges(fallen, { enemies: [hero('Warden')] })).toEqual([]);
   });
 
-  it('Turrets 2/2 with count 2, golem symbol, buff rim', () => {
+  it('Turrets 2/3 with count 2, golem symbol, buff rim', () => {
     const b = only(getBadges(hero('Engineer', { turret_count: 2 })), 'turrets');
-    expect(b).toMatchObject({ symbol: 'i-golem', rim: 'buff', count: '2', short: 'Turrets 2/2' });
+    expect(b).toMatchObject({ symbol: 'i-golem', rim: 'buff', count: '2', short: 'Turrets 2/3' });
     expect(b.full).toBe(
-      '2 of 2 Turrets. At the end of Engineer\'s turn each deals 1D4 damage to a random enemy. One is given up to block damage.',
+      '2 of 3 Turrets. At the end of Engineer\'s turn each deals 1D4 damage to a random enemy. One is given up to block damage.',
     );
     expect(b.full).toContain('each deals 1D4 damage');
+  });
+
+  it('Turrets go up to 3/3', () => {
+    const b = only(getBadges(hero('Engineer', { turret_count: 3 })), 'turrets');
+    expect(b).toMatchObject({ count: '3', short: 'Turrets 3/3' });
+    expect(b.full.startsWith('3 of 3 Turrets.')).toBe(true);
   });
 
   it('Totems: one head per Totem, no count', () => {
@@ -175,11 +181,11 @@ describe('getBadges', () => {
     expect(keys(getBadges(fighter, { enemies: [archer] }))).toContain('arcaneMark');
   });
 
-  it('Arcane Shield text says "more than 5"', () => {
+  it('Arcane Shield text says "more than 7"', () => {
     const b = only(getBadges(hero('Wizard', { arcaneShieldAvailable: true })), 'arcaneShield');
     expect(b).toMatchObject({
       symbol: 'i-ashield', rim: 'buff', short: 'Arcane Shield',
-      full: 'The first hit of more than 5 damage is reduced to 0.',
+      full: 'The first hit of more than 7 damage is reduced to 0.',
     });
     expect(keys(getBadges(hero('Wizard', { arcaneShieldAvailable: false, arcaneShieldUsed: true }))))
       .not.toContain('arcaneShield');
@@ -313,7 +319,7 @@ describe('getBadges: Hack and System Failure', () => {
 
   it("Turrets drop 'One is given up to block damage.' once Engineer lost Protective Gear", () => {
     const b = only(getBadges(hero('Engineer', { turret_count: 2 }, { specialLost: { by: '0-0', special: 'Protective Gear' } })), 'turrets');
-    expect(b.full).toBe("2 of 2 Turrets. At the end of Engineer's turn each deals 1D4 damage to a random enemy.");
+    expect(b.full).toBe("2 of 3 Turrets. At the end of Engineer's turn each deals 1D4 damage to a random enemy.");
   });
 
   it('the Arcane mark stays when the Archer lost Arcane Arrows (David), and is matched by id', () => {

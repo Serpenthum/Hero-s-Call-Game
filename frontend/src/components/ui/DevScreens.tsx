@@ -339,7 +339,7 @@ const b = (key: Badge['key'], symbol: string, rim: Badge['rim'], short: string, 
   ({ key, symbol, rim, short, full, ...(count ? { count } : {}) });
 const BADGE_CARDS: Badge[][] = [
   [
-    b('turrets', 'i-golem', 'buff', 'Turrets 2/2', "2 of 2 Turrets. At the end of Engineer's turn each deals 1D4 damage to a random enemy. One is given up to block damage.", '2'),
+    b('turrets', 'i-golem', 'buff', 'Turrets 2/3', "2 of 3 Turrets. At the end of Engineer's turn each deals 1D4 damage to a random enemy. One is given up to block damage.", '2'),
     b('hidden', 'i-hidden', 'buff', 'Hidden', "Can't be Focused until Ninja's next turn."),
     b('poison', 'i-poison', 'poison', 'Poison 3', 'Takes 3 damage at the end of its turn.', '3'),
     b('taunted', 'i-taunt', 'debuff', 'Taunted: Warden', 'Must Focus Warden with attacks and abilities on its next turn.'),
@@ -355,7 +355,7 @@ const BADGE_CARDS: Badge[][] = [
     b('desperateBlows', 'i-blows', 'buff', 'Desperate Blows', "Below 10 HP: Fighter's attacks have advantage."),
   ],
   [
-    b('arcaneShield', 'i-ashield', 'buff', 'Arcane Shield', 'The first hit of more than 5 damage is reduced to 0.'),
+    b('arcaneShield', 'i-ashield', 'buff', 'Arcane Shield', 'The first hit of more than 7 damage is reduced to 0.'),
     b('windWall', 'i-wind', 'buff', 'Wind Wall +1', "+1 Defense until Elementalist's next turn.", '+1'),
     b('silenced', 'i-silence', 'debuff', 'Silenced 1', "Can't use abilities for 1 more turn.", '1'),
     b('disarmed', 'i-stun', 'debuff', 'Disarmed 1', "Can't make basic attacks for 1 more turn.", '1'),

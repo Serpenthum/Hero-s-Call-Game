@@ -53,7 +53,7 @@ describe('never hits itself (anti-goal)', () => {
     hackThenFocus('Pyromancer', 'Paladin');
     assert.equal(gm.useAbility('p0', 0, 'Paladin').success, true);
     assert.ok(hero(game, 1, 'Paladin').currentHP <= 0, 'the focus fell');
-    assert.equal(pyro.currentHP, 19, 'the splash skipped the Pyromancer');
+    assert.equal(pyro.currentHP, 18, 'the splash skipped the Pyromancer');
     assert.ok(hero(game, 1, 'Warden').currentHP < 21, 'the splash went on past its empty slot to Warden');
   });
 

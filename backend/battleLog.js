@@ -47,7 +47,7 @@ const { isSpecialOn } = require('./utils');
 
 const SUMMONS = {
   totem_count: { label: 'Totems', max: 3 },
-  turret_count: { label: 'Turrets', max: 2 },
+  turret_count: { label: 'Turrets', max: 3 },
   med_bot_count: { label: 'Med Bots', max: 3 }
 };
 const LOG_TAIL = 40; // entries sent with every game state; clients keep what they have already received

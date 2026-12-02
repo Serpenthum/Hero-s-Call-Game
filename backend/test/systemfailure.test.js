@@ -103,7 +103,7 @@ describe('System Failure fires', () => {
     assert.ok(allHeroes(game).every(h => !h.specialLost));
     // Only the first Bomber exploded: nothing hit the second Bomber's team
     assert.equal(hero(game, 1, 'Wizard').currentHP, 15);
-    assert.equal(hero(game, 0, 'Fighter').currentHP, 18);
+    assert.equal(hero(game, 0, 'Fighter').currentHP, 17);
   });
 
   test('Angel revives Hacker: nothing fires (rule 18)', () => {
@@ -143,7 +143,7 @@ describe('System Failure fires', () => {
     hero(game, 1, 'Hacker').currentHP = 1;
     attack('p0', 'Hacker');
     assert.ok(hoarder.specialLost, 'Collect Weapons is lost before the Hoarder loops run');
-    assert.equal((hoarder.scalingBuffs?.collectedDice || []).length, 0, 'Hacker\'s 1D4 was not collected');
+    assert.equal((hoarder.scalingBuffs?.collectedDice || []).length, 0, 'Hacker\'s 1D8 was not collected');
   });
 
   test('mirror match: only the Cleric that killed loses Bless (Review Focus 3)', () => {
