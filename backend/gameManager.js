@@ -1003,7 +1003,9 @@ class GameManager {
       return { success: false, error: 'Player already banned a card' };
     }
 
-    // Remove card from player's draft cards
+    // Remove card from player's draft cards. The hand from before the ban is kept: until both have banned the
+    // others are shown that hand, so the cards left don't give the ban away (see draftViewFor).
+    player.draftHandBefore = { round: 0, cards: player.draftCards.slice() };
     player.draftCards = player.draftCards.filter(h => h.name !== cardName);
     player.bannedCard = cardName;
     
@@ -1072,7 +1074,9 @@ class GameManager {
       return { success: false, error: 'Hero not in your draft cards' };
     }
 
-    // Add to team (reset to original state) and remove from draft cards
+    // Add to team (reset to original state) and remove from draft cards. The hand from before the pick is kept
+    // for the others' view until both have picked (see draftViewFor).
+    player.draftHandBefore = { round: game.currentDraftPhase, cards: player.draftCards.slice() };
     player.team.push(this.resetHeroToOriginalState(hero));
     player.draftCards = player.draftCards.filter(h => h.name !== cardName);
 
@@ -6810,6 +6814,40 @@ class GameManager {
         appliedById: t.appliedById
       }))
     };
+  }
+
+  // Draft secrecy: a player's ban, and their pick in each pick round, reach nobody else until both players have
+  // made theirs. state is a getFullGameState(game) result; this returns the copy the given viewer may see.
+  // The viewer's own choice shows at once. Anyone else (the opponent, a spectator, viewerId null) sees for a
+  // player who has chosen this round: no ban (ban round) or the team without this round's pick, and the hand
+  // from before the choice. Every player gets draftChosen (yes/no) so the waiting state still shows.
+  // Outside the draft phase the state is returned as it is: once the round moves on both choices are revealed.
+  draftViewFor(game, state, viewerId) {
+    if (!state || state.phase !== 'draft' || !Array.isArray(state.players)) return state;
+    const round = state.currentDraftPhase || 0;
+    const draftCards = state.draftCards ? { ...state.draftCards } : state.draftCards;
+    const players = state.players.map((p, index) => {
+      const chosen = round === 0 ? !!p.bannedCard : (p.team || []).length >= round;
+      const view = { ...p, draftChosen: chosen };
+      if (p.id === viewerId || !chosen) return view;
+      if (round === 0) view.bannedCard = null;
+      else view.team = (p.team || []).slice(0, round - 1);
+      const live = game && Array.isArray(game.players) ? game.players.find(x => x.id === p.id) : null;
+      const before = live && live.draftHandBefore && live.draftHandBefore.round === round ? live.draftHandBefore.cards : [];
+      view.draftCards = before.slice();
+      if (draftCards) draftCards[index === 0 ? 'player1' : 'player2'] = view.draftCards.map(h => h.name);
+      return view;
+    });
+    return { ...state, players, draftCards };
+  }
+
+  // A ban or pick result (or any payload with a gameState) as the given viewer may see it (see draftViewFor)
+  draftResultFor(game, result, viewerId) {
+    if (!result || !result.gameState || result.gameState.phase !== 'draft') return result;
+    const gameState = this.draftViewFor(game, result.gameState, viewerId);
+    const out = { ...result, gameState };
+    if (Array.isArray(result.teams)) out.teams = gameState.players.map(p => (p.team || []).map(h => h.name));
+    return out;
   }
 
   processCounterAttacks(game, defender, attacker, trigger) {
