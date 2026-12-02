@@ -6744,9 +6744,12 @@ class GameManager {
     
     // The acting hero (the stolen hero while Hacker is in control) drives the action bar. Its own place is
     // sent as playerIndex / heroIndex, with controlled: true; the turn stays Hacker's (currentTurn).
-    const actingHero = currentTurnInfo ? this.getActingHero(game, currentTurnInfo) : null;
-    const actingControlled = !!currentTurnInfo && actingHero !== currentTurnInfo.hero;
-    const actingInfo = actingControlled ? { ...currentTurnInfo, hero: actingHero } : currentTurnInfo;
+    // No acting hero in the draft: it would be a hero from a team, and so give away a pick before the reveal
+    // (players[0]'s first pick in pick round 1). See draftViewFor.
+    const turnInfo = game.phase === 'draft' ? null : currentTurnInfo;
+    const actingHero = turnInfo ? this.getActingHero(game, turnInfo) : null;
+    const actingControlled = !!turnInfo && actingHero !== turnInfo.hero;
+    const actingInfo = actingControlled ? { ...turnInfo, hero: actingHero } : turnInfo;
 
     return {
       id: game.id,
@@ -6777,10 +6780,10 @@ class GameManager {
       })),
       currentTurn: game.currentTurn,
       currentHeroTurn: game.currentHeroTurn || 0,
-      activeHero: currentTurnInfo ? {
+      activeHero: turnInfo ? {
         name: actingInfo.hero.name,
-        playerIndex: actingControlled ? game.control.heroSide : currentTurnInfo.playerIndex,
-        heroIndex: actingControlled ? game.control.heroSlot : currentTurnInfo.heroIndex,
+        playerIndex: actingControlled ? game.control.heroSide : turnInfo.playerIndex,
+        heroIndex: actingControlled ? game.control.heroSlot : turnInfo.heroIndex,
         ...(actingControlled ? { controlled: true } : {}),
         // One { kind, damaging } per ability of the active hero, in order (Beast Tamer's depends on its beast)
         abilityTargeting: (actingInfo.hero.Ability || []).map(a => classifyAbility(a, actingInfo.hero)),
@@ -6838,7 +6841,8 @@ class GameManager {
       if (draftCards) draftCards[index === 0 ? 'player1' : 'player2'] = view.draftCards.map(h => h.name);
       return view;
     });
-    return { ...state, players, draftCards };
+    // activeHero names a hero from a team, so it is never sent in the draft (getFullGameState leaves it out too)
+    return { ...state, players, draftCards, activeHero: null };
   }
 
   // A ban or pick result (or any payload with a gameState) as the given viewer may see it (see draftViewFor)

@@ -134,6 +134,61 @@ describe('Draft secrecy: picks', () => {
   }
 });
 
+// Whether a message (as serialized for the wire) names this hero anywhere other than the chooser's hand from
+// before the choice, the one place it is shown on purpose. A name inside a card's rules text is not a match:
+// only a JSON string that is exactly the name ("Wizard") counts.
+function namesHero(message, name, chooserIndex) {
+  const copy = JSON.parse(JSON.stringify(message));
+  const state = copy.gameState || copy;
+  if (state.players && state.players[chooserIndex]) delete state.players[chooserIndex].draftCards;
+  // A profile icon is a hero picture the account chose (the test players have 'Sorcerer'), not a draft choice
+  if (Array.isArray(state.players)) state.players.forEach(p => { if (p) delete p.profile_icon; });
+  if (state.draftCards) delete state.draftCards[chooserIndex === 0 ? 'player1' : 'player2'];
+  return JSON.stringify(copy).includes(JSON.stringify(name));
+}
+
+describe('Draft secrecy: nothing in the whole message names the hidden hero', () => {
+  test('ban: the opponent\'s message names the ban nowhere', () => {
+    for (const first of [0, 1]) {
+      const game = newDraft();
+      const banned = card(game, first, 2);
+      const result = gm.banCard(`p${first}`, banned);
+      const theirs = gm.draftResultFor(game, result, `p${1 - first}`);
+      assert.equal(namesHero(theirs, banned, first), false, `seat ${first}'s ban is in the opponent's message`);
+      for (const viewer of ['spectator', null]) assert.equal(namesHero(gm.draftResultFor(game, result, viewer), banned, first), false);
+      assert.equal(namesHero(viewFor(game, `p${1 - first}`), banned, first), false, 'nor in the state on rejoin');
+    }
+  });
+
+  for (const round of [1, 2, 3]) {
+    for (const first of [0, 1]) {
+      test(`pick round ${round}, players[${first}] picks first: the opponent's message names the pick nowhere`, () => {
+        const game = newDraft();
+        banBoth(game);
+        for (let r = 1; r < round; r++) { gm.pickCard('p0', card(game, 0)); gm.pickCard('p1', card(game, 1)); }
+        const pick = card(game, first, 1);
+        const result = gm.pickCard(`p${first}`, pick);
+        assert.equal(result.success, true);
+        const theirs = gm.draftResultFor(game, result, `p${1 - first}`);
+        // The acting hero would be a team's hero (players[0]'s first pick in round 1): never sent in the draft
+        assert.equal(theirs.gameState.activeHero, null);
+        assert.equal(namesHero(theirs, pick, first), false, `the pick ${pick} is in the opponent's message`);
+        for (const viewer of ['spectator', null]) assert.equal(namesHero(gm.draftResultFor(game, result, viewer), pick, first), false);
+        assert.equal(namesHero(viewFor(game, `p${1 - first}`), pick, first), false, 'nor in the state on rejoin');
+        // The picker's own message does show it
+        assert.equal(namesHero(gm.draftResultFor(game, result, `p${first}`), pick, first), true);
+      });
+    }
+  }
+
+  test('no acting hero is built for any draft-phase state, even unfiltered', () => {
+    const game = newDraft();
+    banBoth(game);
+    gm.pickCard('p0', card(game, 0));
+    assert.equal(gm.getFullGameState(game).activeHero, null);
+  });
+});
+
 describe('Draft secrecy: the clock, spectators and other phases', () => {
   test('a ban made by the clock is hidden like any other until both have banned', () => {
     const game = newDraft();
@@ -321,6 +376,7 @@ test('over the socket: bans and picks reach the other player, a watcher and a re
 
   // Pick round 1: Admin2 picks first
   const bPick = game.players[bi].draftCards[1].name;
+  const sentBefore = new Map([[a, a.raw.length], [watcher, watcher.raw.length]]);
   b2.send('pick-card', { cardName: bPick });
   const ownPick = await b2.waitFor('pick-complete');
   assert.equal(ownPick.gameState.players[bi].team[0].name, bPick);
@@ -330,6 +386,11 @@ test('over the socket: bans and picks reach the other player, a watcher and a re
     assert.deepEqual(seen.teams[bi], []);
     assert.equal(seen.gameState.players[bi].draftChosen, true);
     assert.ok(!c.raw.some(s => s.includes(`"teams"`) && s.includes(`"${bPick}"]`)), 'the pick is in no team list sent');
+    // Every frame since the pick, whole, names it nowhere (only Admin2's hand from before the pick may)
+    for (const s of c.raw.slice(sentBefore.get(c))) {
+      const frame = JSON.parse(s);
+      assert.equal(namesHero(frame.d[0] ?? null, bPick, bi), false, `the pick is in no frame sent (${frame.t})`);
+    }
   }
   const handB = game.players[bi].draftHandBefore.cards.map(h => h.name);
   const httpPick = await ctx.api('GET', `/api/game/${gameId}`);
