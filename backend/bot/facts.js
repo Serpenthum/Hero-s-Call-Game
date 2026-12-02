@@ -18,7 +18,7 @@
 //                                 |                               |   holds)
 //   conditional_action            | ability                       | its nested action: summon -> summons,
 //                                 |                               |   damage -> abilityMean
-//   extra_action                  | ability                       | abilityMean + basicMean when the action is a
+//   extra_action                  | ability                       | abilityMean + one basic attack when it is a
 //                                 |                               |   basic attack
 //   on_kill_splash                | ability                       | none (only on a kill)
 //   recoil_damage                 | ability                       | hurtsSelf
@@ -40,14 +40,19 @@
 //   permanent_stat_modifier,      | special                       | part of a drawback when the value is below 0
 //   stat_modifier                 |                               |   and it is aimed at the hero itself
 //   disable_special               | special                       | removesKillerSpecial when aimed at the killer
-//   inherit_attack_dice_from_     | special                       | gainsFromDeaths (with trigger on_any_death /
-//   fallen                        |                               |   scale_with fallen_heroes)
+//   inherit_attack_dice_from_     | special                       | gainsFromDeaths
+//   fallen                        |                               |
+//   modify_ability_usage          | special                       | abilityMean x2 when use_twice_per_turn
+//   modify_attack_frequency       | special                       | basicMean x2 when attack_twice
 //   remove_debuff, apply_vulnerability_debuff, conditional_repeat_cast, convert_to_critical_hit, force_hit,
-//   damage_modifier, extra_attack_per_turn, grant_disadvantage, modify_ability_usage, modify_attack_frequency,
-//   modify_crit_range, negate_damage, passive_modifier            | known, no yes/no fact
+//   damage_modifier, extra_attack_per_turn, grant_disadvantage, modify_crit_range, negate_damage,
+//   passive_modifier                                              | known, no yes/no fact
+// Damage or poison aimed at all_heroes or all_others -> hurtsAllies (the hero's own team is in the target).
 // Other fields: condition `target_defense_gt_*` -> defenseBonus; trigger `ally_attacked_adjacent` -> neighbour;
-// trigger `on_any_death` or scale_with `fallen_heroes` -> gainsFromDeaths; special category `activated_*` ->
-// activatedSpecial, with cost.type `self_destruct` -> selfDestruct.
+// trigger `on_any_death` or a special's scale_with `fallen_*` -> gainsFromDeaths; special category `activated_*`
+// -> activatedSpecial, with cost.type `self_destruct` -> selfDestruct.
+// basicMean and abilityMean are harm per turn: a special that repeats the attack or the ability doubles them
+// (a repeat that needs a condition, like extra_attack_per_turn at low health, does not).
 
 const KNOWN_EFFECT_TYPES = new Set([
   // abilities
@@ -64,7 +69,7 @@ const KNOWN_EFFECT_TYPES = new Set([
 
 const LEVEL_KEYS = ['health', 'defense', 'accuracy', 'basic', 'ability'];
 const YES_NO_KEYS = [
-  'area', 'healsSelf', 'healsAllies', 'hurtsSelf', 'controls', 'summons', 'defenseBonus', 'neighbour',
+  'area', 'healsSelf', 'healsAllies', 'hurtsSelf', 'hurtsAllies', 'controls', 'summons', 'defenseBonus', 'neighbour',
   'borrowsAbility', 'noBasic', 'gainsFromDeaths', 'specialIsDrawback', 'removesKillerSpecial'
 ];
 const ROLE_NAMES = ['Tank', 'Support', 'Burst', 'AOE', 'Specialist', 'DPS']; // the six of bot/roles.json
@@ -72,6 +77,7 @@ const ROLE_NAMES = ['Tank', 'Support', 'Burst', 'AOE', 'Specialist', 'DPS']; // 
 const AREA_TARGETS = new Set(['all_enemies', 'adjacent_enemy_left', 'adjacent_enemy_right', 'adjacent_enemies']);
 const ALLY_HEAL_TARGETS = new Set(['lowest_health_ally', 'all_allies', 'all_heroes', 'dying_ally']);
 const NEIGHBOUR_TARGETS = new Set(['adjacent_allies', 'ally_right']);
+const OWN_TEAM_TARGETS = new Set(['all_heroes', 'all_others']); // targets that take in the hero's own allies
 const CONTROL_DEBUFFS = new Set(['taunt', 'silence', 'disable_attack', 'cannot_target_owner_with_ability']);
 const DAMAGE_TYPES = new Set(['damage', 'lifesteal_damage']);
 const HEAL_TYPES = new Set(['heal', 'heal_to_full', 'conditional_heal']);
@@ -122,7 +128,7 @@ function checkTypes(hero) {
 
 // One ability's average damage to enemies: area damage counted once, conditional bonuses at half, an extra basic
 // attack at the basic attack's mean
-function abilityDamage(ability, basicMean) {
+function abilityDamage(ability, oneBasic) {
   let total = 0;
   let area = false;
   const onEnemy = e => e.target !== 'self';
@@ -136,7 +142,7 @@ function abilityDamage(ability, basicMean) {
     } else if (e.type === 'conditional_action' && e.action) {
       visit(e.action); // the hero's main mode once its condition is met (a summoned beast attacking)
     } else if (e.type === 'extra_action' && e.action === 'basic_attack') {
-      total += basicMean;
+      total += oneBasic;
     }
   };
   for (const e of abilityEffects(ability)) visit(e);
@@ -178,13 +184,16 @@ function cardOf(hero) {
   const every = effects.map(x => x.effect);
 
   const noBasic = diceMean(hero.BasicAttack) === 0 || specialEffs.some(e => e.type === 'disable_basic_attack');
-  const basicMean = noBasic ? 0 : diceMean(hero.BasicAttack);
+  const oneBasic = noBasic ? 0 : diceMean(hero.BasicAttack); // one basic attack
+  const attacksPerTurn = specialEffs.some(e => e.type === 'modify_attack_frequency' && e.effect === 'attack_twice') ? 2 : 1;
+  const abilityUsesPerTurn =
+    specialEffs.some(e => e.type === 'modify_ability_usage' && e.effect === 'use_twice_per_turn') ? 2 : 1;
 
-  let abilityMean = 0;
+  let bestAbility = 0;
   let abilityArea = false;
   for (const a of abilitiesOf(hero)) {
-    const { mean, area } = abilityDamage(a, basicMean);
-    if (mean > abilityMean) abilityMean = mean;
+    const { mean, area } = abilityDamage(a, oneBasic); // an extra basic attack inside an ability is one attack
+    if (mean > bestAbility) bestAbility = mean;
     if (area) abilityArea = true;
   }
 
@@ -199,8 +208,8 @@ function cardOf(hero) {
     health: Number(hero.HP) || 0,
     defense: Number(hero.Defense) || 0,
     accuracy: parseInt(hero.Accuracy, 10) || 0,
-    basicMean,
-    abilityMean,
+    basicMean: oneBasic * attacksPerTurn, // per turn
+    abilityMean: bestAbility * abilityUsesPerTurn, // per turn
     abilityArea,
     healsSelf: every.some(e => (HEAL_TYPES.has(e.type) && e.target === 'self') || e.type === 'lifesteal_damage'),
     healsAllies: every.some(e => (HEAL_TYPES.has(e.type) || e.type === 'revive') && ALLY_HEAL_TARGETS.has(e.target)),
@@ -209,6 +218,8 @@ function cardOf(hero) {
       (e.type === 'damage' && (e.target === 'self' || e.target === 'all_heroes')) ||
       (e.type === 'apply_debuff' && e.effect === 'poison' && e.target === 'all_heroes') ||
       (e.cost && e.cost.type === 'self_destruct')),
+    hurtsAllies: every.some(e => OWN_TEAM_TARGETS.has(e.target) &&
+      (DAMAGE_TYPES.has(e.type) || (e.type === 'apply_debuff' && e.effect === 'poison'))),
     controls: every.some(e =>
       e.type === 'take_turn_as_enemy' || (e.type === 'apply_debuff' && CONTROL_DEBUFFS.has(e.effect))),
     summons: every.some(e => e.type === 'summon'),
@@ -217,7 +228,8 @@ function cardOf(hero) {
       triggers.includes('ally_attacked_adjacent'),
     borrowsAbility: every.some(e => e.type === 'command_ally' && e.action === 'use_ability'),
     noBasic,
-    gainsFromDeaths: triggers.includes('on_any_death') || specials.some(s => s.scale_with === 'fallen_heroes'),
+    gainsFromDeaths: triggers.includes('on_any_death') || every.some(e => e.type === 'inherit_attack_dice_from_fallen') ||
+      specials.some(s => typeof s.scale_with === 'string' && s.scale_with.startsWith('fallen_')),
     specialIsDrawback: specialEffs.length > 0 && specialEffs.every(isSelfWeakening),
     removesKillerSpecial: specialEffs.some(e => e.type === 'disable_special' && e.target === 'killer'),
     activatedSpecial: activatedSpecialOf(hero)
@@ -276,6 +288,7 @@ Object.assign(FACT_WORDS, {
   healsSelf: 'heals itself',
   healsAllies: 'heals allies',
   hurtsSelf: 'hurts itself',
+  hurtsAllies: 'hurts its own team too',
   controls: 'controls enemies',
   summons: 'summons helpers',
   defenseBonus: 'hits high-Defense targets harder',
