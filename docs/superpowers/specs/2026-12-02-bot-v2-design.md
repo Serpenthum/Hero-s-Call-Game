@@ -1,6 +1,7 @@
 # Bot v2: sensible play, learned combos, a drafter that forms a team
 
-Date: 2026-12-02. Branch `bot-v2` (worktree `Game/.worktrees/bot-v2`). Status: design, waiting for David's approval.
+Date: 2026-12-02. Branch `bot-v2` (worktree `Game/.worktrees/bot-v2`). Status: design approved by David 2026-12-02, with his two
+corrections to step 1 (special timing, danger judged now).
 Follows project 1 (`2026-11-30` bot arena, results in `2026-12-02-bot-arena-results.md`).
 
 ## Why
@@ -105,13 +106,18 @@ frozen, as the yardstick. Every rule reads the hero's card data and the state of
 - **1a. Focus by danger.** Focus the enemy that is the best trade: how much harm it does per turn (its own damage,
   area damage counted per hero hit, healing and control counted as harm) against how many of my turns it takes to
   bring it down (its health, its Defense, my hit chance). A hero that can be finished this turn comes first.
+  Danger is what the enemy can do **now**, not what its card says, and it is judged again every turn: a hero that
+  has lost its ability or its damage is no longer worth finishing first. David's example (2026-12-02): hit Dragon
+  Rider first, and once it is low and has dismounted (no ability, little damage), switch to a more dangerous enemy.
   Vanished and Taunt rules stay as they are.
 - **1b. The right ally.** An ability that asks for an ally picks the ally it helps most: for "use the ally's
   ability" (Chrono Shift), the ally whose ability is worth most on this target; for a heal, the ally missing the
   most health.
-- **1c. Specials at the right time, and first.** An activated special is used when it pays, judged from its effect
-  type (for a heal: when my side gains clearly more health than the other side). When it is used, it is used
-  before the ability and the attack. No more 1-in-3 chance.
+- **1c. Specials at the right time.** An activated special is used when it pays, judged from its effect type
+  and the state of the game, and there is no fixed place for it in the turn (David, 2026-12-02). A special with a
+  cost comes last: Mech attacks and uses its ability first, and only then destroys itself, and only when its own
+  health is low enough that the trade is worth it. A special that the rest of the turn builds on comes first
+  (David's Diplomat line). No more 1-in-3 chance.
 - **1d. Whole-turn lines (experiment).** In the real decision (`decideBattle`), let the candidates be whole lines
   for the turn (focus, then special / ability / attack in each allowed order) instead of single moves; play only
   the first move of the best line, then think again. Keep it only if it passes the rule below.
@@ -133,7 +139,9 @@ is added: **v2 bot beats v1 bot** on paired seeds, more than half by more than t
 
 **Human-play checks, reported, not pass marks.** From a 1,000-game run with the bot choosing orders: how often
 Diplomat is in the middle and Dual Defender has its lowest-Defense ally on its right (v1 figures are in the old
-report's "best spot" table); how often Diplomat's special comes before its ability and attack; how often the hero
+report's "best spot" table); how often Diplomat's special comes before its ability and attack; how often Mech's Self Destruct comes
+after its attack and ability, and Mech's health when it is used; how often the focus leaves a dismounted Dragon
+Rider for another enemy; how often the hero
 the opponent focuses first is the team's highest-damage hero.
 
 ### Step 2: new balance report
