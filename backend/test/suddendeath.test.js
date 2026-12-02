@@ -437,3 +437,103 @@ describe('the animation step', () => {
     assert.equal(out.suddenDeathEvent, null);
   });
 });
+
+describe('more health wins (both teams fall to the same loss)', () => {
+  // Records every settle call and whether it was the one that paid out (the guard is game.rewardsSettled)
+  const watchSettle = (game) => {
+    const calls = [];
+    const original = gm.handleGameCompletion.bind(gm);
+    gm.handleGameCompletion = (gameId, winnerId, reason) => {
+      calls.push({ winnerId, reason, paid: !game.rewardsSettled });
+      return original(gameId, winnerId, reason);
+    };
+    return calls;
+  };
+
+  test('unequal health: the side that had more just before the loss wins, settled once, and the log says so', () => {
+    const game = startBattle(gm, PLAIN_A, PLAIN_B);
+    atTurn(game, 41); // loss 2
+    const calls = watchSettle(game);
+    [1, 1, 2].forEach((hp, i) => setHp(game.players[0].team[i], hp)); // 4
+    [1, 1, 1].forEach((hp, i) => setHp(game.players[1].team[i], hp)); // 3
+    const r = endTurn(game);
+    assert.equal(heroes(game).every(h => h.currentHP === 0), true, 'precondition: nobody standing');
+    assert.equal(game.phase, 'ended');
+    assert.equal(game.winner, 'p0');
+    assert.equal(r.winner, 'p0');
+    assert.deepEqual(game.suddenDeathTieBreak, { turn: 41, health: [4, 3], winnerSide: 0 });
+    const paid = calls.filter(c => c.paid);
+    assert.equal(paid.length, 1, 'rewards settled once');
+    assert.deepEqual([paid[0].winnerId, paid[0].reason], ['p0', 'victory']);
+    assert.equal(calls.some(c => c.reason === 'tie'), false);
+    const entry = sdEntries(game)[0];
+    assert.deepEqual(entry.suddenDeath.tieBreak, { health: [4, 3], winnerSide: 0 });
+    assert.equal(entry.falls.length, 6);
+  });
+
+  test('the other side can win it too', () => {
+    const game = startBattle(gm, PLAIN_A, PLAIN_B);
+    atTurn(game, 40);
+    heroes(game).forEach(h => setHp(h, 1));
+    setHp(game.players[0].team[0], 0); game.players[0].team[0].deathProcessed = true; // side 0: 2, side 1: 3
+    endTurn(game);
+    assert.equal(game.winner, 'p1');
+  });
+
+  test('equal health: the existing tie', () => {
+    const game = startBattle(gm, PLAIN_A, PLAIN_B);
+    atTurn(game, 40);
+    const calls = watchSettle(game);
+    heroes(game).forEach(h => setHp(h, 1));
+    endTurn(game);
+    assert.equal(game.winner, 'TIE');
+    assert.deepEqual(sdEntries(game)[0].suddenDeath.tieBreak, { health: [3, 3], winnerSide: null });
+    assert.deepEqual(calls.filter(c => c.paid).map(c => c.reason), ['tie']);
+  });
+
+  test('both teams falling together from another cause at turn 40+ is still a tie', () => {
+    // Side 0's last hero and side 1's last hero both fall to the turn's own end (Poison and Endless Burn):
+    // sudden death is not applied, so there is no health count
+    const game = startBattle(gm, ['Pyromancer', 'Fighter', 'Swordsman'], PLAIN_B);
+    atTurn(game, 40);
+    const [pyro, a1, a2] = game.players[0].team;
+    setHp(a1, 0); setHp(a2, 0); a1.deathProcessed = true; a2.deathProcessed = true;
+    setHp(pyro, 1);
+    const [b0, b1, b2] = game.players[1].team;
+    setHp(b0, 1); setHp(b1, 0); setHp(b2, 0); b1.deathProcessed = true; b2.deathProcessed = true;
+    const r = endTurn(game);
+    assert.equal(pyro.currentHP, 0, 'precondition: the burn took the Pyromancer');
+    assert.equal(b0.currentHP, 0, 'precondition: and the last enemy');
+    assert.equal(r.suddenDeath, null);
+    assert.equal(game.suddenDeathTieBreak, undefined);
+    assert.equal(game.winner, 'TIE');
+  });
+
+  test('an Angel raise that leaves someone standing: the normal win, no health count', () => {
+    const game = startBattle(gm, ['Angel', 'Fighter', 'Swordsman'], PLAIN_B);
+    atTurn(game, 44); // loss 5
+    setHp(hero(game, 0, 'Angel'), 6); setHp(hero(game, 0, 'Fighter'), 1); setHp(hero(game, 0, 'Swordsman'), 1); // 8
+    game.players[1].team.forEach(h => setHp(h, 5)); // 15: would win a health count
+    endTurn(game);
+    assert.ok(hero(game, 0, 'Fighter').currentHP > 0, 'precondition: the Angel raised the Fighter');
+    assert.equal(game.suddenDeathTieBreak, undefined);
+    assert.equal(game.winner, 'p0');
+  });
+
+  test("a Mech's Self Destruct hand-over: both teams fall to the loss after it, more health wins", () => {
+    const game = startBattle(gm, ['Mech', 'Fighter', 'Swordsman'], PLAIN_B);
+    atTurn(game, 49); // loss 10
+    gm.selectTarget('p0', 'Cleric');
+    setHp(hero(game, 0, 'Mech'), 1);
+    [9, 9].forEach((hp, i) => setHp(game.players[0].team[i + 1], hp));
+    [9, 9, 10].forEach((hp, i) => setHp(game.players[1].team[i], hp));
+    const r = gm.activateSpecial('p0');
+    assert.equal(r.success, true);
+    assert.equal(heroes(game).every(h => h.currentHP === 0), true, 'precondition: nobody standing');
+    const tb = game.suddenDeathTieBreak;
+    assert.ok(tb, 'the loss after the blast decided it');
+    assert.notEqual(tb.health[0], tb.health[1], 'precondition: unequal');
+    assert.equal(game.winner, game.players[tb.health[0] > tb.health[1] ? 0 : 1].id);
+    assert.equal(r.results.find(x => x.type === 'sudden_death').tieBreak.winnerSide, tb.winnerSide);
+  });
+});

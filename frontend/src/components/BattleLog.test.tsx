@@ -173,3 +173,25 @@ describe('BattleLog: sudden death', () => {
     expect(html).not.toContain('log-tok');
   });
 });
+
+describe('BattleLog: sudden death decides a match nobody survived', () => {
+  const ended = (tieBreak: { health: [number, number]; winnerSide: number | null }) => entry(9, {
+    turn: { n: 41, side: 0, hero: 'Medic' }, actor: null, action: 'Sudden death', kind: 'effect', when: 'end',
+    note: 'every hero loses 3 health', suddenDeath: { turn: 42, loss: 3, tieBreak },
+    rows: [row({ target: hero('Medic', 0, 0), outcome: 'hit', amount: -2, killed: true }), row({ target: hero('Arcane Archer', 1, 0), outcome: 'hit', amount: -3, killed: true })],
+  });
+
+  it("says who had more health and wins, from the reader's side", () => {
+    expect(text([ended({ health: [12, 9], winnerSide: 0 })])).toContain('Both teams fell. You had more health (12 to 9) and win.');
+    expect(text([ended({ health: [2, 3], winnerSide: 1 })])).toContain('Both teams fell. Bullet12123 had more health (3 to 2) and wins.');
+    expect(text([ended({ health: [12, 9], winnerSide: 0 })], { isSpectating: true })).toContain('Both teams fell. serpenthor had more health (12 to 9) and wins.');
+  });
+
+  it('equal health is a tie', () => {
+    expect(text([ended({ health: [3, 3], winnerSide: null })])).toContain("Both teams fell with the same health (3 to 3). It&#x27;s a tie.");
+  });
+
+  it('says nothing of the kind when someone is still standing', () => {
+    expect(text([ended({ health: [3, 3], winnerSide: null })].map(e => ({ ...e, suddenDeath: { turn: 42, loss: 3 } })))).not.toContain('Both teams fell');
+  });
+});

@@ -87,6 +87,7 @@
 /* Sudden death: no hero acted; every hero's loss is a row */
 .log-entry.sudden-death { border-left-color: var(--ember-hi); background: color-mix(in srgb, var(--ember) 18%, var(--leather)); }
 .log-entry.sudden-death .log-head .log-name { color: var(--ember-hi); }
+.log-entry.sudden-death .log-tiebreak { margin-top: 0.25em; font-weight: 700; color: var(--bone); }
 @keyframes log-entry-in {
   from { opacity: 0; transform: translateY(0.5rem); }
   to { opacity: 1; transform: none; }

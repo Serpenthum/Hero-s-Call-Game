@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import config from '../config';
-import { diceText, outcomeText, sameHero } from '../battle/log';
+import { diceText, outcomeText, sameHero, tieBreakText } from '../battle/log';
 import type { LogEntry, LogHero, LogReaction, LogRoll, LogRow } from '../battle/log';
 
 interface BattleLogProps {
@@ -134,7 +134,10 @@ function Reaction({ reaction, mySide }: { reaction: LogReaction; mySide: number 
 }
 
 // Sudden death: no hero acted. The line says what every hero lost, then each hero's own loss.
-function SuddenDeathEntry({ entry, mySide }: { entry: LogEntry; mySide: number }) {
+function SuddenDeathEntry({ entry, mySide, playerNames, isSpectating }: {
+  entry: LogEntry; mySide: number; playerNames: string[]; isSpectating?: boolean;
+}) {
+  const tieBreak = entry.suddenDeath?.tieBreak;
   return (
     <div data-log-id={entry.id} className="log-entry sudden-death">
       <div className="log-main">
@@ -154,13 +157,18 @@ function SuddenDeathEntry({ entry, mySide }: { entry: LogEntry; mySide: number }
           ))}
         </div>
         {entry.reactions.map((reaction, i) => <Reaction key={i} reaction={reaction} mySide={mySide} />)}
+        {tieBreak && (
+          <div className="log-tiebreak">{tieBreakText(tieBreak, playerNames, isSpectating ? null : mySide)}</div>
+        )}
       </div>
     </div>
   );
 }
 
-function Entry({ entry, mySide }: { entry: LogEntry; mySide: number }) {
-  if (entry.suddenDeath) return <SuddenDeathEntry entry={entry} mySide={mySide} />;
+function Entry({ entry, mySide, playerNames = [], isSpectating }: {
+  entry: LogEntry; mySide: number; playerNames?: string[]; isSpectating?: boolean;
+}) {
+  if (entry.suddenDeath) return <SuddenDeathEntry entry={entry} mySide={mySide} playerNames={playerNames} isSpectating={isSpectating} />;
   const lead = entry.actor || entry.rows[0]?.target || null;
   const single = entry.rows.length === 1 ? entry.rows[0] : null;
   const self = !!single && sameHero(single.target, entry.actor);
@@ -239,7 +247,7 @@ export default function BattleLog({ entries, mySide, playerNames, isSpectating }
         </div>
       );
     }
-    items.push(<Entry key={entry.id} entry={entry} mySide={mySide} />);
+    items.push(<Entry key={entry.id} entry={entry} mySide={mySide} playerNames={playerNames} isSpectating={isSpectating} />);
     entry.falls.forEach(hero => {
       items.push(
         <div key={`fall-${entry.id}-${hero.side}-${hero.slot}`} className="log-fall">

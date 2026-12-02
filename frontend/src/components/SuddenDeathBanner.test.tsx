@@ -122,7 +122,7 @@ describe('the announcement over the board', () => {
 describe('How to play', () => {
   it('has a Sudden death entry', () => {
     const text = RULE_BOXES.flatMap(b => b.paragraphs || []).map(p => p.map(x => (typeof x === 'string' ? x : x.bold)).join(''));
-    expect(text).toContain('Long matches go to sudden death: every hero loses health at the end of each turn, more each time. You get a warning 5 turns before.');
+    expect(text).toContain('Long matches go to sudden death: every hero loses health at the end of each turn, more each time. You get a warning 5 turns before. If both teams fall together, the one with more health wins.');
     expect(text.join(' ')).not.toMatch(/turn 40/);
   });
 });

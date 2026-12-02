@@ -40,7 +40,8 @@
 // Sudden death (from turn 40 on, the end of every turn): entry { actor: null, action: 'Sudden death', kind: 'effect',
 //   when: 'end', note: 'every hero loses N health', suddenDeath: { turn, loss }, rows: one 'hit' row per hero that
 //   was standing, amount -HP it lost }. A hero an Angel raised from it has its row marked killed and a Resurrect
-//   reaction on the entry.
+//   reaction on the entry. When it left nobody standing on either team: suddenDeath.tieBreak { health: [side 0,
+//   side 1] standing health just before the loss, winnerSide: 0 | 1 | null (equal: a tie) }.
 
 const { isSpecialOn } = require('./utils');
 
@@ -601,6 +602,8 @@ function build(game, kind, before, result, meta) {
     const entry = makeEntry(null, 'Sudden death', 'effect', {
       when: 'end', note: `every hero loses ${sudden.loss} health`, suddenDeath: { turn: sudden.turn, loss: sudden.loss }
     });
+    // Both teams fell to it: who had more health just before (winnerSide null: equal, a tie)
+    if (sudden.tieBreak) entry.suddenDeath.tieBreak = { health: sudden.tieBreak.health.slice(), winnerSide: sudden.tieBreak.winnerSide };
     suddenEntry = entry;
     sudden.hits.forEach(hit => {
       const k = key(hit.side, hit.slot);

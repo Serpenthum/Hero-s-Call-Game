@@ -27,7 +27,10 @@ about 1 in 400 never ended; 0.9% ran past 40 turns; the typical game is 17 turns
   do not apply and are not triggered; it cannot be healed away faster than it grows for long. Heroes only: summoned
   things (beast, turret, totems) are not hit.
 - A hero at 0 falls by the engine's normal death path (so death abilities and win checks behave as they do for any
-  other death). If both teams fall at once the existing tie rule applies.
+  other death).
+- 2026-12-02, David: "More health wins". If a sudden-death loss leaves no hero standing on either team (after every
+  death and any Angel raise), the team whose standing heroes had more total health just before that loss wins; only
+  equal totals are a tie. Both teams falling together from any other cause stays a tie, as before.
 - All modes with a battle (Random, Draft, Survival, friend games, spectated games). No setting to turn it off
   (*my call*).
 

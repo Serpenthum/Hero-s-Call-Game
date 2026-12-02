@@ -5033,8 +5033,9 @@ class GameManager {
     game.suddenDeathTurn = turn;
 
     const standing = [];
+    const health = [0, 0]; // each side's standing health just before the loss: the tie-break below
     game.players.forEach((player, side) => player.team.forEach((hero, slot) => {
-      if (hero.currentHP > 0) standing.push({ hero, side, slot });
+      if (hero.currentHP > 0) { standing.push({ hero, side, slot }); health[side] += hero.currentHP; }
     }));
     const hits = standing.map(({ hero, side, slot }) => {
       const before = hero.currentHP;
@@ -5047,6 +5048,14 @@ class GameManager {
     });
     debugLog(` Sudden death at the end of turn ${turn}: every hero loses ${loss} HP`);
     const item = { type: 'sudden_death', turn, loss, hits };
+    // More health wins (owner, 2026-12-02): when this loss leaves nobody standing on either team (after every death
+    // and any Angel raise), the side whose standing heroes had more health just before it wins; equal is a tie.
+    // checkWinCondition reads game.suddenDeathTieBreak, so the win settles through the normal win path.
+    if (game.players.every(p => !p.team.some(h => h.currentHP > 0))) {
+      const winnerSide = health[0] === health[1] ? null : (health[0] > health[1] ? 0 : 1);
+      game.suddenDeathTieBreak = { turn, health: health.slice(), winnerSide };
+      item.tieBreak = { health: health.slice(), winnerSide };
+    }
     // The server's animation step for it (gameServer.js withBattleEvent), whichever action ended the turn
     if (Array.isArray(game.suddenDeathNotes)) game.suddenDeathNotes.push(item);
     return item;
@@ -6114,6 +6123,16 @@ class GameManager {
     const player1AliveHeroes = game.players[0].team.filter(h => h.currentHP > 0);
     const player2AliveHeroes = game.players[1].team.filter(h => h.currentHP > 0);
     
+    // Both teams fell to the same sudden-death loss: the side with more health just before it wins
+    const tieBreak = game.suddenDeathTieBreak;
+    if (player1AliveHeroes.length === 0 && player2AliveHeroes.length === 0 && tieBreak && tieBreak.winnerSide !== null) {
+      const winnerId = game.players[tieBreak.winnerSide].id;
+      this.handleGameCompletion(game.id, winnerId, 'victory').catch(error => {
+        console.error('Error awarding victory points for game completion:', error);
+      });
+      return winnerId;
+    }
+
     if (player1AliveHeroes.length === 0 && player2AliveHeroes.length === 0) {
       console.log('🤝 TIE GAME! Both players have no heroes left!');
       
