@@ -6,8 +6,10 @@
 // count, and summons count by how many stand. turnsToDown is how many of the acting hero's turns the target takes
 // to fall. pickFocus finishes what can be finished this turn, else takes the best trade: danger / turnsToDown.
 // No hero is named here; the card numbers come from facts.js and the live numbers from the engine's own fields.
+// pickAlly (Task 3, dial.play.ally = 'best') gives an ability that asks for an ally to the ally it helps most, and
+// pickAllyAbility makes a pending borrowed-ability pick (the engine's chronoPick moves) by expected damage.
 // Called in every playout turn, so cards are cached per hero name and nothing is copied.
-const { cardOf } = require('./facts');
+const { cardOf, abilityDamage } = require('./facts');
 
 // My calls (a measured run decides whether danger focus is kept):
 const CONTROL_HARM = 3; // a usable control ability (taunt, silence, disarm, take a turn) counts as this much harm
@@ -195,7 +197,8 @@ function pickFocus(gm, game, side, targets) {
     const hp = hpOf(hero);
     const danger = hero ? dangerOf(gm, game, hero) : 0;
     const finish = !!(hero && acting && player && damageTo(gm, acting, hero, player) >= hero.currentHP);
-    const score = finish ? danger : Math.pow(danger, DANGER_POWER) / turnsToDown(gm, game, acting, hero);
+    let score = finish ? danger : Math.pow(danger, DANGER_POWER) / turnsToDown(gm, game, acting, hero);
+    if (!Number.isFinite(score)) score = 0; // a hero with no currentHP gives NaN, which no later row would replace
     const better = best === null ||
       (finish !== bestFinish ? finish : score !== bestScore ? score > bestScore : hp < bestHp);
     if (better) {
@@ -208,4 +211,102 @@ function pickFocus(gm, game, side, targets) {
   return best;
 }
 
-module.exports = { dangerOf, turnsToDown, pickFocus, hitChance, CONTROL_HARM, SUMMON_DIE, SPECIAL_SPREAD, DANGER_POWER };
+// --- The right ally (Task 3) ---
+
+const abilityEffectsOf = ability => [...asList(ability.primary_effects), ...asList(ability.secondary_effects)];
+// The ability uses the chosen ally's own ability (the fact borrowsAbility, read per ability)
+const borrows = ability => abilityEffectsOf(ability).some(e => e && e.type === 'command_ally' && e.action === 'use_ability');
+// The ability heals the ally the player chooses
+const healsChosen = ability => abilityEffectsOf(ability).some(e => e && HEAL_TYPES.has(e.type) && e.target === 'selected_ally');
+
+// Per hero name and ability index: { mean (the card's damage, area once), all (damage on every enemy) }
+const abilityCache = new Map();
+function abilityNumbers(hero, index) {
+  const key = `${hero.name}#${index}`;
+  let n = abilityCache.get(key);
+  if (n) return n;
+  const ability = hero.Ability[index];
+  const oneBasic = infoOf(hero).card.noBasic ? 0 : diceTotal(hero.BasicAttack);
+  n = { mean: abilityDamage(ability, oneBasic).mean, all: abilityAllDamage(ability) };
+  abilityCache.set(key, n);
+  return n;
+}
+
+// Expected damage of `hero`'s ability `index` used on `focus`, area damage counted once per standing enemy
+// (`foes`); no focus: every hit lands
+function abilityDamageOn(hero, index, focus, foes) {
+  const { mean, all } = abilityNumbers(hero, index);
+  const damage = mean + all * Math.max(0, foes - 1);
+  return focus ? damage * hitChance(accuracyOf(hero), defenseOf(focus)) : damage;
+}
+
+function standingFoes(gm, game, side) {
+  let foes = 0;
+  for (const foe of gm.standingTeam(game, 1 - side)) if (foe && foe.currentHP > 0) foes++;
+  return foes;
+}
+
+// Whether `ally` can be ordered to use its ability now: not the acting hero, its ability usable at the start of a
+// turn, and the engine's own refusal for an ordered ally (no nesting, Silenced, Stunned, abilities disabled) clear
+function canBorrowFrom(gm, game, acting, ally, focus) {
+  if (!ally || ally === acting || !(ally.currentHP > 0)) return false;
+  if (!Array.isArray(ally.Ability) || ally.Ability.length === 0) return false;
+  if (!gm.canHeroUseAbility(TURN_START, ally)) return false;
+  return !(typeof gm.chronoShiftRefusal === 'function' && gm.chronoShiftRefusal(ally, focus, null, game));
+}
+
+// pickAlly(gm, game, side, acting, abilityIndex, allyMoves) -> one of `allyMoves` (ability moves naming an ally).
+// An ability that uses the ally's ability: the ally whose best ability does the most expected damage on the
+// current focus (an ally that can't be ordered never wins over one that can); a heal on a chosen ally: the ally
+// missing the most health; any other ally effect: the ally with the highest dangerOf. Ties: list order. Draws no rng.
+function pickAlly(gm, game, side, acting, abilityIndex, allyMoves) {
+  if (allyMoves.length === 1) return allyMoves[0];
+  const ability = acting && Array.isArray(acting.Ability) ? acting.Ability[abilityIndex] : null;
+  const kind = !ability ? 'other' : borrows(ability) ? 'borrow' : healsChosen(ability) ? 'heal' : 'other';
+  const player = game.players[side];
+  const focus = kind === 'borrow' ? gm.focusedHero(game, player) : null;
+  const foes = kind === 'borrow' ? standingFoes(gm, game, side) : 0;
+  let best = null;
+  let bestScore = -Infinity;
+  for (const move of allyMoves) {
+    const ally = acting ? gm.findAllyHeroByName(game, acting, move.ally) : null;
+    let score = -Infinity;
+    if (kind === 'borrow') {
+      if (canBorrowFrom(gm, game, acting, ally, focus)) {
+        score = 0;
+        for (let i = 0; i < ally.Ability.length; i++) score = Math.max(score, abilityDamageOn(ally, i, focus, foes));
+      }
+    } else if (ally) {
+      score = kind === 'heal' ? (Number(ally.HP) || 0) - (Number(ally.currentHP) || 0) : dangerOf(gm, game, ally);
+    }
+    if (Number.isNaN(score)) score = -Infinity;
+    if (best === null || score > bestScore) {
+      best = move;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+// pickAllyAbility(gm, game, side, picks) -> one of `picks` (chronoPick moves, all for one ally): the ally ability
+// with the highest expected damage on the focus. Ties: list order. Draws no rng.
+function pickAllyAbility(gm, game, side, picks) {
+  if (picks.length === 1) return picks[0];
+  const acting = gm.getActingHero(game);
+  const ally = acting ? gm.findAllyHeroByName(game, acting, picks[0].ally) : null;
+  if (!ally || !Array.isArray(ally.Ability)) return picks[0];
+  const focus = gm.focusedHero(game, game.players[side]);
+  const foes = standingFoes(gm, game, side);
+  let best = picks[0];
+  let bestScore = -Infinity;
+  for (const move of picks) {
+    const score = ally.Ability[move.index] ? abilityDamageOn(ally, move.index, focus, foes) : -Infinity;
+    if (score > bestScore) {
+      best = move;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+module.exports = { dangerOf, turnsToDown, pickFocus, pickAlly, pickAllyAbility, hitChance, CONTROL_HARM, SUMMON_DIE, SPECIAL_SPREAD, DANGER_POWER };

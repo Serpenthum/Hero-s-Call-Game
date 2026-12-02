@@ -10,7 +10,7 @@ const { createRng } = require('../bot/rng');
 const { listCandidates, playMove, moveKey, sideToAct, turnsOf, TURN_CAP } = require('../bot/moves');
 const { quickRoutine, settleIdle, focusTargets } = require('../bot/policies');
 const { setupBattle, beginBattle } = require('../bot/play');
-const { dangerOf, turnsToDown, pickFocus } = require('../bot/danger');
+const { dangerOf, turnsToDown, pickFocus, pickAlly, pickAllyAbility } = require('../bot/danger');
 
 afterEach(() => { setRandomSource(null); resetDice(); });
 
@@ -194,4 +194,79 @@ function v1Game(extra) {
 test('quickRoutine with no play argument, and with {}, is still the v1 routine move for move', () => {
   assert.deepEqual(v1Game([]), V1_MOVES);
   assert.deepEqual(v1Game([{}]), V1_MOVES);
+});
+
+test('pickFocus: a row whose hero has no currentHP (NaN score) coming first does not keep the focus', () => {
+  const gm = makeManager();
+  const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Medic', 'Warden']);
+  const real = rowsOf(gm, game).find(r => r.move.target === 'Dragon Rider');
+  const ghost = { move: { type: 'focus', target: 'Ghost' }, hero: { name: 'Ghost', Defense: 12, statusEffects: {} } };
+  assert.equal(pickFocus(gm, game, 0, [ghost, real]), real);
+});
+
+// The right ally (bot v2 Task 3): play { ally: 'best' }
+// Seat 0's Timekeeper acts first with the Ranger as its focus; its Chrono Shift moves name each standing ally
+function chronoGame(gm, allies) {
+  const game = startBattle(gm, ['Timekeeper', ...allies], ['Warden', 'Ranger', 'Cleric']);
+  assert.equal(gm.selectTarget('p0', 'Ranger').success, true);
+  const moves = listCandidates(gm, game, 0).filter(c => c.type === 'ability' && c.index === 0);
+  return { game, timekeeper: hero(game, 0, 'Timekeeper'), moves };
+}
+
+test('pickAlly: Chrono Shift goes to Dragon Rider over Medic (and never to the Timekeeper itself)', () => {
+  const gm = makeManager();
+  const { game, timekeeper, moves } = chronoGame(gm, ['Medic', 'Dragon Rider']);
+  assert.deepEqual(moves.map(m => m.ally), ['Timekeeper', 'Medic', 'Dragon Rider']);
+  assert.equal(pickAlly(gm, game, 0, timekeeper, 0, moves).ally, 'Dragon Rider');
+  // Through the quick routine, with no rng drawn for the ally
+  let draws = 0;
+  const rng = () => { draws++; return 0; };
+  const move = quickRoutine(gm, game, 0, moves, rng, {}, { ally: 'best' });
+  assert.equal(move.ally, 'Dragon Rider');
+  assert.equal(draws, 0, 'one ability index: the shuffle draws nothing, and the ally is not drawn');
+});
+
+test('pickAlly: with Dragon Rider Dismounted, Chrono Shift goes to the other ally with a usable ability', () => {
+  const gm = makeManager();
+  const { game, timekeeper, moves } = chronoGame(gm, ['Dragon Rider', 'Medic']);
+  const rider = hero(game, 0, 'Dragon Rider');
+  gm.dealDamage(game, rider, 14, null, plainHit);
+  assert.equal(rider.permanentDisables && rider.permanentDisables.abilities, true, 'the engine dismounted it');
+  assert.equal(pickAlly(gm, game, 0, timekeeper, 0, moves).ally, 'Medic');
+});
+
+test('pickAllyAbility: the pending Chrono Shift pick is the ally ability with the most expected damage', () => {
+  const gm = makeManager();
+  const { game, moves } = chronoGame(gm, ['Medic', 'Blood Hunter']);
+  const hunter = moves.find(m => m.ally === 'Blood Hunter');
+  assert.equal(gm.useAbility('p0', 0, 'Ranger', hunter.ally).success, true);
+  assert.deepEqual(game.players[0].pendingChronoPick, { ally: 'Blood Hunter' });
+  const picks = listCandidates(gm, game, 0).filter(c => c.type === 'chronoPick');
+  assert.deepEqual(picks.map(p => p.index), [0, 1]);
+  // Crimson Rite (3D4) over Sanguine Renewal (1D4), whatever the list order
+  assert.equal(pickAllyAbility(gm, game, 0, picks).index, 0);
+  assert.equal(pickAllyAbility(gm, game, 0, picks.slice().reverse()).index, 0);
+  const rng = () => { throw new Error('no rng draw expected'); };
+  const move = quickRoutine(gm, game, 0, listCandidates(gm, game, 0), rng, {}, { ally: 'best' });
+  assert.equal(move.type, 'chronoPick');
+  assert.equal(move.index, 0);
+});
+
+test('pickAlly: a heal on a chosen ally goes to the ally missing the most health', () => {
+  const gm = makeManager();
+  const game = startBattle(gm, ['Cleric', 'Ranger', 'Fighter'], ['Warden', 'Medic', 'Dragon Rider']);
+  const cleric = hero(game, 0, 'Cleric');
+  // No enabled hero heals a chosen ally today: give the Cleric's ability such a heal (this game's copy only)
+  cleric.Ability[0].secondary_effects = [{ type: 'heal', value: '1D6', target: 'selected_ally' }];
+  assert.equal(gm.selectTarget('p0', 'Warden').success, true);
+  const ranger = hero(game, 0, 'Ranger');
+  const fighter = hero(game, 0, 'Fighter');
+  ranger.currentHP = ranger.HP - 9;
+  fighter.currentHP = fighter.HP - 2;
+  cleric.currentHP = cleric.HP - 1;
+  const moves = listCandidates(gm, game, 0).filter(c => c.type === 'ability' && c.index === 0);
+  assert.deepEqual(moves.map(m => m.ally), ['Cleric', 'Ranger', 'Fighter']);
+  assert.equal(pickAlly(gm, game, 0, cleric, 0, moves).ally, 'Ranger');
+  fighter.currentHP = fighter.HP - 12;
+  assert.equal(pickAlly(gm, game, 0, cleric, 0, moves).ally, 'Fighter');
 });

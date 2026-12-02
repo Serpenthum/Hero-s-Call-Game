@@ -301,4 +301,4 @@ Object.assign(FACT_WORDS, {
 });
 for (const r of ROLE_NAMES) FACT_WORDS['role' + r] = r + ' role';
 
-module.exports = { diceMean, cardOf, buildFacts, FACT_WORDS, KNOWN_EFFECT_TYPES };
+module.exports = { diceMean, cardOf, abilityDamage, buildFacts, FACT_WORDS, KNOWN_EFFECT_TYPES };

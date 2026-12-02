@@ -2,9 +2,10 @@
 // Each battle policy is (gm, game, side, candidates, rng, memo) -> Move, always one of `candidates` (non-empty).
 // `memo` is a per-game object the caller keeps. fastPolicy and quickRoutine name no hero, so a new hero never
 // breaks them. They take the dial's play options last (`play`, bot v2): absent or {} is the v1 routine, the same
-// moves from the same rng draws; { focus: 'danger' } focuses by danger (danger.js) instead of fewest HP.
+// moves from the same rng draws; { focus: 'danger' } focuses by danger (danger.js) instead of fewest HP;
+// { ally: 'best' } gives an ability that asks for an ally to the ally it helps most (danger.js pickAlly).
 const { TURN_CAP, listCandidates, playMove, autoEndIfIdle, turnsOf, sideToAct } = require('./moves');
-const { pickFocus } = require('./danger');
+const { pickFocus, pickAlly, pickAllyAbility } = require('./danger');
 
 const NO_PLAY = Object.freeze({});
 
@@ -78,7 +79,8 @@ function fastPolicy(gm, game, side, candidates, rng, memo, play = NO_PLAY) {
 // The fast policy without its random action (the brain also leans on it, see brain.js): focus the fewest-HP
 // enemy (ties at random), make a pending Chrono Shift pick (random ability), use an ability (random order, unused
 // ones first; a random listed ally), attack, an activated special with a 1-in-3 chance per turn, Return control,
-// End turn. play.focus 'danger' replaces only the fewest-HP focus (pickFocus, no rng draw).
+// End turn. play.focus 'danger' replaces only the fewest-HP focus (pickFocus, no rng draw); play.ally 'best'
+// replaces the random ally and the random Chrono Shift pick (pickAlly, pickAllyAbility, no rng draw for either).
 function quickRoutine(gm, game, side, candidates, rng, memo, play = NO_PLAY) {
   const p = play || NO_PLAY;
 
@@ -91,7 +93,10 @@ function quickRoutine(gm, game, side, candidates, rng, memo, play = NO_PLAY) {
 
   // A pending Chrono Shift pick finishes the ability that opened it
   const chronoPicks = ofType(candidates, 'chronoPick');
-  if (chronoPicks.length > 0) return pickOne(chronoPicks, rng);
+  if (chronoPicks.length > 0) {
+    if (p.ally === 'best') return pickAllyAbility(gm, game, side, chronoPicks);
+    return pickOne(chronoPicks, rng);
+  }
 
   const abilities = ofType(candidates, 'ability');
   if (abilities.length > 0) {
@@ -101,7 +106,11 @@ function quickRoutine(gm, game, side, candidates, rng, memo, play = NO_PLAY) {
     const isUsed = index => !!(acting && acting.Ability && acting.Ability[index] && used.includes(acting.Ability[index].name));
     const indices = shuffled([...new Set(abilities.map(c => c.index))], rng);
     indices.sort((a, b) => Number(isUsed(a)) - Number(isUsed(b)));
-    return pickOne(abilities.filter(c => c.index === indices[0]), rng);
+    const chosen = abilities.filter(c => c.index === indices[0]);
+    if (p.ally === 'best' && chosen.length > 1 && chosen[0].ally) {
+      return pickAlly(gm, game, side, acting, indices[0], chosen);
+    }
+    return pickOne(chosen, rng);
   }
 
   const attack = candidates.find(c => c.type === 'attack');
