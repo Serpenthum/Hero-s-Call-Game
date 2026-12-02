@@ -2,13 +2,15 @@
 // A battle decision tries each candidate on copies of the board, lets the fast policy play both sides to the
 // end, and keeps the candidate with the best average, splitting the tries in rounds that drop the worse half
 // ("sequential halving"); a close call goes to the quick routine's move (leanChoice). Every candidate faces the
-// same seeds within a round. Before the battle (spec "Draft, order and go-first"): ban and picks from the hero
-// and pair win rates in `tables`; attack order and go-first from quick games on copies.
+// same seeds within a round. With dial.play.lines (bot v2, an experiment) the candidates are whole-turn lines
+// (moves.js turnLines) and the decision is the first move of the best line: the brain thinks again after it.
+// Before the battle (spec "Draft, order and go-first"): ban and picks from the hero and pair win rates in
+// `tables`; attack order and go-first from quick games on copies.
 const GameManager = require('../gameManager');
 const { setRandomSource } = require('../utils');
 const { createRng, nextSeed } = require('./rng');
 const { copyGame, loadInto } = require('./copyGame');
-const { permutations, listCandidates, playMove, autoEndIfIdle, moveKey } = require('./moves');
+const { permutations, listCandidates, playMove, autoEndIfIdle, moveKey, turnLines, playLine } = require('./moves');
 const { playout, quickRoutine } = require('./policies');
 
 // Named strength levels (spec anchors 1 / 5 / 10; the dial run measures what each is worth).
@@ -86,6 +88,29 @@ function leanChoice(best, scored, routineMove) {
   return best;
 }
 
+// firstMoveRows(winner, scored) -> one line row per first move: the winning line for its own first move; for
+// each other first move the best-mean line among those with at least half the winner's tries (the rows
+// leanChoice may switch to), else its best-mean line. A line's score counts for its first move. List order kept.
+function firstMoveRows(winner, scored) {
+  const groups = new Map();
+  for (const row of scored) {
+    const key = moveKey(row.move);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  const winnerKey = moveKey(winner.move);
+  const out = [];
+  for (const [key, group] of groups) {
+    if (key === winnerKey) {
+      out.push(winner);
+      continue;
+    }
+    const eligible = group.filter(row => row.tries * 2 >= winner.tries);
+    out.push(byMean(eligible.length > 0 ? eligible : group)[0]);
+  }
+  return out.sort((a, b) => a.order - b.order);
+}
+
 // Pair key in the tables: the two names sorted, joined by '|'
 const pairKey = (a, b) => [a, b].sort().join('|');
 
@@ -118,13 +143,19 @@ function createBrain({ heroes, tables } = {}) {
 
   // One try: play `row.move` on a fresh copy of `root` with dice seed `seed`, then playout. Returns false when
   // the engine refused the move (the candidate is dropped), true otherwise (row scored: a throw scores 0).
+  // A line row (`row.line`) plays its moves in order and stops at the first one the engine refuses: only a
+  // refused first move drops the line, a later refusal is the dice of this copy (a line is a plan).
   function tryOnce(root, side, row, seed, dial) {
     stats.tries++;
     const prev = setRandomSource(createRng(seed));
     try {
       const copy = loadInto(scratch, copyGame(root));
-      const result = playMove(scratch, copy, side, row.move);
-      if (!result || !result.success) return false;
+      if (row.line) {
+        if (playLine(scratch, copy, side, row.line) === 0) return false;
+      } else {
+        const result = playMove(scratch, copy, side, row.move);
+        if (!result || !result.success) return false;
+      }
       autoEndIfIdle(scratch, copy);
       row.score += playout(scratch, copy, side, createRng((seed ^ 0xa5a5a5a5) >>> 0),
         { cutoff: dial.cutoff, play: dial.play });
@@ -149,7 +180,12 @@ function createBrain({ heroes, tables } = {}) {
     // dial.tries (S = candidates left after the probe): each round's share is what is left over the rounds
     // still to come, and the last round spends all but fewer than its candidate count. Low dials still give
     // every candidate its probe try, so a dial under K spends exactly K (accepted overspend).
-    const rows = candidates.map((move, order) => ({ move, order, score: 0, tries: 0, refused: false }));
+    // Lines: a row per line, `move` its first move; the budget counts tries the same way
+    const lines = dial.play && dial.play.lines === true;
+    const rows = lines
+      ? turnLines(scratch, root, side)
+        .map((line, order) => ({ move: line[0], line, order, score: 0, tries: 0, refused: false }))
+      : candidates.map((move, order) => ({ move, order, score: 0, tries: 0, refused: false }));
     // Probe: one shared seed for every candidate drops the ones the engine refuses (a refusal costs no
     // playout); the probe is each standing candidate's first scored try.
     const probe = nextSeed(rng);
@@ -189,13 +225,16 @@ function createBrain({ heroes, tables } = {}) {
       alive = alive.slice(0, Math.ceil(alive.length / 2));
     }
 
-    const scored = rows.filter(row => !row.refused && row.tries > 0);
+    let scored = rows.filter(row => !row.refused && row.tries > 0);
     if (alive.length === 0) {
       // Every candidate was refused on the copies: End turn is the move the game falls back to anyway
       return candidates.find(c => c.type === 'endTurn') || candidates[0];
     }
     const routineMove = quickRoutine(scratch, root, side, candidates, rng, {}, dial.play);
-    const best = leanChoice(byMean(alive)[0], scored, routineMove);
+    const winner = byMean(alive)[0];
+    // Lines: one row per first move, so leanChoice and the slip choose between first moves
+    if (lines) scored = firstMoveRows(winner, scored);
+    const best = leanChoice(winner, scored, routineMove);
     const others = scored.filter(row => row !== best);
     if (dial.slip > 0 && others.length > 0 && rng() < dial.slip) {
       // From the top mean, which is not best's when leanChoice switched, so no weight goes over 1

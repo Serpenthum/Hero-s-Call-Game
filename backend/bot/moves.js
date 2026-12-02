@@ -1,6 +1,7 @@
 // Legal-move list for the bot (brain module: no Node-only features).
 // Candidates follow the rules the site uses to show buttons; the engine is the final judge of each one.
 // A move maps one-to-one to a socket message (see playMove).
+const { copyGame, loadInto } = require('./copyGame');
 
 // A game that reaches this many turns (both sides' turns started) is stopped: a try scores 0.5, a real arena
 // game is 'unfinished'.
@@ -133,6 +134,95 @@ function turnsOf(game) {
   return Array.isArray(game.turnsTaken) ? game.turnsTaken[0] + game.turnsTaken[1] : 0;
 }
 
+// Whole-turn lines (bot v2, dial.play.lines). At most MAX_LINES lines a turn; a line holds at most MAX_LINE_MOVES
+// moves (a safety net: focus is chosen once a turn and each action once, so a real turn, Hack control included,
+// stays far under it); building a turn's lines plays at most MAX_LINE_PLAYS moves on copies, shared evenly by
+// the first moves so each gets its lines built.
+const MAX_LINES = 60;
+const MAX_LINE_MOVES = 12;
+const MAX_LINE_PLAYS = 600;
+
+// A line ends at End turn or Return control (control ends, the brain thinks again from there)
+const endsLine = move => move.type === 'endTurn' || move.type === 'returnControl';
+
+// Whether `side` is still in the battle turn that was turn number `turn` (turnsOf) when the line started
+function sameTurn(gm, game, side, turn) {
+  if (game.phase !== 'battle' || turnsOf(game) !== turn) return false;
+  const info = gm.getCurrentTurnInfo(game);
+  return !!info && info.playerIndex === side;
+}
+
+// Over `max` lines: every first move keeps its first line, the other slots go to lines picked at even steps
+// through the rest. Build order is kept.
+function cutLines(lines, max) {
+  if (lines.length <= max) return lines;
+  const keep = new Set();
+  const seen = new Set();
+  lines.forEach((line, i) => {
+    const key = moveKey(line[0]);
+    if (!seen.has(key) && keep.size < max) {
+      seen.add(key);
+      keep.add(i);
+    }
+  });
+  const rest = lines.map((_, i) => i).filter(i => !keep.has(i));
+  const slots = max - keep.size;
+  for (let j = 0; j < slots; j++) keep.add(rest[Math.floor(j * rest.length / slots)]);
+  return lines.filter((_, i) => keep.has(i));
+}
+
+// Plays `move` on a copy of `node`, then every way to go on from there, adding finished lines to `lines`. A
+// refused move ends that branch with no line; a move after which the turn is over by itself (a fall, the game
+// won) finishes its line without an ending move. Dice are rolled on the copies from the current random source.
+function extendLine(gm, node, side, turn, prefix, move, budget, lines) {
+  const line = prefix.concat([move]);
+  budget.plays--;
+  const copy = loadInto(gm, copyGame(node));
+  const result = playMove(gm, copy, side, move);
+  if (!result || !result.success) return;
+  if (!sameTurn(gm, copy, side, turn)) {
+    lines.push(line);
+    return;
+  }
+  for (const next of battleCandidates(gm, copy, side)) {
+    if (endsLine(next)) lines.push(line.concat([next]));
+    else if (line.length + 2 <= MAX_LINE_MOVES && budget.plays > 0) {
+      extendLine(gm, copy, side, turn, line, next, budget, lines);
+    }
+  }
+}
+
+// turnLines(gm, game, side) -> Move[][]: every distinct sequence of moves for the acting hero's turn, each ending
+// in End turn or Return control, built by playing candidates on copies of `game` (which must be loaded in `gm`;
+// it is never changed, the copies are loaded in its place). At most MAX_LINES (cutLines). A line is a plan, not a
+// promise: its later moves were found under the dice of one copy.
+function turnLines(gm, game, side) {
+  const firsts = battleCandidates(gm, game, side);
+  const turn = turnsOf(game);
+  const opening = firsts.filter(move => !endsLine(move)).length;
+  const share = Math.max(1, Math.floor(MAX_LINE_PLAYS / Math.max(1, opening)));
+  const lines = [];
+  for (const move of firsts) {
+    if (endsLine(move)) lines.push([move]);
+    else extendLine(gm, game, side, turn, [], move, { plays: share }, lines);
+  }
+  return cutLines(lines, MAX_LINES);
+}
+
+// playLine(gm, game, side, line) -> how many of the line's moves the engine took. Moves are played in order and
+// stop at the first one refused, or once the turn is over.
+function playLine(gm, game, side, line) {
+  const turn = turnsOf(game);
+  let played = 0;
+  for (const move of line) {
+    if (played > 0 && !sameTurn(gm, game, side, turn)) break;
+    const result = playMove(gm, game, side, move);
+    if (!result || !result.success) break;
+    played++;
+  }
+  return played;
+}
+
 // sideToAct(gm, game) -> 0 | 1 | null: the seat whose choice the game is waiting for
 function sideToAct(gm, game) {
   switch (game.phase) {
@@ -167,5 +257,6 @@ function moveKey(move) {
 }
 
 module.exports = {
-  TURN_CAP, needsAlly, permutations, listCandidates, playMove, autoEndIfIdle, turnsOf, sideToAct, moveKey
+  TURN_CAP, MAX_LINES, MAX_LINE_MOVES, MAX_LINE_PLAYS, needsAlly, permutations, listCandidates, playMove,
+  autoEndIfIdle, turnsOf, sideToAct, moveKey, turnLines, playLine
 };

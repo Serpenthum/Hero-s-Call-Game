@@ -9,13 +9,15 @@ const { makeManager, startBattle, hero, setD20, resetDice, select } = require('.
 const { stateOf } = require('./support/bot');
 const { setRandomSource } = require('../utils');
 const { createRng } = require('../bot/rng');
-const { copyGame } = require('../bot/copyGame');
-const { moveKey, listCandidates } = require('../bot/moves');
+const { copyGame, loadInto } = require('../bot/copyGame');
+const { moveKey, listCandidates, turnLines, MAX_LINES } = require('../bot/moves');
 const { createBrain, DIAL_LEVELS, FULL, END_MARGIN, ROUTINE_MARGIN, leanChoice } = require('../bot/brain');
 
 afterEach(() => { setRandomSource(null); resetDice(); });
 
 const DIAL = { tries: 64, slip: 0 };
+// The same dial with whole-turn lines (bot v2 play option, an experiment)
+const LINES = { tries: 64, slip: 0, play: { lines: true } };
 const newBrain = () => createBrain({ heroes: heroList, tables: { heroes: {}, pairs: {} } });
 
 // Seat 0's lone Swordsman (1 HP) has its focus locked on seat 1's lone Ranger (1 HP); every d20 is a 20.
@@ -251,4 +253,73 @@ test('dial.tries is the budget, refused candidates included', () => {
     brain.decide(game, 0, { tries: 4, slip: 0 }, createRng(seed));
     assert.equal(brain.stats.tries, K, `seed ${seed}: a 4-try dial still probes every candidate once`);
   }
+});
+
+test('whole-turn lines: takes the kill shot and heals the ally it can save', () => {
+  const brain = newBrain();
+  const killGame = killShotBoard(makeManager());
+  for (let seed = 1; seed <= 3; seed++) {
+    const move = brain.decide(copyGame(killGame), 0, LINES, createRng(seed));
+    assert.ok(move.type === 'attack' || move.type === 'ability', `kill shot, seed ${seed} chose ${moveKey(move)}`);
+  }
+  const healGame = healBoard(makeManager());
+  for (let seed = 1; seed <= 3; seed++) {
+    const move = brain.decide(copyGame(healGame), 0, LINES, createRng(seed));
+    assert.deepEqual(move, { type: 'ability', index: 0, ally: 'Barbarian' }, `heal, seed ${seed} chose ${moveKey(move)}`);
+  }
+});
+
+// The moves of a line after its focus, as types joined by ' > '
+const afterFocus = line => line.filter(move => move.type !== 'focus').map(move => move.type).join(' > ');
+
+test('turnLines: a fresh turn of a one-ability hero, both orders of ability and attack, all ending in End turn', () => {
+  setRandomSource(createRng(5));
+  const gm = makeManager();
+  const game = openingBoard(gm);
+  const root = loadInto(gm, copyGame(game));
+  const before = JSON.stringify(copyGame(root));
+  const lines = turnLines(gm, root, 0);
+  assert.ok(lines.length > 0 && lines.length <= MAX_LINES, `${lines.length} lines`);
+  for (const line of lines) assert.equal(line[line.length - 1].type, 'endTurn', line.map(moveKey).join(' > '));
+  const shapes = lines.map(afterFocus);
+  assert.ok(shapes.includes('ability > attack > endTurn'), 'ability then attack');
+  assert.ok(shapes.includes('attack > ability > endTurn'), 'attack then ability');
+  // Three focus choices, each with End turn, attack, ability, attack then ability, ability then attack; and End turn
+  assert.equal(lines.length, 16);
+  assert.equal(new Set(lines.map(line => line.map(moveKey).join(' > '))).size, lines.length, 'lines are distinct');
+  assert.equal(JSON.stringify(copyGame(root)), before, 'the game given to turnLines is never changed');
+});
+
+test('turnLines: a Hacker turn with Hack control is cut to MAX_LINES, every first move kept', () => {
+  setRandomSource(createRng(7));
+  const gm = makeManager();
+  const game = startBattle(gm, ['Hacker', 'Fighter', 'Cleric'], ['Ranger', 'Warden', 'Brawler']);
+  const root = loadInto(gm, copyGame(game));
+  const firsts = listCandidates(gm, root, 0).map(moveKey);
+  const lines = turnLines(gm, root, 0);
+  assert.ok(lines.length <= MAX_LINES, `${lines.length} lines`);
+  for (const line of lines) {
+    const last = line[line.length - 1].type;
+    assert.ok(last === 'endTurn' || last === 'returnControl', line.map(moveKey).join(' > '));
+  }
+  // Attack and ability are refused before the focus, so they lead no line
+  const kept = new Set(lines.map(line => moveKey(line[0])));
+  for (const key of firsts.filter(key => key !== 'attack' && !key.startsWith('ability'))) {
+    assert.ok(kept.has(key), `first move ${key} kept`);
+  }
+});
+
+test('whole-turn lines: same rng seed, same decision, never a refused first move', () => {
+  const gm = makeManager();
+  const game = openingBoard(gm);
+  const before = stateOf(game);
+  const brain = newBrain();
+  for (let seed = 11; seed <= 14; seed++) {
+    const dial = { tries: 32, slip: 0.5, play: { lines: true } };
+    const a = brain.decide(game, 0, dial, createRng(seed));
+    const b = brain.decide(game, 0, dial, createRng(seed));
+    assert.deepEqual(a, b, `seed ${seed}`);
+    assert.ok(a.type === 'focus' || a.type === 'endTurn', `seed ${seed} chose ${moveKey(a)}`);
+  }
+  assert.equal(stateOf(game), before, 'the board given to decide is never changed');
 });
