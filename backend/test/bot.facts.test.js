@@ -25,6 +25,13 @@ test('cards read the effects', () => {
   assert.equal(cards['Barbarian'].hurtsSelf, true);
   assert.equal(cards['Piercer'].defenseBonus, true);
   assert.equal(cards['Hoarder'].gainsFromDeaths, true);
+  assert.equal(cards['Champion'].gainsFromDeaths, true, 'Last Stand grows with fallen allies');
+  assert.equal(cards['Assassin'].abilityMean, 7, 'per turn: 1D6 used twice');
+  assert.equal(cards['Brawler'].basicMean, 10, 'per turn: 2D4 attacking twice');
+  assert.equal(cards['Mech'].hurtsAllies, true);
+  assert.equal(cards['Plague Spreader'].hurtsAllies, true);
+  assert.equal(cards['Wizard'].hurtsAllies, false);
+  assert.ok(facts['Mech'].includes('hurtsAllies'));
   assert.equal(cards['Dragon Rider'].specialIsDrawback, true);
   assert.equal(cards['Hacker'].removesKillerSpecial, true);
   assert.equal(cards['Wizard'].specialIsDrawback, false);
