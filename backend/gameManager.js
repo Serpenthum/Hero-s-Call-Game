@@ -23,7 +23,8 @@ const {
   isSpecialOn,
   processEndOfTurn,
   calculateEffectiveDefense,
-  rollNote
+  rollNote,
+  random
 } = require('./utils');
 const battleLog = require('./battleLog');
 // "Cavalier's Ride Down (target debuffed)" -> "Ride Down"
@@ -54,6 +55,13 @@ const debugLog = DEBUG ? console.log.bind(console) : () => {};
 // Draft Mode unlocks at this player level, and each ban-phase hand has this many heroes
 const DRAFT_HAND_SIZE = 5;
 
+// Sudden death (docs/superpowers/specs/2026-12-02-sudden-death-design.md): a match that reaches turn 40 (both
+// sides' turns counted) ends for sure. At the end of turn 40 every standing hero loses 1 HP, 2 at the end of
+// turn 41, and so on. The players are warned when turn 35 starts.
+const SUDDEN_DEATH_START = 40;
+const SUDDEN_DEATH_WARNING = 35;
+const suddenDeathLoss = turn => (turn >= SUDDEN_DEATH_START ? turn - (SUDDEN_DEATH_START - 1) : 0);
+
 // Copies of the heroes marked with the owner's equipped looks (looks.js stampLooks: holo, enchanted, gilded,
 // legacy), whatever the input said. `owner` is the owner's account, or a plain list of holographic names (older
 // callers and tests: holographics only). Never touches the objects passed in.
@@ -71,6 +79,7 @@ class GameManager {
     this.survivalStates = new Map(); // playerId -> survivalState (wins, losses, usedHeroes, isActive, paid)
     this.survivalLocks = new Map(); // account -> tail of its Survival tasks (see _survivalExclusive)
     this.random = Math.random; // special pack rolls
+    this.recordBattleLog = true; // false (bot arena only): battle actions skip the battle log snapshot and write no game.log
     this.gauntletRuns = new Map(); // playerId -> gauntletRun state
     this.gauntletQueues = new Map(); // bracket -> array of players waiting
     this.draftQueue = []; // Array of players waiting for draft/random mode
@@ -4467,7 +4476,7 @@ class GameManager {
         }
         
         // Pick random ally with poison
-        const randomIndex = Math.floor(Math.random() * alliesWithPoison.length);
+        const randomIndex = Math.floor(random() * alliesWithPoison.length);
         const allyToCleanse = alliesWithPoison[randomIndex];
         
         debugLog(` Random ally with poison selected for cleansing: ${allyToCleanse.name} (${allyToCleanse.statusEffects.poison} poison stacks)`);
@@ -4987,6 +4996,69 @@ class GameManager {
   countTurnStarted(game, nextTurnInfo) {
     if (!nextTurnInfo || game.phase !== 'battle' || !Array.isArray(game.turnsTaken)) return;
     game.turnsTaken[nextTurnInfo.playerIndex] += 1;
+  }
+
+  // The turn in progress, counted over both sides (turn 1 is the first hero's turn)
+  turnNumber(game) {
+    return Array.isArray(game.turnsTaken) ? game.turnsTaken[0] + game.turnsTaken[1] : 0;
+  }
+
+  // What the client shows about sudden death; it never counts turns itself
+  suddenDeathState(game) {
+    const turn = this.turnNumber(game);
+    return {
+      startsAtTurn: SUDDEN_DEATH_START,
+      warningAtTurn: SUDDEN_DEATH_WARNING,
+      turn,
+      warning: turn >= SUDDEN_DEATH_WARNING && turn < SUDDEN_DEATH_START,
+      active: turn >= SUDDEN_DEATH_START,
+      turnsLeft: Math.max(0, SUDDEN_DEATH_START - turn), // turns that start before sudden death does
+      nextLoss: suddenDeathLoss(turn) // HP every hero loses at the end of this turn (0 before turn 40)
+    };
+  }
+
+  // Sudden death, at the end of a turn from turn 40 on, after the turn's own end-of-turn work. Every standing
+  // hero on both teams loses (turn - 39) HP at once: plain HP loss, so no Defense, shield, negation, Health Link
+  // or "when damaged" special answers it, and summons (Beast, Turrets, Totems, Med Bots) are not hit. HP-based
+  // conditions (Frenzy, Dismount...) follow the new HP. Then each hero at 0 goes through the normal death path
+  // (credited to nobody); an Angel that fell in the same loss can't raise anyone. Applied once per turn, whichever
+  // way the turn ends. A battle the turn's own end already decided is left alone (a win is never turned into a tie).
+  // Returns the log item { type: 'sudden_death', turn, loss, hits: [{ side, slot, name, lost, hp }] } or null.
+  applySuddenDeath(game) {
+    if (!game || game.phase !== 'battle' || !Array.isArray(game.turnsTaken)) return null;
+    const turn = this.turnNumber(game);
+    const loss = suddenDeathLoss(turn);
+    if (loss <= 0 || game.suddenDeathTurn === turn) return null;
+    if (game.players.some(p => !(p.team || []).some(h => h.currentHP > 0))) return null;
+    game.suddenDeathTurn = turn;
+
+    const standing = [];
+    const health = [0, 0]; // each side's standing health just before the loss: the tie-break below
+    game.players.forEach((player, side) => player.team.forEach((hero, slot) => {
+      if (hero.currentHP > 0) { standing.push({ hero, side, slot }); health[side] += hero.currentHP; }
+    }));
+    const hits = standing.map(({ hero, side, slot }) => {
+      const before = hero.currentHP;
+      hero.currentHP = Math.max(0, before - loss);
+      return { side, slot, name: hero.name, lost: before - hero.currentHP, hp: hero.currentHP };
+    });
+    standing.forEach(({ hero }) => this.checkHPConditions(game, hero));
+    standing.forEach(({ hero }) => {
+      if (hero.currentHP <= 0) this.updatePassiveEffectsOnDeath(game, hero, null, 'sudden_death');
+    });
+    debugLog(` Sudden death at the end of turn ${turn}: every hero loses ${loss} HP`);
+    const item = { type: 'sudden_death', turn, loss, hits };
+    // More health wins (owner, 2026-12-02): when this loss leaves nobody standing on either team (after every death
+    // and any Angel raise), the side whose standing heroes had more health just before it wins; equal is a tie.
+    // checkWinCondition reads game.suddenDeathTieBreak, so the win settles through the normal win path.
+    if (game.players.every(p => !p.team.some(h => h.currentHP > 0))) {
+      const winnerSide = health[0] === health[1] ? null : (health[0] > health[1] ? 0 : 1);
+      game.suddenDeathTieBreak = { turn, health: health.slice(), winnerSide };
+      item.tieBreak = { health: health.slice(), winnerSide };
+    }
+    // The server's animation step for it (gameServer.js withBattleEvent), whichever action ended the turn
+    if (Array.isArray(game.suddenDeathNotes)) game.suddenDeathNotes.push(item);
+    return item;
   }
 
   // Advance to the next player's turn (strict alternation)
@@ -5525,6 +5597,23 @@ class GameManager {
       player.focusLocked = false;
       player.pendingChronoPick = null;
 
+      // The Mech's turn ends here: sudden death applies as at any other turn's end
+      const suddenDeath = this.applySuddenDeath(game);
+      if (suddenDeath) {
+        results.push(suddenDeath);
+        const decided = this.checkWinCondition(game);
+        if (decided) {
+          game.phase = 'ended';
+          game.winner = decided;
+          return {
+            success: true,
+            gameId,
+            results,
+            gameState: this.getFullGameState(game)
+          };
+        }
+      }
+
       // Advance to next player's turn since current hero died
       const nextTurnInfo = this.advanceToNextValidTurn(game);
       if (nextTurnInfo) {
@@ -5749,7 +5838,7 @@ class GameManager {
         if (aliveEnemies.length > 0) {
           // Each turret deals 1D4 damage to a random enemy
           for (let i = 0; i < turretCount; i++) {
-            const randomEnemy = aliveEnemies[Math.floor(Math.random() * aliveEnemies.length)];
+            const randomEnemy = aliveEnemies[Math.floor(random() * aliveEnemies.length)];
             const { rollDiceString } = require('./utils');
             const damageRoll = rollDiceString('1D4');
             const damageAmount = damageRoll.total;
@@ -5986,6 +6075,9 @@ class GameManager {
       game.pendingTaunts = [];
     }
 
+    // Sudden death: the last thing a turn's end does
+    const suddenDeath = this.applySuddenDeath(game);
+
     // Advance to next turn
     const nextTurnInfo = this.advanceToNextValidTurn(game);
     if (nextTurnInfo) {
@@ -6013,6 +6105,7 @@ class GameManager {
       currentTurn: game.currentTurn,
       endTurnEffects,
       turnStartEffects,
+      suddenDeath, // null unless every hero lost HP to sudden death at this turn's end
       winner: game.winner,
       // Only the return this endTurn made itself; an action that ended control first returns its own
       ...(endedControl ? this.takeControlEffects(game) : {}),
@@ -6030,6 +6123,16 @@ class GameManager {
     const player1AliveHeroes = game.players[0].team.filter(h => h.currentHP > 0);
     const player2AliveHeroes = game.players[1].team.filter(h => h.currentHP > 0);
     
+    // Both teams fell to the same sudden-death loss: the side with more health just before it wins
+    const tieBreak = game.suddenDeathTieBreak;
+    if (player1AliveHeroes.length === 0 && player2AliveHeroes.length === 0 && tieBreak && tieBreak.winnerSide !== null) {
+      const winnerId = game.players[tieBreak.winnerSide].id;
+      this.handleGameCompletion(game.id, winnerId, 'victory').catch(error => {
+        console.error('Error awarding victory points for game completion:', error);
+      });
+      return winnerId;
+    }
+
     if (player1AliveHeroes.length === 0 && player2AliveHeroes.length === 0) {
       console.log('🤝 TIE GAME! Both players have no heroes left!');
       
@@ -6685,10 +6788,17 @@ class GameManager {
       // Hack: who is controlled and by whom ({ by: { side, slot, name }, hero: { side, slot, name } }), or null.
       // The board draws the stolen card over Hacker from this alone (reconnect and spectators included).
       control: this.controlState(game),
+      // Sudden death: { startsAtTurn, warningAtTurn, turn, warning, active, turnsLeft, nextLoss }
+      suddenDeath: this.suddenDeathState(game),
       currentDraftPhase: game.currentDraftPhase || 0,
       draftTurn: game.draftTurn || 0,
       winner: game.winner,
       endReason: game.endReason || null, // 'disconnect' when the loser never came back
+      // Sudden death left nobody standing: { health: [side 0, side 1] just before the loss, winnerSide: 0 | 1 | null
+      // (equal: a tie) }, for the end screen's sentence. null in every other match
+      suddenDeathResult: game.suddenDeathTieBreak
+        ? { health: game.suddenDeathTieBreak.health.slice(), winnerSide: game.suddenDeathTieBreak.winnerSide }
+        : null,
       draftCards: game.draftCards,
       battleLog: game.battleLog || [], // Legacy sentences; old clients only. Include battle log for spectators and reconnection
       log: battleLog.tail(game), // The battle log as data: newest entries; clients keep the ones they already have
@@ -10201,6 +10311,8 @@ class GameManager {
 // Every action that changes a battle writes its entries to the game's log, whoever called it (a player,
 // a bot, the tutorial, a turn timer). The state is copied before the action and compared after it.
 // returnControl (Hacker's Return control button) only writes the control-return line: kind 'control'.
+// gm.recordBattleLog === false (bot arena only) skips the snapshot and the log write but keeps everything that
+// affects the game: both getCurrentTurnInfo calls, logRunning, and handing back and clearing deathTriggerEffects.
 const LOGGED = { basicAttack: 'attack', useAbility: 'ability', useTimekeeperSelectedAbility: 'ability', activateSpecial: 'special', endTurn: 'turn', returnControl: 'control' };
 
 // A System Failure item names the heroes as objects while the action is logged; what is sent on is their place
@@ -10216,9 +10328,16 @@ Object.keys(LOGGED).forEach(method => {
     let before = null;
     let meta = null;
     let outer = false;
+    const logging = this.recordBattleLog !== false;
+    let unlogged = false; // a battle action run with the log switched off
     try {
       const turn = game && game.phase === 'battle' ? this.getCurrentTurnInfo(game) : null;
-      if (turn) {
+      if (turn && !logging) {
+        unlogged = true;
+        outer = !game.logRunning;
+        if (outer) game.logRunning = true;
+        if (outer) game.deathTriggerEffects = [];
+      } else if (turn) {
         before = battleLog.snapshot(game);
         const kind = LOGGED[method];
         // While Hacker controls an enemy hero, that hero acts, from its own side and slot (getActingHero)
@@ -10280,6 +10399,14 @@ Object.keys(LOGGED).forEach(method => {
         console.error('battle log failed:', err.message);
       }
     }
+    // Log off: the same turn check the log write makes after a successful action (it can end the game)
+    if (unlogged && result && result.success && !(result.results || []).some(r => r.type === 'ability_selection_required')) {
+      try {
+        if (game.phase === 'battle') this.getCurrentTurnInfo(game);
+      } catch (err) {
+        console.error('turn check failed:', err.message);
+      }
+    }
     if (game && outer && result && Array.isArray(result.deathTriggerEffects)) {
       result.deathTriggerEffects.forEach(item => {
         if (item && item.type === 'system_failure') {
@@ -10296,3 +10423,5 @@ Object.keys(LOGGED).forEach(method => {
 module.exports = GameManager;
 
 GameManager.DRAFT_TIME_MS = DRAFT_TIME_MS;
+GameManager.SUDDEN_DEATH_START = SUDDEN_DEATH_START;
+GameManager.SUDDEN_DEATH_WARNING = SUDDEN_DEATH_WARNING;

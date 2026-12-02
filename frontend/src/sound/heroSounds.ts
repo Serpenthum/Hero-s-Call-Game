@@ -1,5 +1,5 @@
 // Which sound each hero action makes. Pure mapping from a battle event to timed cues; playback lives elsewhere.
-import { speedFactor, type AnimSpeed, type BattleEvent } from '../battleAnimations';
+import { speedFactor, SUDDEN_DEATH_AFTER_MS, type AnimSpeed, type BattleEvent } from '../battleAnimations';
 import type { SoundId } from './manifest';
 import { numberLandMs } from '../battle/hpImpact';
 
@@ -81,7 +81,7 @@ const DEATH_GAP = 250;
 // Impact time at normal speed, matching BattleFX.
 function impactDelay(ev: BattleEvent): number {
   if (ev.kind === 'attack') return ATTACK_DELAY;
-  if (ev.kind === 'tick') return TICK_DELAY;
+  if (ev.kind === 'tick') return TICK_DELAY + (ev.suddenDeath ? SUDDEN_DEATH_AFTER_MS : 0);
   if (ev.variant === 'beast_attack') return BEAST_ATTACK_DELAY;
   return ABILITY_DELAY;
 }
@@ -131,13 +131,14 @@ function mainCues(ev: BattleEvent, f: number): Cue[] {
 
   if (ev.kind === 'tick') {
     const cues: Cue[] = [];
+    const at = impactDelay(ev) * f; // sudden death's own step plays later than the turn's end before it
     const turrets = ev.turretKeys ?? [];
-    if (turrets.length) cues.push({ sound: 'laserPistol.hit', delayMs: TICK_DELAY * f });
+    if (turrets.length) cues.push({ sound: 'laserPistol.hit', delayMs: at });
     if ((ev.targets ?? []).some(t => t.delta < 0 && !turrets.includes(t.key))) {
-      cues.push({ sound: 'synth.tick', delayMs: TICK_DELAY * f });
+      cues.push({ sound: 'synth.tick', delayMs: at });
     }
     // End-of-turn heals (Druid's Healing Word, Medic's Emergency Heal).
-    if ((ev.targets ?? []).some(t => t.delta > 0)) cues.push({ sound: 'heal', delayMs: TICK_DELAY * f });
+    if ((ev.targets ?? []).some(t => t.delta > 0)) cues.push({ sound: 'heal', delayMs: at });
     return cues;
   }
 

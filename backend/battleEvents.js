@@ -135,7 +135,9 @@ function buildBattleEvent(before, game, meta) {
       hpAfter: now.hp,
       died: prev.hp > 0 && now.hp <= 0,
       revived: prev.hp <= 0 && now.hp > 0,
-      poisoned: meta.kind === 'tick' && delta < 0 && prev.statuses.includes('poison'),
+      // A Poison tick hits only the hero whose turn ends; a loss on another poisoned hero (a Turret, sudden death)
+      // is not Poison
+      poisoned: meta.kind === 'tick' && delta < 0 && prev.statuses.includes('poison') && (!meta.tickHeroKey || key === meta.tickHeroKey),
       statusesAdded
     });
   });
@@ -161,4 +163,49 @@ function buildBattleEvent(before, game, meta) {
   return Object.assign(event, soundFields(game));
 }
 
-module.exports = { snapshotBattle, buildBattleEvent, classifyCast, heroKey, noteSound };
+// Sudden death at the end of a turn is its own animation step, after the action (or the turn's own end effects)
+// that came before it: its losses are taken out of `event` and put in a second 'tick' event marked suddenDeath.
+// notes: the sudden-death items the engine made during the action ({ loss, hits: [{ side, slot, lost, hp }] },
+// hp right after the loss). Returns { event, suddenDeathEvent } (suddenDeathEvent null when there was none).
+function splitSuddenDeath(event, game, notes) {
+  if (!event || !game || !Array.isArray(notes) || notes.length === 0) return { event, suddenDeathEvent: null };
+  const hits = new Map(); // card key -> hit
+  let loss = 0;
+  notes.forEach(note => {
+    loss = note.loss;
+    (note.hits || []).forEach(hit => {
+      const player = game.players[hit.side];
+      if (player && hit.lost > 0) hits.set(heroKey(player.id, hit.slot), hit);
+    });
+  });
+  const kept = [];
+  const sudden = [];
+  const byKey = new Map(event.targets.map(t => [t.key, t]));
+  event.targets.forEach(t => {
+    const hit = hits.get(t.key);
+    if (!hit) { kept.push(t); return; }
+    // What the action itself did: up to the HP the hero had when sudden death struck
+    const prev = t.hpAfter - t.delta;
+    const hpThen = hit.hp + hit.lost;
+    const delta = hpThen - prev;
+    if (delta !== 0 || t.statusesAdded.length > 0) {
+      kept.push({ ...t, delta, hpAfter: hpThen, died: prev > 0 && hpThen <= 0, revived: prev <= 0 && hpThen > 0, poisoned: !!t.poisoned && delta < 0 });
+    }
+  });
+  hits.forEach((hit, key) => {
+    const t = byKey.get(key);
+    const player = game.players[hit.side];
+    const hpAfter = t ? t.hpAfter : hit.hp; // an Angel's raise shows as the card's final HP
+    sudden.push({
+      key, playerId: player.id, heroIndex: hit.slot, name: hit.name || (t && t.name) || null,
+      delta: -hit.lost, hpAfter, died: hit.hp <= 0, revived: hit.hp <= 0 && hpAfter > 0, poisoned: false, statusesAdded: []
+    });
+  });
+  const suddenDeathEvent = {
+    id: `${event.id}-sd`, kind: 'tick', cast: null, variant: null, actor: null, hit: true, crit: false,
+    targetName: null, targetKey: null, targets: sudden, suddenDeath: loss
+  };
+  return { event: { ...event, targets: kept }, suddenDeathEvent };
+}
+
+module.exports = { snapshotBattle, buildBattleEvent, classifyCast, heroKey, noteSound, splitSuddenDeath };

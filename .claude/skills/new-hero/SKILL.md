@@ -149,6 +149,11 @@ By hand for every hero (b):
       today). Look: no test.
 - [ ] Docs: `docs/GAME_ANALYSIS.md` (roster table, enabled/disabled counts), the wording spec, the sound spec,
       `docs/superpowers/specs/2026-11-28-quests-achievements-design.md` (achievement row). Look.
+- [ ] Bot: `backend/test/bot.moves.test.js` ("every enabled hero uses each of its kinds of move") passes for the new
+      hero; if the hero adds a new kind of choice (a new picker or button), add it to `backend/bot/moves.js`. Fails:
+      `bot.moves.test.js`.
+- [ ] Bot roles: add the hero to `backend/bot/roles.json` with one of its six roles (ask David which). Fails:
+      `bot.roles.test.js`.
 
 Only some kinds of hero (c):
 - [ ] New engine effect types, triggers, conditions, targets, categories (section 1). Tests: new scripted battles

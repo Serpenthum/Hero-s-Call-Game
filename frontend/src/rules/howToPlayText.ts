@@ -1,5 +1,6 @@
 // The How to play rules, as data. The How to play window reads only this file.
-// Every line was checked against the server on 2026-11-30 (task-3-report.md lists the code behind each one).
+// Every line was checked against the server on 2026-11-30 (task-3-report.md lists the code behind each one);
+// Sudden death on 2026-12-02 (backend/gameManager.js applySuddenDeath).
 // Change a line here only after checking it against backend/gameManager.js, utils.js and economy.js.
 
 /** A run of text; { bold } is a word the window shows in bold. */
@@ -17,7 +18,10 @@ export const RULE_BOXES: RuleBox[] = [
   {
     id: 'win',
     title: 'Win',
-    paragraphs: [['Defeat all three enemy heroes.']],
+    paragraphs: [
+      ['Defeat all three enemy heroes.'],
+      ['Long matches go to ', { bold: 'sudden death' }, ': every hero loses health at the end of each turn, more each time. You get a warning 5 turns before. If both teams fall together, the one with more health wins.'],
+    ],
   },
   {
     id: 'turn',

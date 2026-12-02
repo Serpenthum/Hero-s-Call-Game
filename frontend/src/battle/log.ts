@@ -56,6 +56,10 @@ export interface LogEntry {
   revives: LogHero[];
   // Made by a hero Hacker controlled: the Hacker (only in a match with Hacker). The actor is the stolen hero.
   controlledBy?: LogHero | null;
+  // Sudden death's loss at the end of a turn (actor null, a row per hero that was standing)
+  // tieBreak: it left nobody standing on either team; health = each side's standing health just before it,
+  // winnerSide = the side with more (null: equal, a tie)
+  suddenDeath?: { turn: number; loss: number; tieBreak?: { health: [number, number]; winnerSide: number | null } };
 }
 
 // The server sends only the newest entries with each game state; the client keeps the whole match.
@@ -96,3 +100,30 @@ export const tutorialEntry = (e: LogEntry) => ({
   crit: e.rows.some(r => r.outcome === 'crit'),
   attacker: e.actor?.name,
 });
+
+// "Both teams fell. You had more health (12 to 9) and win." The line under a sudden-death entry that ended the match
+// with nobody standing. names: player names by side; mySide: the viewer's side (null for a spectator).
+export function tieBreakText(
+  tieBreak: { health: [number, number]; winnerSide: number | null },
+  names: string[],
+  mySide: number | null,
+): string {
+  const { winnerSide } = tieBreak;
+  if (winnerSide !== 0 && winnerSide !== 1) return `${tieBreakEndText(tieBreak, names, mySide)} It's a tie.`;
+  return tieBreakEndText(tieBreak, names, mySide);
+}
+
+// The same sentence as the end screen's subtitle; a tie says only the count (the title already says "It's a tie!")
+export function tieBreakEndText(
+  tieBreak: { health: [number, number]; winnerSide: number | null },
+  names: string[],
+  mySide: number | null,
+): string {
+  const { health, winnerSide } = tieBreak;
+  if (winnerSide !== 0 && winnerSide !== 1) return `Both teams fell with the same health (${health[0]} to ${health[1]}).`;
+  const won = health[winnerSide];
+  const lost = health[1 - winnerSide];
+  if (mySide === winnerSide) return `Both teams fell. You had more health (${won} to ${lost}) and win.`;
+  const name = names[winnerSide] || (mySide === null ? 'One player' : 'Your opponent');
+  return `Both teams fell. ${name} had more health (${won} to ${lost}) and wins.`;
+}

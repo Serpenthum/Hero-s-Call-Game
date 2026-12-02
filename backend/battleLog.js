@@ -36,6 +36,12 @@
 //     'miss'. A control return: actor the stolen hero, action 'Hack', kind 'effect', note 'back with its team'
 //     (after "hacked, but can't act" when it had nothing it could use).
 //   System Failure: a reaction, actor Hacker, text "<killer> lost <special>", a row on the killer with "Special lost"
+//
+// Sudden death (from turn 40 on, the end of every turn): entry { actor: null, action: 'Sudden death', kind: 'effect',
+//   when: 'end', note: 'every hero loses N health', suddenDeath: { turn, loss }, rows: one 'hit' row per hero that
+//   was standing, amount -HP it lost }. A hero an Angel raised from it has its row marked killed and a Resurrect
+//   reaction on the entry. When it left nobody standing on either team: suddenDeath.tieBreak { health: [side 0,
+//   side 1] standing health just before the loss, winnerSide: 0 | 1 | null (equal: a tie) }.
 
 const { isSpecialOn } = require('./utils');
 
@@ -587,6 +593,42 @@ function build(game, kind, before, result, meta) {
     if (action === 'Poison Aura' && !auraSeen.has(p)) { auraSeen.add(p); auras.push({ holder }); }
   });
 
+  // ---- sudden death: every standing hero lost HP at the turn's end (endTurn, or a Mech's Self Destruct) ----
+  const raisedAfterSuddenDeath = new Set(); // Angels whose Resurrect the sudden-death entry already shows
+  const suddenFell = new Set(); // heroes sudden death took to 0: its row is the blow that defeated them
+  let suddenEntry = null;
+  const sudden = result.suddenDeath || (result.results || []).find(r => r && r.type === 'sudden_death');
+  if (sudden && Array.isArray(sudden.hits)) {
+    const entry = makeEntry(null, 'Sudden death', 'effect', {
+      when: 'end', note: `every hero loses ${sudden.loss} health`, suddenDeath: { turn: sudden.turn, loss: sudden.loss }
+    });
+    // Both teams fell to it: who had more health just before (winnerSide null: equal, a tie)
+    if (sudden.tieBreak) entry.suddenDeath.tieBreak = { health: sudden.tieBreak.health.slice(), winnerSide: sudden.tieBreak.winnerSide };
+    suddenEntry = entry;
+    sudden.hits.forEach(hit => {
+      const k = key(hit.side, hit.slot);
+      if (!A[k] || !B[k]) return;
+      if (hit.lost > 0 && hit.hp <= 0) suddenFell.add(k);
+      const raised = hit.hp <= 0 && A[k].hp > 0; // fell to it, and an Angel raised it
+      if (raised) ledger.takeAll(k);
+      else ledger.take(k, -hit.lost);
+      const row = makeRow(k, { outcome: 'hit', amount: -hit.lost, killed: raised });
+      attachChips(row, k);
+      entry.rows.push(row);
+      if (raised) {
+        const angel = Object.keys(A).find(x => A[x].side === A[k].side && B[x] && !B[x].se.resurrectUsed && A[x].se.resurrectUsed);
+        if (angel) raisedAfterSuddenDeath.add(angel);
+        entry.reactions.push({
+          actor: angel ? ref(A[angel]) : null, action: 'Resurrect', text: null,
+          rows: [makeRow(k, { outcome: 'heal', amount: A[k].hp, chips: [{ text: `back at ${A[k].hp} HP`, tone: 'good' }] })]
+        });
+      }
+    });
+    // After the turn's end effects, before the next turn's start effects
+    const firstStart = entries.findIndex(e => e.when === 'start');
+    entries.splice(firstStart === -1 ? entries.length : firstStart, 0, entry);
+  }
+
   const host = main || entries[entries.length - 1] || null;
   const react = (heroKey, action, text, rows = []) => {
     const reaction = { actor: heroKey ? ref(A[heroKey]) : null, action, text, rows };
@@ -631,7 +673,7 @@ function build(game, kind, before, result, meta) {
     const turretsLost = ((b.se.turret_count || 0) - (a.se.turret_count || 0));
     if (turretsLost > 0 && kind !== 'turn') react(k, 'Protective Gear', 'turret sacrificed, damage blocked');
     // Killed and raised by the same action: HP never reads 0 in between
-    if (!b.se.resurrectUsed && a.se.resurrectUsed && main) {
+    if (!b.se.resurrectUsed && a.se.resurrectUsed && main && !raisedAfterSuddenDeath.has(k)) {
       const raised = main.rows.find(row => row.target.side === a.side && row.amount < 0 && -row.amount >= B[key(row.target.side, row.target.slot)].hp);
       if (raised) {
         const rk = key(raised.target.side, raised.target.slot);
@@ -743,13 +785,21 @@ function build(game, kind, before, result, meta) {
   entries.forEach(entry => {
     const mark = rows => rows.forEach(row => {
       const k = key(row.target.side, row.target.slot);
-      if (fallen.includes(k) && row.amount < 0) row.killed = true;
+      if (!fallen.includes(k) || !(row.amount < 0)) return;
+      // A hero sudden death took to 0 was defeated by that loss alone (not by a Poison tick before it)
+      if (suddenFell.has(k) && entry !== suddenEntry) return;
+      row.killed = true;
     });
     mark(entry.rows);
     entry.reactions.forEach(r => mark(r.rows));
   });
-  if (lastEntry) lastEntry.falls = stillDown.map(k => ref(A[k]));
-  else if (stillDown.length) entries.push(makeEntry(null, 'Defeated', 'effect', { falls: stillDown.map(k => ref(A[k])) }));
+  // Who sudden death defeated falls under its own entry; any other fall under the last entry, as always
+  const suddenDown = stillDown.filter(k => suddenFell.has(k));
+  const rest = suddenEntry ? stillDown.filter(k => !suddenFell.has(k)) : stillDown;
+  if (suddenEntry) suddenEntry.falls = suddenDown.map(k => ref(A[k]));
+  if (lastEntry === suddenEntry && suddenEntry) suddenEntry.falls.push(...rest.map(k => ref(A[k])));
+  else if (lastEntry) lastEntry.falls = rest.map(k => ref(A[k]));
+  else if (rest.length) entries.push(makeEntry(null, 'Defeated', 'effect', { falls: rest.map(k => ref(A[k])) }));
 
   // ---- Hacker's control ----
   if (controlledBy) {

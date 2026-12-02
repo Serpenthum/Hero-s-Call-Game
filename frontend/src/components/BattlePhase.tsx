@@ -26,6 +26,7 @@ import config from '../config';
 import { getAttackDisplay } from '../attackDisplay';
 import { isHeroAlive } from '../heroHealth';
 import { getBadges } from '../battle/badges';
+import { tieBreakEndText } from '../battle/log';
 import BadgeSprite from './badges/BadgeSprite';
 import useCardGrid from '../hooks/useCardGrid';
 import { boardControl, chronoBlockedLine, controlHeader, isHackAbility, sameSeat, type Seat } from '../battle/control';
@@ -1060,6 +1061,11 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
     if (isSurvivalMode && !isSpectating) return null;
     // Both teams fell on the same action (a recoil, an explosion): the server names no winner, it sends 'TIE'
     const isTie = gameState.winner === 'TIE';
+    // Sudden death left nobody standing: the side with more health won (or equal health tied). Says so.
+    const names = gameState.players.map(p => p.name);
+    const healthCount = gameState.suddenDeathResult
+      ? tieBreakEndText(gameState.suddenDeathResult, names, isSpectating ? null : gameState.players.findIndex(p => p.id === playerId))
+      : null;
     if (isSpectating) {
       // Spectator view - just show who won
       const winnerPlayer = gameState.players.find(p => p.id === gameState.winner);
@@ -1072,7 +1078,7 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
             <div className="game-over-content">
               <h2 className="game-over-title">{isTie ? "It's a tie!" : `${winnerName} Wins!`}</h2>
               <p className="game-over-message">
-                {isTie ? 'Both teams fell at the same time.' : leaver ? `${leaver.name} disconnected and did not come back in time.` : 'The battle has ended.'}
+                {healthCount ? healthCount : isTie ? 'Both teams fell at the same time.' : leaver ? `${leaver.name} disconnected and did not come back in time.` : 'The battle has ended.'}
               </p>
               <button 
                 className="return-to-lobby-button"
@@ -1099,6 +1105,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
             <p className="game-over-message">
               {isTutorial
                 ? (isWinner ? 'You defeated the skeleton scout and completed the tutorial!' : 'You were defeated, but you completed the tutorial!')
+                : healthCount
+                ? healthCount
                 : isTie
                 ? 'Both teams fell at the same time. Nobody wins this one.'
                 : isWinner && gameState.endReason === 'disconnect'

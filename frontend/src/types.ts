@@ -208,12 +208,16 @@ export interface GameState {
   winner: string | null;
   // 'disconnect': the loser dropped out and did not come back in time
   endReason?: string | null;
+  // Sudden death left nobody standing: each side's health just before the loss and who had more (null: equal)
+  suddenDeathResult?: { health: [number, number]; winnerSide: number | null } | null;
   draftCards?: {
     player1: string[];
     player2: string[];
   };
   log?: import('./battle/log').LogEntry[]; // The battle log's newest entries (backend/battleLog.js)
   pendingTaunts?: PendingTaunt[]; // Paladin taunts that land at end of turn; absent on older servers
+  // Sudden death (from turn 40 every hero loses health at each turn's end); absent on older servers
+  suddenDeath?: import('./battle/suddenDeath').SuddenDeathState | null;
 }
 
 // One hero's seat in a match: side = player index, slot = its place in the team
@@ -242,6 +246,7 @@ export interface AttackResult {
   damage: number;
   isCritical: boolean;
   battleEvent?: import('./battleAnimations').BattleEvent;
+  suddenDeathEvent?: import('./battleAnimations').BattleEvent; // sudden death at the turn's end this action caused
   roll: number; // Legacy - prefer attackRoll
   total: number; // Legacy - prefer attackTotal
   attackRoll?: number;

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import heroes from '../../../backend/heros.json';
-import type { BattleEvent, BattleEventTarget } from '../battleAnimations';
+import { SUDDEN_DEATH_AFTER_MS, type BattleEvent, type BattleEventTarget } from '../battleAnimations';
 import { HERO_SOUNDS, soundsForEvent, soundForSpecial } from './heroSounds';
 
 function target(key: string, delta: number, extra: Partial<BattleEventTarget> = {}): BattleEventTarget {
@@ -285,5 +285,14 @@ describe('soundsForEvent: Hack and System Failure', () => {
   it('events without control or specialLost sound exactly as before', () => {
     expect(soundsForEvent(ev({ name: 'Ranger' }), 'normal')).toEqual([{ sound: 'bow.hit', delayMs: 160 }]);
     expect(sounds(ev({ name: 'Hacker', kind: 'ability', cast: 'generic', abilityName: 'Hack', targets: [] }))).toEqual(['buff.other']);
+  });
+});
+
+describe('soundsForEvent: sudden death', () => {
+  it("plays its hit after the action it follows (its own step, SUDDEN_DEATH_AFTER_MS later)", () => {
+    const plain = soundsForEvent(ev({ kind: 'tick', actor: null, targets: [target('p1:1', -1)] }), 'normal');
+    const sudden = soundsForEvent(ev({ kind: 'tick', actor: null, suddenDeath: 1, targets: [target('p1:1', -1)] }), 'normal');
+    expect(sudden.map(c => c.sound)).toEqual(['synth.tick']);
+    expect(sudden[0].delayMs).toBe(plain[0].delayMs + SUDDEN_DEATH_AFTER_MS);
   });
 });

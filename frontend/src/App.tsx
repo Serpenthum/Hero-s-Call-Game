@@ -795,6 +795,11 @@ function App() {
     // A reply whose dice were rushed plays its numbers at the Fast pace and skips the input shield
     const paced = (battleEvent: BattleEvent | undefined | null, pace: { rushed: boolean }) =>
       (battleEvent && pace.rushed ? { ...battleEvent, pace: 'rushed' as const } : battleEvent);
+    // A reply's own event, then sudden death's loss at the turn's end as its own step (BattleFX plays it after)
+    const emitEvents = (data: { battleEvent?: BattleEvent | null; suddenDeathEvent?: BattleEvent | null }, pace: { rushed: boolean }) => {
+      battleEventBus.emit(paced(data.battleEvent, pace));
+      battleEventBus.emit(paced(data.suddenDeathEvent, pace));
+    };
     // Tutorial: once this action reply is on the board and its numbers have landed, release the bot's 'anim' hold.
     // Called right after diceGate.run; idle() resolves at once when the reply went straight through (Off, hidden tab).
     const runAnimRelease = (gameId: string) => {
@@ -818,7 +823,7 @@ function App() {
 
     socket.on('attack-result', (data) => {
       diceGate.run(data.gameState, {
-        event: pace => battleEventBus.emit(paced(data.battleEvent, pace)),
+        event: pace => emitEvents(data, pace),
         state: showState,
         action: true,
       });
@@ -832,19 +837,21 @@ function App() {
         // The special's own event is not played (as before); only its Hack parts are: a stolen Mech's Self Destruct
         // or Peace Treaty handing it back, or a kill that sets off System Failure
         battleEventBus.emit(paced(hackOnlyEvent(data.battleEvent), pace));
+        // A Mech whose Self Destruct ended the turn at turn 40 or later: sudden death's loss
+        battleEventBus.emit(paced(data.suddenDeathEvent, pace));
       },
       state: showState,
     }));
 
     // Hack: Return control worked. Like an ability reply: the event (the return) and the new state
     socket.on('control-returned', (data) => diceGate.run(data.gameState, {
-      event: pace => battleEventBus.emit(paced(data.battleEvent, pace)),
+      event: pace => emitEvents(data, pace),
       state: showState,
     }));
 
     socket.on('ability-result', (data) => {
       diceGate.run(data.gameState, {
-        event: pace => battleEventBus.emit(paced(data.battleEvent, pace)),
+        event: pace => emitEvents(data, pace),
         action: true,
         state: gameState => setState(prev => {
           // Timekeeper's Chrono Shift first asks which of the ally's abilities to trigger
@@ -872,7 +879,7 @@ function App() {
     });
 
     socket.on('turn-ended', (data) => diceGate.run(data.gameState, {
-      event: pace => battleEventBus.emit(paced(data.battleEvent, pace)),
+      event: pace => emitEvents(data, pace),
       state: gameState => setState(prev => {
         // Award Victory Points if player won the game
         let newVictoryPoints = prev.victoryPoints;
@@ -2171,6 +2178,8 @@ function App() {
             isSpectating={state.isSpectating}
             activePlayerName={state.gameState.players[state.gameState.currentTurn]?.name}
             hasPlayers={!!(currentPlayer && opponent) || state.isSpectating}
+            suddenDeath={state.gameState.suddenDeath}
+            gameId={state.gameState.id}
           >
 
                   
