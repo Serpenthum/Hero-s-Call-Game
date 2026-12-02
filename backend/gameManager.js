@@ -2852,7 +2852,8 @@ class GameManager {
     // Check if current hero died from recoil and auto-advance turn
     let autoAdvanced = false;
     if (controlledBefore) {
-      // Under control the stolen hero falling only ends control; the turn ends only if Hacker fell
+      // Under control the stolen hero falling only ends control; the turn ends only if the turn hero fell
+      // (Hacker, or Timekeeper when it ordered the Hack)
       autoAdvanced = this.settleControlAfterAction(game, playerId, currentTurnInfo.hero, true);
       if (currentHero.currentHP <= 0) {
         currentHero.diedFromBomberExplosion = false;
@@ -3153,8 +3154,8 @@ class GameManager {
       }
     }
 
-    // A Hack that hit gave the turn fields to the stolen hero: they stay fresh (Hack is marked used on Hacker's
-    // saved fields when control ends)
+    // A Hack that hit gave the turn fields to the stolen hero: they stay fresh (Hack, or Chrono Shift when it
+    // ordered the Hack, is marked used on the saved fields when control ends)
     if (!controlledBefore && game.control) {
       this.resetControlTurn(player, this.controlledHero(game));
     }
@@ -3177,7 +3178,7 @@ class GameManager {
     let autoAdvanced = false;
     if (controlledBefore || game.control) {
       // Under control (or a Hack that just hit): the stolen hero falling, or having nothing usable left, only
-      // ends control; the turn ends only if Hacker fell
+      // ends control; the turn ends only if the turn hero fell (Hacker, or Timekeeper when it ordered the Hack)
       autoAdvanced = this.settleControlAfterAction(game, playerId, currentTurnInfo.hero, controlledBefore);
       if (currentHero.currentHP <= 0) {
         currentHero.diedFromBomberExplosion = false;
@@ -3277,7 +3278,8 @@ class GameManager {
 
     // An ordered Hack that hit gave the turn fields to the stolen hero: they stay fresh, and the pick is closed
     // in the Timekeeper's saved fields (as in useAbility; no Hacker has several abilities today)
-    if (!controlledBefore && game.control) {
+    const controlStarted = !controlledBefore && !!game.control;
+    if (controlStarted) {
       this.resetControlTurn(player, this.controlledHero(game));
       game.control.saved.pendingChronoPick = null;
     }
@@ -3303,7 +3305,9 @@ class GameManager {
       target: primaryTarget.name,
       results,
       winner: game.winner,
-      ...(controlledBefore ? { autoAdvanced } : {}),
+      // autoAdvanced as useAbility gives it, also when an ordered Hack started control here (unreachable today:
+      // no Hacker has several abilities, so Chrono Shift never asks for a pick for it)
+      ...(controlledBefore || controlStarted ? { autoAdvanced } : {}),
       gameState: this.getFullGameState(game),
       ...this.takeControlEffects(game)
     };
@@ -5581,8 +5585,8 @@ class GameManager {
 
     // Check if the current hero died from self-destruct
     if (controlledBefore) {
-      // Under control: a stolen Mech's Self Destruct ends control without ending Hacker's turn, unless it took
-      // Hacker down too (rule 21: it still loses its owner the game if it was its team's last hero)
+      // Under control: a stolen Mech's Self Destruct ends control without ending the turn (Hacker's, or
+      // Timekeeper's when it ordered the Hack), unless it took the turn hero down too (rule 21: it still loses its owner the game if it was its team's last hero)
       const winner = this.checkWinCondition(game);
       if (winner) {
         game.phase = 'ended';
@@ -5767,7 +5771,7 @@ class GameManager {
     }
 
     // Hack: the turn ending (the timer, an auto end-turn) hands a stolen hero back first. End-of-turn work
-    // below is for the turn hero (Hacker) only.
+    // below is for the turn hero only (Hacker, or Timekeeper when it ordered the Hack).
     const endedControl = this.endControl(game, 'turn_end');
 
     // Process end-of-turn effects for current hero
@@ -7216,13 +7220,14 @@ class GameManager {
     return game.players[this.getTeamIndex(game, hero)] || null;
   }
 
-  // ---- Hack (Hacker): control of an enemy hero for part of Hacker's turn ----
+  // ---- Hack (Hacker): control of an enemy hero for part of a turn ----
+  // The turn is Hacker's own, or Timekeeper's when its Chrono Shift ordered the Hack (spec 2026-12-02).
   // The stolen hero never leaves its own team array, so its stats, buffs and debuffs stay exact and its owner
-  // still has a living hero. game.control remembers who is controlled and Hacker's own turn fields:
-  //   { hackerId, hackerSide, hackerSlot, heroId, heroSide, heroSlot, saved, acted }
-  // saved: Hacker's player fields from before the steal (controlTurnFields); acted: the stolen hero has made
-  // an action. getCurrentTurnInfo keeps returning Hacker, so end-of-turn work never runs for the stolen hero;
-  // the action handlers ask getActingHero who is acting.
+  // still has a living hero. game.control remembers who is controlled and the turn's own fields:
+  //   { hackerId, hackerSide, hackerSlot, heroId, heroSide, heroSlot, saved, acted, turnAbility }
+  // saved: the turn player's fields from before the steal (controlTurnFields); acted: the stolen hero has made
+  // an action. getCurrentTurnInfo keeps returning the turn hero, so end-of-turn work never runs for the stolen
+  // hero; the action handlers ask getActingHero who is acting.
 
   // The player fields that hold one hero's turn; saved at a steal and put back when control ends
   controlTurnFields() {
@@ -7479,7 +7484,8 @@ class GameManager {
   // No nesting: nothing happens while a hero is already controlled (useAbility and chronoShiftRefusal refuse it).
   processHackAbility(ability, caster, primaryTarget, casterPlayer, opponent, game, attackRoll = null, commandContext = null) {
     const target = primaryTarget;
-    if (!target || target === caster || target.currentHP <= 0 || game.control) return [];
+    // A fallen Hacker never starts control (Chrono Shift can name a fallen ally)
+    if (!target || target === caster || target.currentHP <= 0 || caster.currentHP <= 0 || game.control) return [];
     let roll = attackRoll;
     if (!roll) {
       const advantage = this.hasAdvantageDisadvantage(caster, target, true, game);
@@ -7507,7 +7513,8 @@ class GameManager {
     return [this.createAbilityLogEntry(ability, caster, target, roll, hit, results, commandContext), ...results];
   }
 
-  // Ends control from the Return control button (rule 20). Hacker's own actions come back with Hack used.
+  // Ends control from the Return control button (rule 20). The turn hero's own actions come back (Hacker's with
+  // Hack used, or Timekeeper's with Chrono Shift used).
   returnControl(playerId) {
     const gameId = this.playerGameMap.get(playerId);
     const game = this.games.get(gameId);

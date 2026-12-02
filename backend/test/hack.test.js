@@ -522,6 +522,16 @@ describe('Chrono Shift orders Hack (2026-12-02)', () => {
     assert.equal(p0(game).hasUsedAttack, false);
   });
 
+  test('a fallen Hacker ordered by Chrono Shift never takes control (review 2026-12-02)', () => {
+    const game = startBattle(gm, KEEPERS, ['Paladin', 'Cleric', 'Warden']);
+    hero(game, 0, 'Hacker').currentHP = 0;
+    setD20(20);
+    const result = ordered('Paladin');
+    assert.ok(!game.control, 'no control');
+    assert.equal(result.controlEffects, undefined, 'no control effect');
+    assert.ok(!(result.results || []).some(r => r.type === 'hack'), 'no Hack roll');
+  });
+
   test('End Turn (the clock, auto end-turn) during ordered control ends control; end-of-turn work is for Timekeeper (C5)', () => {
     const game = startBattle(gm, KEEPERS, ['Paladin', 'Cleric', 'Warden']);
     const paladin = hero(game, 1, 'Paladin');
