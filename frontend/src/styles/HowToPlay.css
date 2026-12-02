@@ -17,6 +17,9 @@
   grid-template-rows: auto 1fr;
   gap: 16px;
   padding: 20px 24px 22px;
+  /* A narrow or short window (a phone held upright) can't fit every box: the boxes scroll instead of being cut off */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .htp-box {
@@ -98,8 +101,10 @@
   }
 
   .htp-box {
+    min-height: 0;
     padding: 8px 10px;
     border-radius: 8px;
+    overflow-y: auto; /* a box taller than the page scrolls on its own, the page turns stay put */
   }
 
   .htp-box h3 {

@@ -462,6 +462,9 @@ describe('more health wins (both teams fall to the same loss)', () => {
     assert.equal(game.winner, 'p0');
     assert.equal(r.winner, 'p0');
     assert.deepEqual(game.suddenDeathTieBreak, { turn: 41, health: [4, 3], winnerSide: 0 });
+    // The ended game's state says why (the end screens read it; reconnect and spectators get the same state)
+    assert.deepEqual(r.gameState.suddenDeathResult, { health: [4, 3], winnerSide: 0 });
+    assert.deepEqual(gm.getFullGameState(game).suddenDeathResult, { health: [4, 3], winnerSide: 0 });
     const paid = calls.filter(c => c.paid);
     assert.equal(paid.length, 1, 'rewards settled once');
     assert.deepEqual([paid[0].winnerId, paid[0].reason], ['p0', 'victory']);
@@ -488,6 +491,7 @@ describe('more health wins (both teams fall to the same loss)', () => {
     endTurn(game);
     assert.equal(game.winner, 'TIE');
     assert.deepEqual(sdEntries(game)[0].suddenDeath.tieBreak, { health: [3, 3], winnerSide: null });
+    assert.deepEqual(gm.getFullGameState(game).suddenDeathResult, { health: [3, 3], winnerSide: null });
     assert.deepEqual(calls.filter(c => c.paid).map(c => c.reason), ['tie']);
   });
 
@@ -507,6 +511,7 @@ describe('more health wins (both teams fall to the same loss)', () => {
     assert.equal(r.suddenDeath, null);
     assert.equal(game.suddenDeathTieBreak, undefined);
     assert.equal(game.winner, 'TIE');
+    assert.equal(gm.getFullGameState(game).suddenDeathResult, null, 'any other ending: no health count');
   });
 
   test('an Angel raise that leaves someone standing: the normal win, no health count', () => {

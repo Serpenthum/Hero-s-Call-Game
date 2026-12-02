@@ -208,6 +208,8 @@ export interface GameState {
   winner: string | null;
   // 'disconnect': the loser dropped out and did not come back in time
   endReason?: string | null;
+  // Sudden death left nobody standing: each side's health just before the loss and who had more (null: equal)
+  suddenDeathResult?: { health: [number, number]; winnerSide: number | null } | null;
   draftCards?: {
     player1: string[];
     player2: string[];

@@ -6794,6 +6794,11 @@ class GameManager {
       draftTurn: game.draftTurn || 0,
       winner: game.winner,
       endReason: game.endReason || null, // 'disconnect' when the loser never came back
+      // Sudden death left nobody standing: { health: [side 0, side 1] just before the loss, winnerSide: 0 | 1 | null
+      // (equal: a tie) }, for the end screen's sentence. null in every other match
+      suddenDeathResult: game.suddenDeathTieBreak
+        ? { health: game.suddenDeathTieBreak.health.slice(), winnerSide: game.suddenDeathTieBreak.winnerSide }
+        : null,
       draftCards: game.draftCards,
       battleLog: game.battleLog || [], // Legacy sentences; old clients only. Include battle log for spectators and reconnection
       log: battleLog.tail(game), // The battle log as data: newest entries; clients keep the ones they already have

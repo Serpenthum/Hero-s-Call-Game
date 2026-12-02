@@ -108,8 +108,19 @@ export function tieBreakText(
   names: string[],
   mySide: number | null,
 ): string {
+  const { winnerSide } = tieBreak;
+  if (winnerSide !== 0 && winnerSide !== 1) return `${tieBreakEndText(tieBreak, names, mySide)} It's a tie.`;
+  return tieBreakEndText(tieBreak, names, mySide);
+}
+
+// The same sentence as the end screen's subtitle; a tie says only the count (the title already says "It's a tie!")
+export function tieBreakEndText(
+  tieBreak: { health: [number, number]; winnerSide: number | null },
+  names: string[],
+  mySide: number | null,
+): string {
   const { health, winnerSide } = tieBreak;
-  if (winnerSide !== 0 && winnerSide !== 1) return `Both teams fell with the same health (${health[0]} to ${health[1]}). It's a tie.`;
+  if (winnerSide !== 0 && winnerSide !== 1) return `Both teams fell with the same health (${health[0]} to ${health[1]}).`;
   const won = health[winnerSide];
   const lost = health[1 - winnerSide];
   if (mySide === winnerSide) return `Both teams fell. You had more health (${won} to ${lost}) and win.`;
