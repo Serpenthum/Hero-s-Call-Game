@@ -110,6 +110,15 @@ test('parseArgs: --play-a / --play-b build FULL dials with play options; unknown
     `--b '{"tries":256,"slip":0,"earlyStop":true,"play":{}}' --only 3`);
 });
 
+test('parseArgs: the play option bind sets bind: special on its seat only (Task 4b); FULL keeps no bind', () => {
+  const args = parseArgs(['versus', '--play-a', 'focus,ally,special,bind', '--play-b', 'focus,ally,special']);
+  assert.equal(args.a.play.bind, 'special');
+  assert.equal(args.b.play.bind, undefined);
+  assert.deepEqual(args.a.play, { focus: 'danger', ally: 'best', special: 'timed', bind: 'special' });
+  assert.equal('bind' in FULL.play, false);
+  assert.equal('bind' in V2_PLAY, false);
+});
+
 test('parseArgs: --tries / --tries-a / --tries-b replace tries in the versus dials; mixes, 0 and other runs are refused', () => {
   const both = parseArgs(['versus', '--tries', '128', '--play-a', 'focus', '--play-b', 'none']);
   assert.equal(both.a.tries, 128);

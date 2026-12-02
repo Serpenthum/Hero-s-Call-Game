@@ -416,7 +416,15 @@ function specialPlan(gm, game, side, acting, candidates) {
   return 'now';
 }
 
+// specialLeadsTurn(hero) -> true when the hero's activated special is one the rest of its turn builds on (a heal
+// without a self-destruct, specialPlan's healPlan kind): with dial.play.bind (brain.js) a 'now' for it comes
+// before the ability and the attack
+function specialLeadsTurn(hero) {
+  const special = hero ? infoOf(hero).card.activatedSpecial : null;
+  return !!special && !special.selfDestruct && special.kind === 'heal';
+}
+
 module.exports = {
-  dangerOf, turnsToDown, pickFocus, pickAlly, pickAllyAbility, specialPlan, hitChance,
+  dangerOf, turnsToDown, pickFocus, pickAlly, pickAllyAbility, specialPlan, specialLeadsTurn, hitChance,
   CONTROL_HARM, SUMMON_DIE, SPECIAL_SPREAD, DANGER_POWER
 };

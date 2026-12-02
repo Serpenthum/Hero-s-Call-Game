@@ -4,6 +4,8 @@
 // ("sequential halving"); a close call goes to the quick routine's move (leanChoice). Every candidate faces the
 // same seeds within a round. With dial.play.lines (bot v2, an experiment) the candidates are whole-turn lines
 // (moves.js turnLines) and the decision is the first move of the best line: the brain thinks again after it.
+// With dial.play.bind 'special' (bot v2 Task 4b) the special-timing rule (danger.js specialPlan) narrows the
+// candidates before the search, so the look-ahead can't overrule it (bindSpecial).
 // Before the battle (spec "Draft, order and go-first"): ban and picks from the hero and pair win rates in
 // `tables`; attack order and go-first from quick games on copies. With dial.drafter 'team' (bot v2) and a team
 // model, ban and picks come from the team drafter (drafter.js) instead.
@@ -13,12 +15,14 @@ const { createRng, nextSeed } = require('./rng');
 const { copyGame, loadInto } = require('./copyGame');
 const { permutations, listCandidates, playMove, autoEndIfIdle, moveKey, turnLines, playLine } = require('./moves');
 const { playout, quickRoutine } = require('./policies');
+const { specialPlan, specialLeadsTurn } = require('./danger');
 const { createTeamScorer } = require('./teamScore');
 const { createDrafter } = require('./drafter');
 
 // Named strength levels (spec anchors 1 / 5 / 10; the dial run measures what each is worth).
 // earlyStop / cutoff are the speed fallbacks, off unless set. `play` (bot v2) holds the quick routine's play
 // options (policies.js), used in every playout and in leanChoice's routine move; absent or {} is the v1 routine.
+// Its keys lines and bind are the brain's own (decideBattle); the routine ignores them.
 // Speed runs 2026-12-01 (11 workers, tries spent in full): level 10 at 0.26 games/s without earlyStop, 0.29
 // with it, short of 0.5; earlyStop kept (47.5% ±5.4 v without); cutoff 8 (33.3%) and 128 tries (40.3%, measured
 // before the budget fix) were weaker, so level 10 stays at 256 tries (spec: strength first).
@@ -120,6 +124,22 @@ function firstMoveRows(winner, scored) {
   return out.sort((a, b) => a.order - b.order);
 }
 
+// bindSpecial(gm, game, side, candidates) -> the candidates the special-timing rule allows (dial.play.bind
+// 'special'). A run with the look-ahead free to choose had Mech blowing itself up at 13.5 health of 22 and
+// Diplomat's heal-all before its ability and attack in only 24% of its uses; the owner wants the rule kept.
+// 'no' or 'later': the special is dropped (offered again at the turn's next decision). 'now' for a special the
+// rest of the turn builds on (specialLeadsTurn): ability and attack are dropped for this decision, so it comes
+// before them (focus stays: the engine wants a focus first; ending moves stay). Any other 'now' (a self-destruct
+// once attack and ability are spent, damage, other): nothing dropped, the look-ahead chooses. Draws no rng.
+function bindSpecial(gm, game, side, candidates) {
+  if (!candidates.some(c => c.type === 'special')) return candidates;
+  const acting = gm.getActingHero(game);
+  const plan = specialPlan(gm, game, side, acting, candidates);
+  if (plan !== 'now') return candidates.filter(c => c.type !== 'special');
+  if (!specialLeadsTurn(acting)) return candidates;
+  return candidates.filter(c => c.type !== 'ability' && c.type !== 'attack');
+}
+
 // Pair key in the tables: the two names sorted, joined by '|'
 const pairKey = (a, b) => [a, b].sort().join('|');
 
@@ -188,9 +208,16 @@ function createBrain({ heroes, tables, teamModel = null, roles = null } = {}) {
   function decideBattle(board, side, dial, rng) {
     // Candidates are listed on a copy: listing can move the turn past fallen heroes, and the board stays untouched
     const root = loadInto(scratch, copyGame(board));
-    const candidates = listCandidates(scratch, root, side);
+    let candidates = listCandidates(scratch, root, side);
     if (candidates.length === 0) throw new Error(`brain: no candidates for seat ${side}`);
     if (candidates.length === 1) return candidates[0];
+    const lines = dial.play && dial.play.lines === true;
+    // Bind: narrowed before any try or rng draw; the routine's move (leanChoice) comes from the narrowed list.
+    // Not combined with lines (an experiment that is off): there the rows come from turnLines as before
+    if (!lines && dial.play && dial.play.bind === 'special') {
+      candidates = bindSpecial(scratch, root, side, candidates);
+      if (candidates.length === 1) return candidates[0];
+    }
 
     // The budget: every try counts, the probes and refused attempts included. Without earlyStop, and with
     // dial.tries >= K (listed candidates), a decision spends more than dial.tries - S tries and at most
@@ -198,7 +225,6 @@ function createBrain({ heroes, tables, teamModel = null, roles = null } = {}) {
     // still to come, and the last round spends all but fewer than its candidate count. Low dials still give
     // every candidate its probe try, so a dial under K spends exactly K (accepted overspend).
     // Lines: a row per line, `move` its first move; the budget counts tries the same way
-    const lines = dial.play && dial.play.lines === true;
     const rows = lines
       ? turnLines(scratch, root, side)
         .map((line, order) => ({ move: line[0], line, order, score: 0, tries: 0, refused: false }))

@@ -96,7 +96,8 @@ function jsonFlag(name, value) {
 }
 
 // --play-a / --play-b option names and what each sets in the dial's play options (bot v2, policies.js)
-const PLAY_OPTIONS = { focus: ['focus', 'danger'], ally: ['ally', 'best'], special: ['special', 'timed'], lines: ['lines', true] };
+const PLAY_OPTIONS = { focus: ['focus', 'danger'], ally: ['ally', 'best'], special: ['special', 'timed'], lines: ['lines', true],
+  bind: ['bind', 'special'] };
 
 // playFlag('--play-a', 'focus,ally') -> { ...FULL, play: { focus: 'danger', ally: 'best' } }: exactly the options
 // named, in place of FULL's own set; 'none' -> play {} (the v1 routine, i.e. V1_FULL's play)

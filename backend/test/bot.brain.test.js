@@ -10,7 +10,8 @@ const { stateOf } = require('./support/bot');
 const { setRandomSource } = require('../utils');
 const { createRng } = require('../bot/rng');
 const { copyGame, loadInto } = require('../bot/copyGame');
-const { moveKey, listCandidates, turnLines, MAX_LINES } = require('../bot/moves');
+const { moveKey, listCandidates, playMove, turnLines, MAX_LINES } = require('../bot/moves');
+const { specialPlan } = require('../bot/danger');
 const { createBrain, DIAL_LEVELS, FULL, V1_FULL, V2_PLAY, END_MARGIN, ROUTINE_MARGIN, leanChoice } = require('../bot/brain');
 
 afterEach(() => { setRandomSource(null); resetDice(); });
@@ -331,4 +332,91 @@ test('whole-turn lines: same rng seed, same decision, never a refused first move
     assert.ok(a.type === 'focus' || a.type === 'endTurn', `seed ${seed} chose ${moveKey(a)}`);
   }
   assert.equal(stateOf(game), before, 'the board given to decide is never changed');
+});
+
+// Task 4b: with play.bind 'special' the special-timing rule (danger.js specialPlan) narrows the candidates of the
+// real move before the search. A measured run without it had Mech blowing itself up at 13.5 health of 22.
+const BIND = { tries: 64, slip: 0, play: { special: 'timed', bind: 'special' } };
+const mechGame = gm => startBattle(gm, ['Mech', 'Cleric', 'Fighter'], ['Medic', 'Warden', 'Hacker']);
+const diplomatGame = gm => startBattle(gm, ['Diplomat', 'Fighter', 'Cleric'], ['Medic', 'Warden', 'Hacker']);
+// Plays seat 0's first listed move of `type` on the board itself
+function playFirst(gm, game, type) {
+  const move = listCandidates(gm, game, 0).find(c => c.type === type);
+  assert.ok(move, `${type} is listed`);
+  const result = playMove(gm, game, 0, move);
+  assert.ok(result && result.success, `${type} accepted`);
+}
+
+test('bind: Mech at 20 health with attack and ability unused never blows itself up', () => {
+  const gm = makeManager();
+  const game = mechGame(gm);
+  hero(game, 0, 'Mech').currentHP = 20;
+  playFirst(gm, game, 'focus');
+  const listed = listCandidates(gm, copyGame(game), 0).map(moveKey);
+  assert.ok(listed.includes('special') && listed.includes('attack') && listed.includes('ability:0:'), `${listed}`);
+  const brain = newBrain();
+  for (let seed = 1; seed <= 5; seed++) {
+    const move = brain.decide(copyGame(game), 0, BIND, createRng(seed));
+    assert.notEqual(move.type, 'special', `seed ${seed}`);
+  }
+});
+
+test('bind: Mech at 4 health after its attack and ability, allies at full: Self Destruct stays a candidate', () => {
+  setRandomSource(createRng(3)); // the dice of the attack and the ability played on the board
+  const gm = makeManager();
+  const game = mechGame(gm);
+  playFirst(gm, game, 'focus');
+  playFirst(gm, game, 'ability');
+  playFirst(gm, game, 'attack');
+  setRandomSource(null);
+  for (const name of ['Cleric', 'Fighter']) hero(game, 0, name).currentHP = hero(game, 0, name).HP;
+  const mech = hero(game, 0, 'Mech');
+  mech.currentHP = 4;
+  const listed = listCandidates(gm, copyGame(game), 0);
+  assert.deepEqual(listed.map(moveKey), ['special', 'endTurn']);
+  assert.equal(specialPlan(gm, game, 0, mech, listed), 'now');
+  const brain = newBrain();
+  const chosen = [];
+  for (let seed = 1; seed <= 5; seed++) {
+    brain.resetStats();
+    chosen.push(brain.decide(copyGame(game), 0, BIND, createRng(seed)).type);
+    // Had the special been dropped, End turn alone would be returned at once, with no try
+    assert.equal(brain.stats.tries, BIND.tries, `seed ${seed}: both candidates searched`);
+  }
+  assert.ok(chosen.includes('special'), `some seed blows up: ${chosen}`);
+});
+
+test('bind: Diplomat with allies at 6 and 7 health heals before its ability and attack; at full health never', () => {
+  const brain = newBrain();
+  const gm = makeManager();
+  const game = diplomatGame(gm);
+  hero(game, 0, 'Fighter').currentHP = 6;
+  hero(game, 0, 'Cleric').currentHP = 7;
+  playFirst(gm, game, 'focus');
+  const listed = listCandidates(gm, copyGame(game), 0);
+  assert.deepEqual(listed.map(c => c.type), ['attack', 'ability', 'special', 'endTurn']);
+  assert.equal(specialPlan(gm, game, 0, hero(game, 0, 'Diplomat'), listed), 'now');
+  for (let seed = 1; seed <= 5; seed++) {
+    const move = brain.decide(copyGame(game), 0, BIND, createRng(seed));
+    assert.equal(move.type, 'special', `seed ${seed} chose ${moveKey(move)}`);
+  }
+
+  const gm2 = makeManager();
+  const full = diplomatGame(gm2);
+  playFirst(gm2, full, 'focus');
+  for (let seed = 1; seed <= 5; seed++) {
+    const move = brain.decide(copyGame(full), 0, BIND, createRng(seed));
+    assert.notEqual(move.type, 'special', `seed ${seed}`);
+  }
+});
+
+// Captured from the committed code before Task 4b: with bind unset the decision path is unchanged
+test('bind unset: the kill-shot board gives the same decisions as before Task 4b', () => {
+  const gm = makeManager();
+  const game = killShotBoard(gm);
+  const brain = newBrain();
+  for (let seed = 1; seed <= 5; seed++) {
+    const move = brain.decide(copyGame(game), 0, { tries: 64, slip: 0, play: { special: 'timed' } }, createRng(seed));
+    assert.equal(moveKey(move), 'ability:0:', `seed ${seed}`);
+  }
 });
