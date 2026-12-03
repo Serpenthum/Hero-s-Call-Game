@@ -23,7 +23,8 @@
 //     [--out bot/out/selfplay]
 //   Runs N rounds of play, learn, gate by itself (driveRounds), keeping state.json and rounds.log in --out; a run
 //   that was stopped carries on from state.json. --keep counts generations: every position folder of the last
-//   --keep generations is trained on (a retry's folder and its first try's count as one). A candidate is gated as
+//   --keep generations is trained on (a retry's folder and its first try's count as one; at most the newest 2 folders
+//   of a generation are kept). A candidate is gated as
 //   cand-<G>-<attempt>; accepted, it becomes models/gen-<G>.json (and bot/judgeModel.json, for the default --out
 //   only). A candidate that is no better than its base on the unseen games (learn kept epoch 0) is rejected without
 //   a gate. A rejected try is retried once with twice the games. Exit 0: N rounds done; 1: an error (a step that
@@ -583,11 +584,19 @@ function generationOfDir(dir) {
   return Number(m[1]);
 }
 
-// windowOf(dirs, keep) -> the folders of the last `keep` generations among dirs, in order
+// At most this many folders of one generation are kept: the newest, i.e. the try and its retry of the latest run.
+// Older tries of the same generation (rounds that failed in earlier runs) are pruned, so that rounds retried night
+// after night do not pile up positions that learn has to hold in memory at once.
+const MAX_FOLDERS_PER_GENERATION = 2;
+
+// windowOf(dirs, keep) -> the folders of the last `keep` generations among dirs, at most
+// MAX_FOLDERS_PER_GENERATION (the newest) of each, in order. dirs are oldest first, as positionDirs keeps them.
 function windowOf(dirs, keep) {
   const gens = [...new Set(dirs.map(generationOfDir))];
   const kept = new Set(gens.slice(-keep));
-  return dirs.filter(d => kept.has(generationOfDir(d)));
+  const newest = new Set();
+  for (const g of kept) dirs.filter(d => generationOfDir(d) === g).slice(-MAX_FOLDERS_PER_GENERATION).forEach(d => newest.add(d));
+  return dirs.filter(d => newest.has(d));
 }
 
 const thousands = n => Math.round(n).toLocaleString('en-US');
@@ -654,7 +663,9 @@ async function driveRounds(opts, steps, store, deps = {}) {
     const started = round.starts[name] || 0;
     if (started >= MAX_STEP_STARTS - 1) {
       throw new RunStop(1, `Stopped: the ${name} step of ${label(round)} was started ${started} times before and never ` +
-        `finished, so it is not started again. Find the cause in the log; then set "starts" to {} in state.json to try again.`);
+        `finished, so it is not started again. A run that was stopped or killed while this step ran also counts as a ` +
+        `start. Find the cause in the log (or, if the run was only stopped by hand, there is nothing to fix); then set ` +
+        `"starts" to {} in the "round" of state.json and start the run again.`);
     }
     round.starts[name] = started + 1;
     save();
@@ -662,10 +673,17 @@ async function driveRounds(opts, steps, store, deps = {}) {
     delete round.starts[name];
     return result;
   };
-  const checkGateErrors = (round, batch, which) => {
+  // A gate batch with too many errors is not kept (its counts go to round.gateErrorStops): started again once the
+  // bug is fixed, the run plays that batch again on the same seed
+  const checkGateErrors = (round, key, which) => {
+    const batch = round[key];
     if (batch.errors > GATE_ERROR_SHARE * batch.games) {
+      round.gateErrorStops = [...(round.gateErrorStops || []),
+        { batch: key, errors: batch.errors, unfinished: batch.unfinished || 0, games: batch.games }];
+      round[key] = null;
       throw new RunStop(1, `Stopped: ${batch.errors} of ${batch.games} games in ${label(round)}'s ${which} gate batch ended in ` +
-        `an error (over ${GATE_ERROR_SHARE * 100}%). That is a bug to fix, not a learning result; the run stops here.`);
+        `an error (over ${GATE_ERROR_SHARE * 100}%). That is a bug to fix, not a learning result; the run stops here. ` +
+        `The batch is not kept: once the bug is fixed, starting the run again plays it again on the same seed.`);
     }
   };
 
@@ -710,7 +728,7 @@ async function driveRounds(opts, steps, store, deps = {}) {
           round.gate1 = await runStep('gate1', () => steps.gate({ a: round.cand, b: round.model, games: gateGames, seed: round.seeds.gate1 }));
           save();
         }
-        checkGateErrors(round, round.gate1, 'first');
+        checkGateErrors(round, 'gate1', 'first');
         const first = unitsResult(round.gate1.units);
         if (Math.abs(first.winRate - 0.5) <= first.margin && !round.gate2) {
           print(`${label(round)}: ${(first.winRate * 100).toFixed(1)}% ±${(first.margin * 100).toFixed(1)} ` +
@@ -718,7 +736,7 @@ async function driveRounds(opts, steps, store, deps = {}) {
           round.gate2 = await runStep('gate2', () => steps.gate({ a: round.cand, b: round.model, games: gateGames, seed: round.seeds.gate2 }));
           save();
         }
-        if (round.gate2) checkGateErrors(round, round.gate2, 'second');
+        if (round.gate2) checkGateErrors(round, 'gate2', 'second');
         final = round.gate2 ? unitsResult([...round.gate1.units, ...round.gate2.units]) : first;
       } else {
         print(`${label(round)}: learning did not beat ${round.model} on unseen games (kept epoch 0); rejected without a gate`);

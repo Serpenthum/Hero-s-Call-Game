@@ -417,17 +417,28 @@ test('a learn that keeps epoch 0 (no better than the base) is rejected without a
   assert.equal(store.saved.failuresInARow, 1);
 });
 
-test('a gate batch with over 2% errors stops the run with code 1, with the counts saved', async () => {
+test('a gate batch with over 2% errors stops the run with code 1, not kept; started again it replays the batch', async () => {
   const clock = madeUpClock();
   const store = memoryStore();
   const s = standInSteps([], clock);
-  s.steps.gate = async a => ({ units: Array(800).fill(1), games: a.games, unfinished: 2, errors: 33 }); // 33 > 32
+  const seeds = [];
+  s.steps.gate = async (a) => { seeds.push(a.seed); return { units: Array(800).fill(1), games: a.games, unfinished: 2, errors: 33 }; }; // 33 > 32
   const printed = [];
   const got = await driveRounds(ROUND_OPTS, s.steps, store, { now: clock.now, log: l => printed.push(l) });
   assert.equal(got.code, 1);
-  assert.match(printed[printed.length - 1], /33 of 1600 games .* ended in an error .* a bug/);
-  assert.deepEqual([store.saved.round.gate1.errors, store.saved.round.gate1.unfinished], [33, 2]);
+  assert.match(printed[printed.length - 1], /33 of 1600 games .* ended in an error .* a bug.*plays it again on the same seed/);
+  assert.equal(store.saved.round.gate1, null, 'the failing batch is not kept');
+  assert.deepEqual(store.saved.round.gateErrorStops, [{ batch: 'gate1', errors: 33, unfinished: 2, games: 1600 }]);
   assert.equal(s.of('accept').length, 0, 'no verdict on a broken gate');
+  // the bug fixed: started again, the batch is played again on the same seed, and the round goes on
+  const fixed = standInSteps([], clock);
+  fixed.steps.gate = async (a) => { seeds.push(a.seed); return { units: Array(800).fill(1), games: a.games, unfinished: 0, errors: 0 }; };
+  const again = await driveRounds({ ...ROUND_OPTS, rounds: 1 }, fixed.steps, store, { now: clock.now, log: quiet });
+  assert.equal(again.code, 0);
+  assert.equal(seeds.length, 2);
+  assert.equal(seeds[0], seeds[1]);
+  assert.equal(fixed.of('play').length + fixed.of('learn').length, 0, 'play and learn are not done again');
+  assert.equal(store.saved.generation, 1);
   // 32 errors (2%) is still allowed
   const ok = standInSteps([], clock);
   ok.steps.gate = async a => ({ units: Array(800).fill(1), games: a.games, unfinished: 0, errors: 32 });
@@ -473,7 +484,21 @@ test('--keep counts generations: a retry and its first try are one', () => {
   assert.deepEqual(windowOf(['gen-1-1', 'gen-2-1', 'gen-2-2', 'gen-3-1'], 2), ['gen-2-1', 'gen-2-2', 'gen-3-1']);
   assert.deepEqual(windowOf(['gen-1-1', 'gen-2-1', 'gen-2-2', 'gen-3-1'], 1), ['gen-3-1']);
   assert.deepEqual(windowOf(['gen-4-3', 'gen-4-4'], 3), ['gen-4-3', 'gen-4-4']);
+  // at most the newest 2 folders of a generation: tries of earlier runs drop out
+  assert.deepEqual(windowOf(['gen-3-1', 'gen-4-1', 'gen-4-2', 'gen-4-3', 'gen-4-4'], 3), ['gen-3-1', 'gen-4-3', 'gen-4-4']);
   assert.throws(() => windowOf(['smoke'], 3), /not named gen-<G>-<attempt>/);
+});
+
+test('rounds retried across runs keep at most two folders of the generation; older ones are pruned at the verdict', async () => {
+  const clock = madeUpClock();
+  // generation 2 failed in two earlier runs (folders gen-2-1 .. gen-2-4); this run's try is gen-2-5
+  const store = memoryStore({ generation: 1, accepted: 'gen-1', failuresInARow: 2, hoursUsed: 0, nextAttempt: 5,
+    positionDirs: ['gen-1-1', 'gen-2-1', 'gen-2-2', 'gen-2-3', 'gen-2-4'], round: null, history: [] });
+  const s = standInSteps(['win'], clock);
+  await driveRounds({ ...ROUND_OPTS, keep: 3, rounds: 1 }, s.steps, store, { now: clock.now, log: quiet });
+  assert.deepEqual(s.of('learn')[0].from, ['gen-1-1', 'gen-2-4', 'gen-2-5']);
+  assert.deepEqual(s.of('prune').map(c => c.dirs), [['gen-2-1', 'gen-2-2', 'gen-2-3']]);
+  assert.deepEqual(store.saved.positionDirs, ['gen-1-1', 'gen-2-4', 'gen-2-5']);
 });
 
 test('rounds flags: --out may not be empty; --rate is a number from 0, default chosen by the base', () => {
