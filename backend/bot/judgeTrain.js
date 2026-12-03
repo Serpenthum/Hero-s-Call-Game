@@ -1,0 +1,222 @@
+// Teaches the judge (Node). Self-taught bot, Task 2; the forward pass is judge.js.
+// train(samples, options) fits the judge's weights to saved positions by plain mini-batch gradient descent with
+// Adam steps, written out by hand. A sample is { mine, theirs, global, result }: one encode() result (judgeInputs.js,
+// typed or plain arrays) and how the game ended for the encoded side (1 won, 0.5 tie, 0 lost). Its hero numbers
+// are places in the model's heroNames. Loss: cross-entropy of the judge's value against result.
+// saveModel / loadModel write and read the model as one JSON file.
+const fs = require('fs');
+const path = require('path');
+const { createRng } = require('./rng');
+const { createEncoder } = require('./judgeInputs');
+const { newModel, createNet, flatWeights, shapeOf, heroesHash, checkModel, sigmoid, PARTS, DEFAULT_SLOT } = require('./judge');
+
+const HEROES_FILE = path.join(__dirname, '..', 'heros.json');
+
+// heroesFileHash() -> heroesHash of heros.json as it is now on disk
+const heroesFileHash = () => heroesHash(fs.readFileSync(HEROES_FILE, 'utf8'));
+
+// Adam's settings (the usual ones) and the training defaults
+const BETA1 = 0.9, BETA2 = 0.999, ADAM_EPS = 1e-8;
+const DEFAULTS = { epochs: 20, batch: 32, rate: 0.002, holdout: 0.1 };
+
+// Cross-entropy of sigmoid(d) against y, written so a large |d| never overflows
+const lossAt = (d, y) => Math.max(d, 0) + Math.log1p(Math.exp(-Math.abs(d))) - y * d;
+
+// A sample's rows and slot inputs, in the order net.diff reads them
+function readSample(sample, rows, xs, heroCount) {
+  for (let k = 0; k < 3; k++) {
+    const m = sample.mine[k], t = sample.theirs[k];
+    rows[k] = m.hero >= 0 && m.hero < heroCount ? m.hero : -1;
+    rows[k + 3] = t.hero >= 0 && t.hero < heroCount ? t.hero : -1;
+    xs[k] = m.x;
+    xs[k + 3] = t.x;
+  }
+}
+
+// createTrainer(net) -> { lossAndGradient(sample, grad, scale) }: one sample's loss, its gradient (times scale)
+// added into grad (a Float64Array the size of the weights). Buffers made once.
+function createTrainer(net) {
+  const sh = net.shape;
+  const { embed: E, slot: S, hidden: H, globalSize: G, slotIn: I, headIn: J } = sh;
+  const o = sh.offsets;
+  const rows = new Int32Array(6);
+  const xs = new Array(6);
+  const dInA = new Float64Array(6 * S), dInB = new Float64Array(6 * S);
+
+  function lossAndGradient(sample, grad, scale = 1) {
+    readSample(sample, rows, xs, sh.heroes);
+    const d = net.diff(rows, xs, sample.global);
+    const y = sample.result;
+    const loss = lossAt(d, y);
+    const dd = (sigmoid(d) - y) * scale;
+    const w = net.weights;
+    const { slotIn, slotPre, inA, inB, zA, zB } = net.act;
+    dInA.fill(0); dInB.fill(0);
+    // The head: f(A) - f(B), so B's part carries a minus sign
+    for (let h = 0; h < H; h++) {
+      const v = w[o.outW + h];
+      const a = zA[h] > 0 ? zA[h] : 0, b = zB[h] > 0 ? zB[h] : 0;
+      grad[o.outW + h] += dd * (a - b);
+      const gA = zA[h] > 0 ? dd * v : 0;
+      const gB = zB[h] > 0 ? -dd * v : 0;
+      if (gA === 0 && gB === 0) continue;
+      grad[o.headB + h] += gA + gB;
+      const wr = o.headW + h * J;
+      for (let i = 0; i < J; i++) grad[wr + i] += gA * inA[i] + gB * inB[i];
+      for (let i = 0; i < 6 * S; i++) { dInA[i] += w[wr + i] * gA; dInB[i] += w[wr + i] * gB; }
+    }
+    // The slots: spot k sits at k in view A and at its swapped place in view B
+    for (let k = 0; k < 6; k++) {
+      const a = k * S, b = (k < 3 ? k + 3 : k - 3) * S, base = k * I, row = rows[k];
+      for (let j = 0; j < S; j++) {
+        if (!(slotPre[a + j] > 0)) continue;
+        const g = dInA[a + j] + dInB[b + j];
+        if (g === 0) continue;
+        grad[o.slotB + j] += g;
+        const wr = o.slotW + j * I;
+        for (let i = 0; i < I; i++) grad[wr + i] += g * slotIn[base + i];
+        if (row >= 0) for (let e = 0; e < E; e++) grad[o.heroes + row * E + e] += g * w[wr + e];
+      }
+    }
+    return loss;
+  }
+
+  // Loss and the judged chance of one sample, no gradient
+  function evaluate(sample) {
+    readSample(sample, rows, xs, sh.heroes);
+    const d = net.diff(rows, xs, sample.global);
+    return { loss: lossAt(d, sample.result), p: sigmoid(d) };
+  }
+
+  return { lossAndGradient, evaluate };
+}
+
+// The model's weights back as plain arrays, from the flat array
+function weightsOf(shape, flat) {
+  const out = {};
+  for (const p of PARTS) out[p] = Array.from(flat.subarray(shape.offsets[p], shape.offsets[p] + shape.sizes[p]));
+  return out;
+}
+
+// startModel(from, heroNames, ...) -> a copy of `from` whose hero rows follow heroNames (rows carried over by name;
+// a hero `from` never saw starts with a small random description), or a new random model
+function startModel(samples, { from, heroNames, rng, embed, hidden, slot }) {
+  if (!from) {
+    const first = samples[0];
+    return newModel({ heroNames, slotSize: first.mine[0].x.length, globalSize: first.global.length, rng, embed, hidden, slot });
+  }
+  checkModel(from);
+  const model = JSON.parse(JSON.stringify(from));
+  const E = from.embed;
+  const rowOf = new Map(from.heroNames.map((name, i) => [name, i]));
+  const heroes = [];
+  for (const name of heroNames) {
+    if (rowOf.has(name)) {
+      const r = rowOf.get(name);
+      heroes.push(...from.weights.heroes.slice(r * E, r * E + E));
+    } else {
+      for (let e = 0; e < E; e++) heroes.push((2 * rng() - 1) * 0.1);
+    }
+  }
+  model.heroNames = heroNames.slice();
+  model.weights.heroes = heroes;
+  return model;
+}
+
+// train(samples, { from, epochs, rng, holdout, heroNames, heroesHash, embed, hidden, slot, batch, rate })
+//   -> { model, trainLoss, holdoutLoss, holdoutAccuracy }
+// from: a model to go on from (null: new random weights). heroNames: what the samples' hero numbers mean (default:
+// from's, else today's heros.json). A `holdout` share of the samples (picked by rng) is kept out of training to
+// check the result: holdoutLoss is its mean loss, holdoutAccuracy the share of its won or lost games (ties left
+// out) where the judge leans to the right side. Same samples, same options, same rng seed: same model.
+function train(samples, options = {}) {
+  const {
+    from = null, epochs = DEFAULTS.epochs, rng = createRng(1), holdout = DEFAULTS.holdout,
+    embed = 8, hidden = 64, slot = DEFAULT_SLOT, batch = DEFAULTS.batch, rate = DEFAULTS.rate
+  } = options;
+  if (!Array.isArray(samples) || samples.length === 0) throw new Error('judgeTrain.train: no samples');
+  const heroNames = options.heroNames || (from ? from.heroNames : createEncoder(require(HEROES_FILE)).heroNames);
+  const hash = options.heroesHash !== undefined ? options.heroesHash : heroesFileHash();
+
+  const model = startModel(samples, { from, heroNames, rng, embed, hidden, slot });
+  const shape = shapeOf(model);
+  if (samples[0].mine[0].x.length !== shape.slotSize || samples[0].global.length !== shape.globalSize) {
+    throw new Error(`judgeTrain.train: samples have ${samples[0].mine[0].x.length} slot / ${samples[0].global.length} global inputs, the model ${shape.slotSize} / ${shape.globalSize}`);
+  }
+  const flat = flatWeights(model);
+  const net = createNet(model, flat);
+  const trainer = createTrainer(net);
+
+  // Split: shuffle once, the last `holdout` share is kept aside
+  const order = samples.map((_, i) => i);
+  shuffle(order, rng);
+  const keep = Math.min(samples.length - 1, Math.round(samples.length * holdout));
+  const trainIdx = order.slice(0, order.length - keep);
+  const holdIdx = order.slice(order.length - keep);
+
+  const grad = new Float64Array(flat.length);
+  const m = new Float64Array(flat.length), v = new Float64Array(flat.length);
+  let step = 0;
+  for (let epoch = 0; epoch < epochs; epoch++) {
+    shuffle(trainIdx, rng);
+    for (let start = 0; start < trainIdx.length; start += batch) {
+      const end = Math.min(start + batch, trainIdx.length);
+      grad.fill(0);
+      const scale = 1 / (end - start);
+      for (let n = start; n < end; n++) trainer.lossAndGradient(samples[trainIdx[n]], grad, scale);
+      step++;
+      const c1 = 1 - Math.pow(BETA1, step), c2 = 1 - Math.pow(BETA2, step);
+      for (let i = 0; i < flat.length; i++) {
+        const g = grad[i];
+        m[i] = BETA1 * m[i] + (1 - BETA1) * g;
+        v[i] = BETA2 * v[i] + (1 - BETA2) * g * g;
+        flat[i] -= rate * (m[i] / c1) / (Math.sqrt(v[i] / c2) + ADAM_EPS);
+      }
+    }
+  }
+
+  const meanLoss = idx => {
+    if (idx.length === 0) return null;
+    let total = 0;
+    for (const i of idx) total += trainer.evaluate(samples[i]).loss;
+    return total / idx.length;
+  };
+  let right = 0, decided = 0;
+  for (const i of holdIdx) {
+    const y = samples[i].result;
+    if (y === 0.5) continue;
+    decided++;
+    if ((trainer.evaluate(samples[i]).p > 0.5) === (y > 0.5)) right++;
+  }
+
+  model.weights = weightsOf(shape, flat);
+  model.heroesHash = hash;
+  model.generation = from ? (from.generation || 0) + 1 : 1;
+  return { model, trainLoss: meanLoss(trainIdx), holdoutLoss: meanLoss(holdIdx),
+    holdoutAccuracy: decided > 0 ? right / decided : null };
+}
+
+function shuffle(items, rng) {
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const t = items[i]; items[i] = items[j]; items[j] = t;
+  }
+  return items;
+}
+
+// saveModel(file, model): one JSON file (its folder made if needed)
+function saveModel(file, model) {
+  checkModel(model);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(model));
+}
+
+// loadModel(file) -> Model; throws when the file is not a judge model for today's inputs
+function loadModel(file) {
+  const model = JSON.parse(fs.readFileSync(file, 'utf8'));
+  checkModel(model);
+  flatWeights(model); // the weights fit the shape
+  return model;
+}
+
+module.exports = { train, saveModel, loadModel, heroesHash, heroesFileHash, createTrainer, lossAt };
