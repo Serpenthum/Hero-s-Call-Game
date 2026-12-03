@@ -14,7 +14,7 @@ const { createEncoder } = require('../bot/judgeInputs');
 const { newModel, createJudge } = require('../bot/judge');
 const { loadModel } = require('../bot/judgeTrain');
 const { playGame } = require('../bot/play');
-const { samplesOf, selfPlayJobs, play, learn, gate, gateRule, gateResult, parseArgs } = require('../bot/selfplay');
+const { samplesOf, keptPositions, readSamples, selfPlayJobs, play, learn, gate, gateRule, gateResult, parseArgs } = require('../bot/selfplay');
 
 afterEach(() => { setRandomSource(null); });
 
@@ -68,6 +68,8 @@ test('positions are recorded for both seats and the start of battle', async () =
       assert.deepEqual([p[0].side, p[1].side, p[0].explored, p[1].explored], [0, 1, false, false], 'start of battle, both sides');
       assert.deepEqual([...new Set(p.slice(2).map(x => x.side))].sort(), [0, 1], 'decisions of both seats');
       assert.ok(p.some(x => x.explored), 'explore 0.3 explores some moves');
+      // Forced moves (one candidate) are not saved, so there are fewer battle positions than battle decisions
+      assert.ok(p.length - 2 < withPositions.brain.decisions, `${p.length - 2} v ${withPositions.brain.decisions}`);
       for (const x of p) {
         assert.ok(Array.isArray(x.global) && Array.isArray(x.mine[0].x), 'plain arrays');
         assert.equal(x.mine[0].x.length, encoder.slotSize);
@@ -88,7 +90,7 @@ test('play then learn on 40 random-model games writes a loadable model under 2 M
   const dir = path.join(tempDir(), 'round');
   const file = path.join(tempDir(), 'model.json');
   const played = await play(parseArgs(['play', '--model', 'random', '--games', '40', '--seed', '3', '--out', dir,
-    '--tries', '4', '--workers', '2']), { log: quiet });
+    '--tries', '4', '--keep', '6', '--workers', '2']), { log: quiet });
   assert.equal(played.errors, 0);
   assert.ok(played.positions > 40);
   assert.ok(fs.readdirSync(dir).includes('positions-0.jsonl'));
@@ -97,10 +99,17 @@ test('play then learn on 40 random-model games writes a loadable model under 2 M
   const kinds = lines.map(l => JSON.parse(l).kind);
   assert.equal(kinds.filter(k => k === 'battle').length, 20);
   assert.equal(kinds.filter(k => k === 'draft').length, 20);
+  assert.ok(lines.every(l => JSON.parse(l).positions.length <= 2 + 6), '--keep 6: the two starts and 6 others at most');
 
   const learned = await learn(parseArgs(['learn', '--from', dir, '--base', 'none', '--out', file, '--generation', '1',
     '--epochs', '2']), { log: quiet });
   assert.ok(learned.holdout > 0 && Number.isFinite(learned.holdoutLoss));
+  assert.ok(learned.bestEpoch >= 1 && learned.bestEpoch <= learned.epochsRun);
+  // The same files and flags again: the same model, byte for byte (games are read in gameNo order, not file order)
+  const file2 = path.join(tempDir(), 'model.json');
+  await learn(parseArgs(['learn', '--from', dir, '--base', 'none', '--out', file2, '--generation', '1', '--epochs', '2']),
+    { log: quiet });
+  assert.equal(fs.readFileSync(file2, 'utf8'), fs.readFileSync(file, 'utf8'));
   assert.ok(fs.statSync(file).size < 2 * 1024 * 1024);
   const model = loadModel(file);
   assert.equal(model.generation, 1);
@@ -143,4 +152,50 @@ test('the gate rule: accepted only when winRate - margin > 0.5', () => {
   assert.equal(r.pairs, 2);
   assert.equal(r.winRate, (0.75 + 0) / 2);
   assert.equal(r.accepted, false);
+});
+
+test('keptPositions keeps the two starts and `keep` others, the same ones for the same game, in game order', () => {
+  const positions = Array.from({ length: 30 }, (_, i) => ({ ...position(i % 2), n: i }));
+  const game = { seed: 99, positions };
+  const kept = keptPositions(game, 5);
+  assert.equal(kept.length, 7);
+  assert.deepEqual(kept.slice(0, 2).map(p => p.n), [0, 1]);
+  const ns = kept.slice(2).map(p => p.n);
+  assert.deepEqual(ns, ns.slice().sort((a, b) => a - b));
+  assert.ok(ns.every(n => n >= 2));
+  assert.deepEqual(keptPositions({ seed: 99, positions }, 5), kept);
+  assert.notDeepEqual(keptPositions({ seed: 100, positions }, 5).map(p => p.n), kept.map(p => p.n));
+  assert.equal(keptPositions(game, 100).length, 30, 'fewer than keep: all of them');
+  assert.equal(keptPositions(game, null).length, 30);
+  assert.deepEqual(keptPositions({ seed: 1, positions: [] }, 5), []);
+});
+
+// A folder of positions files written by hand
+function writeRound(lines, { playJson = true } = {}) {
+  const dir = tempDir();
+  fs.writeFileSync(path.join(dir, 'positions-0.jsonl'), lines.join('\n') + '\n');
+  if (playJson) fs.writeFileSync(path.join(dir, 'play.json'), '{}');
+  return dir;
+}
+const line = (gameNo, winner) => JSON.stringify(record({ gameNo, seed: 1000 + gameNo, winner }));
+
+test('readSamples puts games in gameNo order whatever order the file has', async () => {
+  const dir = writeRound([line(2, 0), line(0, 1), line(1, 'tie')]);
+  const { samples, games, used, skipped } = await readSamples([dir]);
+  assert.deepEqual([games, used, skipped], [3, 3, 0]);
+  assert.deepEqual([...new Set(samples.map(s => s.game))], ['0:0', '0:1', '0:2']);
+  assert.ok(samples[0].global instanceof Float32Array && samples[0].mine[0].x instanceof Float32Array, 'packed');
+  assert.deepEqual(Array.from(samples[0].mine[0].x), [0, 1, 0.5]);
+});
+
+test('readSamples skips a cut-off last line, throws on a bad line elsewhere, warns without play.json', async () => {
+  const cut = writeRound([line(0, 0), line(1, 1).slice(0, 40)]);
+  const ok = await readSamples([cut]);
+  assert.deepEqual([ok.games, ok.skipped], [1, 1]);
+  const broken = writeRound([line(0, 0), '{ not json', line(1, 1)]);
+  await assert.rejects(readSamples([broken]), /positions-0\.jsonl line 2 is not valid JSON/);
+  const warnings = [];
+  await readSamples([writeRound([line(0, 0)], { playJson: false })], w => warnings.push(w));
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /play did not finish/);
 });

@@ -17,7 +17,7 @@ const heroesFileHash = () => heroesHash(fs.readFileSync(HEROES_FILE, 'utf8'));
 
 // Adam's settings (the usual ones) and the training defaults
 const BETA1 = 0.9, BETA2 = 0.999, ADAM_EPS = 1e-8;
-const DEFAULTS = { epochs: 20, batch: 32, rate: 0.002, holdout: 0.1 };
+const DEFAULTS = { epochs: 20, batch: 32, rate: 0.002, holdout: 0.1, patience: 3 };
 
 // Cross-entropy of sigmoid(d) against y, written so a large |d| never overflows
 const lossAt = (d, y) => Math.max(d, 0) + Math.log1p(Math.exp(-Math.abs(d))) - y * d;
@@ -123,17 +123,23 @@ function startModel(samples, { from, heroNames, rng, embed, hidden, slot }) {
   return model;
 }
 
-// train(samples, { from, epochs, rng, holdout, heroNames, heroesHash, embed, hidden, slot, batch, rate })
-//   -> { model, trainLoss, holdoutLoss, holdoutAccuracy }
+// train(samples, { from, epochs, rng, holdout, heroNames, heroesHash, embed, hidden, slot, batch, rate, check,
+//   patience, weightDecay }) -> { model, trainLoss, holdoutLoss, holdoutAccuracy, epochsRun, bestEpoch, checkLoss }
 // from: a model to go on from (null: new random weights). heroNames: what the samples' hero numbers mean (default:
 // today's heros.json, also when `from` is given). A `holdout` share of the samples (picked by rng; whole games
 // when samples carry a `game` id) is kept out of training to check the result: holdoutLoss is its mean loss, holdoutAccuracy the share of its won or lost games (ties left
 // out) where the judge leans to the right side. Same samples, same options, same rng seed: same model.
+// check (optional, samples kept apart by the caller): scored after each epoch; the weights of the epoch with the
+// lowest check loss are kept (bestEpoch, 1-based; checkLoss its loss), and training stops after `patience` epochs
+// (default 3) without a lower one. Without check every epoch runs and the last weights are kept (bestEpoch = epochs).
+// weightDecay (default 0: none): adds weightDecay * w to each weight's gradient (L2), pulling weights toward 0.
 function train(samples, options = {}) {
   const {
     from = null, epochs = DEFAULTS.epochs, rng = createRng(1), holdout = DEFAULTS.holdout,
-    embed = 8, hidden = 64, slot = DEFAULT_SLOT, batch = DEFAULTS.batch, rate = DEFAULTS.rate
+    embed = 8, hidden = 64, slot = DEFAULT_SLOT, batch = DEFAULTS.batch, rate = DEFAULTS.rate,
+    check = null, patience = DEFAULTS.patience, weightDecay = 0
   } = options;
+  if (check !== null && (!Array.isArray(check) || check.length === 0)) throw new Error('judgeTrain.train: check must be a non-empty sample list');
   if (!Array.isArray(samples) || samples.length === 0) throw new Error('judgeTrain.train: no samples');
   // Samples are encoded with today's encoder, so their hero numbers follow today's heros.json even when going on
   // from an older model (startModel carries its descriptions over by name)
@@ -154,6 +160,13 @@ function train(samples, options = {}) {
   const grad = new Float64Array(flat.length);
   const m = new Float64Array(flat.length), v = new Float64Array(flat.length);
   let step = 0;
+  const checkLossNow = () => {
+    let total = 0;
+    for (const s of check) total += trainer.evaluate(s).loss;
+    return total / check.length;
+  };
+  let best = null; // { epoch, loss, weights } when a check set is given
+  let epochsRun = 0;
   for (let epoch = 0; epoch < epochs; epoch++) {
     shuffle(trainIdx, rng);
     for (let start = 0; start < trainIdx.length; start += batch) {
@@ -164,13 +177,20 @@ function train(samples, options = {}) {
       step++;
       const c1 = 1 - Math.pow(BETA1, step), c2 = 1 - Math.pow(BETA2, step);
       for (let i = 0; i < flat.length; i++) {
-        const g = grad[i];
+        const g = weightDecay > 0 ? grad[i] + weightDecay * flat[i] : grad[i];
         m[i] = BETA1 * m[i] + (1 - BETA1) * g;
         v[i] = BETA2 * v[i] + (1 - BETA2) * g * g;
         flat[i] -= rate * (m[i] / c1) / (Math.sqrt(v[i] / c2) + ADAM_EPS);
       }
     }
+    epochsRun = epoch + 1;
+    if (check) {
+      const loss = checkLossNow();
+      if (!best || loss < best.loss) best = { epoch: epoch + 1, loss, weights: flat.slice() };
+      else if (epoch + 1 - best.epoch >= patience) break;
+    }
   }
+  if (best) flat.set(best.weights);
 
   const meanLoss = idx => {
     if (idx.length === 0) return null;
@@ -190,7 +210,8 @@ function train(samples, options = {}) {
   model.heroesHash = hash;
   model.generation = from ? (from.generation || 0) + 1 : 1;
   return { model, trainLoss: meanLoss(trainIdx), holdoutLoss: meanLoss(holdIdx),
-    holdoutAccuracy: decided > 0 ? right / decided : null };
+    holdoutAccuracy: decided > 0 ? right / decided : null,
+    epochsRun, bestEpoch: best ? best.epoch : epochsRun, checkLoss: best ? best.loss : null };
 }
 
 // splitHoldout(samples, share, rng) -> { trainIdx, holdIdx }: about `share` of the samples kept aside, picked by rng.

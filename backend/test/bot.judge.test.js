@@ -212,3 +212,36 @@ test('loading a file that is not JSON names the file', () => {
   assert.throws(() => loadModel(file), err => err.message.includes(file));
   fs.rmSync(path.dirname(file), { recursive: true, force: true });
 });
+
+// Made-up samples with no rule at all (random results): more epochs only memorise, so the check loss soon rises
+function noiseSamples(count, seed) {
+  const rng = createRng(seed);
+  return Array.from({ length: count }, () => fakeSample(rng, rng() < 0.5 ? 1 : 0));
+}
+
+test('train with a check set keeps the epoch with the lowest check loss and stops after `patience` epochs without one', () => {
+  const samples = noiseSamples(300, 21);
+  const check = noiseSamples(200, 22);
+  const out = train(samples, { epochs: 40, rng: createRng(4), heroNames: enc.heroNames, holdout: 0, check, patience: 2 });
+  assert.ok(out.bestEpoch >= 1 && out.bestEpoch <= out.epochsRun);
+  assert.ok(out.epochsRun < 40, `stopped early (${out.epochsRun} epochs run)`);
+  assert.equal(out.epochsRun - out.bestEpoch, 2, 'patience 2: two epochs past the best');
+  // The kept weights are the best epoch's: the check loss of the returned model is checkLoss
+  const trainer = createTrainer(createNet(out.model));
+  const loss = check.reduce((sum, s) => sum + trainer.evaluate(s).loss, 0) / check.length;
+  assert.ok(Math.abs(loss - out.checkLoss) < 1e-9, `${loss} v ${out.checkLoss}`);
+  // Without a check set every epoch runs, as before
+  const plain = train(samples, { epochs: 3, rng: createRng(4), heroNames: enc.heroNames, holdout: 0 });
+  assert.deepEqual([plain.epochsRun, plain.bestEpoch, plain.checkLoss], [3, 3, null]);
+});
+
+test('weightDecay 0 is the old training; weightDecay > 0 gives smaller weights', () => {
+  const samples = noiseSamples(300, 31);
+  const opts = { epochs: 5, heroNames: enc.heroNames, holdout: 0 };
+  const plain = train(samples, { ...opts, rng: createRng(6) }).model;
+  const zero = train(samples, { ...opts, rng: createRng(6), weightDecay: 0 }).model;
+  assert.deepEqual(zero, plain);
+  const decayed = train(samples, { ...opts, rng: createRng(6), weightDecay: 0.05 }).model;
+  const norm = m => flatWeights(m).reduce((sum, w) => sum + w * w, 0);
+  assert.ok(norm(decayed) < norm(plain), `${norm(decayed)} v ${norm(plain)}`);
+});

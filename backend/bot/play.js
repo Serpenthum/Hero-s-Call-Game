@@ -140,6 +140,8 @@ function makeSeat(gm, getGame, job, spec, side, brain, stats) {
   return {
     think,
     battle,
+    // 'tables' / 'team' only say the brain drafts: brain.decide sends a judge dial to the judge brain (judgeBrain.js),
+    // which never reads tables.json or the team model
     draft: () => (brainDrafts ? think(null, draftDial) : randomDraftMove(getGame(), side, rng)),
     order: () => (brainPlans ? think('order')
       : { type: 'order', names: getGame().players[side].team.map(h => h.name) }),
@@ -281,7 +283,8 @@ function winnerOf(game) {
 // - job.positions (self-play): record.positions holds { mine, theirs, global, side, explored } (judgeInputs.js
 //   encode on the real game, from `side`; deps.encoder, made from the whole heros.json so hero numbers match the
 //   trainer's): one per side when the battle starts (explored false), then one before each battle decision of a
-//   brain seat, from that seat's side; explored is true when the brain's move was an explore pick. Without
+//   brain seat with more than one candidate, from that seat's side; explored is true when the brain's move was an
+//   explore pick. Without
 //   job.positions the record has no `positions` field. Encoding reads the game only, so the game is the same.
 async function playGame(gm, job, deps = { brain: null }) {
   const brain = (deps && deps.brain) || null;
@@ -358,7 +361,8 @@ async function playGame(gm, job, deps = { brain: null }) {
         throw new Error('playGame: no side to act in the battle');
       }
       const candidates = listCandidates(gm, game, side);
-      const seen = positions && job.sides[side].battle === 'brain' ? encoder.encode(game, side) : null;
+      // A forced move (one candidate) teaches nothing about choosing, so it is not saved
+      const seen = positions && job.sides[side].battle === 'brain' && candidates.length > 1 ? encoder.encode(game, side) : null;
       const move = choosers[side](candidates);
       if (seen) positions.push(positionOf(seen, side, !!(brain && brain.stats.lastExplored)));
       const acting = gm.getActingHero(game);
