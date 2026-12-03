@@ -42,20 +42,22 @@ function openingBoard(gm) {
   return startBattle(gm, ['Swordsman', 'Fighter', 'Cleric'], ['Ranger', 'Warden', 'Brawler']);
 }
 
-test('DIAL_LEVELS: ten levels from { 4, 0.4 } to FULL = level 10 { 256, 0, earlyStop }, all with the v2 play', () => {
+test('DIAL_LEVELS: ten levels from { 4, 0.4 } to FULL = level 10 { 256, 0, earlyStop }, all on the old play (Task 6c)', () => {
+  // The measured v2 set stays exported, used by no level
   const v2 = { focus: 'danger', ally: 'best', special: 'timed' };
   assert.deepEqual(V2_PLAY, v2);
   assert.ok(Object.isFrozen(V2_PLAY));
-  assert.deepEqual(DIAL_LEVELS[1], { tries: 4, slip: 0.4, play: v2 });
-  assert.deepEqual(DIAL_LEVELS[5], { tries: 32, slip: 0.15, play: v2 });
-  assert.deepEqual(DIAL_LEVELS[5].play, V2_PLAY);
+  assert.deepEqual(DIAL_LEVELS[1], { tries: 4, slip: 0.4 });
+  assert.deepEqual(DIAL_LEVELS[5], { tries: 32, slip: 0.15 });
+  assert.equal('play' in DIAL_LEVELS[5], false);
   assert.equal(FULL, DIAL_LEVELS[10]);
-  assert.deepEqual(FULL, { tries: 256, slip: 0, earlyStop: true, play: v2 });
-  assert.deepEqual(FULL.play, V2_PLAY);
-  // The bot before v2: same strength, no play key (the v1 quick routine)
+  assert.deepEqual(FULL, { tries: 256, slip: 0, earlyStop: true });
+  // FULL is the bot before v2: same strength, no play key (the v1 quick routine)
+  assert.deepEqual(FULL, V1_FULL);
+  assert.equal('play' in FULL, false);
   assert.deepEqual(V1_FULL, { tries: 256, slip: 0, earlyStop: true });
   assert.equal('play' in V1_FULL, false);
-  for (let level = 1; level <= 10; level++) assert.deepEqual(DIAL_LEVELS[level].play, V2_PLAY, `level ${level}`);
+  for (let level = 1; level <= 10; level++) assert.equal('play' in DIAL_LEVELS[level], false, `level ${level}`);
   assert.equal(Object.keys(DIAL_LEVELS).length, 10);
 });
 

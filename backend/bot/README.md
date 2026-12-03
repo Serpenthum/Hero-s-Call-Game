@@ -22,7 +22,7 @@ Everything is run from the `backend` folder, in PowerShell.
 | Step | Command | What it does | How long |
 |---|---|---|---|
 | 1 | `node bot/arena.js speed` | Measures how fast your PC plays games. | about 2 minutes |
-| 2 | `node bot/arena.js sanity` | Proves the bot plays well, five marks: it must beat random moves (90%), the tutorial routine (65%) and the old quick routine (65%), draw even with itself, and be no worse than the bot before v2 (50% less the margin, 800 games). | about 3 hours |
+| 2 | `node bot/arena.js sanity` | Proves the bot plays well, four marks (1,600 games): it must beat random moves (90%), the tutorial routine (65%) and its own quick routine (65%), and draw even with itself. | about 1.5 hours |
 | 3 | `node bot/arena.js report` | The balance report: 10,000 games. | about 11 hours |
 | 4 | `node bot/arena.js draftcheck` | Checks the new team drafter: 1,200 draft games, 800 against the old strength-list drafter and 400 against random drafting. It needs `backend/bot/teamModel.json` (the fitted team model). | about 1.5 to 2 hours |
 | 5 | `node bot/arena.js dial` | Measures how much weaker each difficulty level is. | about 3 to 4 hours |
@@ -73,12 +73,13 @@ Everything is run from the `backend` folder, in PowerShell.
   Options: `--dir <run folder>` (default `bot/out/report`), `--model-out <file>`, `--learn-out <file>`,
   `--resamples N` (default 200; each one is a refit on reshuffled games, about 1.3 seconds each).
 
-## What v2 plays
+## The v2 play options (switched off)
 
-The bot's quick routine (the one it plays forward with to judge a move) now uses three of the four new play
-options: `focus` (hit the most dangerous enemy), `ally` (give a helping ability to the ally it helps most) and
-`special` (use a special when it pays, not at random). `lines` (plan the whole turn) is dropped: its code stays,
-switched off. The bot still looks forward 256 times a move. The first six lines were measured against the old play:
+The bot's quick routine (the one it plays forward with to judge a move) was given four new play options:
+`focus` (hit the most dangerous enemy), `ally` (give a helping ability to the ally it helps most), `special` (use
+a special when it pays, not at random) and `lines` (plan the whole turn); a fifth, `bind`, makes the special rules
+bind the bot's real move. The bot looks forward 256 times a move. The first six lines were measured against the
+old play:
 
 | What was tried | Win rate | Games |
 |---|---|---|
@@ -91,8 +92,15 @@ switched off. The bot still looks forward 256 times a move. The first six lines 
 | v2 play on both sides: 128 look-forwards against 256 | 46.81% ±3.78 | 800 |
 
 The first six lines were played at 128 look-forwards on both sides. The last line is not against the old play:
-both sides play v2, one at 128 look-forwards and one at 256; it is why 256 stays. Accepted by the owner as "not
-worse than v1" on 2026-12-02.
+both sides play v2, one at 128 look-forwards and one at 256; it is why 256 stays. The set `focus` + `ally` +
+`special` was accepted by the owner as "not worse than v1" and made the default, then measured again:
+
+- The proof run on the v2 default (code 090e049, 2,400 games): random 100.00%, tutorial 62.38% ±5.14 FAILED, fast
+  73.50% ±4.56, self 50.88% ±5.35, v2 against v1 46.50% ±3.71.
+- The binding special rule (`bind`): 51.75% ±3.72 against v2 without it (800 games at 128 look-forwards).
+
+The owner chose the old play for the report on 2026-12-02: the bot plays as before v2. The options stay in the
+code and can be tried with `--play-a` / `--play-b` (for example `--play-a focus,ally,special --play-b none`).
 
 ## Stopping and going on
 

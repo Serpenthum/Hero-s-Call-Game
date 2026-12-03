@@ -115,7 +115,7 @@ test('parseArgs: the play option bind sets bind: special on its seat only (Task 
   assert.equal(args.a.play.bind, 'special');
   assert.equal(args.b.play.bind, undefined);
   assert.deepEqual(args.a.play, { focus: 'danger', ally: 'best', special: 'timed', bind: 'special' });
-  assert.equal('bind' in FULL.play, false);
+  assert.equal('play' in FULL, false); // FULL plays the old play (Task 6c): no play options at all, so no bind
   assert.equal('bind' in V2_PLAY, false);
 });
 
@@ -132,11 +132,15 @@ test('parseArgs: --tries / --tries-a / --tries-b replace tries in the versus dia
   const split = parseArgs(['versus', '--play-a', 'focus', '--play-b', 'focus', '--tries-a', '128', '--tries-b', '256']);
   assert.equal(split.a.tries, 128);
   assert.equal(split.b.tries, 256);
-  // Only tries flags: each seat is FULL (the v2 play) with those tries, on its own copy of FULL's play
-  const v2 = { focus: 'danger', ally: 'best', special: 'timed' };
-  assert.deepEqual(parseArgs(['versus', '--tries', '64']).a, { tries: 64, slip: 0, earlyStop: true, play: v2 });
-  assert.deepEqual(parseArgs(['versus', '--tries', '64']).b, { tries: 64, slip: 0, earlyStop: true, play: v2 });
-  assert.notEqual(parseArgs(['versus', '--tries', '64']).a.play, FULL.play);
+  // Only tries flags: each seat is FULL (the old play: no play key, no v2 option) with those tries
+  assert.deepEqual(parseArgs(['versus', '--tries', '64']).a, { tries: 64, slip: 0, earlyStop: true });
+  assert.deepEqual(parseArgs(['versus', '--tries', '64']).b, { tries: 64, slip: 0, earlyStop: true });
+  const only128 = parseArgs(['versus', '--tries', '128']);
+  for (const dial of [only128.a, only128.b]) {
+    assert.equal(dial.tries, 128);
+    assert.equal('play' in dial, false, 'no v2 option');
+  }
+  assert.notEqual(only128.a, FULL);
   // A seat set by --a keeps its own dial, with the new tries
   assert.deepEqual(parseArgs(['versus', '--a', '{"tries":4,"slip":0.2}', '--tries-a', '16']).a, { tries: 16, slip: 0.2 });
   // The replay command carries the replaced tries
@@ -147,13 +151,16 @@ test('parseArgs: --tries / --tries-a / --tries-b replace tries in the versus dia
   assert.throws(() => parseArgs(['report', '--tries', '128']), /versus only/);
 });
 
-test('parseArgs: with FULL on the v2 play, --play-a none is the v1 play and --play-b focus is focus alone', () => {
-  assert.deepEqual(FULL.play, V2_PLAY);
-  const args = parseArgs(['versus', '--play-a', 'none', '--play-b', 'focus']);
-  assert.deepEqual(args.a.play, {});
-  assert.deepEqual(args.b.play, { focus: 'danger' });
-  assert.deepEqual(args.a, { tries: 256, slip: 0, earlyStop: true, play: {} });
-  assert.deepEqual(FULL.play, V2_PLAY, 'FULL itself is untouched');
+test('parseArgs: with FULL on the old play, --play-a focus,ally,special is the v2 set and --play-b none has no v2 option', () => {
+  assert.equal('play' in FULL, false);
+  const args = parseArgs(['versus', '--play-a', 'focus,ally,special', '--play-b', 'none']);
+  assert.deepEqual(args.a.play, V2_PLAY);
+  assert.deepEqual(args.a, { tries: 256, slip: 0, earlyStop: true, play: { focus: 'danger', ally: 'best', special: 'timed' } });
+  assert.deepEqual(args.b.play, {});
+  assert.deepEqual(args.b, { tries: 256, slip: 0, earlyStop: true, play: {} });
+  const focus = parseArgs(['versus', '--play-b', 'focus']);
+  assert.deepEqual(focus.b.play, { focus: 'danger' });
+  assert.equal('play' in FULL, false, 'FULL itself is untouched');
 });
 
 test('codeVersion: short commit, maybe -dirty', () => {

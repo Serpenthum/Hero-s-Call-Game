@@ -25,7 +25,7 @@ const { randomPolicy, settleIdle } = require('./policies');
 const { drawTeams, setupBattle, beginBattle, playGame } = require('./play');
 const { buildBoard } = require('./board');
 const { arenaManager, errorRecord } = require('./arenaWorker');
-const { DIAL_LEVELS, FULL, V1_FULL, createBrain } = require('./brain');
+const { DIAL_LEVELS, FULL, createBrain } = require('./brain');
 const heroes = require('../heros.json');
 const { margin, writeReport } = require('./report');
 const { luckSummary } = require('./luck');
@@ -47,13 +47,12 @@ const PRE_BATTLE_SAMPLES = 5; // attack-order and go-first decisions timed
 const VERSUS_GAMES = 400;
 const TARGETS = { fastPerThread: 250, fullPerSecond: 0.5 };
 const LONG_RUNS = ['sanity', 'report', 'draftcheck', 'dial', 'luck', 'habits'];
-// 'v1' (bot v2): FULL against the bot before v2 (V1_FULL), twice the games of the others for a tighter margin
-const SANITY_MATCHES = ['random', 'tutorial', 'fast', 'self', 'v1'];
-const SANITY_GAMES = { random: 400, tutorial: 400, fast: 400, self: 400, v1: 800 };
+// The 'v1' match (FULL against V1_FULL) is gone with FULL back on the old play (2026-12-02): they are the same bot
+const SANITY_MATCHES = ['random', 'tutorial', 'fast', 'self'];
+const SANITY_GAMES_PER_MATCH = 400;
 // tutorial 0.65 (was 0.75): owner's decision 2026-12-01, the tutorial routine proved as strong as the bot's own
-// quick routine. self passes on |winRate - 0.5| <= margin; v1 on winRate >= 0.5 - margin ("not worse than v1",
-// the owner's mark for accepting v2, 2026-12-02)
-const PASS_MARKS = { random: 0.90, tutorial: 0.65, fast: 0.65, self: 0.5, v1: 0.5 };
+// quick routine
+const PASS_MARKS = { random: 0.90, tutorial: 0.65, fast: 0.65, self: 0.5 }; // self passes on |winRate - 0.5| <= margin
 const REPORT_GAMES = 10000;
 // draftcheck (bot v2): the team drafter against the old strength-list ("tables") drafter, then against random
 // drafting, in this order; games 0-799 and 800-1,199
@@ -100,7 +99,7 @@ const PLAY_OPTIONS = { focus: ['focus', 'danger'], ally: ['ally', 'best'], speci
   bind: ['bind', 'special'] };
 
 // playFlag('--play-a', 'focus,ally') -> { ...FULL, play: { focus: 'danger', ally: 'best' } }: exactly the options
-// named, in place of FULL's own set; 'none' -> play {} (the v1 routine, i.e. V1_FULL's play)
+// named; 'none' -> play {} (the v1 routine, the same play as FULL's, which has no play key)
 function playFlag(name, value) {
   if (value === undefined || value.startsWith('--')) {
     throw new Error(`${name} needs a list from ${Object.keys(PLAY_OPTIONS).join(',')} or none`);
@@ -293,7 +292,7 @@ function longJob(run, match, gameNo, baseSeed, kind, sides, firstSide) {
 const copyDial = dial => (dial.play ? { ...dial, play: { ...dial.play } } : { ...dial });
 const brainSeat = (dial, draft) => ({ battle: 'brain', dial: copyDial(dial), draft });
 
-// The seat whose win rate a long run measures: sanity's FULL brain against a quick policy or V1_FULL (seat
+// The seat whose win rate a long run measures: sanity's FULL brain against a quick policy (seat
 // pairNo % 2); in sanity's 'self' match seat 0 in every game (both seats are FULL and the first player swaps within
 // each pair, so a seat-0 advantage shows instead of cancelling out between pairs); in draftcheck the team drafter
 // and in dial the lower level, both seat gameNo % 2 (seats swap in odd games)
@@ -301,24 +300,11 @@ const sanitySeat = pairNo => pairNo % 2;
 const measuredSanitySeat = r => (r.match === 'self' ? 0 : sanitySeat(r.pairNo));
 const swappedSeat = gameNo => gameNo % 2;
 
-// sanityMatchOf(gameNo) -> the match game gameNo plays: the matches in SANITY_MATCHES order, SANITY_GAMES each
-// (0-399 random, ..., 1200-1599 self, 1600-2399 v1)
-function sanityMatchOf(gameNo) {
-  let start = 0;
-  for (const match of SANITY_MATCHES) {
-    start += SANITY_GAMES[match];
-    if (gameNo < start) return match;
-  }
-  throw new Error(`sanity has no game ${gameNo}`);
-}
-const SANITY_TOTAL = SANITY_MATCHES.reduce((sum, match) => sum + SANITY_GAMES[match], 0);
-
-// The other seat: the quick policy named by the match, or in 'v1' the bot before v2 (brain orders as FULL's)
 function sanityJob(gameNo, baseSeed) {
-  const match = sanityMatchOf(gameNo);
+  const match = SANITY_MATCHES[Math.floor(gameNo / SANITY_GAMES_PER_MATCH)];
   const seat = sanitySeat(Math.floor(gameNo / 2));
-  const other = match === 'v1' ? brainSeat(V1_FULL, 'random') : { battle: match, dial: null, draft: 'random' };
-  const sides = [0, 1].map(side => (match === 'self' || side === seat ? brainSeat(FULL, 'random') : other));
+  const sides = [0, 1].map(side => (match === 'self' || side === seat ? brainSeat(FULL, 'random')
+    : { battle: match, dial: null, draft: 'random' }));
   return longJob('sanity', match, gameNo, baseSeed, 'battle', sides, gameNo % 2);
 }
 
@@ -350,7 +336,7 @@ function dialJob(gameNo, baseSeed) {
 }
 
 // jobsFor(run, opts) -> Job[]: 'speed' (its main-thread games; --only replays one in a worker), 'versus', and the
-// long runs 'sanity' (2,400), 'report' (opts.games, 10,000 by default), 'draftcheck' (1,200), 'dial' (3,600),
+// long runs 'sanity' (1,600), 'report' (opts.games, 10,000 by default), 'draftcheck' (1,200), 'dial' (3,600),
 // 'luck' and 'habits' (opts.games, 1,000 by default each). opts.seed null or left out: defaultSeed(run).
 function jobsFor(run, opts = {}) {
   const seed = opts.seed === undefined || opts.seed === null ? defaultSeed(run) : opts.seed;
@@ -359,7 +345,7 @@ function jobsFor(run, opts = {}) {
     if (games !== null && games !== count) throw new Error(`${run} always plays ${count} games; --games is for report, luck, habits and versus`);
     return Array.from({ length: count }, (_, gameNo) => make(gameNo, seed));
   };
-  if (run === 'sanity') return fixed(SANITY_TOTAL, sanityJob);
+  if (run === 'sanity') return fixed(SANITY_MATCHES.length * SANITY_GAMES_PER_MATCH, sanityJob);
   if (run === 'draftcheck') return fixed(DRAFTCHECK_GAMES, draftcheckJob);
   if (run === 'dial') return fixed(DIAL_RUN_LEVELS.length * DIAL_GAMES_PER_LEVEL, dialJob);
   if (run === 'report') {
@@ -677,15 +663,14 @@ function leftOut(records) {
 }
 
 // sanityStamp(records, { codeVersion, date }) -> the stamp: per match, the FULL brain seat's win rate (fractions)
-// against its pass mark (for 'self', seat 0's win rate); self passes when |winRate - 0.5| <= margin, v1 when
-// winRate >= 0.5 - margin (not worse than v1)
+// against its pass mark (for 'self', seat 0's win rate); self passes when |winRate - 0.5| <= margin
 function sanityStamp(records, { codeVersion: version, date }) {
   const results = SANITY_MATCHES.map(match => {
     const rate = seatRate(records.filter(r => r.match === match), measuredSanitySeat);
     const passMark = PASS_MARKS[match];
-    const passed = rate.units > 0 && (match === 'self' ? Math.abs(rate.winRate - 0.5) <= rate.margin
-      : match === 'v1' ? rate.winRate >= passMark - rate.margin
-        : rate.winRate >= passMark);
+    const passed = rate.units > 0 && (match === 'self'
+      ? Math.abs(rate.winRate - 0.5) <= rate.margin
+      : rate.winRate >= passMark);
     return { match, games: rate.games, winRate: rate.winRate, margin: rate.margin, passMark, passed };
   });
   return { codeVersion: version, date, passed: results.every(r => r.passed), results };
@@ -907,8 +892,7 @@ async function runLong(args, env = {}) {
     fs.writeFileSync(path.join(outRoot, 'sanity-stamp.json'), JSON.stringify(s, null, 2) + '\n');
     console.log('match     win rate          pass mark                 games   (win rate: the FULL brain; in self, seat 0)');
     for (const r of s.results) {
-      const mark = r.match === 'self' ? 'seat 0 50% within margin'
-        : r.match === 'v1' ? `>= ${pct(r.passMark)} - margin` : `>= ${pct(r.passMark)}`;
+      const mark = r.match === 'self' ? 'seat 0 50% within margin' : `>= ${pct(r.passMark)}`;
       console.log(`${r.match.padEnd(9)} ${pct(r.winRate).padStart(7)} ${pts(r.margin).padEnd(9)} ${mark.padEnd(25)} ` +
         `${String(r.games).padStart(5)}  ${r.passed ? 'passed' : 'FAILED'}  (${leftOut(records.filter(x => x.match === r.match))})`);
     }
