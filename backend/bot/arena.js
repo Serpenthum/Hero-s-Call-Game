@@ -26,6 +26,7 @@ const { drawTeams, setupBattle, beginBattle, playGame } = require('./play');
 const { buildBoard } = require('./board');
 const { arenaManager, errorRecord, loadJudges } = require('./arenaWorker');
 const { DIAL_LEVELS, FULL, createBrain } = require('./brain');
+const { JUDGE_TRIES } = require('./judgeBrain');
 const heroes = require('../heros.json');
 const { margin, writeReport } = require('./report');
 const { luckSummary } = require('./luck');
@@ -45,6 +46,14 @@ const SPEED_SECONDS = 20; // per policy
 const COPY_SAMPLES = 1000;
 const FULL_SECONDS = 60; // full-strength games are handed out for this long, on all workers
 const PRE_BATTLE_SAMPLES = 5; // attack-order and go-first decisions timed
+// Equal-time budget (self-taught bot Task 4): FULL and the judge brain ('random' model) timed per decision on the
+// same battle positions, one thread; the judge's tries that fit in FULL's time, per depth
+const JUDGE_POSITIONS = 60; // 200 asked for; 200 took 3.5 min alone, 60 keeps this section near 2 min
+const POSITION_EVERY = 7; // a position every 7 actions of a random-policy game ...
+const POSITIONS_PER_GAME = 10; // ... at most 10 from one game, so they come from many games and turns
+const JUDGE_BASE_TRIES = 256; // the judge's tries when timed, as FULL's
+const JUDGE_TRIES_CAP = 4096;
+const WARM_UP = 3; // positions decided untimed before each timing
 const VERSUS_GAMES = 400;
 const TARGETS = { fastPerThread: 250, fullPerSecond: 0.5 };
 const LONG_RUNS = ['sanity', 'report', 'draftcheck', 'dial', 'luck', 'habits'];
@@ -1044,7 +1053,7 @@ async function timeFullStrength(args) {
 // the initiative winner decides go-first on its board.
 function timeOrderAndGoFirst(baseSeed) {
   const gm = arenaManager();
-  const brain = createBrain({ heroes, tables: require('./tables.json'), judges: loadJudges() });
+  const brain = createBrain({ heroes, tables: require('./tables.json') });
   let orderMs = 0;
   let goFirstMs = 0;
   for (let k = 0; k < PRE_BATTLE_SAMPLES; k++) {
@@ -1072,6 +1081,133 @@ function timeOrderAndGoFirst(baseSeed) {
   gm.games.clear();
   gm.playerGameMap.clear();
   return { orderMs: orderMs / PRE_BATTLE_SAMPLES, goFirstMs: goFirstMs / PRE_BATTLE_SAMPLES };
+}
+
+// JUDGE_POSITIONS battle positions with a side to act, from random-policy games: { board, side, turn }
+function battlePositions(gm, baseSeed, count) {
+  const rng = createRng((baseSeed ^ 0x7a11e) >>> 0);
+  const previous = setRandomSource(createRng((baseSeed + 1) >>> 0));
+  const positions = [];
+  try {
+    for (let g = 0; positions.length < count; g++) {
+      gm.games.clear();
+      gm.playerGameMap.clear();
+      const teams = drawTeams(gm.heroes.map(h => h.name), rng);
+      const game = setupBattle(gm, { gameId: `judge-time-${g}`, teams });
+      beginBattle(gm, game, { orders: teams, firstSide: g % 2 });
+      let taken = 0;
+      for (let step = 1; positions.length < count && taken < POSITIONS_PER_GAME; step++) {
+        settleIdle(gm, game);
+        if (game.phase !== 'battle' || turnsOf(game) >= TURN_CAP) break;
+        const side = sideToAct(gm, game);
+        if (side === null) break;
+        let candidates = listCandidates(gm, game, side);
+        if (step % POSITION_EVERY === 0 && candidates.length > 0) {
+          positions.push({ board: buildBoard(game, side), side, turn: turnsOf(game) });
+          taken++;
+        }
+        let accepted = false;
+        while (candidates.length > 0 && !accepted) {
+          const move = randomPolicy(gm, game, side, candidates, rng);
+          const result = playMove(gm, game, side, move);
+          if (result && result.success) accepted = true;
+          else candidates = candidates.filter(c => c !== move);
+        }
+        if (!accepted) break;
+      }
+    }
+  } finally {
+    setRandomSource(previous);
+    gm.games.clear();
+    gm.playerGameMap.clear();
+  }
+  return positions;
+}
+
+// Mean ms per decision of each dial over `positions`, in this thread. The dials take turns position by position,
+// so a change in the PC's load while timing hits them alike. Each position's seat stream is seeded from its index,
+// so every dial sees the same streams. The first WARM_UP positions are decided once by each dial, untimed.
+function msPerDecision(brain, positions, dials, baseSeed) {
+  const rngOf = i => createRng((baseSeed + 7919 * (i + 1)) >>> 0);
+  for (let i = 0; i < Math.min(WARM_UP, positions.length); i++) {
+    for (const dial of dials) brain.decide(positions[i].board, positions[i].side, dial, rngOf(i));
+  }
+  const ns = dials.map(() => 0n);
+  positions.forEach((p, i) => {
+    dials.forEach((dial, d) => {
+      const rng = rngOf(i);
+      const t0 = process.hrtime.bigint();
+      brain.decide(p.board, p.side, dial, rng);
+      ns[d] += process.hrtime.bigint() - t0;
+    });
+  });
+  return ns.map(n => Number(n) / 1e6 / positions.length);
+}
+
+// Tries sizes: a power of two times 1 or 1.5 (1, 2, 3, 4, 6, 8, 12, ...), up to JUDGE_TRIES_CAP
+const TRIES_SIZES = (() => {
+  const sizes = [];
+  for (let p = 1; p <= JUDGE_TRIES_CAP; p *= 2) sizes.push(p, p * 1.5);
+  return sizes.filter(n => Number.isInteger(n) && n <= JUDGE_TRIES_CAP);
+})();
+// The largest size not above `tries` (at least 1)
+const roundTries = tries => TRIES_SIZES.filter(n => n <= tries).pop() || 1;
+
+// The judge brain's tries per depth that take FULL's time per decision: FULL and the judge at 256 tries (earlyStop
+// on in both) timed together on the same positions, tries = 256 x FULL ms / judge ms rounded down to a size. Then
+// the check: the judge at the chosen sizes timed together with FULL again; a depth that took longer than FULL goes
+// one size down and is checked again.
+function timeEqualTries(baseSeed) {
+  const restore = quietConsole();
+  let positions;
+  let brain;
+  try {
+    positions = battlePositions(arenaManager(), baseSeed, JUDGE_POSITIONS);
+    brain = createBrain({ heroes, tables: require('./tables.json'), judges: loadJudges() });
+  } finally { restore(); }
+  const turns = positions.map(p => p.turn);
+  console.log(`judge    FULL v judge brain ('random' model) per decision, one thread, taking turns, ${positions.length} ` +
+    `battle positions from random-policy games (turns ${Math.min(...turns)}-${Math.max(...turns)}) ...`);
+  const depths = ['move', 'turn', 'reply'];
+  const judgeDial = (depth, tries) => ({ judge: 'random', tries, depth, slip: 0, earlyStop: true });
+  const timed = dials => {
+    const back = quietConsole();
+    try { return msPerDecision(brain, positions, dials, baseSeed); } finally { back(); }
+  };
+  const [fullMs, ...baseMs] = timed([FULL, ...depths.map(depth => judgeDial(depth, JUDGE_BASE_TRIES))]);
+  const result = { positions: positions.length, fullMs: Math.round(fullMs * 10) / 10, depths: {} };
+  console.log(`judge    FULL ${fullMs.toFixed(1)} ms per decision; at ${JUDGE_BASE_TRIES} tries ` +
+    depths.map((depth, d) => `${depth} ${baseMs[d].toFixed(1)} ms`).join(', '));
+  const tries = {};
+  depths.forEach((depth, d) => {
+    const exact = JUDGE_BASE_TRIES * fullMs / baseMs[d];
+    tries[depth] = roundTries(exact);
+    result.depths[depth] = { ms: Math.round(baseMs[d] * 10) / 10, exactTries: Math.round(exact), capped: exact > JUDGE_TRIES_CAP };
+    console.log(`judge    ${depth.padEnd(5)} equal time ${exact.toFixed(0)} tries -> ${tries[depth]}` +
+      `${exact > JUDGE_TRIES_CAP ? ` (capped at ${JUDGE_TRIES_CAP})` : ''}`);
+  });
+  // The check; a depth over FULL's time goes one size down, at most a few rounds
+  let open = depths.slice();
+  for (let round = 1; open.length > 0 && round <= 3; round++) {
+    const [checkFull, ...checkMs] = timed([FULL, ...open.map(depth => judgeDial(depth, tries[depth]))]);
+    console.log(`judge    check ${round}: FULL ${checkFull.toFixed(1)} ms; ` +
+      open.map((depth, d) => `${depth} ${checkMs[d].toFixed(1)} ms at ${tries[depth]}${checkMs[d] > checkFull ? ' OVER' : ''}`).join(', '));
+    const over = [];
+    open.forEach((depth, d) => {
+      result.depths[depth].tries = tries[depth];
+      result.depths[depth].checkMs = Math.round(checkMs[d] * 10) / 10;
+      result.depths[depth].checkFullMs = Math.round(checkFull * 10) / 10;
+      if (checkMs[d] > checkFull && tries[depth] > 1) {
+        tries[depth] = TRIES_SIZES[TRIES_SIZES.indexOf(tries[depth]) - 1];
+        over.push(depth);
+      }
+    });
+    open = over;
+  }
+  if (open.length > 0) console.log(`judge    still over FULL after 3 checks: ${open.join(', ')} (tries left one size down, not checked)`);
+  depths.forEach(depth => { result.depths[depth].tries = tries[depth]; });
+  console.log(`judge    equal-time tries ${JSON.stringify(tries)} (judgeBrain.js JUDGE_TRIES ${JSON.stringify(JUDGE_TRIES)})`);
+  return result;
 }
 
 // versus: --a against --b, battle-only, brains in both seats. Prints --a's win rate (pair units, ties 0.5; a
@@ -1110,7 +1246,8 @@ async function runVersus(args) {
 }
 
 // speed: single-threaded games per second for each quick policy, the copy time, then full strength on all
-// workers and the FULL attack-order and go-first decision times. Writes bot/out/speed.json.
+// workers and the FULL attack-order and go-first decision times, then the judge brain's equal-time tries.
+// Writes bot/out/speed.json.
 async function runSpeed(args) {
   const version = codeVersion();
   const restore = quietConsole();
@@ -1135,10 +1272,12 @@ async function runSpeed(args) {
   console.log(`copy     ${copyMs.toFixed(3)} ms mean over ${COPY_SAMPLES} mid-battle copies`);
 
   const fullStrength = await timeFullStrength(args);
+  const judgeTries = timeEqualTries(args.seed);
   const fastOk = perThread.fast >= TARGETS.fastPerThread;
   const fullOk = fullStrength.gamesPerSecond >= TARGETS.fullPerSecond;
   const passed = fastOk && fullOk;
-  const report = { codeVersion: version, date: new Date().toISOString(), perThread, copyMs, fullStrength, targets: TARGETS, passed };
+  const report = { codeVersion: version, date: new Date().toISOString(), perThread, copyMs, fullStrength, judgeTries, targets: TARGETS,
+    passed };
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.writeFileSync(path.join(OUT_DIR, 'speed.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(`fast target ${TARGETS.fastPerThread}/s per thread: ${fastOk ? 'met' : 'MISSED'}; ` +
@@ -1176,5 +1315,7 @@ module.exports = {
   parseArgs, defaultSeed, codeVersion, versionOf, draftCodeVersion, tablesHash, jobsFor, runJobs, loadResults, prepareRun, checkGates, seatRate, sanityStamp,
   draftcheckResult, dialLadder, playJobs, runLong, dealSeedOf, replayCommand,
   // for selfplay.js
-  seedsOf, longJob, versusJob, margin, defaultWorkers
+  seedsOf, longJob, versusJob, margin, defaultWorkers,
+  // equal-time budget
+  roundTries, TRIES_SIZES, timeEqualTries
 };

@@ -38,6 +38,12 @@ const START_GAME_ID = 'judge-start';
 // Hands sampled for the opponent's next hand in a ban (drafter.js; the team drafter's default is 24). Speed round
 // 2026-12-03: a ban must take at most 1.5 s with the random model.
 const BAN_SAMPLES = 1;
+// The equal-time budget against FULL on David's PC (Task 4, speed run 2026-12-03): tries per battle decision at
+// each depth that take no longer than FULL (256 playout tries, earlyStop). Measured per decision on one thread,
+// 'random' model, earlyStop on: FULL 253 ms; the judge at 256 tries move 69 ms, turn 76 ms, reply 86 ms (equal time
+// 943 / 858 / 750 tries, rounded down to a power of two times 1 or 1.5). Checked: move 204 ms at 768, turn 225 ms
+// at 768, reply 170 ms at 512, FULL 252 ms. Two runs before it gave the same three numbers.
+const JUDGE_TRIES = Object.freeze({ move: 768, turn: 768, reply: 512 });
 // Entries a cache of startValue or best orders may hold before it is emptied (about 200 bytes each)
 const CACHE_CAP = 100000;
 
@@ -524,4 +530,4 @@ function createJudgeBrain({ heroes, judges } = {}) {
   return { decide, startValue: startValueWith, startPosition, stats, resetStats };
 }
 
-module.exports = { createJudgeBrain, judgeOf, DEPTH_TURNS };
+module.exports = { createJudgeBrain, judgeOf, DEPTH_TURNS, JUDGE_TRIES };
