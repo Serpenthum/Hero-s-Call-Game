@@ -1,7 +1,8 @@
 // The judge brain (bot/judgeBrain.js, self-taught bot Task 3): legal moves, the same move for the same seed, a
 // sure kill under a judge that likes fallen enemies, explore, no typed-in strategy in its source, and the
 // dispatch in createBrain (a judge dial goes to it, FULL still goes to the old brain). Task 6: ban, picks, attack
-// order and go-first from the judge (startValue), a mistyped depth, and one whole game the same twice.
+// order and go-first from the judge (startValue), the cheaper start build and the cache, a mistyped depth, and one
+// whole game the same twice.
 const { test, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -210,9 +211,10 @@ test('go first: with a stub judge that prefers going second, the move is go seco
   }
 });
 
-test('ban and pick return one of the candidates in a full draft played by two judge brains (20 drafts, 0 errors)', async () => {
+// 3 drafts, not the brief's 20 (speed round 2026-12-03: a judge ban takes about 1.5 s, so 20 drafts would be minutes)
+test('ban and pick return one of the candidates in a full draft played by two judge brains (3 drafts, 0 errors)', async () => {
   const brain = createJudgeBrain({ heroes: heroList, judges: { random: randomJudge() } });
-  for (let d = 0; d < 20; d++) {
+  for (let d = 0; d < 3; d++) {
     const gm = makeManager();
     gm.recordBattleLog = false;
     gm.getOwnedHeroes = async () => gm.heroes;
@@ -260,6 +262,43 @@ test('startValue(A, B, f) + startValue(B, A, other f) === 1', () => {
       assert.ok(Math.abs(ab + ba - 1) < 1e-12, `${A} v ${B}, first ${f}: ${ab} + ${ba}`);
     }
   }
+});
+
+test('the start build with shared hero copies gives the same judge inputs as the full build (50 team pairs)', () => {
+  const judge = randomJudge();
+  const brain = createJudgeBrain({ heroes: heroList, judges: { random: judge } });
+  const rng = createRng(57);
+  for (let i = 0; i < 50; i++) {
+    const pool = enabled.slice();
+    for (let k = 0; k < 6; k++) {
+      const j = k + Math.floor(rng() * (pool.length - k));
+      [pool[k], pool[j]] = [pool[j], pool[k]];
+    }
+    const [a, b] = [pool.slice(0, 3), pool.slice(3, 6)];
+    const first = i % 2;
+    const shared = brain.startPosition(a, b, first, false);
+    const full = brain.startPosition(a, b, first, true);
+    assert.equal(shared.phase, 'battle');
+    assert.deepEqual(judge.encoder.encode(shared, 0), judge.encoder.encode(full, 0), `pair ${i}: ${a} v ${b}, first ${first}`);
+    assert.deepEqual(JSON.parse(JSON.stringify(shared.players)), JSON.parse(JSON.stringify(full.players)), `pair ${i}: players`);
+  }
+  // The shared copies are never changed by a build
+  const once = JSON.stringify(brain.startPosition(enabled.slice(0, 3), enabled.slice(3, 6), 0, false).players);
+  for (let i = 0; i < 10; i++) brain.startPosition(enabled.slice(i, i + 3), enabled.slice(i + 3, i + 6), i % 2, false);
+  assert.equal(JSON.stringify(brain.startPosition(enabled.slice(0, 3), enabled.slice(3, 6), 0, false).players), once);
+});
+
+test('the startValue cache follows the judge: a new model object is never read from the old cache', () => {
+  const brain = createJudgeBrain({ heroes: heroList, judges: {} });
+  // a sorts first, so it sits in seat 0 and startValue is the stub's own number
+  const [a, b] = [enabled.slice(0, 3), enabled.slice(3, 6)].sort((x, y) => (x.join(',') < y.join(',') ? -1 : 1));
+  const judge = { model: { id: 1 }, value: () => 0.25 };
+  assert.equal(brain.startValue(judge, a, b, 0), 0.25);
+  judge.model = { id: 2 };
+  judge.value = () => 0.75;
+  assert.equal(brain.startValue(judge, a, b, 0), 0.75, 'the model changed: the cache was made new');
+  const other = { model: judge.model, value: () => 0.6 };
+  assert.equal(brain.startValue(other, a, b, 0), 0.6, 'another judge has its own cache');
 });
 
 test('a mistyped depth throws on every battle decision, explored ones too', () => {

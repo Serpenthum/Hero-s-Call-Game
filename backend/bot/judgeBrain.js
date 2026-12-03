@@ -14,7 +14,9 @@
 // number for team A in the position at the start of a battle between the two ordered teams (built on the scratch
 // manager as play.js setupBattle + beginBattle do, under a fixed dice seed). Attack order: my order with the best
 // worst case over the opponent's six orders, averaged over who goes first. Go first: the better of the two starts.
-// Ban and picks: the team drafter (drafter.js) with a scorer built on startValue. A slip works as in brain.js.
+// Ban and picks: the team drafter (drafter.js) with a scorer built on startValue; for speed the drafter samples
+// BAN_SAMPLES hands in a ban and its scorer searches orders coarsely (see scorer). Start values are cached for the
+// life of the brain, per judge. A slip works as in brain.js.
 const GameManager = require('../gameManager');
 const { setRandomSource } = require('../utils');
 const { createRng, nextSeed } = require('./rng');
@@ -33,10 +35,20 @@ const BEFORE_BATTLE = ['draft', 'setup', 'initiative'];
 // The dice seed every start position is built under, so startValue never depends on the seat's stream
 const START_SEED = 0x5eed;
 const START_GAME_ID = 'judge-start';
+// Hands sampled for the opponent's next hand in a ban (drafter.js; the team drafter's default is 24). Speed round
+// 2026-12-03: a ban must take at most 1.5 s with the random model.
+const BAN_SAMPLES = 1;
+// Entries a cache of startValue or best orders may hold before it is emptied (about 200 bytes each)
+const CACHE_CAP = 100000;
 
 const meanOf = row => (row.tries > 0 ? row.score / row.tries : 0);
 const pickOne = (items, rng) => items[Math.floor(rng() * items.length)];
 const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+// map.set(key, value), emptying the map first when it holds CACHE_CAP entries
+function remember(map, key, value) {
+  if (map.size >= CACHE_CAP) map.clear();
+  map.set(key, value);
+}
 
 // Same fields as play.js newPlayer (play.js is not required here: it brings in the quick policies)
 function newPlayer(id, name) {
@@ -237,45 +249,73 @@ function createJudgeBrain({ heroes, judges } = {}) {
 
   // ---- Before the battle ----
 
-  // The judge and caches of the before-battle decision under way (startValue and the scorer read them; decide
-  // sets them). bestCache: the drafter asks for the same two teams many times over (a ban: about 69,000 asks, 8,640
-  // team pairs), and the best-orders value does not depend on the order the names come in.
+  // The judge of the before-battle decision under way and its caches (startValue and the scorer read them;
+  // decideBeforeBattle sets them). Every cached number is a fixed function of its key and the model, so the caches
+  // live as long as the brain (all draft rounds of a game, and the games after it share most team pairs): one pair
+  // of caches per judge, made new when the judge's model object changes, each emptied when it reaches CACHE_CAP.
+  // start: start positions -> the judge's value for seat 0. best: two teams -> the drafter's best orders.
+  const caches = new WeakMap();
   let startJudge = null;
-  let startCache = new Map();
-  let bestCache = new Map();
+  let cache = null;
 
-  // The start of a battle on the scratch manager, as play.js setupBattle + beginBattle: seat 0 holds `seat0`, seat
-  // 1 `seat1`, both in the given attack order, and seat `firstSeat` won initiative and goes first. Built under
-  // START_SEED. Returns the judge's value for seat 0.
+  function cachesOf(judge) {
+    let c = caches.get(judge);
+    if (!c || c.model !== judge.model) {
+      c = { model: judge.model, start: new Map(), best: new Map() };
+      caches.set(judge, c);
+    }
+    return c;
+  }
+
+  // Each hero as resetHeroToOriginalState makes it, made once (speed round, step d). setupBattle gives each team a
+  // fresh reset copy; nothing reads or changes those copies before chooseTurnOrder resets every hero again from
+  // them, so the shared copies give the same game (a test compares the judge inputs of both builds).
+  const resetHeroes = new Map();
+  function resetHeroOf(name) {
+    let hero = resetHeroes.get(name);
+    if (!hero) {
+      const card = scratch.heroes.find(h => h.name === name);
+      if (!card) throw new Error(`judgeBrain: no hero named ${name}`);
+      hero = scratch.resetHeroToOriginalState(card);
+      resetHeroes.set(name, hero);
+    }
+    return hero;
+  }
+
+  // buildStart(seat0, seat1, firstSeat, full) -> the start of a battle on the scratch manager, as play.js
+  // setupBattle + beginBattle: seat 0 holds `seat0`, seat 1 `seat1`, both in the given attack order, and seat
+  // `firstSeat` won initiative and goes first. full: every hero a fresh reset copy, as setupBattle; else the shared
+  // ones. The caller sets the random source and clears the scratch manager afterwards.
+  function buildStart(seat0, seat1, firstSeat, full) {
+    scratch.games.clear();
+    scratch.playerGameMap.clear();
+    const game = scratch.createNewGame(START_GAME_ID, 'random');
+    const players = [newPlayer('p0', 'Seat 0'), newPlayer('p1', 'Seat 1')];
+    [seat0, seat1].forEach((names, seat) => {
+      players[seat].team = names.map(name => (full ? scratch.resetHeroToOriginalState(resetHeroOf(name)) : resetHeroOf(name)));
+      players[seat].attackOrder = names.slice();
+      players[seat].isReady = false;
+    });
+    game.players = players;
+    game.phase = 'setup';
+    game.rewardsSettled = true;
+    loadInto(scratch, game);
+    players.forEach((player, seat) => {
+      const set = scratch.setAttackOrder(player.id, seat === 0 ? seat0 : seat1);
+      if (!set.success) throw new Error(`judgeBrain: start position, attack order for seat ${seat}: ${set.error}`);
+    });
+    players[firstSeat].initiativeRoll = 20;
+    players[1 - firstSeat].initiativeRoll = 1;
+    const chosen = scratch.chooseTurnOrder(players[firstSeat].id, true);
+    if (!chosen.success) throw new Error(`judgeBrain: start position, go-first: ${chosen.error}`);
+    return game;
+  }
+
+  // The judge's value for seat 0 at a start built under START_SEED
   function startSeat0(seat0, seat1, firstSeat) {
     const prev = setRandomSource(createRng(START_SEED));
     try {
-      scratch.games.clear();
-      scratch.playerGameMap.clear();
-      const game = scratch.createNewGame(START_GAME_ID, 'random');
-      const players = [newPlayer('p0', 'Seat 0'), newPlayer('p1', 'Seat 1')];
-      [seat0, seat1].forEach((names, seat) => {
-        players[seat].team = names.map(name => {
-          const hero = scratch.heroes.find(h => h.name === name);
-          if (!hero) throw new Error(`judgeBrain: no hero named ${name}`);
-          return scratch.resetHeroToOriginalState(hero);
-        });
-        players[seat].attackOrder = names.slice();
-        players[seat].isReady = false;
-      });
-      game.players = players;
-      game.phase = 'setup';
-      game.rewardsSettled = true;
-      loadInto(scratch, game);
-      players.forEach((player, seat) => {
-        const set = scratch.setAttackOrder(player.id, seat === 0 ? seat0 : seat1);
-        if (!set.success) throw new Error(`judgeBrain: start position, attack order for seat ${seat}: ${set.error}`);
-      });
-      players[firstSeat].initiativeRoll = 20;
-      players[1 - firstSeat].initiativeRoll = 1;
-      const chosen = scratch.chooseTurnOrder(players[firstSeat].id, true);
-      if (!chosen.success) throw new Error(`judgeBrain: start position, go-first: ${chosen.error}`);
-      return startJudge.value(game, 0);
+      return startJudge.value(buildStart(seat0, seat1, firstSeat, false), 0);
     } finally {
       setRandomSource(prev);
       scratch.games.clear();
@@ -283,20 +323,37 @@ function createJudgeBrain({ heroes, judges } = {}) {
     }
   }
 
+  // startPosition(seat0, seat1, firstSeat, full) -> a copy of the start position built under START_SEED (tests:
+  // the shared-copies build against the full one)
+  function startPosition(seat0, seat1, firstSeat, full) {
+    const { log, warn } = console;
+    console.log = () => {};
+    console.warn = () => {};
+    const prev = setRandomSource(createRng(START_SEED));
+    try {
+      return copyGame(buildStart(seat0, seat1, firstSeat, full));
+    } finally {
+      setRandomSource(prev);
+      scratch.games.clear();
+      scratch.playerGameMap.clear();
+      console.log = log;
+      console.warn = warn;
+    }
+  }
+
   // startValue(teamA, teamB, firstSide) -> the judge's number for team A at the start of a battle between the
   // ordered teams; firstSide 0: team A goes first, 1: team B. The two teams sit in seats by name order of their
-  // lists, so startValue(A, B, f) and startValue(B, A, 1 - f) read the one position (they add up to 1). Cached
-  // for the decision.
+  // lists, so startValue(A, B, f) and startValue(B, A, 1 - f) read the one position (they add up to 1). Cached.
   function startValue(teamA, teamB, firstSide) {
     const a = teamA.join(',');
     const b = teamB.join(',');
     const f = firstSide === 0 ? 0 : 1;
     const aFirstSeat = byName(a, b) <= 0;
     const key = aFirstSeat ? `${a}|${b}|${f}` : `${b}|${a}|${1 - f}`;
-    let v0 = startCache.get(key);
+    let v0 = cache.start.get(key);
     if (v0 === undefined) {
       v0 = aFirstSeat ? startSeat0(teamA, teamB, f) : startSeat0(teamB, teamA, 1 - f);
-      startCache.set(key, v0);
+      remember(cache.start, key, v0);
     }
     return aFirstSeat ? v0 : 1 - v0;
   }
@@ -315,26 +372,31 @@ function createJudgeBrain({ heroes, judges } = {}) {
   }
 
   // The scorer the drafter needs, the team scorer's shape: winChance(a, b, first) (first null: either may go
-  // first) and bestOrders(mine, theirs) -> { order, value }. bestOrders works on the names in name order, so the
-  // same two teams give the same answer however they are listed (ties: the first order found).
+  // first) and bestOrders(mine, theirs) -> { order, value }. Inside the draft search the order search is coarse
+  // (speed round): their team in a fixed order (name order), my best order against it, then their best order
+  // against mine, each averaged over who goes first: 24 start positions a team pair, not 72. It works on the names
+  // in name order, so the same two teams give the same answer however they are listed. The real attack order
+  // after the draft (decideOrder) still searches all 6 x 6.
   const scorer = {
     winChance: (a, b, first) => (first === 0 || first === 1 ? startValue(a, b, first) : evenStart(a, b)),
     bestOrders(mine, theirs) {
       const m = mine.slice().sort(byName);
       const t = theirs.slice().sort(byName);
       const key = `${m.join(',')}|${t.join(',')}`;
-      let best = bestCache.get(key);
-      if (best) return { order: best.order.slice(), value: best.value };
-      const theirOrders = permutations(t);
-      for (const order of permutations(m)) {
-        const value = worstCase(order, theirOrders);
-        if (!best || value > best.value) best = { order, value };
+      let best = cache.best.get(key);
+      if (!best) {
+        for (const order of permutations(m)) {
+          const value = evenStart(order, t);
+          if (!best || value > best.value) best = { order, value };
+        }
+        best = { order: best.order, value: worstCase(best.order, permutations(t)) };
+        remember(cache.best, key, best);
       }
-      bestCache.set(key, best);
       return { order: best.order.slice(), value: best.value };
     }
   };
   const drafter = createDrafter(scorer, {
+    banSamples: BAN_SAMPLES,
     allHeroes: (heroes || []).filter(h => h && h.disabled !== true).map(h => h.name)
   });
 
@@ -403,8 +465,7 @@ function createJudgeBrain({ heroes, judges } = {}) {
     if (candidates.length === 0) throw new Error(`judgeBrain: no candidates for seat ${side} in phase ${board.phase}`);
     if (candidates.length === 1) return candidates[0];
     startJudge = judge;
-    startCache = new Map();
-    bestCache = new Map();
+    cache = cachesOf(judge);
     try {
       switch (candidates[0].type) {
         case 'ban': return decideBan(candidates, dial, rng);
@@ -415,23 +476,22 @@ function createJudgeBrain({ heroes, judges } = {}) {
       }
     } finally {
       startJudge = null;
-      startCache = new Map();
-      bestCache = new Map();
+      cache = null;
     }
   }
 
-  // startValue for tests and measurements: one judge, a cache that lasts for this call only
+  // startValue for tests and measurements, with that judge's cache
   function startValueWith(judge, teamA, teamB, firstSide) {
     const { log, warn } = console;
     console.log = () => {};
     console.warn = () => {};
     startJudge = judge;
-    startCache = new Map();
+    cache = cachesOf(judge);
     try {
       return startValue(teamA, teamB, firstSide);
     } finally {
       startJudge = null;
-      startCache = new Map();
+      cache = null;
       console.log = log;
       console.warn = warn;
     }
@@ -461,7 +521,7 @@ function createJudgeBrain({ heroes, judges } = {}) {
     }
   }
 
-  return { decide, startValue: startValueWith, stats, resetStats };
+  return { decide, startValue: startValueWith, startPosition, stats, resetStats };
 }
 
 module.exports = { createJudgeBrain, judgeOf, DEPTH_TURNS };
