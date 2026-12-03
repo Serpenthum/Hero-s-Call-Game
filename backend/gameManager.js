@@ -6927,9 +6927,9 @@ class GameManager {
     
     for (const special of specials) {
       // Check for Wizard's Arcane Shield
-      if (special.trigger === 'on_take_damage_gt_5' && special.name === 'Arcane Shield') {
-        // Check if damage is greater than 5 and shield hasn't been used
-        if (damage > 5 && !target.statusEffects?.arcaneShieldUsed) {
+      if (special.trigger === 'on_take_damage_gt_7' && special.name === 'Arcane Shield') {
+        // Check if damage is greater than 7 and shield hasn't been used
+        if (damage > 7 && !target.statusEffects?.arcaneShieldUsed) {
           debugLog(` ${target.name}'s ${special.name} activated! Damage ${damage} reduced to 0`);
           
           // Mark shield as used for the battle
@@ -8145,8 +8145,8 @@ class GameManager {
     // Initialize passiveBuffs for immediate visual display
     if (!caster.passiveBuffs) caster.passiveBuffs = [];
 
-    // Determine if turret can be summoned (max 2)
-    const canSummonTurret = caster.statusEffects.turret_count < 2;
+    // Determine if turret can be summoned (max 3)
+    const canSummonTurret = caster.statusEffects.turret_count < 3;
     let effects = [];
     let summaryMessage = '';
 
@@ -8172,7 +8172,7 @@ class GameManager {
       }
       
       // Create comprehensive log entry
-      summaryMessage = `Summoned mechanical turret (${caster.statusEffects.turret_count}/2)`;
+      summaryMessage = `Summoned mechanical turret (${caster.statusEffects.turret_count}/3)`;
       
       effects.push({
         type: 'summon',
@@ -8188,12 +8188,12 @@ class GameManager {
         turretCount: caster.statusEffects.turret_count
       });
     } else {
-      summaryMessage = 'Maximum turrets already deployed (2/2)';
-      
+      summaryMessage = 'Maximum turrets already deployed (3/3)';
+
       effects.push({
         type: 'limit_reached',
         description: 'Cannot summon more turrets',
-        details: 'Maximum of 2 turrets already active'
+        details: 'Maximum of 3 turrets already active'
       });
     }
 
@@ -8332,7 +8332,7 @@ class GameManager {
       isCritical: attackRoll.isCritical
     });
     
-    // A Monk can deflect the strike, which stops the totems from being summoned or dealing damage
+    // A Monk can deflect the strike, which stops the damage (the Totem still comes)
     let deflected = false;
     if (abilityHit) {
       const deflect = this.tryMonkDeflect(game, caster, primaryTarget, attackRoll.total);
@@ -8342,22 +8342,22 @@ class GameManager {
         results.push(deflect.logEntry);
       }
     }
-    
+
+    // Summon a totem (max 3), hit or miss (balance pass 2026-12-02)
+    if (caster.statusEffects.totem_count < 3) {
+      caster.statusEffects.totem_count++;
+      results.push({
+        type: 'summon',
+        caster: caster.name,
+        message: `${caster.name} summons a Totem! (${caster.statusEffects.totem_count}/3)`,
+        totemSummoned: true,
+        totemCount: caster.statusEffects.totem_count
+      });
+    }
+
     if (abilityHit) {
-      // Only summon totem and deal damage if ability hits
-      
-      // Summon a totem (max 3)
-      if (caster.statusEffects.totem_count < 3) {
-        caster.statusEffects.totem_count++;
-        results.push({
-          type: 'summon',
-          caster: caster.name,
-          message: `${caster.name} summons a Totem! (${caster.statusEffects.totem_count}/3)`,
-          totemSummoned: true,
-          totemCount: caster.statusEffects.totem_count
-        });
-      }
-      
+      // Only deal damage if ability hits
+
       // Deal 1D4 damage for each totem
       const totemCount = caster.statusEffects.totem_count;
       if (totemCount > 0) {

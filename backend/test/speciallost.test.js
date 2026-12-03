@@ -55,7 +55,7 @@ describe('every hero in play: a lost special does nothing', () => {
     const engineer = lose(hero(game, 1, 'Engineer'));
     engineer.statusEffects.turret_count = 1;
     gm.dealDamage(game, engineer, 3, hero(game, 0, 'Fighter'), { source: 'test', isAttack: true });
-    assert.equal(engineer.currentHP, 12, 'the damage is not blocked');
+    assert.equal(engineer.currentHP, 13, 'the damage is not blocked');
     assert.equal(engineer.statusEffects.turret_count, 1, 'no Turret is given up');
   });
 
@@ -128,7 +128,7 @@ describe('every hero in play: a lost special does nothing', () => {
     const game = startBattle(gm, ['Cavalier', 'Fighter', 'Cleric'], ['Fighter', 'Swordsman', 'Cleric']);
     lose(hero(game, 0, 'Cavalier'));
     assert.equal(attack('p0', 'Fighter').success, true);
-    assert.ok(hero(game, 1, 'Fighter').currentHP < 18, 'hit');
+    assert.ok(hero(game, 1, 'Fighter').currentHP < 17, 'hit');
     assert.ok(!hero(game, 1, 'Fighter').statusEffects?.rideDownDebuff);
   });
 
@@ -195,7 +195,7 @@ describe('every hero in play: a lost special does nothing', () => {
     lose(hero(game, 1, 'Warden'));
     setD20(2); // a miss against Defense 11
     attack('p0', 'Warden');
-    assert.equal(hero(game, 0, 'Fighter').currentHP, 18, 'no counter');
+    assert.equal(hero(game, 0, 'Fighter').currentHP, 17, 'no counter');
   });
 
   test('Champion: lost Last Stand does nothing', () => {
@@ -265,7 +265,7 @@ describe('every hero in play: a lost special does nothing', () => {
     bomber.currentHP = 1;
     attack('p0', 'Bomber');
     assert.equal(bomber.currentHP, 0, 'precondition: Bomber fell');
-    assert.equal(hero(game, 0, 'Fighter').currentHP, 18, 'no Explosion');
+    assert.equal(hero(game, 0, 'Fighter').currentHP, 17, 'no Explosion');
   });
 
   test('Beast Tamer: lost Pack Tactics does nothing', () => {
@@ -330,14 +330,14 @@ describe('every hero in play: a lost special does nothing', () => {
     lose(hero(game, 0, 'Ace'));
     setD20(1);
     attack('p0', 'Fighter');
-    assert.equal(hero(game, 1, 'Fighter').currentHP, 18);
+    assert.equal(hero(game, 1, 'Fighter').currentHP, 17);
   });
 
   test('Elementalist: lost Wind Wall does nothing', () => {
     const game = startBattle(gm, ['Elementalist', 'Fighter', 'Cleric'], ['Fighter', 'Swordsman', 'Cleric']);
     const elementalist = lose(hero(game, 0, 'Elementalist'));
     assert.equal(attack('p0', 'Fighter').success, true);
-    assert.ok(hero(game, 1, 'Fighter').currentHP < 18, 'hit');
+    assert.ok(hero(game, 1, 'Fighter').currentHP < 17, 'hit');
     assert.ok(!elementalist.statusEffects?.windWallAC);
   });
 
@@ -368,7 +368,7 @@ describe('every hero in play: a lost special does nothing', () => {
     lose(archer);
     assert.ok(gm.rollArcaneArrowsBonus(archer, marked) > 0, 'the old mark still gives the bonus');
     assert.equal(attack('p0', 'Swordsman').success, true);
-    assert.ok(hero(game, 1, 'Swordsman').currentHP < 17, 'hit');
+    assert.ok(hero(game, 1, 'Swordsman').currentHP < 16, 'hit');
     assert.ok(!archer.damagedEnemies.includes('Swordsman'), 'no new mark');
     assert.equal(gm.rollArcaneArrowsBonus(archer, hero(game, 1, 'Swordsman')), 0);
   });

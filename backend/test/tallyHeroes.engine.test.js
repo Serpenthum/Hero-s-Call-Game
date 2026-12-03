@@ -123,7 +123,7 @@ describe('hero achievements from a real battle', () => {
     const game = startBattle(gm, ['Wizard', 'Fighter', 'Swordsman'], ['Fighter', 'Wizard', 'Brawler']);
     hero(game, 1, 'Fighter').currentHP = 1;
     hero(game, 1, 'Brawler').currentHP = 1;
-    ability('p0', 'Fighter'); // every enemy, each its own roll: 18 against 8, 5 and 8
+    ability('p0', 'Fighter'); // every enemy, each its own roll: 18 against 8, 5 and 7
     assert.equal(hero(game, 1, 'Fighter').currentHP, 0, 'precondition');
     assert.equal(hero(game, 1, 'Brawler').currentHP, 0, 'precondition');
     const [mine, theirs] = tally(game);

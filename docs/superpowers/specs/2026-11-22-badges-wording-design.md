@@ -176,7 +176,7 @@ Strike, Swordsman Critical Strikes, Pyromancer Endless Burn.
 |---|---|---|
 | Barbarian | Reckless Swing | Deal 2D6 damage. Barbarian takes 2D4 damage. |
 | Barbarian | Break the Line | Barbarian's attacks and abilities ignore Taunt and deflections. |
-| Engineer | Call Turret | Summon a Turret (max 2). At the end of Engineer's turn, deal 1D4 damage to a random enemy per Turret. |
+| Engineer | Call Turret | Summon a Turret (max 3). At the end of Engineer's turn, deal 1D4 damage to a random enemy per Turret. |
 | Engineer | Protective Gear | When Engineer takes damage, sacrifice a Turret to block it. |
 | Assassin | Twin Daggers | No basic attack. Can use its ability twice per turn. |
 | Paladin | Divine Smite | Deal 1D4 damage and heal the lowest-HP ally for 1D4. |
@@ -190,10 +190,10 @@ Strike, Swordsman Critical Strikes, Pyromancer Endless Burn.
 | Cavalier | Ride Down | Attacks against enemies hit by Cavalier have advantage. |
 | Piercer | Piercing Strike | Deal 1D4 damage. If the target has more than 8 Defense, deal an extra 1D6 damage. |
 | Piercer | Armor Breaker | Piercer has advantage against enemies with more than 8 Defense. |
-| Silencer | Silence | Deal 1D6 damage and Silence the target on its next turn. |
+| Silencer | Silence | Deal 1D4 damage and Silence the target on its next turn. |
 | Silencer | Anti-Magic Field | Enemy abilities against Silencer have disadvantage. |
 | Berserker | Bloodbath | Gain 1 Bloodbath stack (max 3). Each stack gives Berserker's attacks +1 damage. |
-| Wizard | Arcane Shield | Once per game, when Wizard would take more than 5 damage, block it. |
+| Wizard | Arcane Shield | Once per game, when Wizard would take more than 7 damage, block it. |
 | Fighter | Cleave | Deal 1D6 damage to the target and 1D6 damage to the enemy on its left. |
 | Warlock | Vitality Drain | Deal 1D6 damage and heal Warlock for that amount. |
 | Warlock | Dark Pact | Adjacent allies permanently deal +1 damage with attacks and abilities. |
@@ -205,7 +205,7 @@ Strike, Swordsman Critical Strikes, Pyromancer Endless Burn.
 | Ranger | Eagle Eye | Ranger's attacks and abilities have advantage. |
 | Blood Hunter | Crimson Rite | Deal 3D4 damage. Blood Hunter takes 2D4 damage. |
 | Blood Hunter | Blood Price | No basic attack. Can use each ability once per turn. |
-| Shaman | Elemental Strike | Summon a Totem (max 3), then deal 1D4 damage per Totem. |
+| Shaman | Elemental Strike | Summon a Totem (max 3), even on a miss. Deal 1D4 damage per Totem. |
 | Timekeeper | Chrono Shift | Choose an ally to use its ability on the target. |
 | Timekeeper | Haste | Adjacent allies' abilities have advantage. |
 | Ninja | Vanish | Once per round, after an enemy damages Ninja, it can't be Focused until its next turn. |
@@ -236,7 +236,7 @@ Strike, Swordsman Critical Strikes, Pyromancer Endless Burn.
 | Pyromancer | Incinerate | Deal 1D6 damage. If this defeats the target, deal 1D6 damage to enemies adjacent to it. |
 | Medic | Med Bots | Summon a Med Bot (max 3). |
 | Medic | Emergency Heal | At the end of Medic's turn, heal the lowest-HP ally for 1D4 per Med Bot. |
-| Hoarder | Offer Bribe | Deal 1D4 damage. The target can't use its ability on Hoarder until Hoarder's next turn. |
+| Hoarder | Offer Bribe | Deal 1D6 damage. The target can't use its ability on Hoarder until Hoarder's next turn. |
 | Hoarder | Collect Weapons | When any hero is defeated, Hoarder adds its basic attack dice to its own. |
 | Hacker | Hack | Take control of the enemy hero. It can't attack itself. |
 | Hacker | System Failure | When Hacker dies, its killer loses its special. |
@@ -309,15 +309,15 @@ brackets are filled in by the game (the taunting hero, a count).
 
 | Badge | Picture | Rim, number | Short | Full | Shows / goes |
 |---|---|---|---|---|---|
-| Turrets (Engineer) | `i-golem` | buff, count | Turrets 2/2 | 2 of 2 Turrets. At the end of Engineer's turn each deals 1D4 damage to a random enemy. One is given up to block damage. | While Engineer has Turrets. Goes when none are left or Engineer dies. Once Engineer has lost Protective Gear to System Failure, the full text drops "One is given up to block damage." (Hacker, 29 November). |
-| Totems (Shaman) | `i-totem1`, `i-totem2`, `i-totem3` (one head per Totem) | buff, no number | Totems 2/3 | 2 of 3 Totems. Elemental Strike adds a Totem, then deals 1D4 damage per Totem. | While Shaman has Totems. Goes when Shaman dies. |
+| Turrets (Engineer) | `i-golem` | buff, count | Turrets 2/3 | 2 of 3 Turrets. At the end of Engineer's turn each deals 1D4 damage to a random enemy. One is given up to block damage. | While Engineer has Turrets. Goes when none are left or Engineer dies. Once Engineer has lost Protective Gear to System Failure, the full text drops "One is given up to block damage." (Hacker, 29 November). |
+| Totems (Shaman) | `i-totem1`, `i-totem2`, `i-totem3` (one head per Totem) | buff, no number | Totems 2/3 | 2 of 3 Totems. Elemental Strike adds a Totem, even on a miss. It deals 1D4 damage per Totem. | While Shaman has Totems. Goes when Shaman dies. |
 | Med Bots (Medic) | `i-bot` | buff, count | Med Bots 2/3 | 2 of 3 Med Bots. At the end of Medic's turn, the lowest-HP ally heals for 2D4. | While Medic has Med Bots. Goes when Medic dies. |
 | Beast (Beast Tamer) | `i-paw` | buff | Beast out | The Beast is out. Beast Tamer's attacks have advantage. | While the Beast is summoned. Goes when Beast Tamer dies (fix k). |
 | Bloodbath (Berserker) | `i-blood` | buff, stacks | Bloodbath +2 | +2 damage to attacks (max 3). | From the first stack. Stays all battle. |
 | Frenzy (Berserker), new | `i-flame` | buff | Frenzy | Below 10 HP: Berserker can attack twice per turn. | While Berserker is below 10 HP. Goes if healed to 10 or more. |
 | Desperate Blows (Fighter), new | `i-blows` | buff | Desperate Blows | Below 10 HP: Fighter's attacks have advantage. | While Fighter is below 10 HP. Goes if healed to 10 or more. |
 | Hidden (Ninja, Vanish) | `i-hidden` | buff | Hidden | Can't be Focused until Ninja's next turn. | When Vanish triggers. Goes at the start of Ninja's next turn. |
-| Arcane Shield (Wizard) | `i-ashield` | buff | Arcane Shield | The first hit of more than 5 damage is reduced to 0. | From battle start. Goes once used (and never comes back, fix h). |
+| Arcane Shield (Wizard) | `i-ashield` | buff | Arcane Shield | The first hit of more than 7 damage is reduced to 0. | From battle start. Goes once used (and never comes back, fix h). |
 | Wind Wall (Elementalist), new | `i-wind` | buff, "+N" | Wind Wall +1 | +1 Defense until Elementalist's next turn. (The number is the current total.) | After each hit by Elementalist. Goes at the start of its next turn. |
 | Poison | `i-poison` | poison, stacks | Poison 3 | Takes 3 damage at the end of its turn. | While it has Poison. Never wears off by itself. |
 | Taunted | `i-taunt` | debuff | Taunted: \<Warden\> | Must Focus \<Warden\> with attacks and abilities on its next turn. | When the taunt lands. Goes after its next turn, or when the taunter dies. |

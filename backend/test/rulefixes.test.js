@@ -187,11 +187,13 @@ describe('fixes g and h: a revived hero keeps no Ride Down and gets no second Ar
   });
 
   test('a revived Wizard gets no second Arcane Shield', () => {
-    // Brawler's 2D4 rolls 6 and it attacks twice
+    // Brawler attacks twice; its first 2D4 rolls 8 (more than 7), then back to 6
     const game = startBattle(gm, ['Brawler', 'Fighter', 'Cleric'], ['Wizard', 'Angel', 'Cleric']);
     const wizard = hero(game, 1, 'Wizard');
     const startHP = wizard.currentHP;
+    setRandom(0.99);
     assert.equal(attack('p0', 'Wizard').success, true);
+    setRandom(0.5);
     assert.equal(wizard.currentHP, startHP, 'Arcane Shield blocked the first hit');
     assert.equal(wizard.statusEffects.arcaneShieldUsed, true);
 
@@ -221,8 +223,8 @@ describe('fixes g and h: a revived hero keeps no Ride Down and gets no second Ar
     assert.ok(!wizard.statusEffects.arcaneShieldUsed);
 
     const hpBefore = wizard.currentHP;
-    gm.dealDamage(game, wizard, 6, brawler, { source: 'Basic Attack', isAttack: true });
-    assert.equal(wizard.currentHP, hpBefore, 'the shield blocks the first hit of more than 5');
+    gm.dealDamage(game, wizard, 8, brawler, { source: 'Basic Attack', isAttack: true });
+    assert.equal(wizard.currentHP, hpBefore, 'the shield blocks the first hit of more than 7');
     assert.equal(wizard.statusEffects.arcaneShieldAvailable, false);
   });
 });

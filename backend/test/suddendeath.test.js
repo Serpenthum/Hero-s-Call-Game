@@ -124,7 +124,7 @@ describe('once per turn, whichever way the turn ends', () => {
 describe('plain health loss', () => {
   test('Defense, Arcane Shield, Protective Gear, Health Link, Poison Aura and Vanish do not answer it', () => {
     const game = startBattle(gm, ['Wizard', 'Engineer', 'Angel'], ['Shroomguard', 'Ninja', 'Warden']);
-    atTurn(game, 49); // loss 10: more than Arcane Shield's 5
+    atTurn(game, 49); // loss 10: more than Arcane Shield's 7
     const wizard = hero(game, 0, 'Wizard');
     const engineer = hero(game, 0, 'Engineer');
     const angel = hero(game, 0, 'Angel');

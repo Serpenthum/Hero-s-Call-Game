@@ -56,7 +56,7 @@ describe('Beast Tamer command', () => {
     const game = setup(['Engineer', 'Silencer', 'Warden']);
     hero(game, 1, 'Engineer').statusEffects.turret_count = 1;
     command('Engineer');
-    assert.equal(hero(game, 1, 'Engineer').currentHP, 15);
+    assert.equal(hero(game, 1, 'Engineer').currentHP, 16);
     assert.equal(hero(game, 1, 'Engineer').statusEffects.turret_count, 0);
   });
 
@@ -65,7 +65,7 @@ describe('Beast Tamer command', () => {
     setD20(1);
     hero(game, 0, 'Beast Tamer').modifiedAccuracy = '+10';
     command('Silencer');
-    assert.ok(hero(game, 1, 'Silencer').currentHP < 18, 'a 1 + 10 should beat Silencer AC 7');
+    assert.ok(hero(game, 1, 'Silencer').currentHP < 18, 'a 1 + 10 should beat Silencer AC 6');
   });
 
   test('the damage that is logged is the damage that is applied', () => {
