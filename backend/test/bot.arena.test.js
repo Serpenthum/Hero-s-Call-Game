@@ -236,3 +236,180 @@ test('worker: ready, then a speed-style job comes back as a record, then it stop
     await worker.terminate();
   }
 });
+
+// ---- --bot judge (self-taught bot Task 9) ----
+const fs = require('fs');
+const {
+  runLong, sanityStamp, checkGates, checkJudgeModel, judgeDialOf, JUDGE_SANITY_MATCHES, JUDGE_PASS_MARKS
+} = require('../bot/arena');
+const { JUDGE_TRIES } = require('../bot/judgeBrain');
+
+const isJudge = (side, dial) => side.battle === 'brain' && side.dial && side.dial.judge === dial.judge &&
+  side.dial.tries === dial.tries && side.dial.depth === dial.depth && side.dial.slip === 0 && side.dial.earlyStop === true;
+const isFull = side => side.battle === 'brain' && side.dial && side.dial.judge === undefined && side.dial.tries === FULL.tries;
+
+test('parseArgs: --bot judge defaults to the current model at depth move; old args keep their shape', () => {
+  const args = parseArgs(['sanity', '--bot', 'judge']);
+  assert.equal(args.bot, 'judge');
+  assert.equal(args.judge, 'current');
+  assert.equal(args.depth, 'move');
+  const named = parseArgs(['--bot', 'judge', '--judge', 'gen-3', '--depth', 'reply', 'report']);
+  assert.deepEqual([named.run, named.judge, named.depth], ['report', 'gen-3', 'reply']);
+  assert.equal('bot' in parseArgs(['sanity']), false);
+  assert.equal('bot' in parseArgs(['sanity', '--bot', 'full']), false);
+});
+
+test('parseArgs: --bot judge is refused for dial, luck, versus and speed, and with bad values', () => {
+  for (const run of ['dial', 'luck', 'versus', 'speed']) {
+    assert.throws(() => parseArgs([run, '--bot', 'judge']), /offered for sanity, habits, draftcheck, report only/);
+  }
+  assert.throws(() => parseArgs(['sanity', '--depth', 'turn']), /go with --bot judge/);
+  assert.throws(() => parseArgs(['sanity', '--judge', 'gen-3']), /go with --bot judge/);
+  assert.throws(() => parseArgs(['sanity', '--bot', 'judge', '--depth', 'deep']), /--depth/);
+  assert.throws(() => parseArgs(['sanity', '--bot', 'smart']), /--bot needs judge or full/);
+  assert.throws(() => parseArgs(['sanity', '--bot', 'judge', '--judge', '../x']), /--judge needs a model name/);
+});
+
+test('judgeDialOf: the equal-time tries of the depth, no slip, early stop', () => {
+  for (const depth of ['move', 'turn', 'reply']) {
+    assert.deepEqual(judgeDialOf({ judge: 'current', depth }), { judge: 'current', tries: JUDGE_TRIES[depth], depth, slip: 0, earlyStop: true });
+  }
+});
+
+test('jobsFor sanity --bot judge: random, tutorial, full (800) and self; no fast; the judge in the measured seat', () => {
+  const dial = judgeDialOf({ judge: 'current', depth: 'turn' });
+  const jobs = jobsFor('sanity', { bot: 'judge', judge: 'current', depth: 'turn' });
+  assert.equal(jobs.length, 2000);
+  const counts = {};
+  jobs.forEach(j => { counts[j.match] = (counts[j.match] || 0) + 1; });
+  assert.deepEqual(counts, { random: 400, tutorial: 400, full: 800, self: 400 });
+  assert.deepEqual(JUDGE_SANITY_MATCHES.map(m => m.match), ['random', 'tutorial', 'full', 'self']);
+  for (const j of jobs) {
+    assert.equal(j.run, 'sanity-judge');
+    assert.equal(j.orders, 'brain');
+    assert.equal(j.firstSide, j.gameNo % 2);
+    const seat = j.match === 'self' ? 0 : j.pairNo % 2;
+    assert.ok(isJudge(j.sides[seat], dial), `game ${j.gameNo}: the judge sits in seat ${seat}`);
+    const other = j.sides[1 - seat];
+    if (j.match === 'self') assert.ok(isJudge(other, dial));
+    else if (j.match === 'full') assert.ok(isFull(other), `game ${j.gameNo}: FULL is the rival`);
+    else assert.deepEqual(other, { battle: j.match, dial: null, draft: 'random' });
+  }
+  // the old sanity is unchanged
+  const old = jobsFor('sanity', {});
+  assert.deepEqual([...new Set(old.map(j => j.match))], ['random', 'tutorial', 'fast', 'self']);
+  assert.ok(old.every(j => j.run === 'sanity' && j.sides.every(s => s.battle !== 'brain' || isFull(s))));
+});
+
+test('jobsFor habits / report --bot judge: the judge in both seats; habits traced; own run names', () => {
+  const dial = judgeDialOf({ judge: 'gen-3', depth: 'move' });
+  const habits = jobsFor('habits', { bot: 'judge', judge: 'gen-3', depth: 'move' });
+  assert.equal(habits.length, 1000);
+  assert.equal(habits[0].seed, 200001, 'the same games as the old habits run');
+  assert.ok(habits.every(j => j.run === 'habits-judge' && j.trace === true && j.sides.every(s => isJudge(s, dial))));
+  const report = jobsFor('report', { bot: 'judge', judge: 'gen-3', depth: 'move', games: 4 });
+  assert.equal(report.length, 4);
+  assert.ok(report.every(j => j.run === 'report-judge' && !j.trace && j.sides.every(s => isJudge(s, dial))));
+  assert.equal(jobsFor('report', { bot: 'judge', judge: 'current', depth: 'move' }).length, 10000);
+});
+
+test('jobsFor draftcheck --bot judge: the judge plays every battle; the rival drafts from the tables with FULL, then at random', () => {
+  const dial = judgeDialOf({ judge: 'current', depth: 'move' });
+  const jobs = jobsFor('draftcheck', { bot: 'judge', judge: 'current', depth: 'move' });
+  assert.equal(jobs.length, 1200);
+  jobs.forEach(j => {
+    assert.equal(j.kind, 'draft');
+    assert.equal(j.run, 'draftcheck-judge');
+    const judgeSeat = j.sides[j.gameNo % 2];
+    const rival = j.sides[1 - (j.gameNo % 2)];
+    assert.ok(isJudge(judgeSeat, dial) && judgeSeat.draft === 'team');
+    assert.ok(isJudge(rival, dial), 'the rival battles with the judge');
+    if (j.gameNo < 800) {
+      assert.equal(j.match, 'judge v tables');
+      assert.equal(rival.draft, 'tables');
+      assert.deepEqual(rival.draftDial, FULL);
+    } else {
+      assert.equal(j.match, 'judge v random');
+      assert.equal(rival.draft, 'random');
+      assert.equal(rival.draftDial, undefined);
+    }
+  });
+});
+
+test('sanityStamp with the judge marks: full passes only when win rate - margin > 50%', () => {
+  const records = [];
+  const matches = JUDGE_SANITY_MATCHES.map(m => m.match);
+  // 400 pairs of 'full', the judge (seat pairNo % 2) winning both games of the first `won`
+  const full = won => Array.from({ length: 800 }, (_, gameNo) => {
+    const pairNo = Math.floor(gameNo / 2);
+    return { match: 'full', gameNo, pairNo, status: 'done', winner: pairNo < won ? pairNo % 2 : 1 - (pairNo % 2) };
+  });
+  const result = won => sanityStamp([...records, ...full(won)], { codeVersion: 'v', date: 'd' }, { matches, marks: JUDGE_PASS_MARKS })
+    .results.find(r => r.match === 'full');
+  assert.equal(result(260).passed, true, '65% clears 50% by more than the margin');
+  assert.equal(result(204).passed, false, '51% is inside the margin');
+});
+
+test('replayCommand: a judge game replays with its bot, model and depth', () => {
+  assert.equal(replayCommand('habits', { seed: 200001, games: 1000, bot: 'judge', judge: 'gen-3', depth: 'turn' }, 5),
+    'node bot/arena.js habits --seed 200001 --games 1000 --bot judge --judge gen-3 --depth turn --only 5');
+  assert.equal(replayCommand('habits', { seed: 200001, games: 1000 }, 5), 'node bot/arena.js habits --seed 200001 --games 1000 --only 5');
+});
+
+test('checkJudgeModel: refuses a missing model; checkGates: the judge report needs its own stamp, the judge draftcheck waits for play.js', () => {
+  assert.throws(() => checkJudgeModel({ judge: 'current' }, { judges: {} }), /no judge model yet/);
+  assert.throws(() => checkJudgeModel({ judge: 'gen-9' }, { judges: {} }), /no judge model 'gen-9'/);
+  assert.equal(checkJudgeModel({ judge: 'random' }, { judges: { random: {} } }), 'random');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-judge-gates-'));
+  try {
+    const full = 'abc1234+jrandom.move';
+    // an old stamp that passed does not let the judge report start
+    fs.writeFileSync(path.join(root, 'sanity-stamp.json'), JSON.stringify({ codeVersion: 'abc1234', passed: true }));
+    assert.throws(() => checkGates('report', { version: 'abc1234', outRoot: root, judge: full }), /sanity --bot judge first/);
+    fs.writeFileSync(path.join(root, 'sanity-stamp-judge.json'), JSON.stringify({ codeVersion: 'abc1234+jrandom.turn', passed: true }));
+    assert.throws(() => checkGates('report', { version: 'abc1234', outRoot: root, judge: full }), /Run sanity --bot judge again/);
+    fs.writeFileSync(path.join(root, 'sanity-stamp-judge.json'), JSON.stringify({ codeVersion: full, passed: true }));
+    checkGates('report', { version: 'abc1234', outRoot: root, judge: full });
+    assert.throws(() => checkGates('report', { version: 'abc1234-dirty', outRoot: root, judge: full }), /uncommitted/);
+    assert.throws(() => checkGates('draftcheck', { version: null, outRoot: root, judge: 'random' }), /not ready/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('runLong --bot judge: sanity, report and habits write only to their -judge folders and the judge stamp', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-judge-runs-'));
+  try {
+    const team = [['Monk', 'Cleric', 'Mech'], ['Angel', 'Champion', 'Piercer']];
+    // Every game done; the judge seat wins (both seats judge: seat 0 in even pairs)
+    const runner = async (list, opts, onRecord) => {
+      for (const j of list) {
+        const judgeSeat = j.sides.findIndex(s => s.dial && s.dial.judge);
+        const winner = j.sides.every(s => s.dial && s.dial.judge) ? j.pairNo % 2 : judgeSeat;
+        onRecord({ run: j.run, match: j.match, gameNo: j.gameNo, pairNo: j.pairNo, seed: j.seed, kind: j.kind, sides: j.sides,
+          teams: team, bans: [null, null], picks: [[], []], firstSide: j.firstSide, status: 'done', winner, turns: 20,
+          error: null, moves: [{}, {}], brain: { decisions: 0, tries: 0, tryErrors: 0, realRefusals: 0, ms: 0 }, log: null,
+          ...(j.trace ? { trace: [] } : {}) });
+      }
+    };
+    const tablesFile = path.join(root, 'tables.json');
+    const env = { outRoot: root, codeVersion: 'abc1234', runner, signals: false, judges: { random: {} }, tablesFile };
+    const judge = ['--bot', 'judge', '--judge', 'random', '--workers', '1'];
+    await runLong(parseArgs(['sanity', ...judge]), env);
+    const stamp = JSON.parse(fs.readFileSync(path.join(root, 'sanity-stamp-judge.json'), 'utf8'));
+    assert.equal(stamp.codeVersion, 'abc1234+jrandom.move');
+    assert.deepEqual(stamp.results.map(r => r.match), ['random', 'tutorial', 'full', 'self']);
+    assert.equal(stamp.passed, true);
+    await runLong(parseArgs(['report', ...judge, '--games', '4']), env);
+    await runLong(parseArgs(['habits', ...judge, '--games', '4']), env);
+    const files = fs.readdirSync(root).sort();
+    assert.deepEqual(files, ['habits-judge', 'report-judge', 'sanity-judge', 'sanity-stamp-judge.json']);
+    assert.ok(!fs.existsSync(tablesFile), 'the tables file the old report rewrites is never written');
+    assert.ok(fs.existsSync(path.join(root, 'report-judge', 'tables-judge.json')));
+    assert.ok(fs.existsSync(path.join(root, 'report-judge', 'report.html')));
+    assert.ok(fs.existsSync(path.join(root, 'habits-judge', 'habits.json')));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'report-judge', 'meta.json'), 'utf8')).run, 'report-judge');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
