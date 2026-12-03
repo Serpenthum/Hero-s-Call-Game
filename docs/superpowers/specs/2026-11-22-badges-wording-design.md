@@ -310,7 +310,7 @@ brackets are filled in by the game (the taunting hero, a count).
 | Badge | Picture | Rim, number | Short | Full | Shows / goes |
 |---|---|---|---|---|---|
 | Turrets (Engineer) | `i-golem` | buff, count | Turrets 2/3 | 2 of 3 Turrets. At the end of Engineer's turn each deals 1D4 damage to a random enemy. One is given up to block damage. | While Engineer has Turrets. Goes when none are left or Engineer dies. Once Engineer has lost Protective Gear to System Failure, the full text drops "One is given up to block damage." (Hacker, 29 November). |
-| Totems (Shaman) | `i-totem1`, `i-totem2`, `i-totem3` (one head per Totem) | buff, no number | Totems 2/3 | 2 of 3 Totems. Elemental Strike adds a Totem, then deals 1D4 damage per Totem. | While Shaman has Totems. Goes when Shaman dies. |
+| Totems (Shaman) | `i-totem1`, `i-totem2`, `i-totem3` (one head per Totem) | buff, no number | Totems 2/3 | 2 of 3 Totems. Elemental Strike adds a Totem, even on a miss. It deals 1D4 damage per Totem. | While Shaman has Totems. Goes when Shaman dies. |
 | Med Bots (Medic) | `i-bot` | buff, count | Med Bots 2/3 | 2 of 3 Med Bots. At the end of Medic's turn, the lowest-HP ally heals for 2D4. | While Medic has Med Bots. Goes when Medic dies. |
 | Beast (Beast Tamer) | `i-paw` | buff | Beast out | The Beast is out. Beast Tamer's attacks have advantage. | While the Beast is summoned. Goes when Beast Tamer dies (fix k). |
 | Bloodbath (Berserker) | `i-blood` | buff, stacks | Bloodbath +2 | +2 damage to attacks (max 3). | From the first stack. Stays all battle. |

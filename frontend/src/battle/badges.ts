@@ -58,7 +58,7 @@ export function getBadges(hero: Hero, ctx: BadgeContext = {}): Badge[] {
     const n = clamp(se.totem_count, 3);
     badges.push({
       key: 'totems', symbol: `i-totem${n}`, rim: 'buff', short: `Totems ${n}/3`,
-      full: `${n} of 3 Totems. Elemental Strike adds a Totem, then deals 1D4 damage per Totem.`,
+      full: `${n} of 3 Totems. Elemental Strike adds a Totem, even on a miss. It deals 1D4 damage per Totem.`,
     });
   }
   if (se.med_bot_count && se.med_bot_count > 0) {

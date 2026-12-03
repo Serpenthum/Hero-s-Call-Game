@@ -347,7 +347,7 @@ const BADGE_CARDS: Badge[][] = [
     b('defenseDown', 'i-defdown', 'debuff', 'Defense -1', "Piercing Shot: -1 Defense until Ranger's next turn.", '-1'),
   ],
   [
-    b('totems', 'i-totem2', 'buff', 'Totems 2/3', '2 of 3 Totems. Elemental Strike adds a Totem, then deals 1D4 damage per Totem.'),
+    b('totems', 'i-totem2', 'buff', 'Totems 2/3', '2 of 3 Totems. Elemental Strike adds a Totem, even on a miss. It deals 1D4 damage per Totem.'),
     b('medBots', 'i-bot', 'buff', 'Med Bots 2/3', "2 of 3 Med Bots. At the end of Medic's turn, the lowest-HP ally heals for 2D4.", '2'),
     b('beast', 'i-paw', 'buff', 'Beast out', "The Beast is out. Beast Tamer's attacks have advantage."),
     b('bloodbath', 'i-blood', 'buff', 'Bloodbath +2', '+2 damage to attacks (max 3).', '+2'),
@@ -372,7 +372,7 @@ const BADGE_CARDS: Badge[][] = [
   ],
 ];
 const TOTEM_STEPS: Badge[] = [1, 2, 3].map(n =>
-  b('totems', `i-totem${n}`, 'buff', `Totems ${n}/3`, `${n} of 3 Totems. Elemental Strike adds a Totem, then deals 1D4 damage per Totem.`));
+  b('totems', `i-totem${n}`, 'buff', `Totems ${n}/3`, `${n} of 3 Totems. Elemental Strike adds a Totem, even on a miss. It deals 1D4 damage per Totem.`));
 const DevBadges: React.FC<{ query: string }> = ({ query }) => {
   const [open, setOpen] = useState<string | null>(new URLSearchParams(query).get('open'));
   const [pinned, setPinned] = useState(open !== null);

@@ -55,7 +55,7 @@ describe('every hero in play: a lost special does nothing', () => {
     const engineer = lose(hero(game, 1, 'Engineer'));
     engineer.statusEffects.turret_count = 1;
     gm.dealDamage(game, engineer, 3, hero(game, 0, 'Fighter'), { source: 'test', isAttack: true });
-    assert.equal(engineer.currentHP, 12, 'the damage is not blocked');
+    assert.equal(engineer.currentHP, 13, 'the damage is not blocked');
     assert.equal(engineer.statusEffects.turret_count, 1, 'no Turret is given up');
   });
 

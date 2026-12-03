@@ -52,7 +52,7 @@ describe('getBadges', () => {
       expect(b.rim).toBe('buff');
       expect(b.count).toBeUndefined();
       expect(b.short).toBe(`Totems ${n}/3`);
-      expect(b.full).toBe(`${n} of 3 Totems. Elemental Strike adds a Totem, then deals 1D4 damage per Totem.`);
+      expect(b.full).toBe(`${n} of 3 Totems. Elemental Strike adds a Totem, even on a miss. It deals 1D4 damage per Totem.`);
     });
   });
 
