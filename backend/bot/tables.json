@@ -1,3453 +1,3453 @@
 {
-  "codeVersion": "ca290e8",
-  "date": "2026-12-03T09:42:44.888Z",
-  "games": 10000,
+  "codeVersion": "596d454",
+  "date": "2026-12-03T17:41:48.844Z",
+  "games": 4000,
   "heroes": {
     "Ace": {
-      "winRate": 0.5252624671916011,
-      "games": 1524
+      "winRate": 0.55,
+      "games": 610
     },
     "Angel": {
-      "winRate": 0.4963768115942029,
-      "games": 1380
+      "winRate": 0.4790874524714829,
+      "games": 526
     },
     "Arcane Archer": {
-      "winRate": 0.46554054054054056,
-      "games": 1480
+      "winRate": 0.44592198581560283,
+      "games": 564
     },
     "Assassin": {
-      "winRate": 0.5544786096256684,
-      "games": 1496
+      "winRate": 0.512779552715655,
+      "games": 626
     },
     "Barbarian": {
-      "winRate": 0.5122116689280869,
-      "games": 1474
+      "winRate": 0.5210437710437711,
+      "games": 594
     },
     "Beast Tamer": {
-      "winRate": 0.4720026350461133,
-      "games": 1518
+      "winRate": 0.45050335570469796,
+      "games": 596
     },
     "Berserker": {
-      "winRate": 0.4796831955922865,
-      "games": 1452
+      "winRate": 0.4801038062283737,
+      "games": 578
     },
     "Blood Hunter": {
-      "winRate": 0.4297202797202797,
-      "games": 1430
+      "winRate": 0.5223214285714286,
+      "games": 560
     },
     "Bomber": {
-      "winRate": 0.5236301369863013,
-      "games": 1460
+      "winRate": 0.48427152317880795,
+      "games": 604
     },
     "Brawler": {
-      "winRate": 0.5315013404825737,
-      "games": 1492
+      "winRate": 0.5057755775577558,
+      "games": 606
     },
     "Cavalier": {
-      "winRate": 0.4908906882591093,
-      "games": 1482
+      "winRate": 0.47164948453608246,
+      "games": 582
     },
     "Champion": {
-      "winRate": 0.5531704095112285,
-      "games": 1514
+      "winRate": 0.5177364864864865,
+      "games": 592
     },
     "Cleric": {
-      "winRate": 0.4461118690313779,
-      "games": 1466
+      "winRate": 0.560200668896321,
+      "games": 598
     },
     "Diplomat": {
-      "winRate": 0.2773109243697479,
-      "games": 1428
+      "winRate": 0.4837662337662338,
+      "games": 616
     },
     "Dragon Rider": {
-      "winRate": 0.5706896551724138,
-      "games": 1450
+      "winRate": 0.5236486486486487,
+      "games": 592
     },
     "Druid": {
-      "winRate": 0.4094005449591281,
-      "games": 1468
+      "winRate": 0.4662828947368421,
+      "games": 608
     },
     "Dual Defender": {
-      "winRate": 0.5233423545331529,
-      "games": 1478
+      "winRate": 0.5251677852348994,
+      "games": 596
     },
     "Elementalist": {
-      "winRate": 0.4795774647887324,
-      "games": 1420
+      "winRate": 0.44842657342657344,
+      "games": 572
     },
     "Engineer": {
-      "winRate": 0.5264255910987483,
-      "games": 1438
+      "winRate": 0.5170863309352518,
+      "games": 556
     },
     "Fighter": {
-      "winRate": 0.5495251017639078,
-      "games": 1474
+      "winRate": 0.5219435736677116,
+      "games": 638
     },
     "Hacker": {
-      "winRate": 0.46557719054242,
-      "games": 1438
+      "winRate": 0.45367132867132864,
+      "games": 572
     },
     "Hoarder": {
-      "winRate": 0.43245125348189417,
-      "games": 1436
+      "winRate": 0.47719594594594594,
+      "games": 592
     },
     "Mech": {
-      "winRate": 0.4297752808988764,
-      "games": 1424
+      "winRate": 0.4856115107913669,
+      "games": 556
     },
     "Medic": {
-      "winRate": 0.45284327323162277,
-      "games": 1442
+      "winRate": 0.4457627118644068,
+      "games": 590
     },
     "Monk": {
-      "winRate": 0.5253120665742025,
-      "games": 1442
+      "winRate": 0.4745614035087719,
+      "games": 570
     },
     "Ninja": {
-      "winRate": 0.5482573726541555,
-      "games": 1492
+      "winRate": 0.5657894736842105,
+      "games": 646
     },
     "Paladin": {
-      "winRate": 0.5031034482758621,
-      "games": 1450
+      "winRate": 0.4685251798561151,
+      "games": 556
     },
     "Piercer": {
-      "winRate": 0.4935064935064935,
-      "games": 1386
+      "winRate": 0.47878228782287824,
+      "games": 542
     },
     "Plague Spreader": {
-      "winRate": 0.503656914893617,
-      "games": 1504
+      "winRate": 0.4925,
+      "games": 600
     },
     "Pyromancer": {
-      "winRate": 0.6098971722365039,
-      "games": 1556
+      "winRate": 0.5606060606060606,
+      "games": 594
     },
     "Ranger": {
-      "winRate": 0.5375166002656042,
-      "games": 1506
+      "winRate": 0.5300687285223368,
+      "games": 582
     },
     "Reaper": {
-      "winRate": 0.5615438108484005,
-      "games": 1438
+      "winRate": 0.5075,
+      "games": 600
     },
     "Shaman": {
-      "winRate": 0.4619013062409289,
-      "games": 1378
+      "winRate": 0.44693877551020406,
+      "games": 490
     },
     "Shroomguard": {
-      "winRate": 0.5582781456953643,
-      "games": 1510
+      "winRate": 0.5472727272727272,
+      "games": 550
     },
     "Silencer": {
-      "winRate": 0.5113798008534851,
-      "games": 1406
+      "winRate": 0.54,
+      "games": 550
     },
     "Sorcerer": {
-      "winRate": 0.4908906882591093,
-      "games": 1482
+      "winRate": 0.5144557823129252,
+      "games": 588
     },
     "Swordsman": {
-      "winRate": 0.5029107373868047,
-      "games": 1546
+      "winRate": 0.4874581939799331,
+      "games": 598
     },
     "Timekeeper": {
-      "winRate": 0.5198358413132695,
-      "games": 1462
+      "winRate": 0.5033333333333333,
+      "games": 600
     },
     "Warden": {
-      "winRate": 0.48320158102766797,
-      "games": 1518
+      "winRate": 0.4807073954983923,
+      "games": 622
     },
     "Warlock": {
-      "winRate": 0.5180305131761442,
-      "games": 1442
+      "winRate": 0.47194719471947194,
+      "games": 606
     },
     "Wizard": {
-      "winRate": 0.5493653032440057,
-      "games": 1418
+      "winRate": 0.5584192439862543,
+      "games": 582
     }
   },
   "pairs": {
     "Ace|Angel": {
-      "winRate": 0.5526315789473685,
-      "games": 76
+      "winRate": 0.5294117647058824,
+      "games": 34
     },
     "Ace|Arcane Archer": {
-      "winRate": 0.4329268292682927,
-      "games": 82
+      "winRate": 0.6136363636363636,
+      "games": 44
     },
     "Ace|Assassin": {
-      "winRate": 0.5397727272727273,
-      "games": 88
+      "winRate": 0.5952380952380952,
+      "games": 42
     },
     "Ace|Barbarian": {
-      "winRate": 0.5142857142857142,
-      "games": 70
+      "winRate": 0.5277777777777778,
+      "games": 18
     },
     "Ace|Beast Tamer": {
-      "winRate": 0.5512820512820513,
-      "games": 78
+      "winRate": 0.5657894736842105,
+      "games": 38
     },
     "Ace|Berserker": {
-      "winRate": 0.5509259259259259,
-      "games": 108
+      "winRate": 0.6375,
+      "games": 40
     },
     "Ace|Blood Hunter": {
-      "winRate": 0.4342105263157895,
-      "games": 76
+      "winRate": 0.5909090909090909,
+      "games": 22
     },
     "Ace|Bomber": {
-      "winRate": 0.5490196078431373,
-      "games": 102
+      "winRate": 0.4722222222222222,
+      "games": 36
     },
     "Ace|Brawler": {
-      "winRate": 0.5489130434782609,
-      "games": 92
+      "winRate": 0.5454545454545454,
+      "games": 44
     },
     "Ace|Cavalier": {
-      "winRate": 0.4827586206896552,
-      "games": 58
+      "winRate": 0.4230769230769231,
+      "games": 26
     },
     "Ace|Champion": {
-      "winRate": 0.5548780487804879,
-      "games": 82
+      "winRate": 0.4117647058823529,
+      "games": 34
     },
     "Ace|Cleric": {
-      "winRate": 0.4318181818181818,
-      "games": 66
+      "winRate": 0.6923076923076923,
+      "games": 26
     },
     "Ace|Diplomat": {
-      "winRate": 0.20930232558139536,
-      "games": 86
+      "winRate": 0.4852941176470588,
+      "games": 34
     },
     "Ace|Dragon Rider": {
-      "winRate": 0.5773809523809523,
-      "games": 84
+      "winRate": 0.5277777777777778,
+      "games": 36
     },
     "Ace|Druid": {
-      "winRate": 0.43243243243243246,
-      "games": 74
+      "winRate": 0.5454545454545454,
+      "games": 22
     },
     "Ace|Dual Defender": {
-      "winRate": 0.5075757575757576,
-      "games": 66
+      "winRate": 0.5,
+      "games": 28
     },
     "Ace|Elementalist": {
-      "winRate": 0.5,
-      "games": 72
+      "winRate": 0.5555555555555556,
+      "games": 36
     },
     "Ace|Engineer": {
-      "winRate": 0.625,
-      "games": 68
+      "winRate": 0.46153846153846156,
+      "games": 26
     },
     "Ace|Fighter": {
-      "winRate": 0.5681818181818182,
-      "games": 88
+      "winRate": 0.6428571428571429,
+      "games": 42
     },
     "Ace|Hacker": {
-      "winRate": 0.5571428571428572,
-      "games": 70
+      "winRate": 0.4583333333333333,
+      "games": 24
     },
     "Ace|Hoarder": {
-      "winRate": 0.5073529411764706,
-      "games": 68
+      "winRate": 0.4666666666666667,
+      "games": 30
     },
     "Ace|Mech": {
-      "winRate": 0.4107142857142857,
-      "games": 84
+      "winRate": 0.5208333333333334,
+      "games": 24
     },
     "Ace|Medic": {
-      "winRate": 0.48026315789473684,
-      "games": 76
+      "winRate": 0.5,
+      "games": 24
     },
     "Ace|Monk": {
-      "winRate": 0.5757575757575758,
-      "games": 66
+      "winRate": 0.5625,
+      "games": 16
     },
     "Ace|Ninja": {
-      "winRate": 0.5394736842105263,
-      "games": 76
+      "winRate": 0.546875,
+      "games": 32
     },
     "Ace|Paladin": {
-      "winRate": 0.4594594594594595,
-      "games": 74
+      "winRate": 0.4166666666666667,
+      "games": 30
     },
     "Ace|Piercer": {
-      "winRate": 0.4722222222222222,
-      "games": 90
+      "winRate": 0.53125,
+      "games": 32
     },
     "Ace|Plague Spreader": {
-      "winRate": 0.5,
-      "games": 84
+      "winRate": 0.675,
+      "games": 40
     },
     "Ace|Pyromancer": {
-      "winRate": 0.703125,
-      "games": 64
+      "winRate": 0.6,
+      "games": 30
     },
     "Ace|Ranger": {
-      "winRate": 0.6118421052631579,
-      "games": 76
+      "winRate": 0.7857142857142857,
+      "games": 28
     },
     "Ace|Reaper": {
-      "winRate": 0.6285714285714286,
-      "games": 70
+      "winRate": 0.5277777777777778,
+      "games": 36
     },
     "Ace|Shaman": {
-      "winRate": 0.4857142857142857,
-      "games": 70
+      "winRate": 0.5769230769230769,
+      "games": 26
     },
     "Ace|Shroomguard": {
-      "winRate": 0.6142857142857143,
-      "games": 70
+      "winRate": 0.3888888888888889,
+      "games": 18
     },
     "Ace|Silencer": {
-      "winRate": 0.55,
-      "games": 50
+      "winRate": 0.5714285714285714,
+      "games": 28
     },
     "Ace|Sorcerer": {
-      "winRate": 0.4895833333333333,
-      "games": 48
+      "winRate": 0.6111111111111112,
+      "games": 18
     },
     "Ace|Swordsman": {
-      "winRate": 0.6285714285714286,
-      "games": 70
+      "winRate": 0.5769230769230769,
+      "games": 26
     },
     "Ace|Timekeeper": {
-      "winRate": 0.5833333333333334,
-      "games": 78
+      "winRate": 0.45454545454545453,
+      "games": 22
     },
     "Ace|Warden": {
-      "winRate": 0.5263157894736842,
-      "games": 76
+      "winRate": 0.46153846153846156,
+      "games": 26
     },
     "Ace|Warlock": {
-      "winRate": 0.515625,
-      "games": 96
+      "winRate": 0.5113636363636364,
+      "games": 44
     },
     "Ace|Wizard": {
-      "winRate": 0.6710526315789473,
-      "games": 76
+      "winRate": 0.7105263157894737,
+      "games": 38
     },
     "Angel|Arcane Archer": {
-      "winRate": 0.5069444444444444,
-      "games": 72
-    },
-    "Angel|Assassin": {
-      "winRate": 0.48148148148148145,
-      "games": 54
-    },
-    "Angel|Barbarian": {
-      "winRate": 0.3684210526315789,
-      "games": 76
-    },
-    "Angel|Beast Tamer": {
-      "winRate": 0.5192307692307693,
-      "games": 52
-    },
-    "Angel|Berserker": {
-      "winRate": 0.47297297297297297,
-      "games": 74
-    },
-    "Angel|Blood Hunter": {
-      "winRate": 0.46551724137931033,
-      "games": 58
-    },
-    "Angel|Bomber": {
-      "winRate": 0.4375,
-      "games": 64
-    },
-    "Angel|Brawler": {
-      "winRate": 0.5705128205128205,
-      "games": 78
-    },
-    "Angel|Cavalier": {
-      "winRate": 0.4930555555555556,
-      "games": 72
-    },
-    "Angel|Champion": {
-      "winRate": 0.5887096774193549,
-      "games": 62
-    },
-    "Angel|Cleric": {
-      "winRate": 0.421875,
-      "games": 64
-    },
-    "Angel|Diplomat": {
-      "winRate": 0.2571428571428571,
-      "games": 70
-    },
-    "Angel|Dragon Rider": {
-      "winRate": 0.532608695652174,
-      "games": 92
-    },
-    "Angel|Druid": {
-      "winRate": 0.3974358974358974,
-      "games": 78
-    },
-    "Angel|Dual Defender": {
-      "winRate": 0.5227272727272727,
-      "games": 66
-    },
-    "Angel|Elementalist": {
-      "winRate": 0.38333333333333336,
-      "games": 60
-    },
-    "Angel|Engineer": {
-      "winRate": 0.47023809523809523,
-      "games": 84
-    },
-    "Angel|Fighter": {
-      "winRate": 0.5833333333333334,
-      "games": 60
-    },
-    "Angel|Hacker": {
-      "winRate": 0.4632352941176471,
-      "games": 68
-    },
-    "Angel|Hoarder": {
-      "winRate": 0.36666666666666664,
-      "games": 60
-    },
-    "Angel|Mech": {
-      "winRate": 0.42857142857142855,
-      "games": 70
-    },
-    "Angel|Medic": {
-      "winRate": 0.4888888888888889,
-      "games": 90
-    },
-    "Angel|Monk": {
-      "winRate": 0.6617647058823529,
-      "games": 68
-    },
-    "Angel|Ninja": {
-      "winRate": 0.5192307692307693,
-      "games": 52
-    },
-    "Angel|Paladin": {
-      "winRate": 0.5725806451612904,
-      "games": 62
-    },
-    "Angel|Piercer": {
-      "winRate": 0.6,
-      "games": 60
-    },
-    "Angel|Plague Spreader": {
-      "winRate": 0.5555555555555556,
-      "games": 90
-    },
-    "Angel|Pyromancer": {
-      "winRate": 0.6319444444444444,
-      "games": 72
-    },
-    "Angel|Ranger": {
-      "winRate": 0.4875,
-      "games": 80
-    },
-    "Angel|Reaper": {
-      "winRate": 0.5202702702702703,
-      "games": 74
-    },
-    "Angel|Shaman": {
-      "winRate": 0.4051724137931034,
-      "games": 58
-    },
-    "Angel|Shroomguard": {
-      "winRate": 0.49038461538461536,
-      "games": 52
-    },
-    "Angel|Silencer": {
-      "winRate": 0.5138888888888888,
-      "games": 72
-    },
-    "Angel|Sorcerer": {
-      "winRate": 0.44285714285714284,
-      "games": 70
-    },
-    "Angel|Swordsman": {
-      "winRate": 0.5188679245283019,
-      "games": 106
-    },
-    "Angel|Timekeeper": {
-      "winRate": 0.4891304347826087,
-      "games": 46
-    },
-    "Angel|Warden": {
-      "winRate": 0.4880952380952381,
-      "games": 84
-    },
-    "Angel|Warlock": {
-      "winRate": 0.5288461538461539,
-      "games": 52
-    },
-    "Angel|Wizard": {
-      "winRate": 0.6451612903225806,
-      "games": 62
-    },
-    "Arcane Archer|Assassin": {
-      "winRate": 0.5555555555555556,
-      "games": 90
-    },
-    "Arcane Archer|Barbarian": {
-      "winRate": 0.47560975609756095,
-      "games": 82
-    },
-    "Arcane Archer|Beast Tamer": {
-      "winRate": 0.5069444444444444,
-      "games": 72
-    },
-    "Arcane Archer|Berserker": {
-      "winRate": 0.421875,
-      "games": 64
-    },
-    "Arcane Archer|Blood Hunter": {
-      "winRate": 0.44047619047619047,
-      "games": 84
-    },
-    "Arcane Archer|Bomber": {
-      "winRate": 0.4642857142857143,
-      "games": 70
-    },
-    "Arcane Archer|Brawler": {
-      "winRate": 0.375,
-      "games": 64
-    },
-    "Arcane Archer|Cavalier": {
-      "winRate": 0.4305555555555556,
-      "games": 72
-    },
-    "Arcane Archer|Champion": {
-      "winRate": 0.5694444444444444,
-      "games": 72
-    },
-    "Arcane Archer|Cleric": {
-      "winRate": 0.36764705882352944,
-      "games": 68
-    },
-    "Arcane Archer|Diplomat": {
-      "winRate": 0.25,
-      "games": 64
-    },
-    "Arcane Archer|Dragon Rider": {
-      "winRate": 0.5128205128205128,
-      "games": 78
-    },
-    "Arcane Archer|Druid": {
-      "winRate": 0.39880952380952384,
-      "games": 84
-    },
-    "Arcane Archer|Dual Defender": {
-      "winRate": 0.575,
-      "games": 60
-    },
-    "Arcane Archer|Elementalist": {
-      "winRate": 0.4112903225806452,
-      "games": 62
-    },
-    "Arcane Archer|Engineer": {
-      "winRate": 0.4625,
-      "games": 80
-    },
-    "Arcane Archer|Fighter": {
-      "winRate": 0.5921052631578947,
-      "games": 76
-    },
-    "Arcane Archer|Hacker": {
-      "winRate": 0.37244897959183676,
-      "games": 98
-    },
-    "Arcane Archer|Hoarder": {
-      "winRate": 0.5192307692307693,
-      "games": 52
-    },
-    "Arcane Archer|Mech": {
-      "winRate": 0.37209302325581395,
-      "games": 86
-    },
-    "Arcane Archer|Medic": {
-      "winRate": 0.421875,
-      "games": 64
-    },
-    "Arcane Archer|Monk": {
-      "winRate": 0.5789473684210527,
-      "games": 76
-    },
-    "Arcane Archer|Ninja": {
-      "winRate": 0.4027777777777778,
-      "games": 72
-    },
-    "Arcane Archer|Paladin": {
-      "winRate": 0.5460526315789473,
-      "games": 76
-    },
-    "Arcane Archer|Piercer": {
-      "winRate": 0.45108695652173914,
-      "games": 92
-    },
-    "Arcane Archer|Plague Spreader": {
-      "winRate": 0.6025641025641025,
-      "games": 78
-    },
-    "Arcane Archer|Pyromancer": {
-      "winRate": 0.6818181818181818,
-      "games": 88
-    },
-    "Arcane Archer|Ranger": {
-      "winRate": 0.3951612903225806,
-      "games": 62
-    },
-    "Arcane Archer|Reaper": {
-      "winRate": 0.609375,
-      "games": 64
-    },
-    "Arcane Archer|Shaman": {
-      "winRate": 0.45,
-      "games": 80
-    },
-    "Arcane Archer|Shroomguard": {
-      "winRate": 0.4147727272727273,
-      "games": 88
-    },
-    "Arcane Archer|Silencer": {
-      "winRate": 0.4583333333333333,
-      "games": 72
-    },
-    "Arcane Archer|Sorcerer": {
-      "winRate": 0.43125,
-      "games": 80
-    },
-    "Arcane Archer|Swordsman": {
-      "winRate": 0.37962962962962965,
-      "games": 54
-    },
-    "Arcane Archer|Timekeeper": {
-      "winRate": 0.4527027027027027,
-      "games": 74
-    },
-    "Arcane Archer|Warden": {
-      "winRate": 0.3269230769230769,
-      "games": 78
-    },
-    "Arcane Archer|Warlock": {
-      "winRate": 0.4358974358974359,
-      "games": 78
-    },
-    "Arcane Archer|Wizard": {
-      "winRate": 0.5576923076923077,
-      "games": 52
-    },
-    "Assassin|Barbarian": {
-      "winRate": 0.5689655172413793,
-      "games": 58
-    },
-    "Assassin|Beast Tamer": {
-      "winRate": 0.5,
-      "games": 90
-    },
-    "Assassin|Berserker": {
-      "winRate": 0.42857142857142855,
-      "games": 56
-    },
-    "Assassin|Blood Hunter": {
-      "winRate": 0.46153846153846156,
-      "games": 52
-    },
-    "Assassin|Bomber": {
-      "winRate": 0.5921052631578947,
-      "games": 76
-    },
-    "Assassin|Brawler": {
-      "winRate": 0.6486486486486487,
-      "games": 74
-    },
-    "Assassin|Cavalier": {
-      "winRate": 0.5738636363636364,
-      "games": 88
-    },
-    "Assassin|Champion": {
-      "winRate": 0.6105769230769231,
-      "games": 104
-    },
-    "Assassin|Cleric": {
-      "winRate": 0.5806451612903226,
-      "games": 62
-    },
-    "Assassin|Diplomat": {
-      "winRate": 0.19318181818181818,
-      "games": 88
-    },
-    "Assassin|Dragon Rider": {
-      "winRate": 0.5975609756097561,
-      "games": 82
-    },
-    "Assassin|Druid": {
-      "winRate": 0.4857142857142857,
-      "games": 70
-    },
-    "Assassin|Dual Defender": {
-      "winRate": 0.6176470588235294,
-      "games": 68
-    },
-    "Assassin|Elementalist": {
-      "winRate": 0.5131578947368421,
-      "games": 76
-    },
-    "Assassin|Engineer": {
-      "winRate": 0.6590909090909091,
-      "games": 66
-    },
-    "Assassin|Fighter": {
-      "winRate": 0.5119047619047619,
-      "games": 84
-    },
-    "Assassin|Hacker": {
-      "winRate": 0.6369047619047619,
-      "games": 84
-    },
-    "Assassin|Hoarder": {
-      "winRate": 0.5909090909090909,
-      "games": 66
-    },
-    "Assassin|Mech": {
-      "winRate": 0.4027777777777778,
-      "games": 72
-    },
-    "Assassin|Medic": {
-      "winRate": 0.4772727272727273,
-      "games": 66
-    },
-    "Assassin|Monk": {
-      "winRate": 0.5785714285714286,
-      "games": 70
-    },
-    "Assassin|Ninja": {
-      "winRate": 0.6029411764705882,
-      "games": 68
-    },
-    "Assassin|Paladin": {
-      "winRate": 0.5763888888888888,
-      "games": 72
-    },
-    "Assassin|Piercer": {
-      "winRate": 0.5735294117647058,
-      "games": 68
-    },
-    "Assassin|Plague Spreader": {
-      "winRate": 0.5083333333333333,
-      "games": 60
-    },
-    "Assassin|Pyromancer": {
-      "winRate": 0.6756756756756757,
-      "games": 74
-    },
-    "Assassin|Ranger": {
-      "winRate": 0.6089743589743589,
-      "games": 78
-    },
-    "Assassin|Reaper": {
-      "winRate": 0.631578947368421,
-      "games": 76
-    },
-    "Assassin|Shaman": {
-      "winRate": 0.5755813953488372,
-      "games": 86
-    },
-    "Assassin|Shroomguard": {
-      "winRate": 0.6524390243902439,
-      "games": 82
-    },
-    "Assassin|Silencer": {
-      "winRate": 0.5394736842105263,
-      "games": 76
-    },
-    "Assassin|Sorcerer": {
-      "winRate": 0.5277777777777778,
-      "games": 90
-    },
-    "Assassin|Swordsman": {
-      "winRate": 0.5785714285714286,
-      "games": 70
-    },
-    "Assassin|Timekeeper": {
-      "winRate": 0.6486486486486487,
-      "games": 74
-    },
-    "Assassin|Warden": {
-      "winRate": 0.4551282051282051,
-      "games": 78
-    },
-    "Assassin|Warlock": {
-      "winRate": 0.5263157894736842,
-      "games": 76
-    },
-    "Assassin|Wizard": {
-      "winRate": 0.65625,
-      "games": 80
-    },
-    "Barbarian|Beast Tamer": {
-      "winRate": 0.5,
-      "games": 76
-    },
-    "Barbarian|Berserker": {
-      "winRate": 0.45625,
-      "games": 80
-    },
-    "Barbarian|Blood Hunter": {
       "winRate": 0.453125,
       "games": 32
     },
+    "Angel|Assassin": {
+      "winRate": 0.6428571428571429,
+      "games": 14
+    },
+    "Angel|Barbarian": {
+      "winRate": 0.275,
+      "games": 20
+    },
+    "Angel|Beast Tamer": {
+      "winRate": 0.5,
+      "games": 18
+    },
+    "Angel|Berserker": {
+      "winRate": 0.4880952380952381,
+      "games": 42
+    },
+    "Angel|Blood Hunter": {
+      "winRate": 0.5555555555555556,
+      "games": 18
+    },
+    "Angel|Bomber": {
+      "winRate": 0.4090909090909091,
+      "games": 22
+    },
+    "Angel|Brawler": {
+      "winRate": 0.59375,
+      "games": 32
+    },
+    "Angel|Cavalier": {
+      "winRate": 0.525,
+      "games": 40
+    },
+    "Angel|Champion": {
+      "winRate": 0.4791666666666667,
+      "games": 24
+    },
+    "Angel|Cleric": {
+      "winRate": 0.48214285714285715,
+      "games": 28
+    },
+    "Angel|Diplomat": {
+      "winRate": 0.25,
+      "games": 16
+    },
+    "Angel|Dragon Rider": {
+      "winRate": 0.48333333333333334,
+      "games": 30
+    },
+    "Angel|Druid": {
+      "winRate": 0.40625,
+      "games": 32
+    },
+    "Angel|Dual Defender": {
+      "winRate": 0.5,
+      "games": 26
+    },
+    "Angel|Elementalist": {
+      "winRate": 0.2,
+      "games": 20
+    },
+    "Angel|Engineer": {
+      "winRate": 0.4264705882352941,
+      "games": 34
+    },
+    "Angel|Fighter": {
+      "winRate": 0.5833333333333334,
+      "games": 24
+    },
+    "Angel|Hacker": {
+      "winRate": 0.2692307692307692,
+      "games": 26
+    },
+    "Angel|Hoarder": {
+      "winRate": 0.4583333333333333,
+      "games": 24
+    },
+    "Angel|Mech": {
+      "winRate": 0.5625,
+      "games": 16
+    },
+    "Angel|Medic": {
+      "winRate": 0.6041666666666666,
+      "games": 24
+    },
+    "Angel|Monk": {
+      "winRate": 0.65,
+      "games": 20
+    },
+    "Angel|Ninja": {
+      "winRate": 0.475,
+      "games": 20
+    },
+    "Angel|Paladin": {
+      "winRate": 0.3541666666666667,
+      "games": 24
+    },
+    "Angel|Piercer": {
+      "winRate": 0.45454545454545453,
+      "games": 22
+    },
+    "Angel|Plague Spreader": {
+      "winRate": 0.6625,
+      "games": 40
+    },
+    "Angel|Pyromancer": {
+      "winRate": 0.5294117647058824,
+      "games": 34
+    },
+    "Angel|Ranger": {
+      "winRate": 0.4166666666666667,
+      "games": 30
+    },
+    "Angel|Reaper": {
+      "winRate": 0.4642857142857143,
+      "games": 28
+    },
+    "Angel|Shaman": {
+      "winRate": 0.25,
+      "games": 24
+    },
+    "Angel|Shroomguard": {
+      "winRate": 0.5,
+      "games": 28
+    },
+    "Angel|Silencer": {
+      "winRate": 0.5,
+      "games": 18
+    },
+    "Angel|Sorcerer": {
+      "winRate": 0.6111111111111112,
+      "games": 18
+    },
+    "Angel|Swordsman": {
+      "winRate": 0.4673913043478261,
+      "games": 46
+    },
+    "Angel|Timekeeper": {
+      "winRate": 0.6458333333333334,
+      "games": 24
+    },
+    "Angel|Warden": {
+      "winRate": 0.390625,
+      "games": 32
+    },
+    "Angel|Warlock": {
+      "winRate": 0.5166666666666667,
+      "games": 30
+    },
+    "Angel|Wizard": {
+      "winRate": 0.5,
+      "games": 18
+    },
+    "Arcane Archer|Assassin": {
+      "winRate": 0.4642857142857143,
+      "games": 28
+    },
+    "Arcane Archer|Barbarian": {
+      "winRate": 0.5227272727272727,
+      "games": 44
+    },
+    "Arcane Archer|Beast Tamer": {
+      "winRate": 0.45454545454545453,
+      "games": 22
+    },
+    "Arcane Archer|Berserker": {
+      "winRate": 0.6111111111111112,
+      "games": 18
+    },
+    "Arcane Archer|Blood Hunter": {
+      "winRate": 0.30357142857142855,
+      "games": 28
+    },
+    "Arcane Archer|Bomber": {
+      "winRate": 0.375,
+      "games": 28
+    },
+    "Arcane Archer|Brawler": {
+      "winRate": 0.34375,
+      "games": 32
+    },
+    "Arcane Archer|Cavalier": {
+      "winRate": 0.39285714285714285,
+      "games": 28
+    },
+    "Arcane Archer|Champion": {
+      "winRate": 0.375,
+      "games": 28
+    },
+    "Arcane Archer|Cleric": {
+      "winRate": 0.6166666666666667,
+      "games": 30
+    },
+    "Arcane Archer|Diplomat": {
+      "winRate": 0.5208333333333334,
+      "games": 24
+    },
+    "Arcane Archer|Dragon Rider": {
+      "winRate": 0.46875,
+      "games": 32
+    },
+    "Arcane Archer|Druid": {
+      "winRate": 0.17647058823529413,
+      "games": 34
+    },
+    "Arcane Archer|Dual Defender": {
+      "winRate": 0.5625,
+      "games": 24
+    },
+    "Arcane Archer|Elementalist": {
+      "winRate": 0.375,
+      "games": 24
+    },
+    "Arcane Archer|Engineer": {
+      "winRate": 0.3,
+      "games": 20
+    },
+    "Arcane Archer|Fighter": {
+      "winRate": 0.40789473684210525,
+      "games": 38
+    },
+    "Arcane Archer|Hacker": {
+      "winRate": 0.45454545454545453,
+      "games": 44
+    },
+    "Arcane Archer|Hoarder": {
+      "winRate": 0.5,
+      "games": 20
+    },
+    "Arcane Archer|Mech": {
+      "winRate": 0.5694444444444444,
+      "games": 36
+    },
+    "Arcane Archer|Medic": {
+      "winRate": 0.40625,
+      "games": 32
+    },
+    "Arcane Archer|Monk": {
+      "winRate": 0.46153846153846156,
+      "games": 26
+    },
+    "Arcane Archer|Ninja": {
+      "winRate": 0.5576923076923077,
+      "games": 26
+    },
+    "Arcane Archer|Paladin": {
+      "winRate": 0.22916666666666666,
+      "games": 24
+    },
+    "Arcane Archer|Piercer": {
+      "winRate": 0.4444444444444444,
+      "games": 36
+    },
+    "Arcane Archer|Plague Spreader": {
+      "winRate": 0.4642857142857143,
+      "games": 28
+    },
+    "Arcane Archer|Pyromancer": {
+      "winRate": 0.6538461538461539,
+      "games": 26
+    },
+    "Arcane Archer|Ranger": {
+      "winRate": 0.4090909090909091,
+      "games": 22
+    },
+    "Arcane Archer|Reaper": {
+      "winRate": 0.5769230769230769,
+      "games": 26
+    },
+    "Arcane Archer|Shaman": {
+      "winRate": 0.5,
+      "games": 30
+    },
+    "Arcane Archer|Shroomguard": {
+      "winRate": 0.375,
+      "games": 24
+    },
+    "Arcane Archer|Silencer": {
+      "winRate": 0.4444444444444444,
+      "games": 18
+    },
+    "Arcane Archer|Sorcerer": {
+      "winRate": 0.390625,
+      "games": 32
+    },
+    "Arcane Archer|Swordsman": {
+      "winRate": 0.4772727272727273,
+      "games": 22
+    },
+    "Arcane Archer|Timekeeper": {
+      "winRate": 0.5357142857142857,
+      "games": 28
+    },
+    "Arcane Archer|Warden": {
+      "winRate": 0.296875,
+      "games": 32
+    },
+    "Arcane Archer|Warlock": {
+      "winRate": 0.2727272727272727,
+      "games": 22
+    },
+    "Arcane Archer|Wizard": {
+      "winRate": 0.375,
+      "games": 16
+    },
+    "Assassin|Barbarian": {
+      "winRate": 0.5,
+      "games": 28
+    },
+    "Assassin|Beast Tamer": {
+      "winRate": 0.40625,
+      "games": 48
+    },
+    "Assassin|Berserker": {
+      "winRate": 0.35,
+      "games": 30
+    },
+    "Assassin|Blood Hunter": {
+      "winRate": 0.5,
+      "games": 18
+    },
+    "Assassin|Bomber": {
+      "winRate": 0.5588235294117647,
+      "games": 34
+    },
+    "Assassin|Brawler": {
+      "winRate": 0.5416666666666666,
+      "games": 36
+    },
+    "Assassin|Cavalier": {
+      "winRate": 0.4342105263157895,
+      "games": 38
+    },
+    "Assassin|Champion": {
+      "winRate": 0.475,
+      "games": 40
+    },
+    "Assassin|Cleric": {
+      "winRate": 0.5357142857142857,
+      "games": 28
+    },
+    "Assassin|Diplomat": {
+      "winRate": 0.32894736842105265,
+      "games": 38
+    },
+    "Assassin|Dragon Rider": {
+      "winRate": 0.46875,
+      "games": 32
+    },
+    "Assassin|Druid": {
+      "winRate": 0.5961538461538461,
+      "games": 26
+    },
+    "Assassin|Dual Defender": {
+      "winRate": 0.6176470588235294,
+      "games": 34
+    },
+    "Assassin|Elementalist": {
+      "winRate": 0.515625,
+      "games": 32
+    },
+    "Assassin|Engineer": {
+      "winRate": 0.6153846153846154,
+      "games": 26
+    },
+    "Assassin|Fighter": {
+      "winRate": 0.4090909090909091,
+      "games": 44
+    },
+    "Assassin|Hacker": {
+      "winRate": 0.609375,
+      "games": 32
+    },
+    "Assassin|Hoarder": {
+      "winRate": 0.48333333333333334,
+      "games": 30
+    },
+    "Assassin|Mech": {
+      "winRate": 0.7083333333333334,
+      "games": 24
+    },
+    "Assassin|Medic": {
+      "winRate": 0.4583333333333333,
+      "games": 36
+    },
+    "Assassin|Monk": {
+      "winRate": 0.34375,
+      "games": 32
+    },
+    "Assassin|Ninja": {
+      "winRate": 0.546875,
+      "games": 32
+    },
+    "Assassin|Paladin": {
+      "winRate": 0.5166666666666667,
+      "games": 30
+    },
+    "Assassin|Piercer": {
+      "winRate": 0.425,
+      "games": 20
+    },
+    "Assassin|Plague Spreader": {
+      "winRate": 0.5192307692307693,
+      "games": 26
+    },
+    "Assassin|Pyromancer": {
+      "winRate": 0.48333333333333334,
+      "games": 30
+    },
+    "Assassin|Ranger": {
+      "winRate": 0.578125,
+      "games": 32
+    },
+    "Assassin|Reaper": {
+      "winRate": 0.6153846153846154,
+      "games": 26
+    },
+    "Assassin|Shaman": {
+      "winRate": 0.5769230769230769,
+      "games": 26
+    },
+    "Assassin|Shroomguard": {
+      "winRate": 0.6,
+      "games": 20
+    },
+    "Assassin|Silencer": {
+      "winRate": 0.4375,
+      "games": 32
+    },
+    "Assassin|Sorcerer": {
+      "winRate": 0.48214285714285715,
+      "games": 28
+    },
+    "Assassin|Swordsman": {
+      "winRate": 0.5833333333333334,
+      "games": 48
+    },
+    "Assassin|Timekeeper": {
+      "winRate": 0.5394736842105263,
+      "games": 38
+    },
+    "Assassin|Warden": {
+      "winRate": 0.5333333333333333,
+      "games": 30
+    },
+    "Assassin|Warlock": {
+      "winRate": 0.4166666666666667,
+      "games": 24
+    },
+    "Assassin|Wizard": {
+      "winRate": 0.675,
+      "games": 40
+    },
+    "Barbarian|Beast Tamer": {
+      "winRate": 0.5277777777777778,
+      "games": 36
+    },
+    "Barbarian|Berserker": {
+      "winRate": 0.5714285714285714,
+      "games": 28
+    },
+    "Barbarian|Blood Hunter": {
+      "winRate": 0.75,
+      "games": 8
+    },
     "Barbarian|Bomber": {
-      "winRate": 0.5067567567567568,
-      "games": 74
+      "winRate": 0.4583333333333333,
+      "games": 36
     },
     "Barbarian|Brawler": {
-      "winRate": 0.5340909090909091,
-      "games": 88
+      "winRate": 0.5,
+      "games": 44
     },
     "Barbarian|Cavalier": {
-      "winRate": 0.6071428571428571,
-      "games": 84
+      "winRate": 0.5166666666666667,
+      "games": 30
     },
     "Barbarian|Champion": {
-      "winRate": 0.43333333333333335,
-      "games": 90
+      "winRate": 0.4305555555555556,
+      "games": 36
     },
     "Barbarian|Cleric": {
-      "winRate": 0.5986842105263158,
-      "games": 76
+      "winRate": 0.6041666666666666,
+      "games": 24
     },
     "Barbarian|Diplomat": {
-      "winRate": 0.38414634146341464,
-      "games": 82
+      "winRate": 0.5714285714285714,
+      "games": 42
     },
     "Barbarian|Dragon Rider": {
-      "winRate": 0.5657894736842105,
-      "games": 76
+      "winRate": 0.4642857142857143,
+      "games": 28
     },
     "Barbarian|Druid": {
-      "winRate": 0.41025641025641024,
-      "games": 78
+      "winRate": 0.39705882352941174,
+      "games": 34
     },
     "Barbarian|Dual Defender": {
-      "winRate": 0.6442307692307693,
-      "games": 104
+      "winRate": 0.6447368421052632,
+      "games": 38
     },
     "Barbarian|Elementalist": {
-      "winRate": 0.5185185185185185,
-      "games": 54
+      "winRate": 0.4722222222222222,
+      "games": 18
     },
     "Barbarian|Engineer": {
-      "winRate": 0.57,
-      "games": 100
+      "winRate": 0.4782608695652174,
+      "games": 46
     },
     "Barbarian|Fighter": {
-      "winRate": 0.6714285714285714,
-      "games": 70
+      "winRate": 0.6666666666666666,
+      "games": 36
     },
     "Barbarian|Hacker": {
-      "winRate": 0.47058823529411764,
-      "games": 68
+      "winRate": 0.5666666666666667,
+      "games": 30
     },
     "Barbarian|Hoarder": {
-      "winRate": 0.4473684210526316,
-      "games": 76
+      "winRate": 0.36363636363636365,
+      "games": 22
     },
     "Barbarian|Mech": {
-      "winRate": 0.39285714285714285,
-      "games": 84
+      "winRate": 0.515625,
+      "games": 32
     },
     "Barbarian|Medic": {
-      "winRate": 0.3828125,
-      "games": 64
+      "winRate": 0.3409090909090909,
+      "games": 22
     },
     "Barbarian|Monk": {
-      "winRate": 0.5592105263157895,
-      "games": 76
+      "winRate": 0.5,
+      "games": 26
     },
     "Barbarian|Ninja": {
-      "winRate": 0.5789473684210527,
-      "games": 76
+      "winRate": 0.6052631578947368,
+      "games": 38
     },
     "Barbarian|Paladin": {
-      "winRate": 0.5,
-      "games": 58
+      "winRate": 0.4642857142857143,
+      "games": 28
     },
     "Barbarian|Piercer": {
-      "winRate": 0.5641025641025641,
-      "games": 78
+      "winRate": 0.6388888888888888,
+      "games": 36
     },
     "Barbarian|Plague Spreader": {
-      "winRate": 0.5486111111111112,
-      "games": 72
+      "winRate": 0.5909090909090909,
+      "games": 22
     },
     "Barbarian|Pyromancer": {
-      "winRate": 0.6463414634146342,
-      "games": 82
+      "winRate": 0.5714285714285714,
+      "games": 28
     },
     "Barbarian|Ranger": {
-      "winRate": 0.4852941176470588,
-      "games": 68
+      "winRate": 0.625,
+      "games": 32
     },
     "Barbarian|Reaper": {
-      "winRate": 0.5548780487804879,
-      "games": 82
+      "winRate": 0.5625,
+      "games": 40
     },
     "Barbarian|Shaman": {
-      "winRate": 0.38333333333333336,
-      "games": 60
+      "winRate": 0.275,
+      "games": 20
     },
     "Barbarian|Shroomguard": {
-      "winRate": 0.5546875,
-      "games": 64
+      "winRate": 0.85,
+      "games": 20
     },
     "Barbarian|Silencer": {
       "winRate": 0.5238095238095238,
-      "games": 84
+      "games": 42
     },
     "Barbarian|Sorcerer": {
-      "winRate": 0.6129032258064516,
-      "games": 62
+      "winRate": 0.46153846153846156,
+      "games": 26
     },
     "Barbarian|Swordsman": {
-      "winRate": 0.4722222222222222,
-      "games": 72
+      "winRate": 0.4423076923076923,
+      "games": 26
     },
     "Barbarian|Timekeeper": {
-      "winRate": 0.49264705882352944,
-      "games": 68
+      "winRate": 0.5357142857142857,
+      "games": 28
     },
     "Barbarian|Warden": {
-      "winRate": 0.375,
-      "games": 56
+      "winRate": 0.55,
+      "games": 20
     },
     "Barbarian|Warlock": {
-      "winRate": 0.475,
-      "games": 80
+      "winRate": 0.4583333333333333,
+      "games": 24
     },
     "Barbarian|Wizard": {
-      "winRate": 0.5661764705882353,
-      "games": 68
+      "winRate": 0.46875,
+      "games": 32
     },
     "Beast Tamer|Berserker": {
-      "winRate": 0.4513888888888889,
-      "games": 72
+      "winRate": 0.425,
+      "games": 20
     },
     "Beast Tamer|Blood Hunter": {
-      "winRate": 0.4605263157894737,
-      "games": 76
+      "winRate": 0.5666666666666667,
+      "games": 30
     },
     "Beast Tamer|Bomber": {
-      "winRate": 0.4,
-      "games": 60
+      "winRate": 0.3958333333333333,
+      "games": 24
     },
     "Beast Tamer|Brawler": {
-      "winRate": 0.5128205128205128,
-      "games": 78
+      "winRate": 0.5526315789473685,
+      "games": 38
     },
     "Beast Tamer|Cavalier": {
-      "winRate": 0.4,
-      "games": 90
+      "winRate": 0.4230769230769231,
+      "games": 26
     },
     "Beast Tamer|Champion": {
-      "winRate": 0.5714285714285714,
-      "games": 70
+      "winRate": 0.59375,
+      "games": 32
     },
     "Beast Tamer|Cleric": {
-      "winRate": 0.3352272727272727,
-      "games": 88
+      "winRate": 0.4722222222222222,
+      "games": 36
     },
     "Beast Tamer|Diplomat": {
-      "winRate": 0.16129032258064516,
-      "games": 62
+      "winRate": 0.46875,
+      "games": 32
     },
     "Beast Tamer|Dragon Rider": {
-      "winRate": 0.6323529411764706,
-      "games": 68
+      "winRate": 0.4791666666666667,
+      "games": 24
     },
     "Beast Tamer|Druid": {
-      "winRate": 0.3719512195121951,
-      "games": 82
+      "winRate": 0.5,
+      "games": 34
     },
     "Beast Tamer|Dual Defender": {
-      "winRate": 0.5703125,
-      "games": 64
+      "winRate": 0.39285714285714285,
+      "games": 28
     },
     "Beast Tamer|Elementalist": {
-      "winRate": 0.4473684210526316,
-      "games": 76
+      "winRate": 0.35,
+      "games": 40
     },
     "Beast Tamer|Engineer": {
-      "winRate": 0.4864864864864865,
-      "games": 74
+      "winRate": 0.59375,
+      "games": 32
     },
     "Beast Tamer|Fighter": {
-      "winRate": 0.515625,
-      "games": 96
+      "winRate": 0.4305555555555556,
+      "games": 36
     },
     "Beast Tamer|Hacker": {
-      "winRate": 0.43023255813953487,
-      "games": 86
+      "winRate": 0.40476190476190477,
+      "games": 42
     },
     "Beast Tamer|Hoarder": {
-      "winRate": 0.3629032258064516,
-      "games": 62
+      "winRate": 0.5227272727272727,
+      "games": 22
     },
     "Beast Tamer|Mech": {
-      "winRate": 0.33783783783783783,
-      "games": 74
+      "winRate": 0.3541666666666667,
+      "games": 24
     },
     "Beast Tamer|Medic": {
-      "winRate": 0.4017857142857143,
-      "games": 56
+      "winRate": 0.34615384615384615,
+      "games": 26
     },
     "Beast Tamer|Monk": {
-      "winRate": 0.6071428571428571,
-      "games": 84
+      "winRate": 0.4375,
+      "games": 32
     },
     "Beast Tamer|Ninja": {
-      "winRate": 0.5147058823529411,
-      "games": 68
+      "winRate": 0.4423076923076923,
+      "games": 26
     },
     "Beast Tamer|Paladin": {
       "winRate": 0.5,
-      "games": 74
+      "games": 26
     },
     "Beast Tamer|Piercer": {
-      "winRate": 0.4513888888888889,
-      "games": 72
+      "winRate": 0.4090909090909091,
+      "games": 22
     },
     "Beast Tamer|Plague Spreader": {
-      "winRate": 0.37857142857142856,
-      "games": 70
+      "winRate": 0.25,
+      "games": 16
     },
     "Beast Tamer|Pyromancer": {
-      "winRate": 0.5952380952380952,
-      "games": 84
+      "winRate": 0.4230769230769231,
+      "games": 26
     },
     "Beast Tamer|Ranger": {
-      "winRate": 0.44047619047619047,
-      "games": 84
+      "winRate": 0.5625,
+      "games": 24
     },
     "Beast Tamer|Reaper": {
-      "winRate": 0.5872093023255814,
-      "games": 86
+      "winRate": 0.5394736842105263,
+      "games": 38
     },
     "Beast Tamer|Shaman": {
-      "winRate": 0.4722222222222222,
-      "games": 72
+      "winRate": 0.4375,
+      "games": 16
     },
     "Beast Tamer|Shroomguard": {
-      "winRate": 0.5182926829268293,
-      "games": 82
+      "winRate": 0.4090909090909091,
+      "games": 22
     },
     "Beast Tamer|Silencer": {
-      "winRate": 0.5725806451612904,
-      "games": 62
+      "winRate": 0.5333333333333333,
+      "games": 30
     },
     "Beast Tamer|Sorcerer": {
-      "winRate": 0.36486486486486486,
-      "games": 74
+      "winRate": 0.4583333333333333,
+      "games": 36
     },
     "Beast Tamer|Swordsman": {
-      "winRate": 0.5290697674418605,
-      "games": 86
+      "winRate": 0.4117647058823529,
+      "games": 34
     },
     "Beast Tamer|Timekeeper": {
-      "winRate": 0.4127906976744186,
-      "games": 86
+      "winRate": 0.35714285714285715,
+      "games": 28
     },
     "Beast Tamer|Warden": {
-      "winRate": 0.4583333333333333,
-      "games": 96
+      "winRate": 0.4375,
+      "games": 48
     },
     "Beast Tamer|Warlock": {
-      "winRate": 0.47297297297297297,
-      "games": 74
+      "winRate": 0.26666666666666666,
+      "games": 30
     },
     "Beast Tamer|Wizard": {
-      "winRate": 0.51875,
-      "games": 80
+      "winRate": 0.26666666666666666,
+      "games": 30
     },
     "Berserker|Blood Hunter": {
-      "winRate": 0.44594594594594594,
-      "games": 74
+      "winRate": 0.5,
+      "games": 26
     },
     "Berserker|Bomber": {
-      "winRate": 0.6195652173913043,
-      "games": 92
+      "winRate": 0.47368421052631576,
+      "games": 38
     },
     "Berserker|Brawler": {
-      "winRate": 0.5147058823529411,
-      "games": 68
+      "winRate": 0.4230769230769231,
+      "games": 26
     },
     "Berserker|Cavalier": {
-      "winRate": 0.4673913043478261,
-      "games": 46
+      "winRate": 0.5,
+      "games": 22
     },
     "Berserker|Champion": {
-      "winRate": 0.46296296296296297,
-      "games": 54
+      "winRate": 0.38461538461538464,
+      "games": 26
     },
     "Berserker|Cleric": {
-      "winRate": 0.4,
-      "games": 90
-    },
-    "Berserker|Diplomat": {
-      "winRate": 0.375,
-      "games": 80
-    },
-    "Berserker|Dragon Rider": {
-      "winRate": 0.5064102564102564,
-      "games": 78
-    },
-    "Berserker|Druid": {
-      "winRate": 0.4189189189189189,
-      "games": 74
-    },
-    "Berserker|Dual Defender": {
-      "winRate": 0.4868421052631579,
-      "games": 76
-    },
-    "Berserker|Elementalist": {
-      "winRate": 0.41911764705882354,
-      "games": 68
-    },
-    "Berserker|Engineer": {
-      "winRate": 0.4621212121212121,
-      "games": 66
-    },
-    "Berserker|Fighter": {
-      "winRate": 0.45714285714285713,
-      "games": 70
-    },
-    "Berserker|Hacker": {
-      "winRate": 0.5,
-      "games": 70
-    },
-    "Berserker|Hoarder": {
-      "winRate": 0.5,
-      "games": 74
-    },
-    "Berserker|Mech": {
-      "winRate": 0.4011627906976744,
-      "games": 86
-    },
-    "Berserker|Medic": {
-      "winRate": 0.38571428571428573,
-      "games": 70
-    },
-    "Berserker|Monk": {
-      "winRate": 0.44642857142857145,
-      "games": 56
-    },
-    "Berserker|Ninja": {
-      "winRate": 0.5147058823529411,
-      "games": 68
-    },
-    "Berserker|Paladin": {
-      "winRate": 0.4875,
-      "games": 80
-    },
-    "Berserker|Piercer": {
-      "winRate": 0.4722222222222222,
-      "games": 72
-    },
-    "Berserker|Plague Spreader": {
-      "winRate": 0.4296875,
-      "games": 64
-    },
-    "Berserker|Pyromancer": {
-      "winRate": 0.6372549019607843,
-      "games": 102
-    },
-    "Berserker|Ranger": {
-      "winRate": 0.5255102040816326,
-      "games": 98
-    },
-    "Berserker|Reaper": {
-      "winRate": 0.4318181818181818,
-      "games": 44
-    },
-    "Berserker|Shaman": {
-      "winRate": 0.48484848484848486,
-      "games": 66
-    },
-    "Berserker|Shroomguard": {
-      "winRate": 0.5775862068965517,
-      "games": 58
-    },
-    "Berserker|Silencer": {
-      "winRate": 0.5,
-      "games": 62
-    },
-    "Berserker|Sorcerer": {
-      "winRate": 0.5161290322580645,
-      "games": 62
-    },
-    "Berserker|Swordsman": {
-      "winRate": 0.5053191489361702,
-      "games": 94
-    },
-    "Berserker|Timekeeper": {
-      "winRate": 0.3560606060606061,
-      "games": 66
-    },
-    "Berserker|Warden": {
-      "winRate": 0.4594594594594595,
-      "games": 74
-    },
-    "Berserker|Warlock": {
-      "winRate": 0.47297297297297297,
-      "games": 74
-    },
-    "Berserker|Wizard": {
-      "winRate": 0.6013513513513513,
-      "games": 74
-    },
-    "Blood Hunter|Bomber": {
-      "winRate": 0.46111111111111114,
-      "games": 90
-    },
-    "Blood Hunter|Brawler": {
-      "winRate": 0.48717948717948717,
-      "games": 78
-    },
-    "Blood Hunter|Cavalier": {
-      "winRate": 0.3203125,
-      "games": 64
-    },
-    "Blood Hunter|Champion": {
-      "winRate": 0.5113636363636364,
-      "games": 88
-    },
-    "Blood Hunter|Cleric": {
-      "winRate": 0.4791666666666667,
-      "games": 72
-    },
-    "Blood Hunter|Diplomat": {
-      "winRate": 0.08333333333333333,
-      "games": 84
-    },
-    "Blood Hunter|Dragon Rider": {
-      "winRate": 0.5,
-      "games": 68
-    },
-    "Blood Hunter|Druid": {
-      "winRate": 0.35185185185185186,
-      "games": 54
-    },
-    "Blood Hunter|Dual Defender": {
-      "winRate": 0.5,
-      "games": 78
-    },
-    "Blood Hunter|Elementalist": {
-      "winRate": 0.43125,
-      "games": 80
-    },
-    "Blood Hunter|Engineer": {
-      "winRate": 0.3918918918918919,
-      "games": 74
-    },
-    "Blood Hunter|Fighter": {
-      "winRate": 0.4791666666666667,
-      "games": 72
-    },
-    "Blood Hunter|Hacker": {
-      "winRate": 0.24074074074074073,
-      "games": 54
-    },
-    "Blood Hunter|Hoarder": {
-      "winRate": 0.25757575757575757,
-      "games": 66
-    },
-    "Blood Hunter|Mech": {
-      "winRate": 0.45,
-      "games": 60
-    },
-    "Blood Hunter|Medic": {
-      "winRate": 0.4140625,
-      "games": 64
-    },
-    "Blood Hunter|Monk": {
-      "winRate": 0.3804347826086957,
-      "games": 92
-    },
-    "Blood Hunter|Ninja": {
-      "winRate": 0.5576923076923077,
-      "games": 78
-    },
-    "Blood Hunter|Paladin": {
-      "winRate": 0.421875,
-      "games": 64
-    },
-    "Blood Hunter|Piercer": {
-      "winRate": 0.3897058823529412,
-      "games": 68
-    },
-    "Blood Hunter|Plague Spreader": {
-      "winRate": 0.45161290322580644,
-      "games": 62
-    },
-    "Blood Hunter|Pyromancer": {
-      "winRate": 0.5071428571428571,
-      "games": 70
-    },
-    "Blood Hunter|Ranger": {
-      "winRate": 0.49242424242424243,
-      "games": 66
-    },
-    "Blood Hunter|Reaper": {
-      "winRate": 0.4945652173913043,
-      "games": 92
-    },
-    "Blood Hunter|Shaman": {
-      "winRate": 0.4714285714285714,
-      "games": 70
-    },
-    "Blood Hunter|Shroomguard": {
-      "winRate": 0.47282608695652173,
-      "games": 92
-    },
-    "Blood Hunter|Silencer": {
-      "winRate": 0.45588235294117646,
-      "games": 68
-    },
-    "Blood Hunter|Sorcerer": {
-      "winRate": 0.358974358974359,
-      "games": 78
-    },
-    "Blood Hunter|Swordsman": {
-      "winRate": 0.3780487804878049,
-      "games": 82
-    },
-    "Blood Hunter|Timekeeper": {
-      "winRate": 0.46794871794871795,
-      "games": 78
-    },
-    "Blood Hunter|Warden": {
-      "winRate": 0.42142857142857143,
-      "games": 70
-    },
-    "Blood Hunter|Warlock": {
-      "winRate": 0.46710526315789475,
-      "games": 76
-    },
-    "Blood Hunter|Wizard": {
-      "winRate": 0.42857142857142855,
-      "games": 56
-    },
-    "Bomber|Brawler": {
-      "winRate": 0.484375,
-      "games": 64
-    },
-    "Bomber|Cavalier": {
-      "winRate": 0.49324324324324326,
-      "games": 74
-    },
-    "Bomber|Champion": {
-      "winRate": 0.5170454545454546,
-      "games": 88
-    },
-    "Bomber|Cleric": {
-      "winRate": 0.5214285714285715,
-      "games": 70
-    },
-    "Bomber|Diplomat": {
-      "winRate": 0.23214285714285715,
-      "games": 56
-    },
-    "Bomber|Dragon Rider": {
-      "winRate": 0.5,
-      "games": 40
-    },
-    "Bomber|Druid": {
-      "winRate": 0.4166666666666667,
-      "games": 78
-    },
-    "Bomber|Dual Defender": {
-      "winRate": 0.5952380952380952,
-      "games": 84
-    },
-    "Bomber|Elementalist": {
-      "winRate": 0.5297619047619048,
-      "games": 84
-    },
-    "Bomber|Engineer": {
-      "winRate": 0.5909090909090909,
-      "games": 66
-    },
-    "Bomber|Fighter": {
-      "winRate": 0.5543478260869565,
-      "games": 92
-    },
-    "Bomber|Hacker": {
-      "winRate": 0.48484848484848486,
-      "games": 66
-    },
-    "Bomber|Hoarder": {
-      "winRate": 0.4435483870967742,
-      "games": 62
-    },
-    "Bomber|Mech": {
-      "winRate": 0.455,
-      "games": 100
-    },
-    "Bomber|Medic": {
-      "winRate": 0.41025641025641024,
-      "games": 78
-    },
-    "Bomber|Monk": {
-      "winRate": 0.6287878787878788,
-      "games": 66
-    },
-    "Bomber|Ninja": {
-      "winRate": 0.5878378378378378,
-      "games": 74
-    },
-    "Bomber|Paladin": {
-      "winRate": 0.47580645161290325,
-      "games": 62
-    },
-    "Bomber|Piercer": {
-      "winRate": 0.5833333333333334,
-      "games": 96
-    },
-    "Bomber|Plague Spreader": {
-      "winRate": 0.46875,
-      "games": 64
-    },
-    "Bomber|Pyromancer": {
-      "winRate": 0.6736111111111112,
-      "games": 72
-    },
-    "Bomber|Ranger": {
-      "winRate": 0.6089743589743589,
-      "games": 78
-    },
-    "Bomber|Reaper": {
-      "winRate": 0.5540540540540541,
-      "games": 74
-    },
-    "Bomber|Shaman": {
-      "winRate": 0.4857142857142857,
-      "games": 70
-    },
-    "Bomber|Shroomguard": {
-      "winRate": 0.5357142857142857,
-      "games": 84
-    },
-    "Bomber|Silencer": {
-      "winRate": 0.5675675675675675,
-      "games": 74
-    },
-    "Bomber|Sorcerer": {
-      "winRate": 0.5151515151515151,
-      "games": 66
-    },
-    "Bomber|Swordsman": {
-      "winRate": 0.4482758620689655,
-      "games": 58
-    },
-    "Bomber|Timekeeper": {
-      "winRate": 0.6041666666666666,
-      "games": 72
-    },
-    "Bomber|Warden": {
-      "winRate": 0.5857142857142857,
-      "games": 70
-    },
-    "Bomber|Warlock": {
-      "winRate": 0.6290322580645161,
-      "games": 62
-    },
-    "Bomber|Wizard": {
-      "winRate": 0.6041666666666666,
-      "games": 48
-    },
-    "Brawler|Cavalier": {
-      "winRate": 0.6534090909090909,
-      "games": 88
-    },
-    "Brawler|Champion": {
-      "winRate": 0.546875,
-      "games": 64
-    },
-    "Brawler|Cleric": {
-      "winRate": 0.5,
-      "games": 108
-    },
-    "Brawler|Diplomat": {
-      "winRate": 0.3375,
-      "games": 80
-    },
-    "Brawler|Dragon Rider": {
-      "winRate": 0.5763888888888888,
-      "games": 72
-    },
-    "Brawler|Druid": {
-      "winRate": 0.44375,
-      "games": 80
-    },
-    "Brawler|Dual Defender": {
-      "winRate": 0.5540540540540541,
-      "games": 74
-    },
-    "Brawler|Elementalist": {
-      "winRate": 0.4765625,
-      "games": 64
-    },
-    "Brawler|Engineer": {
-      "winRate": 0.553030303030303,
-      "games": 66
-    },
-    "Brawler|Fighter": {
-      "winRate": 0.5454545454545454,
-      "games": 66
-    },
-    "Brawler|Hacker": {
-      "winRate": 0.42948717948717946,
-      "games": 78
-    },
-    "Brawler|Hoarder": {
-      "winRate": 0.4594594594594595,
-      "games": 74
-    },
-    "Brawler|Mech": {
-      "winRate": 0.5657894736842105,
-      "games": 76
-    },
-    "Brawler|Medic": {
-      "winRate": 0.4264705882352941,
-      "games": 68
-    },
-    "Brawler|Monk": {
-      "winRate": 0.6176470588235294,
-      "games": 68
-    },
-    "Brawler|Ninja": {
-      "winRate": 0.5714285714285714,
-      "games": 84
-    },
-    "Brawler|Paladin": {
-      "winRate": 0.5769230769230769,
-      "games": 78
-    },
-    "Brawler|Piercer": {
-      "winRate": 0.5609756097560976,
-      "games": 82
-    },
-    "Brawler|Plague Spreader": {
-      "winRate": 0.5357142857142857,
-      "games": 84
-    },
-    "Brawler|Pyromancer": {
-      "winRate": 0.5625,
-      "games": 64
-    },
-    "Brawler|Ranger": {
-      "winRate": 0.6282051282051282,
-      "games": 78
-    },
-    "Brawler|Reaper": {
-      "winRate": 0.6346153846153846,
-      "games": 78
-    },
-    "Brawler|Shaman": {
-      "winRate": 0.5416666666666666,
-      "games": 48
-    },
-    "Brawler|Shroomguard": {
-      "winRate": 0.6282051282051282,
-      "games": 78
-    },
-    "Brawler|Silencer": {
-      "winRate": 0.5294117647058824,
-      "games": 68
-    },
-    "Brawler|Sorcerer": {
-      "winRate": 0.5384615384615384,
-      "games": 78
-    },
-    "Brawler|Swordsman": {
-      "winRate": 0.575,
-      "games": 80
-    },
-    "Brawler|Timekeeper": {
-      "winRate": 0.375,
-      "games": 80
-    },
-    "Brawler|Warden": {
-      "winRate": 0.49324324324324326,
-      "games": 74
-    },
-    "Brawler|Warlock": {
-      "winRate": 0.5217391304347826,
-      "games": 46
-    },
-    "Brawler|Wizard": {
-      "winRate": 0.5945945945945946,
-      "games": 74
-    },
-    "Cavalier|Champion": {
-      "winRate": 0.5606060606060606,
-      "games": 66
-    },
-    "Cavalier|Cleric": {
-      "winRate": 0.41935483870967744,
-      "games": 62
-    },
-    "Cavalier|Diplomat": {
-      "winRate": 0.275,
-      "games": 60
-    },
-    "Cavalier|Dragon Rider": {
-      "winRate": 0.484375,
-      "games": 64
-    },
-    "Cavalier|Druid": {
-      "winRate": 0.4011627906976744,
-      "games": 86
-    },
-    "Cavalier|Dual Defender": {
-      "winRate": 0.45588235294117646,
-      "games": 68
-    },
-    "Cavalier|Elementalist": {
-      "winRate": 0.39166666666666666,
-      "games": 60
-    },
-    "Cavalier|Engineer": {
-      "winRate": 0.5480769230769231,
-      "games": 52
-    },
-    "Cavalier|Fighter": {
-      "winRate": 0.5784313725490197,
-      "games": 102
-    },
-    "Cavalier|Hacker": {
-      "winRate": 0.5277777777777778,
-      "games": 72
-    },
-    "Cavalier|Hoarder": {
-      "winRate": 0.32926829268292684,
-      "games": 82
-    },
-    "Cavalier|Mech": {
-      "winRate": 0.4270833333333333,
-      "games": 48
-    },
-    "Cavalier|Medic": {
-      "winRate": 0.34615384615384615,
-      "games": 78
-    },
-    "Cavalier|Monk": {
-      "winRate": 0.5208333333333334,
-      "games": 96
-    },
-    "Cavalier|Ninja": {
-      "winRate": 0.6148648648648649,
-      "games": 74
-    },
-    "Cavalier|Paladin": {
-      "winRate": 0.4875,
-      "games": 80
-    },
-    "Cavalier|Piercer": {
-      "winRate": 0.4797297297297297,
-      "games": 74
-    },
-    "Cavalier|Plague Spreader": {
-      "winRate": 0.46511627906976744,
-      "games": 86
-    },
-    "Cavalier|Pyromancer": {
-      "winRate": 0.4864864864864865,
-      "games": 74
-    },
-    "Cavalier|Ranger": {
-      "winRate": 0.6648936170212766,
-      "games": 94
-    },
-    "Cavalier|Reaper": {
-      "winRate": 0.5654761904761905,
-      "games": 84
-    },
-    "Cavalier|Shaman": {
-      "winRate": 0.4513888888888889,
-      "games": 72
-    },
-    "Cavalier|Shroomguard": {
-      "winRate": 0.5067567567567568,
-      "games": 74
-    },
-    "Cavalier|Silencer": {
-      "winRate": 0.5641025641025641,
-      "games": 78
-    },
-    "Cavalier|Sorcerer": {
-      "winRate": 0.4444444444444444,
-      "games": 72
-    },
-    "Cavalier|Swordsman": {
-      "winRate": 0.47794117647058826,
-      "games": 68
-    },
-    "Cavalier|Timekeeper": {
-      "winRate": 0.5263157894736842,
-      "games": 76
-    },
-    "Cavalier|Warden": {
-      "winRate": 0.44594594594594594,
-      "games": 74
-    },
-    "Cavalier|Warlock": {
-      "winRate": 0.5625,
-      "games": 64
-    },
-    "Cavalier|Wizard": {
-      "winRate": 0.5,
-      "games": 88
-    },
-    "Champion|Cleric": {
-      "winRate": 0.4594594594594595,
-      "games": 74
-    },
-    "Champion|Diplomat": {
-      "winRate": 0.2391304347826087,
-      "games": 46
-    },
-    "Champion|Dragon Rider": {
-      "winRate": 0.6428571428571429,
-      "games": 84
-    },
-    "Champion|Druid": {
-      "winRate": 0.4189189189189189,
-      "games": 74
-    },
-    "Champion|Dual Defender": {
-      "winRate": 0.5067567567567568,
-      "games": 74
-    },
-    "Champion|Elementalist": {
-      "winRate": 0.5182926829268293,
-      "games": 82
-    },
-    "Champion|Engineer": {
-      "winRate": 0.6276595744680851,
-      "games": 94
-    },
-    "Champion|Fighter": {
-      "winRate": 0.6666666666666666,
-      "games": 48
-    },
-    "Champion|Hacker": {
-      "winRate": 0.6127450980392157,
-      "games": 102
-    },
-    "Champion|Hoarder": {
-      "winRate": 0.5059523809523809,
-      "games": 84
-    },
-    "Champion|Mech": {
-      "winRate": 0.4166666666666667,
-      "games": 72
-    },
-    "Champion|Medic": {
-      "winRate": 0.49242424242424243,
-      "games": 66
-    },
-    "Champion|Monk": {
-      "winRate": 0.5217391304347826,
-      "games": 92
-    },
-    "Champion|Ninja": {
-      "winRate": 0.576530612244898,
-      "games": 98
-    },
-    "Champion|Paladin": {
-      "winRate": 0.5661764705882353,
-      "games": 68
-    },
-    "Champion|Piercer": {
-      "winRate": 0.41935483870967744,
-      "games": 62
-    },
-    "Champion|Plague Spreader": {
-      "winRate": 0.5142857142857142,
-      "games": 70
-    },
-    "Champion|Pyromancer": {
-      "winRate": 0.7258064516129032,
-      "games": 62
-    },
-    "Champion|Ranger": {
-      "winRate": 0.5256410256410257,
-      "games": 78
-    },
-    "Champion|Reaper": {
-      "winRate": 0.7222222222222222,
-      "games": 72
-    },
-    "Champion|Shaman": {
-      "winRate": 0.4852941176470588,
-      "games": 68
-    },
-    "Champion|Shroomguard": {
-      "winRate": 0.5888888888888889,
-      "games": 90
-    },
-    "Champion|Silencer": {
-      "winRate": 0.6829268292682927,
-      "games": 82
-    },
-    "Champion|Sorcerer": {
-      "winRate": 0.676829268292683,
-      "games": 82
-    },
-    "Champion|Swordsman": {
-      "winRate": 0.5523255813953488,
-      "games": 86
-    },
-    "Champion|Timekeeper": {
-      "winRate": 0.6634615384615384,
-      "games": 52
-    },
-    "Champion|Warden": {
-      "winRate": 0.6153846153846154,
-      "games": 78
-    },
-    "Champion|Warlock": {
-      "winRate": 0.527027027027027,
-      "games": 74
-    },
-    "Champion|Wizard": {
-      "winRate": 0.5945945945945946,
-      "games": 74
-    },
-    "Cleric|Diplomat": {
-      "winRate": 0.15,
-      "games": 60
-    },
-    "Cleric|Dragon Rider": {
-      "winRate": 0.5483870967741935,
-      "games": 62
-    },
-    "Cleric|Druid": {
-      "winRate": 0.275,
-      "games": 80
-    },
-    "Cleric|Dual Defender": {
-      "winRate": 0.5367647058823529,
-      "games": 68
-    },
-    "Cleric|Elementalist": {
-      "winRate": 0.4318181818181818,
-      "games": 66
-    },
-    "Cleric|Engineer": {
-      "winRate": 0.3709677419354839,
-      "games": 62
-    },
-    "Cleric|Fighter": {
-      "winRate": 0.4642857142857143,
-      "games": 70
-    },
-    "Cleric|Hacker": {
-      "winRate": 0.453125,
-      "games": 64
-    },
-    "Cleric|Hoarder": {
-      "winRate": 0.36,
-      "games": 50
-    },
-    "Cleric|Mech": {
-      "winRate": 0.3819444444444444,
-      "games": 72
-    },
-    "Cleric|Medic": {
-      "winRate": 0.421875,
-      "games": 64
-    },
-    "Cleric|Monk": {
-      "winRate": 0.45,
-      "games": 60
-    },
-    "Cleric|Ninja": {
-      "winRate": 0.5170454545454546,
-      "games": 88
-    },
-    "Cleric|Paladin": {
-      "winRate": 0.5116279069767442,
-      "games": 86
-    },
-    "Cleric|Piercer": {
-      "winRate": 0.2903225806451613,
-      "games": 62
-    },
-    "Cleric|Plague Spreader": {
-      "winRate": 0.5448717948717948,
-      "games": 78
-    },
-    "Cleric|Pyromancer": {
-      "winRate": 0.5340909090909091,
-      "games": 88
-    },
-    "Cleric|Ranger": {
-      "winRate": 0.3525641025641026,
-      "games": 78
-    },
-    "Cleric|Reaper": {
-      "winRate": 0.35185185185185186,
-      "games": 54
-    },
-    "Cleric|Shaman": {
-      "winRate": 0.4034090909090909,
-      "games": 88
-    },
-    "Cleric|Shroomguard": {
-      "winRate": 0.60625,
-      "games": 80
-    },
-    "Cleric|Silencer": {
-      "winRate": 0.45454545454545453,
-      "games": 88
-    },
-    "Cleric|Sorcerer": {
-      "winRate": 0.5135135135135135,
-      "games": 74
-    },
-    "Cleric|Swordsman": {
-      "winRate": 0.4090909090909091,
-      "games": 66
-    },
-    "Cleric|Timekeeper": {
-      "winRate": 0.40131578947368424,
-      "games": 76
-    },
-    "Cleric|Warden": {
-      "winRate": 0.4857142857142857,
-      "games": 70
-    },
-    "Cleric|Warlock": {
-      "winRate": 0.5098039215686274,
-      "games": 102
-    },
-    "Cleric|Wizard": {
-      "winRate": 0.4276315789473684,
-      "games": 76
-    },
-    "Diplomat|Dragon Rider": {
-      "winRate": 0.43617021276595747,
-      "games": 94
-    },
-    "Diplomat|Druid": {
-      "winRate": 0.2777777777777778,
-      "games": 54
-    },
-    "Diplomat|Dual Defender": {
-      "winRate": 0.21794871794871795,
-      "games": 78
-    },
-    "Diplomat|Elementalist": {
-      "winRate": 0.34459459459459457,
-      "games": 74
-    },
-    "Diplomat|Engineer": {
-      "winRate": 0.26666666666666666,
-      "games": 60
-    },
-    "Diplomat|Fighter": {
-      "winRate": 0.3,
-      "games": 60
-    },
-    "Diplomat|Hacker": {
-      "winRate": 0.15625,
-      "games": 64
-    },
-    "Diplomat|Hoarder": {
-      "winRate": 0.22058823529411764,
-      "games": 68
-    },
-    "Diplomat|Mech": {
-      "winRate": 0.24358974358974358,
-      "games": 78
-    },
-    "Diplomat|Medic": {
-      "winRate": 0.17708333333333334,
-      "games": 48
-    },
-    "Diplomat|Monk": {
-      "winRate": 0.18023255813953487,
-      "games": 86
-    },
-    "Diplomat|Ninja": {
-      "winRate": 0.34615384615384615,
-      "games": 78
-    },
-    "Diplomat|Paladin": {
-      "winRate": 0.18181818181818182,
-      "games": 66
-    },
-    "Diplomat|Piercer": {
-      "winRate": 0.30833333333333335,
-      "games": 60
-    },
-    "Diplomat|Plague Spreader": {
-      "winRate": 0.25892857142857145,
-      "games": 56
-    },
-    "Diplomat|Pyromancer": {
-      "winRate": 0.31875,
-      "games": 80
-    },
-    "Diplomat|Ranger": {
-      "winRate": 0.3939393939393939,
-      "games": 66
-    },
-    "Diplomat|Reaper": {
-      "winRate": 0.34375,
-      "games": 64
-    },
-    "Diplomat|Shaman": {
-      "winRate": 0.1875,
-      "games": 64
-    },
-    "Diplomat|Shroomguard": {
-      "winRate": 0.49444444444444446,
-      "games": 90
-    },
-    "Diplomat|Silencer": {
-      "winRate": 0.25,
-      "games": 86
-    },
-    "Diplomat|Sorcerer": {
-      "winRate": 0.24431818181818182,
-      "games": 88
-    },
-    "Diplomat|Swordsman": {
-      "winRate": 0.3194444444444444,
-      "games": 72
-    },
-    "Diplomat|Timekeeper": {
-      "winRate": 0.4407894736842105,
-      "games": 76
-    },
-    "Diplomat|Warden": {
-      "winRate": 0.375,
-      "games": 72
-    },
-    "Diplomat|Warlock": {
-      "winRate": 0.17682926829268292,
-      "games": 82
-    },
-    "Diplomat|Wizard": {
-      "winRate": 0.3310810810810811,
-      "games": 74
-    },
-    "Dragon Rider|Druid": {
-      "winRate": 0.3382352941176471,
-      "games": 68
-    },
-    "Dragon Rider|Dual Defender": {
       "winRate": 0.4891304347826087,
       "games": 46
     },
-    "Dragon Rider|Elementalist": {
-      "winRate": 0.5337837837837838,
-      "games": 74
+    "Berserker|Diplomat": {
+      "winRate": 0.7058823529411765,
+      "games": 34
     },
-    "Dragon Rider|Engineer": {
-      "winRate": 0.671875,
-      "games": 96
+    "Berserker|Dragon Rider": {
+      "winRate": 0.375,
+      "games": 36
     },
-    "Dragon Rider|Fighter": {
-      "winRate": 0.5588235294117647,
-      "games": 68
+    "Berserker|Druid": {
+      "winRate": 0.4807692307692308,
+      "games": 26
     },
-    "Dragon Rider|Hacker": {
-      "winRate": 0.47368421052631576,
-      "games": 76
+    "Berserker|Dual Defender": {
+      "winRate": 0.45454545454545453,
+      "games": 22
     },
-    "Dragon Rider|Hoarder": {
-      "winRate": 0.5460526315789473,
-      "games": 76
+    "Berserker|Elementalist": {
+      "winRate": 0.5,
+      "games": 22
     },
-    "Dragon Rider|Mech": {
-      "winRate": 0.4666666666666667,
-      "games": 60
+    "Berserker|Engineer": {
+      "winRate": 0.31666666666666665,
+      "games": 30
     },
-    "Dragon Rider|Medic": {
-      "winRate": 0.5609756097560976,
-      "games": 82
-    },
-    "Dragon Rider|Monk": {
-      "winRate": 0.5833333333333334,
-      "games": 84
-    },
-    "Dragon Rider|Ninja": {
-      "winRate": 0.7297297297297297,
-      "games": 74
-    },
-    "Dragon Rider|Paladin": {
-      "winRate": 0.4928571428571429,
-      "games": 70
-    },
-    "Dragon Rider|Piercer": {
-      "winRate": 0.5151515151515151,
-      "games": 66
-    },
-    "Dragon Rider|Plague Spreader": {
-      "winRate": 0.6162790697674418,
-      "games": 86
-    },
-    "Dragon Rider|Pyromancer": {
-      "winRate": 0.725,
-      "games": 80
-    },
-    "Dragon Rider|Ranger": {
-      "winRate": 0.5972222222222222,
-      "games": 72
-    },
-    "Dragon Rider|Reaper": {
-      "winRate": 0.7426470588235294,
-      "games": 68
-    },
-    "Dragon Rider|Shaman": {
-      "winRate": 0.5909090909090909,
-      "games": 66
-    },
-    "Dragon Rider|Shroomguard": {
-      "winRate": 0.6911764705882353,
-      "games": 68
-    },
-    "Dragon Rider|Silencer": {
-      "winRate": 0.65,
-      "games": 80
-    },
-    "Dragon Rider|Sorcerer": {
-      "winRate": 0.5256410256410257,
-      "games": 78
-    },
-    "Dragon Rider|Swordsman": {
-      "winRate": 0.6,
-      "games": 70
-    },
-    "Dragon Rider|Timekeeper": {
-      "winRate": 0.6785714285714286,
-      "games": 56
-    },
-    "Dragon Rider|Warden": {
-      "winRate": 0.5378787878787878,
-      "games": 66
-    },
-    "Dragon Rider|Warlock": {
+    "Berserker|Fighter": {
       "winRate": 0.5714285714285714,
-      "games": 70
+      "games": 28
     },
-    "Dragon Rider|Wizard": {
-      "winRate": 0.6551724137931034,
-      "games": 58
+    "Berserker|Hacker": {
+      "winRate": 0.5147058823529411,
+      "games": 34
     },
-    "Druid|Dual Defender": {
-      "winRate": 0.3108108108108108,
-      "games": 74
+    "Berserker|Hoarder": {
+      "winRate": 0.4411764705882353,
+      "games": 34
     },
-    "Druid|Elementalist": {
-      "winRate": 0.4523809523809524,
-      "games": 84
+    "Berserker|Mech": {
+      "winRate": 0.32142857142857145,
+      "games": 28
     },
-    "Druid|Engineer": {
-      "winRate": 0.34558823529411764,
-      "games": 68
+    "Berserker|Medic": {
+      "winRate": 0.2727272727272727,
+      "games": 22
     },
-    "Druid|Fighter": {
-      "winRate": 0.4146341463414634,
-      "games": 82
+    "Berserker|Monk": {
+      "winRate": 0.5,
+      "games": 24
     },
-    "Druid|Hacker": {
-      "winRate": 0.4338235294117647,
-      "games": 68
+    "Berserker|Ninja": {
+      "winRate": 0.7272727272727273,
+      "games": 22
     },
-    "Druid|Hoarder": {
-      "winRate": 0.35106382978723405,
-      "games": 94
+    "Berserker|Paladin": {
+      "winRate": 0.4166666666666667,
+      "games": 24
     },
-    "Druid|Mech": {
-      "winRate": 0.2948717948717949,
-      "games": 78
+    "Berserker|Piercer": {
+      "winRate": 0.5277777777777778,
+      "games": 36
     },
-    "Druid|Medic": {
-      "winRate": 0.36,
-      "games": 50
+    "Berserker|Plague Spreader": {
+      "winRate": 0.4264705882352941,
+      "games": 34
     },
-    "Druid|Monk": {
-      "winRate": 0.4583333333333333,
-      "games": 72
+    "Berserker|Pyromancer": {
+      "winRate": 0.7222222222222222,
+      "games": 36
     },
-    "Druid|Ninja": {
-      "winRate": 0.46710526315789475,
-      "games": 76
+    "Berserker|Ranger": {
+      "winRate": 0.47058823529411764,
+      "games": 34
     },
-    "Druid|Paladin": {
-      "winRate": 0.47413793103448276,
-      "games": 58
+    "Berserker|Reaper": {
+      "winRate": 0.375,
+      "games": 24
     },
-    "Druid|Piercer": {
-      "winRate": 0.4305555555555556,
-      "games": 72
+    "Berserker|Shaman": {
+      "winRate": 0.475,
+      "games": 20
     },
-    "Druid|Plague Spreader": {
-      "winRate": 0.49324324324324326,
-      "games": 74
+    "Berserker|Shroomguard": {
+      "winRate": 0.35714285714285715,
+      "games": 28
     },
-    "Druid|Pyromancer": {
-      "winRate": 0.5227272727272727,
-      "games": 88
+    "Berserker|Silencer": {
+      "winRate": 0.5384615384615384,
+      "games": 26
     },
-    "Druid|Ranger": {
-      "winRate": 0.5073529411764706,
-      "games": 68
+    "Berserker|Sorcerer": {
+      "winRate": 0.578125,
+      "games": 32
     },
-    "Druid|Reaper": {
-      "winRate": 0.4107142857142857,
-      "games": 56
+    "Berserker|Swordsman": {
+      "winRate": 0.4166666666666667,
+      "games": 36
     },
-    "Druid|Shaman": {
-      "winRate": 0.3387096774193548,
-      "games": 62
+    "Berserker|Timekeeper": {
+      "winRate": 0.425,
+      "games": 20
     },
-    "Druid|Shroomguard": {
-      "winRate": 0.4734042553191489,
-      "games": 94
+    "Berserker|Warden": {
+      "winRate": 0.375,
+      "games": 32
     },
-    "Druid|Silencer": {
-      "winRate": 0.28125,
+    "Berserker|Warlock": {
+      "winRate": 0.3958333333333333,
+      "games": 24
+    },
+    "Berserker|Wizard": {
+      "winRate": 0.5384615384615384,
+      "games": 26
+    },
+    "Blood Hunter|Bomber": {
+      "winRate": 0.4875,
+      "games": 40
+    },
+    "Blood Hunter|Brawler": {
+      "winRate": 0.75,
+      "games": 32
+    },
+    "Blood Hunter|Cavalier": {
+      "winRate": 0.4444444444444444,
+      "games": 18
+    },
+    "Blood Hunter|Champion": {
+      "winRate": 0.47368421052631576,
+      "games": 38
+    },
+    "Blood Hunter|Cleric": {
+      "winRate": 0.55,
+      "games": 30
+    },
+    "Blood Hunter|Diplomat": {
+      "winRate": 0.3958333333333333,
+      "games": 24
+    },
+    "Blood Hunter|Dragon Rider": {
+      "winRate": 0.5294117647058824,
+      "games": 34
+    },
+    "Blood Hunter|Druid": {
+      "winRate": 0.6875,
+      "games": 16
+    },
+    "Blood Hunter|Dual Defender": {
+      "winRate": 0.46875,
+      "games": 32
+    },
+    "Blood Hunter|Elementalist": {
+      "winRate": 0.45588235294117646,
+      "games": 34
+    },
+    "Blood Hunter|Engineer": {
+      "winRate": 0.5769230769230769,
+      "games": 26
+    },
+    "Blood Hunter|Fighter": {
+      "winRate": 0.4642857142857143,
+      "games": 28
+    },
+    "Blood Hunter|Hacker": {
+      "winRate": 0.3611111111111111,
+      "games": 18
+    },
+    "Blood Hunter|Hoarder": {
+      "winRate": 0.5,
+      "games": 32
+    },
+    "Blood Hunter|Mech": {
+      "winRate": 0.39285714285714285,
+      "games": 14
+    },
+    "Blood Hunter|Medic": {
+      "winRate": 0.4230769230769231,
+      "games": 26
+    },
+    "Blood Hunter|Monk": {
+      "winRate": 0.5,
+      "games": 36
+    },
+    "Blood Hunter|Ninja": {
+      "winRate": 0.7368421052631579,
+      "games": 38
+    },
+    "Blood Hunter|Paladin": {
+      "winRate": 0.4230769230769231,
+      "games": 26
+    },
+    "Blood Hunter|Piercer": {
+      "winRate": 0.43333333333333335,
+      "games": 30
+    },
+    "Blood Hunter|Plague Spreader": {
+      "winRate": 0.59375,
+      "games": 32
+    },
+    "Blood Hunter|Pyromancer": {
+      "winRate": 0.5178571428571429,
+      "games": 28
+    },
+    "Blood Hunter|Ranger": {
+      "winRate": 0.6730769230769231,
+      "games": 26
+    },
+    "Blood Hunter|Reaper": {
+      "winRate": 0.625,
+      "games": 36
+    },
+    "Blood Hunter|Shaman": {
+      "winRate": 0.4230769230769231,
+      "games": 26
+    },
+    "Blood Hunter|Shroomguard": {
+      "winRate": 0.5833333333333334,
+      "games": 36
+    },
+    "Blood Hunter|Silencer": {
+      "winRate": 0.40384615384615385,
+      "games": 26
+    },
+    "Blood Hunter|Sorcerer": {
+      "winRate": 0.625,
+      "games": 32
+    },
+    "Blood Hunter|Swordsman": {
+      "winRate": 0.4431818181818182,
+      "games": 44
+    },
+    "Blood Hunter|Timekeeper": {
+      "winRate": 0.4,
+      "games": 30
+    },
+    "Blood Hunter|Warden": {
+      "winRate": 0.5294117647058824,
+      "games": 34
+    },
+    "Blood Hunter|Warlock": {
+      "winRate": 0.5357142857142857,
+      "games": 28
+    },
+    "Blood Hunter|Wizard": {
+      "winRate": 0.8,
+      "games": 20
+    },
+    "Bomber|Brawler": {
+      "winRate": 0.296875,
+      "games": 32
+    },
+    "Bomber|Cavalier": {
+      "winRate": 0.46875,
+      "games": 32
+    },
+    "Bomber|Champion": {
+      "winRate": 0.40384615384615385,
+      "games": 26
+    },
+    "Bomber|Cleric": {
+      "winRate": 0.47368421052631576,
+      "games": 38
+    },
+    "Bomber|Diplomat": {
+      "winRate": 0.5,
+      "games": 18
+    },
+    "Bomber|Dragon Rider": {
+      "winRate": 0.46875,
+      "games": 16
+    },
+    "Bomber|Druid": {
+      "winRate": 0.44642857142857145,
+      "games": 28
+    },
+    "Bomber|Dual Defender": {
+      "winRate": 0.75,
+      "games": 24
+    },
+    "Bomber|Elementalist": {
+      "winRate": 0.3472222222222222,
+      "games": 36
+    },
+    "Bomber|Engineer": {
+      "winRate": 0.5625,
+      "games": 32
+    },
+    "Bomber|Fighter": {
+      "winRate": 0.5,
       "games": 48
     },
-    "Druid|Sorcerer": {
-      "winRate": 0.4189189189189189,
-      "games": 74
+    "Bomber|Hacker": {
+      "winRate": 0.4583333333333333,
+      "games": 24
     },
-    "Druid|Swordsman": {
-      "winRate": 0.48148148148148145,
-      "games": 54
+    "Bomber|Hoarder": {
+      "winRate": 0.4807692307692308,
+      "games": 26
     },
-    "Druid|Timekeeper": {
-      "winRate": 0.3875,
-      "games": 80
+    "Bomber|Mech": {
+      "winRate": 0.4027777777777778,
+      "games": 36
     },
-    "Druid|Warden": {
-      "winRate": 0.45930232558139533,
-      "games": 86
+    "Bomber|Medic": {
+      "winRate": 0.3,
+      "games": 30
     },
-    "Druid|Warlock": {
+    "Bomber|Monk": {
+      "winRate": 0.6166666666666667,
+      "games": 30
+    },
+    "Bomber|Ninja": {
+      "winRate": 0.6136363636363636,
+      "games": 44
+    },
+    "Bomber|Paladin": {
+      "winRate": 0.42857142857142855,
+      "games": 28
+    },
+    "Bomber|Piercer": {
+      "winRate": 0.5,
+      "games": 28
+    },
+    "Bomber|Plague Spreader": {
+      "winRate": 0.546875,
+      "games": 32
+    },
+    "Bomber|Pyromancer": {
+      "winRate": 0.65,
+      "games": 30
+    },
+    "Bomber|Ranger": {
+      "winRate": 0.5795454545454546,
+      "games": 44
+    },
+    "Bomber|Reaper": {
+      "winRate": 0.5833333333333334,
+      "games": 30
+    },
+    "Bomber|Shaman": {
+      "winRate": 0.39285714285714285,
+      "games": 28
+    },
+    "Bomber|Shroomguard": {
+      "winRate": 0.359375,
+      "games": 32
+    },
+    "Bomber|Silencer": {
+      "winRate": 0.6153846153846154,
+      "games": 26
+    },
+    "Bomber|Sorcerer": {
+      "winRate": 0.3392857142857143,
+      "games": 28
+    },
+    "Bomber|Swordsman": {
+      "winRate": 0.48214285714285715,
+      "games": 28
+    },
+    "Bomber|Timekeeper": {
+      "winRate": 0.5833333333333334,
+      "games": 24
+    },
+    "Bomber|Warden": {
+      "winRate": 0.4791666666666667,
+      "games": 24
+    },
+    "Bomber|Warlock": {
+      "winRate": 0.5666666666666667,
+      "games": 30
+    },
+    "Bomber|Wizard": {
+      "winRate": 0.5,
+      "games": 18
+    },
+    "Brawler|Cavalier": {
+      "winRate": 0.5588235294117647,
+      "games": 34
+    },
+    "Brawler|Champion": {
+      "winRate": 0.525,
+      "games": 20
+    },
+    "Brawler|Cleric": {
+      "winRate": 0.6447368421052632,
+      "games": 38
+    },
+    "Brawler|Diplomat": {
+      "winRate": 0.5,
+      "games": 28
+    },
+    "Brawler|Dragon Rider": {
+      "winRate": 0.6428571428571429,
+      "games": 28
+    },
+    "Brawler|Druid": {
+      "winRate": 0.5972222222222222,
+      "games": 36
+    },
+    "Brawler|Dual Defender": {
+      "winRate": 0.6666666666666666,
+      "games": 36
+    },
+    "Brawler|Elementalist": {
+      "winRate": 0.4107142857142857,
+      "games": 28
+    },
+    "Brawler|Engineer": {
+      "winRate": 0.40625,
+      "games": 32
+    },
+    "Brawler|Fighter": {
+      "winRate": 0.4642857142857143,
+      "games": 28
+    },
+    "Brawler|Hacker": {
+      "winRate": 0.375,
+      "games": 16
+    },
+    "Brawler|Hoarder": {
+      "winRate": 0.5,
+      "games": 34
+    },
+    "Brawler|Mech": {
+      "winRate": 0.625,
+      "games": 24
+    },
+    "Brawler|Medic": {
+      "winRate": 0.4666666666666667,
+      "games": 30
+    },
+    "Brawler|Monk": {
+      "winRate": 0.35,
+      "games": 20
+    },
+    "Brawler|Ninja": {
+      "winRate": 0.6323529411764706,
+      "games": 34
+    },
+    "Brawler|Paladin": {
+      "winRate": 0.4642857142857143,
+      "games": 28
+    },
+    "Brawler|Piercer": {
+      "winRate": 0.47058823529411764,
+      "games": 34
+    },
+    "Brawler|Plague Spreader": {
+      "winRate": 0.4342105263157895,
+      "games": 38
+    },
+    "Brawler|Pyromancer": {
+      "winRate": 0.5454545454545454,
+      "games": 22
+    },
+    "Brawler|Ranger": {
+      "winRate": 0.625,
+      "games": 24
+    },
+    "Brawler|Reaper": {
+      "winRate": 0.43333333333333335,
+      "games": 30
+    },
+    "Brawler|Shaman": {
+      "winRate": 0.6111111111111112,
+      "games": 18
+    },
+    "Brawler|Shroomguard": {
+      "winRate": 0.5,
+      "games": 34
+    },
+    "Brawler|Silencer": {
+      "winRate": 0.38235294117647056,
+      "games": 34
+    },
+    "Brawler|Sorcerer": {
+      "winRate": 0.59375,
+      "games": 32
+    },
+    "Brawler|Swordsman": {
       "winRate": 0.4375,
-      "games": 96
+      "games": 32
     },
-    "Druid|Wizard": {
-      "winRate": 0.42424242424242425,
-      "games": 66
+    "Brawler|Timekeeper": {
+      "winRate": 0.3055555555555556,
+      "games": 36
     },
-    "Dual Defender|Elementalist": {
-      "winRate": 0.5277777777777778,
-      "games": 72
+    "Brawler|Warden": {
+      "winRate": 0.375,
+      "games": 24
     },
-    "Dual Defender|Engineer": {
-      "winRate": 0.64,
+    "Brawler|Warlock": {
+      "winRate": 0.375,
+      "games": 24
+    },
+    "Brawler|Wizard": {
+      "winRate": 0.7,
+      "games": 20
+    },
+    "Cavalier|Champion": {
+      "winRate": 0.48214285714285715,
+      "games": 28
+    },
+    "Cavalier|Cleric": {
+      "winRate": 0.48333333333333334,
+      "games": 30
+    },
+    "Cavalier|Diplomat": {
+      "winRate": 0.421875,
+      "games": 32
+    },
+    "Cavalier|Dragon Rider": {
+      "winRate": 0.4642857142857143,
+      "games": 28
+    },
+    "Cavalier|Druid": {
+      "winRate": 0.44047619047619047,
+      "games": 42
+    },
+    "Cavalier|Dual Defender": {
+      "winRate": 0.2857142857142857,
+      "games": 14
+    },
+    "Cavalier|Elementalist": {
+      "winRate": 0.375,
+      "games": 32
+    },
+    "Cavalier|Engineer": {
+      "winRate": 0.35,
+      "games": 20
+    },
+    "Cavalier|Fighter": {
+      "winRate": 0.5952380952380952,
+      "games": 42
+    },
+    "Cavalier|Hacker": {
+      "winRate": 0.4117647058823529,
+      "games": 34
+    },
+    "Cavalier|Hoarder": {
+      "winRate": 0.44642857142857145,
+      "games": 28
+    },
+    "Cavalier|Mech": {
+      "winRate": 0.4772727272727273,
+      "games": 22
+    },
+    "Cavalier|Medic": {
+      "winRate": 0.375,
+      "games": 32
+    },
+    "Cavalier|Monk": {
+      "winRate": 0.36666666666666664,
+      "games": 30
+    },
+    "Cavalier|Ninja": {
+      "winRate": 0.6363636363636364,
+      "games": 22
+    },
+    "Cavalier|Paladin": {
+      "winRate": 0.46875,
+      "games": 32
+    },
+    "Cavalier|Piercer": {
+      "winRate": 0.4027777777777778,
+      "games": 36
+    },
+    "Cavalier|Plague Spreader": {
+      "winRate": 0.40625,
+      "games": 32
+    },
+    "Cavalier|Pyromancer": {
+      "winRate": 0.5,
+      "games": 38
+    },
+    "Cavalier|Ranger": {
+      "winRate": 0.6923076923076923,
+      "games": 26
+    },
+    "Cavalier|Reaper": {
+      "winRate": 0.34615384615384615,
+      "games": 26
+    },
+    "Cavalier|Shaman": {
+      "winRate": 0.4791666666666667,
+      "games": 24
+    },
+    "Cavalier|Shroomguard": {
+      "winRate": 0.6,
+      "games": 20
+    },
+    "Cavalier|Silencer": {
+      "winRate": 0.6805555555555556,
+      "games": 36
+    },
+    "Cavalier|Sorcerer": {
+      "winRate": 0.5625,
+      "games": 16
+    },
+    "Cavalier|Swordsman": {
+      "winRate": 0.4230769230769231,
+      "games": 26
+    },
+    "Cavalier|Timekeeper": {
+      "winRate": 0.32142857142857145,
+      "games": 28
+    },
+    "Cavalier|Warden": {
+      "winRate": 0.4583333333333333,
+      "games": 36
+    },
+    "Cavalier|Warlock": {
+      "winRate": 0.5555555555555556,
+      "games": 18
+    },
+    "Cavalier|Wizard": {
+      "winRate": 0.575,
+      "games": 40
+    },
+    "Champion|Cleric": {
+      "winRate": 0.4166666666666667,
+      "games": 24
+    },
+    "Champion|Diplomat": {
+      "winRate": 0.42857142857142855,
+      "games": 14
+    },
+    "Champion|Dragon Rider": {
+      "winRate": 0.7692307692307693,
+      "games": 26
+    },
+    "Champion|Druid": {
+      "winRate": 0.4375,
+      "games": 32
+    },
+    "Champion|Dual Defender": {
+      "winRate": 0.4230769230769231,
+      "games": 26
+    },
+    "Champion|Elementalist": {
+      "winRate": 0.38235294117647056,
+      "games": 34
+    },
+    "Champion|Engineer": {
+      "winRate": 0.6666666666666666,
+      "games": 36
+    },
+    "Champion|Fighter": {
+      "winRate": 0.4583333333333333,
+      "games": 24
+    },
+    "Champion|Hacker": {
+      "winRate": 0.5294117647058824,
+      "games": 34
+    },
+    "Champion|Hoarder": {
+      "winRate": 0.5666666666666667,
+      "games": 30
+    },
+    "Champion|Mech": {
+      "winRate": 0.4,
+      "games": 30
+    },
+    "Champion|Medic": {
+      "winRate": 0.5357142857142857,
+      "games": 28
+    },
+    "Champion|Monk": {
+      "winRate": 0.59375,
+      "games": 32
+    },
+    "Champion|Ninja": {
+      "winRate": 0.6630434782608695,
+      "games": 46
+    },
+    "Champion|Paladin": {
+      "winRate": 0.34615384615384615,
+      "games": 26
+    },
+    "Champion|Piercer": {
+      "winRate": 0.5,
+      "games": 18
+    },
+    "Champion|Plague Spreader": {
+      "winRate": 0.6333333333333333,
+      "games": 30
+    },
+    "Champion|Pyromancer": {
+      "winRate": 0.5454545454545454,
+      "games": 22
+    },
+    "Champion|Ranger": {
+      "winRate": 0.515625,
+      "games": 32
+    },
+    "Champion|Reaper": {
+      "winRate": 0.5333333333333333,
+      "games": 30
+    },
+    "Champion|Shaman": {
+      "winRate": 0.5769230769230769,
+      "games": 26
+    },
+    "Champion|Shroomguard": {
+      "winRate": 0.6911764705882353,
+      "games": 34
+    },
+    "Champion|Silencer": {
+      "winRate": 0.5882352941176471,
+      "games": 34
+    },
+    "Champion|Sorcerer": {
+      "winRate": 0.765625,
+      "games": 32
+    },
+    "Champion|Swordsman": {
+      "winRate": 0.5789473684210527,
+      "games": 38
+    },
+    "Champion|Timekeeper": {
+      "winRate": 0.375,
+      "games": 16
+    },
+    "Champion|Warden": {
+      "winRate": 0.5789473684210527,
+      "games": 38
+    },
+    "Champion|Warlock": {
+      "winRate": 0.38235294117647056,
+      "games": 34
+    },
+    "Champion|Wizard": {
+      "winRate": 0.5,
+      "games": 26
+    },
+    "Cleric|Diplomat": {
+      "winRate": 0.4166666666666667,
+      "games": 24
+    },
+    "Cleric|Dragon Rider": {
+      "winRate": 0.625,
+      "games": 28
+    },
+    "Cleric|Druid": {
+      "winRate": 0.390625,
+      "games": 32
+    },
+    "Cleric|Dual Defender": {
+      "winRate": 0.6363636363636364,
+      "games": 22
+    },
+    "Cleric|Elementalist": {
+      "winRate": 0.48214285714285715,
+      "games": 28
+    },
+    "Cleric|Engineer": {
+      "winRate": 0.4166666666666667,
+      "games": 24
+    },
+    "Cleric|Fighter": {
+      "winRate": 0.5,
+      "games": 24
+    },
+    "Cleric|Hacker": {
+      "winRate": 0.6333333333333333,
+      "games": 30
+    },
+    "Cleric|Hoarder": {
+      "winRate": 0.5,
+      "games": 14
+    },
+    "Cleric|Mech": {
+      "winRate": 0.4642857142857143,
+      "games": 28
+    },
+    "Cleric|Medic": {
+      "winRate": 0.75,
+      "games": 20
+    },
+    "Cleric|Monk": {
+      "winRate": 0.575,
+      "games": 20
+    },
+    "Cleric|Ninja": {
+      "winRate": 0.6904761904761905,
+      "games": 42
+    },
+    "Cleric|Paladin": {
+      "winRate": 0.6052631578947368,
+      "games": 38
+    },
+    "Cleric|Piercer": {
+      "winRate": 0.5,
+      "games": 24
+    },
+    "Cleric|Plague Spreader": {
+      "winRate": 0.6071428571428571,
+      "games": 28
+    },
+    "Cleric|Pyromancer": {
+      "winRate": 0.6666666666666666,
+      "games": 24
+    },
+    "Cleric|Ranger": {
+      "winRate": 0.453125,
+      "games": 32
+    },
+    "Cleric|Reaper": {
+      "winRate": 0.59375,
+      "games": 32
+    },
+    "Cleric|Shaman": {
+      "winRate": 0.53125,
+      "games": 32
+    },
+    "Cleric|Shroomguard": {
+      "winRate": 0.45454545454545453,
+      "games": 22
+    },
+    "Cleric|Silencer": {
+      "winRate": 0.6578947368421053,
+      "games": 38
+    },
+    "Cleric|Sorcerer": {
+      "winRate": 0.5227272727272727,
+      "games": 22
+    },
+    "Cleric|Swordsman": {
+      "winRate": 0.5961538461538461,
+      "games": 26
+    },
+    "Cleric|Timekeeper": {
+      "winRate": 0.6547619047619048,
+      "games": 42
+    },
+    "Cleric|Warden": {
+      "winRate": 0.625,
+      "games": 36
+    },
+    "Cleric|Warlock": {
+      "winRate": 0.6956521739130435,
+      "games": 46
+    },
+    "Cleric|Wizard": {
+      "winRate": 0.525,
+      "games": 40
+    },
+    "Diplomat|Dragon Rider": {
+      "winRate": 0.63,
       "games": 50
     },
+    "Diplomat|Druid": {
+      "winRate": 0.5961538461538461,
+      "games": 26
+    },
+    "Diplomat|Dual Defender": {
+      "winRate": 0.5,
+      "games": 42
+    },
+    "Diplomat|Elementalist": {
+      "winRate": 0.4375,
+      "games": 32
+    },
+    "Diplomat|Engineer": {
+      "winRate": 0.5714285714285714,
+      "games": 28
+    },
+    "Diplomat|Fighter": {
+      "winRate": 0.39285714285714285,
+      "games": 28
+    },
+    "Diplomat|Hacker": {
+      "winRate": 0.5,
+      "games": 22
+    },
+    "Diplomat|Hoarder": {
+      "winRate": 0.4807692307692308,
+      "games": 26
+    },
+    "Diplomat|Mech": {
+      "winRate": 0.40789473684210525,
+      "games": 38
+    },
+    "Diplomat|Medic": {
+      "winRate": 0.3076923076923077,
+      "games": 26
+    },
+    "Diplomat|Monk": {
+      "winRate": 0.4117647058823529,
+      "games": 34
+    },
+    "Diplomat|Ninja": {
+      "winRate": 0.4411764705882353,
+      "games": 34
+    },
+    "Diplomat|Paladin": {
+      "winRate": 0.39285714285714285,
+      "games": 28
+    },
+    "Diplomat|Piercer": {
+      "winRate": 0.4166666666666667,
+      "games": 24
+    },
+    "Diplomat|Plague Spreader": {
+      "winRate": 0.5454545454545454,
+      "games": 22
+    },
+    "Diplomat|Pyromancer": {
+      "winRate": 0.5138888888888888,
+      "games": 36
+    },
+    "Diplomat|Ranger": {
+      "winRate": 0.4375,
+      "games": 24
+    },
+    "Diplomat|Reaper": {
+      "winRate": 0.39705882352941174,
+      "games": 34
+    },
+    "Diplomat|Shaman": {
+      "winRate": 0.2916666666666667,
+      "games": 24
+    },
+    "Diplomat|Shroomguard": {
+      "winRate": 0.6388888888888888,
+      "games": 36
+    },
+    "Diplomat|Silencer": {
+      "winRate": 0.5138888888888888,
+      "games": 36
+    },
+    "Diplomat|Sorcerer": {
+      "winRate": 0.5568181818181818,
+      "games": 44
+    },
+    "Diplomat|Swordsman": {
+      "winRate": 0.5625,
+      "games": 32
+    },
+    "Diplomat|Timekeeper": {
+      "winRate": 0.625,
+      "games": 32
+    },
+    "Diplomat|Warden": {
+      "winRate": 0.5681818181818182,
+      "games": 44
+    },
+    "Diplomat|Warlock": {
+      "winRate": 0.29545454545454547,
+      "games": 44
+    },
+    "Diplomat|Wizard": {
+      "winRate": 0.6153846153846154,
+      "games": 26
+    },
+    "Dragon Rider|Druid": {
+      "winRate": 0.4791666666666667,
+      "games": 24
+    },
+    "Dragon Rider|Dual Defender": {
+      "winRate": 0.5454545454545454,
+      "games": 22
+    },
+    "Dragon Rider|Elementalist": {
+      "winRate": 0.5,
+      "games": 28
+    },
+    "Dragon Rider|Engineer": {
+      "winRate": 0.5166666666666667,
+      "games": 30
+    },
+    "Dragon Rider|Fighter": {
+      "winRate": 0.5,
+      "games": 36
+    },
+    "Dragon Rider|Hacker": {
+      "winRate": 0.5,
+      "games": 26
+    },
+    "Dragon Rider|Hoarder": {
+      "winRate": 0.38333333333333336,
+      "games": 30
+    },
+    "Dragon Rider|Mech": {
+      "winRate": 0.5833333333333334,
+      "games": 24
+    },
+    "Dragon Rider|Medic": {
+      "winRate": 0.5882352941176471,
+      "games": 34
+    },
+    "Dragon Rider|Monk": {
+      "winRate": 0.4473684210526316,
+      "games": 38
+    },
+    "Dragon Rider|Ninja": {
+      "winRate": 0.59375,
+      "games": 32
+    },
+    "Dragon Rider|Paladin": {
+      "winRate": 0.3333333333333333,
+      "games": 24
+    },
+    "Dragon Rider|Piercer": {
+      "winRate": 0.5769230769230769,
+      "games": 26
+    },
+    "Dragon Rider|Plague Spreader": {
+      "winRate": 0.48863636363636365,
+      "games": 44
+    },
+    "Dragon Rider|Pyromancer": {
+      "winRate": 0.6617647058823529,
+      "games": 34
+    },
+    "Dragon Rider|Ranger": {
+      "winRate": 0.5,
+      "games": 36
+    },
+    "Dragon Rider|Reaper": {
+      "winRate": 0.5961538461538461,
+      "games": 26
+    },
+    "Dragon Rider|Shaman": {
+      "winRate": 0.45588235294117646,
+      "games": 34
+    },
+    "Dragon Rider|Shroomguard": {
+      "winRate": 0.5384615384615384,
+      "games": 26
+    },
+    "Dragon Rider|Silencer": {
+      "winRate": 0.5384615384615384,
+      "games": 26
+    },
+    "Dragon Rider|Sorcerer": {
+      "winRate": 0.5595238095238095,
+      "games": 42
+    },
+    "Dragon Rider|Swordsman": {
+      "winRate": 0.45454545454545453,
+      "games": 22
+    },
+    "Dragon Rider|Timekeeper": {
+      "winRate": 0.65,
+      "games": 20
+    },
+    "Dragon Rider|Warden": {
+      "winRate": 0.525,
+      "games": 20
+    },
+    "Dragon Rider|Warlock": {
+      "winRate": 0.4583333333333333,
+      "games": 24
+    },
+    "Dragon Rider|Wizard": {
+      "winRate": 0.5535714285714286,
+      "games": 28
+    },
+    "Druid|Dual Defender": {
+      "winRate": 0.3,
+      "games": 20
+    },
+    "Druid|Elementalist": {
+      "winRate": 0.39285714285714285,
+      "games": 28
+    },
+    "Druid|Engineer": {
+      "winRate": 0.5178571428571429,
+      "games": 28
+    },
+    "Druid|Fighter": {
+      "winRate": 0.5208333333333334,
+      "games": 48
+    },
+    "Druid|Hacker": {
+      "winRate": 0.38461538461538464,
+      "games": 26
+    },
+    "Druid|Hoarder": {
+      "winRate": 0.4722222222222222,
+      "games": 36
+    },
+    "Druid|Mech": {
+      "winRate": 0.390625,
+      "games": 32
+    },
+    "Druid|Medic": {
+      "winRate": 0.46153846153846156,
+      "games": 26
+    },
+    "Druid|Monk": {
+      "winRate": 0.5166666666666667,
+      "games": 30
+    },
+    "Druid|Ninja": {
+      "winRate": 0.375,
+      "games": 28
+    },
+    "Druid|Paladin": {
+      "winRate": 0.5454545454545454,
+      "games": 22
+    },
+    "Druid|Piercer": {
+      "winRate": 0.34615384615384615,
+      "games": 26
+    },
+    "Druid|Plague Spreader": {
+      "winRate": 0.40625,
+      "games": 32
+    },
+    "Druid|Pyromancer": {
+      "winRate": 0.5625,
+      "games": 32
+    },
+    "Druid|Ranger": {
+      "winRate": 0.5714285714285714,
+      "games": 28
+    },
+    "Druid|Reaper": {
+      "winRate": 0.4166666666666667,
+      "games": 24
+    },
+    "Druid|Shaman": {
+      "winRate": 0.5357142857142857,
+      "games": 28
+    },
+    "Druid|Shroomguard": {
+      "winRate": 0.6176470588235294,
+      "games": 34
+    },
+    "Druid|Silencer": {
+      "winRate": 0.6,
+      "games": 20
+    },
+    "Druid|Sorcerer": {
+      "winRate": 0.4868421052631579,
+      "games": 38
+    },
+    "Druid|Swordsman": {
+      "winRate": 0.4166666666666667,
+      "games": 30
+    },
+    "Druid|Timekeeper": {
+      "winRate": 0.35526315789473684,
+      "games": 38
+    },
+    "Druid|Warden": {
+      "winRate": 0.5125,
+      "games": 40
+    },
+    "Druid|Warlock": {
+      "winRate": 0.3695652173913043,
+      "games": 46
+    },
+    "Druid|Wizard": {
+      "winRate": 0.578125,
+      "games": 32
+    },
+    "Dual Defender|Elementalist": {
+      "winRate": 0.5294117647058824,
+      "games": 34
+    },
+    "Dual Defender|Engineer": {
+      "winRate": 0.7,
+      "games": 20
+    },
     "Dual Defender|Fighter": {
-      "winRate": 0.6542553191489362,
-      "games": 94
+      "winRate": 0.6086956521739131,
+      "games": 46
     },
     "Dual Defender|Hacker": {
-      "winRate": 0.45,
-      "games": 80
+      "winRate": 0.4411764705882353,
+      "games": 34
     },
     "Dual Defender|Hoarder": {
-      "winRate": 0.43902439024390244,
-      "games": 82
+      "winRate": 0.4791666666666667,
+      "games": 48
     },
     "Dual Defender|Mech": {
-      "winRate": 0.3790322580645161,
-      "games": 62
+      "winRate": 0.5909090909090909,
+      "games": 22
     },
     "Dual Defender|Medic": {
-      "winRate": 0.44642857142857145,
-      "games": 84
+      "winRate": 0.45,
+      "games": 40
     },
     "Dual Defender|Monk": {
-      "winRate": 0.4166666666666667,
-      "games": 66
+      "winRate": 0.4107142857142857,
+      "games": 28
     },
     "Dual Defender|Ninja": {
-      "winRate": 0.5052083333333334,
-      "games": 96
+      "winRate": 0.5735294117647058,
+      "games": 34
     },
     "Dual Defender|Paladin": {
-      "winRate": 0.5060975609756098,
-      "games": 82
+      "winRate": 0.65,
+      "games": 20
     },
     "Dual Defender|Piercer": {
       "winRate": 0.5,
-      "games": 64
+      "games": 32
     },
     "Dual Defender|Plague Spreader": {
-      "winRate": 0.5555555555555556,
-      "games": 72
+      "winRate": 0.39285714285714285,
+      "games": 28
     },
     "Dual Defender|Pyromancer": {
-      "winRate": 0.7013888888888888,
-      "games": 72
+      "winRate": 0.5714285714285714,
+      "games": 28
     },
     "Dual Defender|Ranger": {
-      "winRate": 0.5859375,
-      "games": 64
+      "winRate": 0.7,
+      "games": 20
     },
     "Dual Defender|Reaper": {
-      "winRate": 0.525,
-      "games": 80
+      "winRate": 0.5,
+      "games": 36
     },
     "Dual Defender|Shaman": {
-      "winRate": 0.527027027027027,
-      "games": 74
+      "winRate": 0.5227272727272727,
+      "games": 22
     },
     "Dual Defender|Shroomguard": {
       "winRate": 0.625,
-      "games": 80
+      "games": 24
     },
     "Dual Defender|Silencer": {
       "winRate": 0.5,
-      "games": 50
+      "games": 22
     },
     "Dual Defender|Sorcerer": {
-      "winRate": 0.5855263157894737,
-      "games": 76
+      "winRate": 0.5,
+      "games": 34
     },
     "Dual Defender|Swordsman": {
-      "winRate": 0.5196078431372549,
-      "games": 102
+      "winRate": 0.4473684210526316,
+      "games": 38
     },
     "Dual Defender|Timekeeper": {
-      "winRate": 0.5548780487804879,
-      "games": 82
+      "winRate": 0.6309523809523809,
+      "games": 42
     },
     "Dual Defender|Warden": {
-      "winRate": 0.5625,
-      "games": 72
+      "winRate": 0.5263157894736842,
+      "games": 38
     },
     "Dual Defender|Warlock": {
-      "winRate": 0.4722222222222222,
-      "games": 72
+      "winRate": 0.4444444444444444,
+      "games": 36
     },
     "Dual Defender|Wizard": {
-      "winRate": 0.6125,
-      "games": 80
+      "winRate": 0.42857142857142855,
+      "games": 28
     },
     "Elementalist|Engineer": {
-      "winRate": 0.4621212121212121,
-      "games": 66
+      "winRate": 0.26666666666666666,
+      "games": 30
     },
     "Elementalist|Fighter": {
-      "winRate": 0.532051282051282,
-      "games": 78
+      "winRate": 0.4375,
+      "games": 24
     },
     "Elementalist|Hacker": {
-      "winRate": 0.39655172413793105,
-      "games": 58
+      "winRate": 0.5,
+      "games": 22
     },
     "Elementalist|Hoarder": {
-      "winRate": 0.4418604651162791,
-      "games": 86
+      "winRate": 0.375,
+      "games": 32
     },
     "Elementalist|Mech": {
-      "winRate": 0.31896551724137934,
-      "games": 58
+      "winRate": 0.46153846153846156,
+      "games": 26
     },
     "Elementalist|Medic": {
-      "winRate": 0.3055555555555556,
-      "games": 72
+      "winRate": 0.3,
+      "games": 30
     },
     "Elementalist|Monk": {
-      "winRate": 0.6060606060606061,
-      "games": 66
+      "winRate": 0.5178571428571429,
+      "games": 28
     },
     "Elementalist|Ninja": {
-      "winRate": 0.5333333333333333,
-      "games": 60
+      "winRate": 0.40625,
+      "games": 16
     },
     "Elementalist|Paladin": {
-      "winRate": 0.4423076923076923,
-      "games": 78
+      "winRate": 0.5535714285714286,
+      "games": 28
     },
     "Elementalist|Piercer": {
-      "winRate": 0.609375,
-      "games": 64
+      "winRate": 0.5,
+      "games": 18
     },
     "Elementalist|Plague Spreader": {
-      "winRate": 0.5178571428571429,
-      "games": 56
+      "winRate": 0.3888888888888889,
+      "games": 18
     },
     "Elementalist|Pyromancer": {
-      "winRate": 0.6052631578947368,
-      "games": 76
+      "winRate": 0.6153846153846154,
+      "games": 26
     },
     "Elementalist|Ranger": {
-      "winRate": 0.4673913043478261,
-      "games": 92
+      "winRate": 0.5909090909090909,
+      "games": 44
     },
     "Elementalist|Reaper": {
-      "winRate": 0.6617647058823529,
-      "games": 68
+      "winRate": 0.4,
+      "games": 30
     },
     "Elementalist|Shaman": {
-      "winRate": 0.38513513513513514,
-      "games": 74
+      "winRate": 0.44642857142857145,
+      "games": 28
     },
     "Elementalist|Shroomguard": {
-      "winRate": 0.6171875,
-      "games": 64
+      "winRate": 0.71875,
+      "games": 32
     },
     "Elementalist|Silencer": {
-      "winRate": 0.5071428571428571,
-      "games": 70
+      "winRate": 0.43333333333333335,
+      "games": 30
     },
     "Elementalist|Sorcerer": {
-      "winRate": 0.4473684210526316,
-      "games": 76
+      "winRate": 0.65,
+      "games": 20
     },
     "Elementalist|Swordsman": {
-      "winRate": 0.5,
-      "games": 66
+      "winRate": 0.4444444444444444,
+      "games": 18
     },
     "Elementalist|Timekeeper": {
-      "winRate": 0.5128205128205128,
-      "games": 78
+      "winRate": 0.475,
+      "games": 40
     },
     "Elementalist|Warden": {
-      "winRate": 0.40625,
-      "games": 80
+      "winRate": 0.32142857142857145,
+      "games": 28
     },
     "Elementalist|Warlock": {
-      "winRate": 0.5833333333333334,
-      "games": 72
+      "winRate": 0.3088235294117647,
+      "games": 34
     },
     "Elementalist|Wizard": {
-      "winRate": 0.4864864864864865,
-      "games": 74
+      "winRate": 0.5,
+      "games": 36
     },
     "Engineer|Fighter": {
-      "winRate": 0.4868421052631579,
-      "games": 76
+      "winRate": 0.5882352941176471,
+      "games": 34
     },
     "Engineer|Hacker": {
-      "winRate": 0.6283783783783784,
-      "games": 74
+      "winRate": 0.5192307692307693,
+      "games": 26
     },
     "Engineer|Hoarder": {
-      "winRate": 0.4166666666666667,
-      "games": 60
+      "winRate": 0.5625,
+      "games": 24
     },
     "Engineer|Mech": {
-      "winRate": 0.4393939393939394,
-      "games": 66
+      "winRate": 0.5178571428571429,
+      "games": 28
     },
     "Engineer|Medic": {
-      "winRate": 0.5304878048780488,
-      "games": 82
+      "winRate": 0.6111111111111112,
+      "games": 36
     },
     "Engineer|Monk": {
-      "winRate": 0.5263157894736842,
-      "games": 76
+      "winRate": 0.46153846153846156,
+      "games": 26
     },
     "Engineer|Ninja": {
-      "winRate": 0.55625,
-      "games": 80
+      "winRate": 0.475,
+      "games": 40
     },
     "Engineer|Paladin": {
-      "winRate": 0.6041666666666666,
-      "games": 72
+      "winRate": 0.5416666666666666,
+      "games": 24
     },
     "Engineer|Piercer": {
       "winRate": 0.5,
-      "games": 82
+      "games": 26
     },
     "Engineer|Plague Spreader": {
-      "winRate": 0.4230769230769231,
-      "games": 78
+      "winRate": 0.5454545454545454,
+      "games": 22
     },
     "Engineer|Pyromancer": {
-      "winRate": 0.5769230769230769,
-      "games": 78
+      "winRate": 0.5277777777777778,
+      "games": 36
     },
     "Engineer|Ranger": {
-      "winRate": 0.5357142857142857,
-      "games": 42
+      "winRate": 0.8125,
+      "games": 16
     },
     "Engineer|Reaper": {
-      "winRate": 0.6547619047619048,
-      "games": 84
+      "winRate": 0.55,
+      "games": 30
     },
     "Engineer|Shaman": {
-      "winRate": 0.5135135135135135,
-      "games": 74
+      "winRate": 0.5,
+      "games": 22
     },
     "Engineer|Shroomguard": {
-      "winRate": 0.546875,
-      "games": 64
+      "winRate": 0.7727272727272727,
+      "games": 22
     },
     "Engineer|Silencer": {
-      "winRate": 0.5902777777777778,
-      "games": 72
+      "winRate": 0.75,
+      "games": 24
     },
     "Engineer|Sorcerer": {
-      "winRate": 0.5945945945945946,
-      "games": 74
+      "winRate": 0.45588235294117646,
+      "games": 34
     },
     "Engineer|Swordsman": {
-      "winRate": 0.421875,
-      "games": 64
+      "winRate": 0.5,
+      "games": 24
     },
     "Engineer|Timekeeper": {
-      "winRate": 0.5476190476190477,
-      "games": 84
+      "winRate": 0.4107142857142857,
+      "games": 28
     },
     "Engineer|Warden": {
-      "winRate": 0.5285714285714286,
-      "games": 70
+      "winRate": 0.5,
+      "games": 22
     },
     "Engineer|Warlock": {
-      "winRate": 0.4537037037037037,
-      "games": 54
+      "winRate": 0.325,
+      "games": 20
     },
     "Engineer|Wizard": {
-      "winRate": 0.6025641025641025,
-      "games": 78
+      "winRate": 0.625,
+      "games": 28
     },
     "Fighter|Hacker": {
-      "winRate": 0.5775862068965517,
-      "games": 58
+      "winRate": 0.4423076923076923,
+      "games": 26
     },
     "Fighter|Hoarder": {
-      "winRate": 0.3819444444444444,
-      "games": 72
+      "winRate": 0.4722222222222222,
+      "games": 36
     },
     "Fighter|Mech": {
-      "winRate": 0.5535714285714286,
-      "games": 56
+      "winRate": 0.45,
+      "games": 20
     },
     "Fighter|Medic": {
-      "winRate": 0.5792682926829268,
-      "games": 82
+      "winRate": 0.4642857142857143,
+      "games": 28
     },
     "Fighter|Monk": {
-      "winRate": 0.49242424242424243,
-      "games": 66
+      "winRate": 0.4642857142857143,
+      "games": 28
     },
     "Fighter|Ninja": {
-      "winRate": 0.532608695652174,
-      "games": 92
+      "winRate": 0.5978260869565217,
+      "games": 46
     },
     "Fighter|Paladin": {
-      "winRate": 0.5571428571428572,
-      "games": 70
+      "winRate": 0.45,
+      "games": 30
     },
     "Fighter|Piercer": {
-      "winRate": 0.5344827586206896,
-      "games": 58
+      "winRate": 0.5666666666666667,
+      "games": 30
     },
     "Fighter|Plague Spreader": {
-      "winRate": 0.5773809523809523,
-      "games": 84
+      "winRate": 0.4375,
+      "games": 32
     },
     "Fighter|Pyromancer": {
-      "winRate": 0.6666666666666666,
-      "games": 72
+      "winRate": 0.6,
+      "games": 20
     },
     "Fighter|Ranger": {
-      "winRate": 0.5652173913043478,
-      "games": 92
+      "winRate": 0.4772727272727273,
+      "games": 44
     },
     "Fighter|Reaper": {
-      "winRate": 0.5853658536585366,
-      "games": 82
+      "winRate": 0.5526315789473685,
+      "games": 38
     },
     "Fighter|Shaman": {
-      "winRate": 0.5520833333333334,
-      "games": 48
+      "winRate": 0.5,
+      "games": 20
     },
     "Fighter|Shroomguard": {
-      "winRate": 0.5909090909090909,
-      "games": 66
+      "winRate": 0.5769230769230769,
+      "games": 26
     },
     "Fighter|Silencer": {
-      "winRate": 0.5887096774193549,
-      "games": 62
+      "winRate": 0.6,
+      "games": 20
     },
     "Fighter|Sorcerer": {
-      "winRate": 0.5944444444444444,
-      "games": 90
+      "winRate": 0.5333333333333333,
+      "games": 30
     },
     "Fighter|Swordsman": {
-      "winRate": 0.6018518518518519,
-      "games": 54
+      "winRate": 0.5,
+      "games": 20
     },
     "Fighter|Timekeeper": {
-      "winRate": 0.6666666666666666,
-      "games": 72
+      "winRate": 0.6029411764705882,
+      "games": 34
     },
     "Fighter|Warden": {
-      "winRate": 0.4393939393939394,
-      "games": 66
+      "winRate": 0.3333333333333333,
+      "games": 24
     },
     "Fighter|Warlock": {
-      "winRate": 0.5592105263157895,
-      "games": 76
+      "winRate": 0.6842105263157895,
+      "games": 38
     },
     "Fighter|Wizard": {
-      "winRate": 0.6217948717948718,
-      "games": 78
+      "winRate": 0.6607142857142857,
+      "games": 28
     },
     "Hacker|Hoarder": {
-      "winRate": 0.4375,
-      "games": 64
+      "winRate": 0.5,
+      "games": 24
     },
     "Hacker|Mech": {
-      "winRate": 0.34,
-      "games": 50
+      "winRate": 0.4166666666666667,
+      "games": 24
     },
     "Hacker|Medic": {
       "winRate": 0.4722222222222222,
-      "games": 54
+      "games": 18
     },
     "Hacker|Monk": {
-      "winRate": 0.5078125,
-      "games": 64
+      "winRate": 0.45,
+      "games": 20
     },
     "Hacker|Ninja": {
-      "winRate": 0.5448717948717948,
-      "games": 78
+      "winRate": 0.45454545454545453,
+      "games": 22
     },
     "Hacker|Paladin": {
-      "winRate": 0.4453125,
-      "games": 64
+      "winRate": 0.39285714285714285,
+      "games": 28
     },
     "Hacker|Piercer": {
-      "winRate": 0.4696969696969697,
-      "games": 66
+      "winRate": 0.3333333333333333,
+      "games": 30
     },
     "Hacker|Plague Spreader": {
-      "winRate": 0.42777777777777776,
-      "games": 90
+      "winRate": 0.30434782608695654,
+      "games": 46
     },
     "Hacker|Pyromancer": {
-      "winRate": 0.6130952380952381,
-      "games": 84
+      "winRate": 0.6029411764705882,
+      "games": 34
     },
     "Hacker|Ranger": {
-      "winRate": 0.4097222222222222,
-      "games": 72
+      "winRate": 0.5,
+      "games": 36
     },
     "Hacker|Reaper": {
-      "winRate": 0.4695121951219512,
-      "games": 82
+      "winRate": 0.5294117647058824,
+      "games": 34
     },
     "Hacker|Shaman": {
-      "winRate": 0.265625,
-      "games": 64
+      "winRate": 0.3125,
+      "games": 16
     },
     "Hacker|Shroomguard": {
-      "winRate": 0.48404255319148937,
-      "games": 94
+      "winRate": 0.46875,
+      "games": 32
     },
     "Hacker|Silencer": {
-      "winRate": 0.4423076923076923,
-      "games": 78
+      "winRate": 0.38235294117647056,
+      "games": 34
     },
     "Hacker|Sorcerer": {
-      "winRate": 0.4148936170212766,
-      "games": 94
+      "winRate": 0.34210526315789475,
+      "games": 38
     },
     "Hacker|Swordsman": {
-      "winRate": 0.41911764705882354,
-      "games": 68
+      "winRate": 0.39285714285714285,
+      "games": 28
     },
     "Hacker|Timekeeper": {
-      "winRate": 0.603448275862069,
-      "games": 58
+      "winRate": 0.6666666666666666,
+      "games": 18
     },
     "Hacker|Warden": {
-      "winRate": 0.41935483870967744,
-      "games": 62
+      "winRate": 0.4,
+      "games": 20
     },
     "Hacker|Warlock": {
-      "winRate": 0.49242424242424243,
-      "games": 66
+      "winRate": 0.42105263157894735,
+      "games": 38
     },
     "Hacker|Wizard": {
-      "winRate": 0.4696969696969697,
-      "games": 66
+      "winRate": 0.4852941176470588,
+      "games": 34
     },
     "Hoarder|Mech": {
-      "winRate": 0.3076923076923077,
-      "games": 104
+      "winRate": 0.33695652173913043,
+      "games": 46
     },
     "Hoarder|Medic": {
-      "winRate": 0.3157894736842105,
-      "games": 76
+      "winRate": 0.34615384615384615,
+      "games": 26
     },
     "Hoarder|Monk": {
-      "winRate": 0.4166666666666667,
-      "games": 66
+      "winRate": 0.525,
+      "games": 40
     },
     "Hoarder|Ninja": {
-      "winRate": 0.5914634146341463,
-      "games": 82
+      "winRate": 0.375,
+      "games": 36
     },
     "Hoarder|Paladin": {
-      "winRate": 0.33,
-      "games": 50
+      "winRate": 0.5384615384615384,
+      "games": 26
     },
     "Hoarder|Piercer": {
-      "winRate": 0.3787878787878788,
-      "games": 66
+      "winRate": 0.5714285714285714,
+      "games": 14
     },
     "Hoarder|Plague Spreader": {
-      "winRate": 0.49242424242424243,
-      "games": 66
+      "winRate": 0.36666666666666664,
+      "games": 30
     },
     "Hoarder|Pyromancer": {
-      "winRate": 0.5378787878787878,
-      "games": 66
+      "winRate": 0.5,
+      "games": 22
     },
     "Hoarder|Ranger": {
-      "winRate": 0.5428571428571428,
-      "games": 70
+      "winRate": 0.46153846153846156,
+      "games": 26
     },
     "Hoarder|Reaper": {
-      "winRate": 0.5,
-      "games": 64
+      "winRate": 0.5789473684210527,
+      "games": 38
     },
     "Hoarder|Shaman": {
-      "winRate": 0.4083333333333333,
-      "games": 60
+      "winRate": 0.22727272727272727,
+      "games": 22
     },
     "Hoarder|Shroomguard": {
-      "winRate": 0.546875,
-      "games": 64
+      "winRate": 0.25,
+      "games": 12
     },
     "Hoarder|Silencer": {
-      "winRate": 0.4527027027027027,
-      "games": 74
+      "winRate": 0.575,
+      "games": 40
     },
     "Hoarder|Sorcerer": {
-      "winRate": 0.3872549019607843,
-      "games": 102
-    },
-    "Hoarder|Swordsman": {
-      "winRate": 0.3382352941176471,
-      "games": 68
-    },
-    "Hoarder|Timekeeper": {
-      "winRate": 0.4642857142857143,
-      "games": 70
-    },
-    "Hoarder|Warden": {
-      "winRate": 0.51875,
-      "games": 80
-    },
-    "Hoarder|Warlock": {
-      "winRate": 0.45,
-      "games": 100
-    },
-    "Hoarder|Wizard": {
-      "winRate": 0.45454545454545453,
-      "games": 66
-    },
-    "Mech|Medic": {
-      "winRate": 0.4407894736842105,
-      "games": 76
-    },
-    "Mech|Monk": {
-      "winRate": 0.4479166666666667,
+      "winRate": 0.6458333333333334,
       "games": 48
     },
+    "Hoarder|Swordsman": {
+      "winRate": 0.4230769230769231,
+      "games": 26
+    },
+    "Hoarder|Timekeeper": {
+      "winRate": 0.5714285714285714,
+      "games": 28
+    },
+    "Hoarder|Warden": {
+      "winRate": 0.5,
+      "games": 28
+    },
+    "Hoarder|Warlock": {
+      "winRate": 0.4891304347826087,
+      "games": 46
+    },
+    "Hoarder|Wizard": {
+      "winRate": 0.6428571428571429,
+      "games": 28
+    },
+    "Mech|Medic": {
+      "winRate": 0.45454545454545453,
+      "games": 44
+    },
+    "Mech|Monk": {
+      "winRate": 0.25,
+      "games": 16
+    },
     "Mech|Ninja": {
-      "winRate": 0.36764705882352944,
-      "games": 68
+      "winRate": 0.6,
+      "games": 30
     },
     "Mech|Paladin": {
-      "winRate": 0.3693181818181818,
-      "games": 88
+      "winRate": 0.39705882352941174,
+      "games": 34
     },
     "Mech|Piercer": {
-      "winRate": 0.5096153846153846,
-      "games": 52
+      "winRate": 0.5,
+      "games": 14
     },
     "Mech|Plague Spreader": {
-      "winRate": 0.5263157894736842,
-      "games": 76
+      "winRate": 0.6166666666666667,
+      "games": 30
     },
     "Mech|Pyromancer": {
-      "winRate": 0.5795454545454546,
-      "games": 88
+      "winRate": 0.5625,
+      "games": 40
     },
     "Mech|Ranger": {
-      "winRate": 0.4605263157894737,
-      "games": 76
+      "winRate": 0.5416666666666666,
+      "games": 24
     },
     "Mech|Reaper": {
-      "winRate": 0.5925925925925926,
-      "games": 54
+      "winRate": 0.425,
+      "games": 20
     },
     "Mech|Shaman": {
-      "winRate": 0.4,
-      "games": 60
+      "winRate": 0.546875,
+      "games": 32
     },
     "Mech|Shroomguard": {
-      "winRate": 0.6333333333333333,
-      "games": 60
+      "winRate": 0.7291666666666666,
+      "games": 24
     },
     "Mech|Silencer": {
-      "winRate": 0.36538461538461536,
-      "games": 78
+      "winRate": 0.40625,
+      "games": 32
     },
     "Mech|Sorcerer": {
-      "winRate": 0.41346153846153844,
-      "games": 52
+      "winRate": 0.5277777777777778,
+      "games": 18
     },
     "Mech|Swordsman": {
-      "winRate": 0.47058823529411764,
-      "games": 68
+      "winRate": 0.5833333333333334,
+      "games": 18
     },
     "Mech|Timekeeper": {
-      "winRate": 0.7,
-      "games": 70
+      "winRate": 0.6730769230769231,
+      "games": 26
     },
     "Mech|Warden": {
-      "winRate": 0.3695652173913043,
-      "games": 92
+      "winRate": 0.47368421052631576,
+      "games": 38
     },
     "Mech|Warlock": {
-      "winRate": 0.49264705882352944,
-      "games": 68
+      "winRate": 0.4166666666666667,
+      "games": 36
     },
     "Mech|Wizard": {
-      "winRate": 0.4358974358974359,
-      "games": 78
+      "winRate": 0.4473684210526316,
+      "games": 38
     },
     "Medic|Monk": {
-      "winRate": 0.5394736842105263,
-      "games": 76
+      "winRate": 0.5789473684210527,
+      "games": 38
     },
     "Medic|Ninja": {
-      "winRate": 0.4772727272727273,
-      "games": 66
+      "winRate": 0.4375,
+      "games": 32
     },
     "Medic|Paladin": {
-      "winRate": 0.47596153846153844,
-      "games": 104
+      "winRate": 0.5178571428571429,
+      "games": 28
     },
     "Medic|Piercer": {
-      "winRate": 0.3709677419354839,
-      "games": 62
+      "winRate": 0.34615384615384615,
+      "games": 26
     },
     "Medic|Plague Spreader": {
-      "winRate": 0.4521276595744681,
-      "games": 94
+      "winRate": 0.4125,
+      "games": 40
     },
     "Medic|Pyromancer": {
-      "winRate": 0.5892857142857143,
-      "games": 84
+      "winRate": 0.4722222222222222,
+      "games": 36
     },
     "Medic|Ranger": {
-      "winRate": 0.5972222222222222,
-      "games": 72
+      "winRate": 0.4791666666666667,
+      "games": 24
     },
     "Medic|Reaper": {
-      "winRate": 0.53,
-      "games": 50
+      "winRate": 0.5833333333333334,
+      "games": 12
     },
     "Medic|Shaman": {
       "winRate": 0.375,
-      "games": 68
+      "games": 32
     },
     "Medic|Shroomguard": {
-      "winRate": 0.41911764705882354,
-      "games": 68
+      "winRate": 0.3472222222222222,
+      "games": 36
     },
     "Medic|Silencer": {
-      "winRate": 0.4485294117647059,
-      "games": 68
+      "winRate": 0.4230769230769231,
+      "games": 26
     },
     "Medic|Sorcerer": {
-      "winRate": 0.4857142857142857,
-      "games": 70
+      "winRate": 0.5208333333333334,
+      "games": 24
     },
     "Medic|Swordsman": {
-      "winRate": 0.4782608695652174,
-      "games": 92
+      "winRate": 0.43333333333333335,
+      "games": 30
     },
     "Medic|Timekeeper": {
-      "winRate": 0.35294117647058826,
-      "games": 68
+      "winRate": 0.34375,
+      "games": 32
     },
     "Medic|Warden": {
-      "winRate": 0.49390243902439024,
-      "games": 82
+      "winRate": 0.42857142857142855,
+      "games": 42
     },
     "Medic|Warlock": {
-      "winRate": 0.47297297297297297,
-      "games": 74
+      "winRate": 0.4444444444444444,
+      "games": 36
     },
     "Medic|Wizard": {
-      "winRate": 0.5855263157894737,
-      "games": 76
+      "winRate": 0.5576923076923077,
+      "games": 26
     },
     "Monk|Ninja": {
-      "winRate": 0.5514705882352942,
-      "games": 68
+      "winRate": 0.5,
+      "games": 38
     },
     "Monk|Paladin": {
-      "winRate": 0.5,
-      "games": 82
+      "winRate": 0.4411764705882353,
+      "games": 34
     },
     "Monk|Piercer": {
-      "winRate": 0.5,
-      "games": 70
+      "winRate": 0.38461538461538464,
+      "games": 26
     },
     "Monk|Plague Spreader": {
-      "winRate": 0.5673076923076923,
-      "games": 52
+      "winRate": 0.3,
+      "games": 20
     },
     "Monk|Pyromancer": {
-      "winRate": 0.6794871794871795,
-      "games": 78
+      "winRate": 0.5625,
+      "games": 32
     },
     "Monk|Ranger": {
-      "winRate": 0.5921052631578947,
-      "games": 76
+      "winRate": 0.4642857142857143,
+      "games": 14
     },
     "Monk|Reaper": {
-      "winRate": 0.6458333333333334,
-      "games": 96
+      "winRate": 0.4659090909090909,
+      "games": 44
     },
     "Monk|Shaman": {
-      "winRate": 0.4642857142857143,
-      "games": 56
+      "winRate": 0.4791666666666667,
+      "games": 24
     },
     "Monk|Shroomguard": {
-      "winRate": 0.55,
-      "games": 80
+      "winRate": 0.4375,
+      "games": 40
     },
     "Monk|Silencer": {
-      "winRate": 0.5571428571428572,
-      "games": 70
+      "winRate": 0.5357142857142857,
+      "games": 28
     },
     "Monk|Sorcerer": {
-      "winRate": 0.5185185185185185,
-      "games": 54
+      "winRate": 0.6,
+      "games": 20
     },
     "Monk|Swordsman": {
-      "winRate": 0.3977272727272727,
-      "games": 88
+      "winRate": 0.3125,
+      "games": 24
     },
     "Monk|Timekeeper": {
-      "winRate": 0.5,
-      "games": 74
+      "winRate": 0.3684210526315789,
+      "games": 38
     },
     "Monk|Warden": {
-      "winRate": 0.5543478260869565,
-      "games": 46
+      "winRate": 0.38636363636363635,
+      "games": 22
     },
     "Monk|Warlock": {
-      "winRate": 0.5214285714285715,
-      "games": 70
+      "winRate": 0.5,
+      "games": 24
     },
     "Monk|Wizard": {
-      "winRate": 0.6130952380952381,
-      "games": 84
+      "winRate": 0.6071428571428571,
+      "games": 42
     },
     "Ninja|Paladin": {
-      "winRate": 0.5347222222222222,
-      "games": 72
+      "winRate": 0.575,
+      "games": 40
     },
     "Ninja|Piercer": {
-      "winRate": 0.5214285714285715,
-      "games": 70
+      "winRate": 0.5555555555555556,
+      "games": 36
     },
     "Ninja|Plague Spreader": {
-      "winRate": 0.5555555555555556,
-      "games": 72
+      "winRate": 0.6590909090909091,
+      "games": 22
     },
     "Ninja|Pyromancer": {
-      "winRate": 0.6532258064516129,
-      "games": 62
+      "winRate": 0.6323529411764706,
+      "games": 34
     },
     "Ninja|Ranger": {
-      "winRate": 0.6171875,
-      "games": 64
+      "winRate": 0.5208333333333334,
+      "games": 24
     },
     "Ninja|Reaper": {
-      "winRate": 0.5743243243243243,
-      "games": 74
+      "winRate": 0.5357142857142857,
+      "games": 28
     },
     "Ninja|Shaman": {
-      "winRate": 0.5625,
-      "games": 64
+      "winRate": 0.6785714285714286,
+      "games": 28
     },
     "Ninja|Shroomguard": {
-      "winRate": 0.6081081081081081,
-      "games": 74
+      "winRate": 0.5294117647058824,
+      "games": 34
     },
     "Ninja|Silencer": {
-      "winRate": 0.5588235294117647,
-      "games": 68
+      "winRate": 0.6428571428571429,
+      "games": 28
     },
     "Ninja|Sorcerer": {
-      "winRate": 0.6534090909090909,
-      "games": 88
+      "winRate": 0.6136363636363636,
+      "games": 44
     },
     "Ninja|Swordsman": {
-      "winRate": 0.5434782608695652,
-      "games": 92
+      "winRate": 0.46875,
+      "games": 32
     },
     "Ninja|Timekeeper": {
-      "winRate": 0.6089743589743589,
-      "games": 78
+      "winRate": 0.6666666666666666,
+      "games": 36
     },
     "Ninja|Warden": {
-      "winRate": 0.5416666666666666,
-      "games": 84
+      "winRate": 0.5263157894736842,
+      "games": 38
     },
     "Ninja|Warlock": {
-      "winRate": 0.5833333333333334,
-      "games": 60
+      "winRate": 0.5,
+      "games": 18
     },
     "Ninja|Wizard": {
-      "winRate": 0.5,
-      "games": 68
+      "winRate": 0.5875,
+      "games": 40
     },
     "Paladin|Piercer": {
-      "winRate": 0.4318181818181818,
-      "games": 66
+      "winRate": 0.40625,
+      "games": 32
     },
     "Paladin|Plague Spreader": {
-      "winRate": 0.55,
-      "games": 60
+      "winRate": 0.4375,
+      "games": 16
     },
     "Paladin|Pyromancer": {
-      "winRate": 0.6428571428571429,
-      "games": 56
+      "winRate": 0.5277777777777778,
+      "games": 18
     },
     "Paladin|Ranger": {
-      "winRate": 0.65,
-      "games": 70
+      "winRate": 0.5625,
+      "games": 24
     },
     "Paladin|Reaper": {
-      "winRate": 0.5060975609756098,
-      "games": 82
+      "winRate": 0.4605263157894737,
+      "games": 38
     },
     "Paladin|Shaman": {
-      "winRate": 0.45625,
-      "games": 80
+      "winRate": 0.3611111111111111,
+      "games": 18
     },
     "Paladin|Shroomguard": {
-      "winRate": 0.6280487804878049,
-      "games": 82
+      "winRate": 0.609375,
+      "games": 32
     },
     "Paladin|Silencer": {
-      "winRate": 0.44871794871794873,
-      "games": 78
+      "winRate": 0.47058823529411764,
+      "games": 34
     },
     "Paladin|Sorcerer": {
-      "winRate": 0.45,
-      "games": 90
+      "winRate": 0.45588235294117646,
+      "games": 34
     },
     "Paladin|Swordsman": {
-      "winRate": 0.5608108108108109,
-      "games": 74
+      "winRate": 0.46875,
+      "games": 32
     },
     "Paladin|Timekeeper": {
-      "winRate": 0.4861111111111111,
-      "games": 72
+      "winRate": 0.53125,
+      "games": 32
     },
     "Paladin|Warden": {
-      "winRate": 0.5984848484848485,
-      "games": 66
+      "winRate": 0.34615384615384615,
+      "games": 26
     },
     "Paladin|Warlock": {
       "winRate": 0.5,
-      "games": 66
+      "games": 28
     },
     "Paladin|Wizard": {
-      "winRate": 0.625,
-      "games": 68
+      "winRate": 0.5555555555555556,
+      "games": 18
     },
     "Piercer|Plague Spreader": {
-      "winRate": 0.4594594594594595,
-      "games": 74
+      "winRate": 0.5,
+      "games": 32
     },
     "Piercer|Pyromancer": {
-      "winRate": 0.5608108108108109,
-      "games": 74
+      "winRate": 0.32142857142857145,
+      "games": 28
     },
     "Piercer|Ranger": {
-      "winRate": 0.4791666666666667,
-      "games": 72
+      "winRate": 0.42857142857142855,
+      "games": 28
     },
     "Piercer|Reaper": {
-      "winRate": 0.5078125,
-      "games": 64
+      "winRate": 0.4791666666666667,
+      "games": 24
     },
     "Piercer|Shaman": {
-      "winRate": 0.37037037037037035,
-      "games": 54
+      "winRate": 0.425,
+      "games": 20
     },
     "Piercer|Shroomguard": {
-      "winRate": 0.6176470588235294,
-      "games": 68
+      "winRate": 0.4642857142857143,
+      "games": 28
     },
     "Piercer|Silencer": {
-      "winRate": 0.5328947368421053,
-      "games": 76
+      "winRate": 0.625,
+      "games": 32
     },
     "Piercer|Sorcerer": {
-      "winRate": 0.5729166666666666,
-      "games": 48
+      "winRate": 0.5625,
+      "games": 16
     },
     "Piercer|Swordsman": {
-      "winRate": 0.6774193548387096,
-      "games": 62
+      "winRate": 0.4444444444444444,
+      "games": 18
     },
     "Piercer|Timekeeper": {
-      "winRate": 0.484375,
-      "games": 64
+      "winRate": 0.38461538461538464,
+      "games": 26
     },
     "Piercer|Warden": {
-      "winRate": 0.5058139534883721,
-      "games": 86
+      "winRate": 0.5769230769230769,
+      "games": 26
     },
     "Piercer|Warlock": {
-      "winRate": 0.5603448275862069,
-      "games": 58
+      "winRate": 0.5,
+      "games": 34
     },
     "Piercer|Wizard": {
-      "winRate": 0.47435897435897434,
-      "games": 78
+      "winRate": 0.6052631578947368,
+      "games": 38
     },
     "Plague Spreader|Pyromancer": {
-      "winRate": 0.5813953488372093,
-      "games": 86
+      "winRate": 0.6785714285714286,
+      "games": 28
     },
     "Plague Spreader|Ranger": {
-      "winRate": 0.5625,
-      "games": 80
+      "winRate": 0.4444444444444444,
+      "games": 36
     },
     "Plague Spreader|Reaper": {
-      "winRate": 0.5394736842105263,
-      "games": 76
+      "winRate": 0.65625,
+      "games": 32
     },
     "Plague Spreader|Shaman": {
-      "winRate": 0.5053191489361702,
-      "games": 94
+      "winRate": 0.3235294117647059,
+      "games": 34
     },
     "Plague Spreader|Shroomguard": {
-      "winRate": 0.4838709677419355,
-      "games": 62
+      "winRate": 0.53125,
+      "games": 32
     },
     "Plague Spreader|Silencer": {
-      "winRate": 0.47413793103448276,
-      "games": 58
+      "winRate": 0.4090909090909091,
+      "games": 22
     },
     "Plague Spreader|Sorcerer": {
-      "winRate": 0.42948717948717946,
-      "games": 78
+      "winRate": 0.4107142857142857,
+      "games": 28
     },
     "Plague Spreader|Swordsman": {
-      "winRate": 0.524390243902439,
-      "games": 82
+      "winRate": 0.53125,
+      "games": 32
     },
     "Plague Spreader|Timekeeper": {
-      "winRate": 0.4125,
-      "games": 80
+      "winRate": 0.375,
+      "games": 32
     },
     "Plague Spreader|Warden": {
-      "winRate": 0.42391304347826086,
-      "games": 92
+      "winRate": 0.4166666666666667,
+      "games": 36
     },
     "Plague Spreader|Warlock": {
-      "winRate": 0.5735294117647058,
-      "games": 68
+      "winRate": 0.625,
+      "games": 24
     },
     "Plague Spreader|Wizard": {
-      "winRate": 0.575,
-      "games": 100
+      "winRate": 0.625,
+      "games": 32
     },
     "Pyromancer|Ranger": {
-      "winRate": 0.59,
-      "games": 100
+      "winRate": 0.6190476190476191,
+      "games": 42
     },
     "Pyromancer|Reaper": {
-      "winRate": 0.6086956521739131,
-      "games": 92
+      "winRate": 0.5131578947368421,
+      "games": 38
     },
     "Pyromancer|Shaman": {
-      "winRate": 0.6052631578947368,
-      "games": 76
+      "winRate": 0.546875,
+      "games": 32
     },
     "Pyromancer|Shroomguard": {
-      "winRate": 0.6617647058823529,
-      "games": 102
+      "winRate": 0.5833333333333334,
+      "games": 24
     },
     "Pyromancer|Silencer": {
-      "winRate": 0.6071428571428571,
-      "games": 56
+      "winRate": 0.7045454545454546,
+      "games": 22
     },
     "Pyromancer|Sorcerer": {
-      "winRate": 0.4852941176470588,
-      "games": 68
+      "winRate": 0.5625,
+      "games": 24
     },
     "Pyromancer|Swordsman": {
-      "winRate": 0.6534090909090909,
-      "games": 88
+      "winRate": 0.4666666666666667,
+      "games": 30
     },
     "Pyromancer|Timekeeper": {
-      "winRate": 0.6484375,
-      "games": 64
+      "winRate": 0.5357142857142857,
+      "games": 28
     },
     "Pyromancer|Warden": {
-      "winRate": 0.5989583333333334,
-      "games": 96
+      "winRate": 0.5714285714285714,
+      "games": 42
     },
     "Pyromancer|Warlock": {
-      "winRate": 0.6911764705882353,
-      "games": 68
+      "winRate": 0.38461538461538464,
+      "games": 26
     },
     "Pyromancer|Wizard": {
-      "winRate": 0.6707317073170732,
-      "games": 82
+      "winRate": 0.6136363636363636,
+      "games": 22
     },
     "Ranger|Reaper": {
-      "winRate": 0.6193181818181818,
-      "games": 88
+      "winRate": 0.5,
+      "games": 40
     },
     "Ranger|Shaman": {
-      "winRate": 0.5875,
-      "games": 80
+      "winRate": 0.4473684210526316,
+      "games": 38
     },
     "Ranger|Shroomguard": {
-      "winRate": 0.4551282051282051,
-      "games": 78
+      "winRate": 0.5625,
+      "games": 16
     },
     "Ranger|Silencer": {
-      "winRate": 0.5303030303030303,
-      "games": 66
+      "winRate": 0.5555555555555556,
+      "games": 18
     },
     "Ranger|Sorcerer": {
-      "winRate": 0.5857142857142857,
-      "games": 70
+      "winRate": 0.4666666666666667,
+      "games": 30
     },
     "Ranger|Swordsman": {
-      "winRate": 0.48936170212765956,
-      "games": 94
+      "winRate": 0.5,
+      "games": 30
     },
     "Ranger|Timekeeper": {
-      "winRate": 0.5625,
-      "games": 88
+      "winRate": 0.36666666666666664,
+      "games": 30
     },
     "Ranger|Warden": {
-      "winRate": 0.5185185185185185,
-      "games": 54
+      "winRate": 0.5555555555555556,
+      "games": 18
     },
     "Ranger|Warlock": {
-      "winRate": 0.5661764705882353,
-      "games": 68
+      "winRate": 0.46875,
+      "games": 32
     },
     "Ranger|Wizard": {
-      "winRate": 0.5416666666666666,
-      "games": 60
+      "winRate": 0.5,
+      "games": 36
     },
     "Reaper|Shaman": {
-      "winRate": 0.4696969696969697,
-      "games": 66
+      "winRate": 0.25,
+      "games": 16
     },
     "Reaper|Shroomguard": {
-      "winRate": 0.6333333333333333,
-      "games": 60
+      "winRate": 0.475,
+      "games": 20
     },
     "Reaper|Silencer": {
-      "winRate": 0.5916666666666667,
-      "games": 60
+      "winRate": 0.65,
+      "games": 20
     },
     "Reaper|Sorcerer": {
-      "winRate": 0.5808823529411765,
-      "games": 68
+      "winRate": 0.42857142857142855,
+      "games": 28
     },
     "Reaper|Swordsman": {
-      "winRate": 0.5,
-      "games": 72
+      "winRate": 0.4,
+      "games": 30
     },
     "Reaper|Timekeeper": {
-      "winRate": 0.6896551724137931,
-      "games": 58
+      "winRate": 0.5,
+      "games": 18
     },
     "Reaper|Warden": {
-      "winRate": 0.45348837209302323,
-      "games": 86
+      "winRate": 0.5,
+      "games": 40
     },
     "Reaper|Warlock": {
-      "winRate": 0.5514705882352942,
-      "games": 68
+      "winRate": 0.546875,
+      "games": 32
     },
     "Reaper|Wizard": {
-      "winRate": 0.546875,
-      "games": 64
+      "winRate": 0.4642857142857143,
+      "games": 28
     },
     "Shaman|Shroomguard": {
-      "winRate": 0.4551282051282051,
-      "games": 78
+      "winRate": 0.3181818181818182,
+      "games": 22
     },
     "Shaman|Silencer": {
-      "winRate": 0.5178571428571429,
-      "games": 56
+      "winRate": 0.42857142857142855,
+      "games": 14
     },
     "Shaman|Sorcerer": {
-      "winRate": 0.46153846153846156,
-      "games": 78
+      "winRate": 0.40384615384615385,
+      "games": 26
     },
     "Shaman|Swordsman": {
-      "winRate": 0.3782051282051282,
-      "games": 78
+      "winRate": 0.5,
+      "games": 20
     },
     "Shaman|Timekeeper": {
-      "winRate": 0.4642857142857143,
-      "games": 70
+      "winRate": 0.36363636363636365,
+      "games": 22
     },
     "Shaman|Warden": {
-      "winRate": 0.4878048780487805,
-      "games": 82
+      "winRate": 0.42857142857142855,
+      "games": 28
     },
     "Shaman|Warlock": {
-      "winRate": 0.4166666666666667,
-      "games": 54
+      "winRate": 0.4090909090909091,
+      "games": 22
     },
     "Shaman|Wizard": {
-      "winRate": 0.5441176470588235,
-      "games": 68
+      "winRate": 0.45,
+      "games": 20
     },
     "Shroomguard|Silencer": {
-      "winRate": 0.6224489795918368,
-      "games": 98
+      "winRate": 0.631578947368421,
+      "games": 38
     },
     "Shroomguard|Sorcerer": {
-      "winRate": 0.5263157894736842,
-      "games": 76
+      "winRate": 0.5416666666666666,
+      "games": 24
     },
     "Shroomguard|Swordsman": {
-      "winRate": 0.6527777777777778,
-      "games": 72
+      "winRate": 0.6666666666666666,
+      "games": 24
     },
     "Shroomguard|Timekeeper": {
-      "winRate": 0.6129032258064516,
-      "games": 62
+      "winRate": 0.6333333333333333,
+      "games": 30
     },
     "Shroomguard|Warden": {
-      "winRate": 0.5135135135135135,
-      "games": 74
+      "winRate": 0.5833333333333334,
+      "games": 36
     },
     "Shroomguard|Warlock": {
-      "winRate": 0.5815217391304348,
-      "games": 92
+      "winRate": 0.609375,
+      "games": 32
     },
     "Shroomguard|Wizard": {
-      "winRate": 0.4732142857142857,
-      "games": 56
+      "winRate": 0.6153846153846154,
+      "games": 26
     },
     "Silencer|Sorcerer": {
-      "winRate": 0.48484848484848486,
-      "games": 66
+      "winRate": 0.4583333333333333,
+      "games": 24
     },
     "Silencer|Swordsman": {
-      "winRate": 0.5375,
-      "games": 80
+      "winRate": 0.5384615384615384,
+      "games": 26
     },
     "Silencer|Timekeeper": {
-      "winRate": 0.4782608695652174,
-      "games": 92
+      "winRate": 0.6,
+      "games": 30
     },
     "Silencer|Warden": {
-      "winRate": 0.484375,
-      "games": 64
+      "winRate": 0.5,
+      "games": 20
     },
     "Silencer|Warlock": {
-      "winRate": 0.5067567567567568,
-      "games": 74
+      "winRate": 0.5769230769230769,
+      "games": 26
     },
     "Silencer|Wizard": {
-      "winRate": 0.5104166666666666,
-      "games": 48
+      "winRate": 0.65,
+      "games": 20
     },
     "Sorcerer|Swordsman": {
-      "winRate": 0.42948717948717946,
-      "games": 78
+      "winRate": 0.4,
+      "games": 30
     },
     "Sorcerer|Timekeeper": {
-      "winRate": 0.4930555555555556,
-      "games": 72
+      "winRate": 0.453125,
+      "games": 32
     },
     "Sorcerer|Warden": {
-      "winRate": 0.48125,
-      "games": 80
+      "winRate": 0.59375,
+      "games": 32
     },
     "Sorcerer|Warlock": {
-      "winRate": 0.5416666666666666,
-      "games": 72
+      "winRate": 0.4666666666666667,
+      "games": 30
     },
     "Sorcerer|Wizard": {
-      "winRate": 0.49264705882352944,
-      "games": 68
+      "winRate": 0.4375,
+      "games": 32
     },
     "Swordsman|Timekeeper": {
-      "winRate": 0.605,
-      "games": 100
+      "winRate": 0.6363636363636364,
+      "games": 44
     },
     "Swordsman|Warden": {
-      "winRate": 0.35714285714285715,
-      "games": 98
+      "winRate": 0.4722222222222222,
+      "games": 36
     },
     "Swordsman|Warlock": {
-      "winRate": 0.6216216216216216,
-      "games": 74
+      "winRate": 0.4411764705882353,
+      "games": 34
     },
     "Swordsman|Wizard": {
-      "winRate": 0.5388888888888889,
-      "games": 90
+      "winRate": 0.6527777777777778,
+      "games": 36
     },
     "Timekeeper|Warden": {
-      "winRate": 0.4642857142857143,
-      "games": 84
+      "winRate": 0.425,
+      "games": 40
     },
     "Timekeeper|Warlock": {
-      "winRate": 0.5174418604651163,
-      "games": 86
+      "winRate": 0.5666666666666667,
+      "games": 30
     },
     "Timekeeper|Wizard": {
       "winRate": 0.5333333333333333,
-      "games": 60
+      "games": 30
     },
     "Warden|Warlock": {
-      "winRate": 0.65,
-      "games": 60
+      "winRate": 0.5,
+      "games": 22
     },
     "Warden|Wizard": {
-      "winRate": 0.5512820512820513,
-      "games": 78
+      "winRate": 0.5384615384615384,
+      "games": 26
     },
     "Warlock|Wizard": {
-      "winRate": 0.6935483870967742,
-      "games": 62
+      "winRate": 0.6363636363636364,
+      "games": 22
     }
   }
 }
