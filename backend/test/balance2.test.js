@@ -119,19 +119,19 @@ describe('Wizard: Arcane Shield blocks a hit of more than 7', () => {
 });
 
 describe('the new numbers on a fresh hero', () => {
-  // [name, HP, Defense, Accuracy, BasicAttack]
+  // [name, HP, Defense, Accuracy, BasicAttack]; rows marked "pass 3" carry balance pass 3's numbers (2026-12-03)
   const STATS = [
-    ['Diplomat', 18, 7, '+3', '1D4'],
+    ['Diplomat', 18, 7, '+3', '1D6'], // pass 3: basic attack 1D6
     ['Engineer', 16, 6, '+2', '1D6'],
     ['Hacker', 14, 4, '+3', '1D8'],
     ['Beast Tamer', 18, 6, '+2', '1D6'],
     ['Ranger', 16, 7, '+3', '1D8'],
-    ['Hoarder', 17, 6, '+2', '1D4'],
-    ['Mech', 23, 5, '+2', '1D6'],
+    ['Hoarder', 17, 6, '+2', '1D6'], // pass 3: basic attack 1D6
+    ['Mech', 23, 7, '+2', '1D6'], // pass 3: Defense 7
     ['Silencer', 18, 6, '+2', '1D6'],
-    ['Pyromancer', 18, 6, '+1', '1D6'],
+    ['Pyromancer', 16, 6, '+1', '1D6'], // pass 3: HP 16
     ['Brawler', 17, 7, '+2', '2D4'],
-    ['Reaper', 16, 6, '+1', '1D8'],
+    ['Reaper', 16, 6, '+1', '1D6'], // pass 3: basic attack 1D6
     ['Assassin', 17, 9, '+3', '—'],
     ['Cavalier', 19, 8, '+2', '1D6'],
     ['Timekeeper', 18, 6, '+2', '2D4'],

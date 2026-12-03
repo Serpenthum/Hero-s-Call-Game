@@ -53,7 +53,7 @@ describe('never hits itself (anti-goal)', () => {
     hackThenFocus('Pyromancer', 'Paladin');
     assert.equal(gm.useAbility('p0', 0, 'Paladin').success, true);
     assert.ok(hero(game, 1, 'Paladin').currentHP <= 0, 'the focus fell');
-    assert.equal(pyro.currentHP, 18, 'the splash skipped the Pyromancer');
+    assert.equal(pyro.currentHP, pyro.HP, 'the splash skipped the Pyromancer');
     assert.ok(hero(game, 1, 'Warden').currentHP < 21, 'the splash went on past its empty slot to Warden');
   });
 
@@ -96,7 +96,7 @@ describe("allies are Hacker's team (rule 5)", () => {
     const result = gm.useAbility('p0', 0, 'Warden');
     assert.equal(result.success, true);
     const attacks = result.results.filter(r => r.type === 'attack' && r.commandedBy === 'Diplomat');
-    assert.deepEqual(attacks.map(a => a.attacker), ['Swordsman'], "Hacker's only neighbour attacks");
+    assert.deepEqual(attacks.map(a => a.attacker), ['Swordsman', 'Swordsman'], "Hacker's only neighbour attacks, twice");
     assert.ok(hero(game, 1, 'Warden').currentHP < 21);
     assert.equal(hero(game, 1, 'Paladin').currentHP, 19, "its old neighbour doesn't attack");
   });

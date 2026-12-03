@@ -164,9 +164,9 @@ describe('plain health loss', () => {
     atTurn(game, 40);
     const fighter = hero(game, 0, 'Fighter');
     fighter.currentHP = 5;
-    setRandom(0.99); // Healing Word 1D4 rolls 4
+    setRandom(0.99); // Healing Word 1D6 rolls 6
     endTurn(game);
-    assert.equal(fighter.currentHP, 5 + 4 - 1);
+    assert.equal(fighter.currentHP, 5 + 6 - 1);
     const end = game.log.filter(e => e.when === 'end').map(e => e.action);
     assert.deepEqual(end.slice(-2), ['Healing Word', 'Sudden death']);
   });

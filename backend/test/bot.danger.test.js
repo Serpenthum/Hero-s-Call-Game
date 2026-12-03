@@ -342,7 +342,7 @@ test('timed special: Diplomat with everyone at full health keeps Peace Treaty', 
   assert.ok(!types.includes('special'), `${types}`);
 });
 
-// A drawback special lost to System Failure is no lost harm: the Dragon Rider then keeps its ability below 9 health
+// A drawback special lost to System Failure is no lost harm: the Dragon Rider then keeps its ability below 11 health
 test('dangerOf: a drawback special lost (Dismount) does not lower danger', () => {
   const gm = makeManager();
   const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Medic', 'Warden']);

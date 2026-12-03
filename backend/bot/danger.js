@@ -401,12 +401,12 @@ function selfDestructPlan(gm, game, side, acting, candidates, mean) {
 }
 
 // A heal special pays when the health it can fill is at least its mean; one that heals both sides counts only
-// what my side gains beyond the other side's gain
-function healPlan(game, side, acting, mean) {
+// what my side gains beyond the other side's gain (each enemy at enemyMean, Peace Treaty's smaller enemy heal)
+function healPlan(game, side, acting, mean, enemyMean = mean) {
   const reach = healReachOf(acting);
-  const roomOf = s => game.players[s].team.reduce((sum, h) => sum + healRoom(h, mean), 0);
+  const roomOf = (s, m = mean) => game.players[s].team.reduce((sum, h) => sum + healRoom(h, m), 0);
   let room;
-  if (reach === 'both') room = roomOf(side) - roomOf(1 - side);
+  if (reach === 'both') room = roomOf(side) - roomOf(1 - side, enemyMean);
   else if (reach === 'team') room = roomOf(side);
   else if (reach === 'self') room = healRoom(acting, mean);
   else room = Math.max(0, ...game.players[side].team.map(h => healRoom(h, mean)));
@@ -423,7 +423,7 @@ function specialPlan(gm, game, side, acting, candidates) {
   const special = acting ? infoOf(acting).card.activatedSpecial : null;
   if (!special) return 'no';
   if (special.selfDestruct) return selfDestructPlan(gm, game, side, acting, candidates, special.mean);
-  if (special.kind === 'heal') return healPlan(game, side, acting, special.mean);
+  if (special.kind === 'heal') return healPlan(game, side, acting, special.mean, special.enemyMean);
   // Damage without a cost, and 'other': 'now'. For 'other' this is the brief's "on the first turn it is listed",
   // with no memo needed: the engine marks every activated special used for the battle once it is played
   // (activateSpecial sets permanentDisables.special, which canHeroActivateSpecial reads, whatever its frequency

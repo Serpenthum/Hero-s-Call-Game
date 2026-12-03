@@ -28,7 +28,7 @@ describe('basic attacks', () => {
       reasons: [], accBonuses: [{ source: 'Bless', value: 1 }]
     });
     assert.equal(entry.rows[0].outcome, 'hit');
-    assert.equal(entry.rows[0].amount, -5);
+    assert.equal(entry.rows[0].amount, -4); // Reaper's 1D6 at 0.5
     assert.deepEqual(result.gameState.log, game.log, 'the result carries the log');
   });
 
@@ -248,7 +248,7 @@ describe('turn changes', () => {
     gm.endTurn('p0');
     assert.equal(last(game).action, 'Healing Word');
     assert.equal(last(game).when, 'end');
-    assert.equal(last(game).rows[0].amount, 3);
+    assert.equal(last(game).rows[0].amount, 4); // 1D6 at 0.5
   });
 
   test('poison ticks name the poisoned hero', () => {
@@ -301,7 +301,10 @@ describe('activated specials', () => {
     gm.activateSpecial('p0');
     assert.equal(game.log.length, 1);
     assert.equal(game.log[0].action, 'Peace Treaty');
-    assert.ok(game.log[0].rows.length === 6 && game.log[0].rows.every(r => r.amount === 8));
+    const rows = game.log[0].rows;
+    assert.equal(rows.length, 6);
+    // Allies 2D6 (4 + 4), enemies 1D6 (4), balance pass 3
+    rows.forEach(r => assert.equal(r.amount, r.target.side === 0 ? 8 : 4, `${r.target.name} side ${r.target.side}`));
   });
 });
 

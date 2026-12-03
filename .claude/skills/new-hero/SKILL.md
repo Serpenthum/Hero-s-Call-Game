@@ -42,8 +42,8 @@ The standard is `docs/superpowers/specs/2026-11-22-badges-wording-design.md`, se
   - The hero's own name, then "it". No "you", "he", "she". "enemy" and "ally" only; "the target" = the Focused
     enemy. "Can't", never "cannot". "HP", never "health". "Accuracy", never "to hit". No "untargetable". Short
     sentences, a period, no semicolons, digits for numbers.
-  - Patterns: "Deal 1D4 damage and Disarm the target on its next turn." / "Once per game: Diplomat can heal all
-    heroes for 2D6, including enemies." / "While Cleric is alive, all allies gain +1 Accuracy." / durations "on
+  - Patterns: "Deal 1D4 damage and Disarm the target on its next turn." / "Once per game: Diplomat can heal allies
+    for 2D6 and enemies for 1D6." / "While Cleric is alive, all allies gain +1 Accuracy." / durations "on
     its next turn", "until Ranger's next turn", "once per round", "permanently".
 - [ ] Any text change goes in **three places**: `backend/heros.json`, `backend/test/cardtext.test.js`, and the wording
       spec. In the test, move the hero's rows from `SWITCHED_OFF` to `IN_PLAY` and fix the counts in
@@ -99,7 +99,7 @@ other heroes gets added here.
       if the new ability can't be ordered.
 - [ ] **Diplomat's Declare War** (`processDiplomatAbility`): ordered basic attacks. Disarmed or Stunned neighbours
       don't attack; a hero with no basic attack (`BasicAttack` "—") doesn't; neighbours are found by object in
-      `standingTeam`, never by name.
+      `standingTeam`, never by name. A lone neighbour attacks twice (balance pass 3).
 - [ ] **Bribe** (`isBribeProtected`, `abilityEnemyTargets`): abilities and Engineer's Turrets never touch the
       bribing Hoarder; specials and basic attacks do.
 - [ ] **Monk's Deflect** (`tryMonkDeflect`), **Warden's Retaliation** (`processCounterAttacks`), **Angel's revive**

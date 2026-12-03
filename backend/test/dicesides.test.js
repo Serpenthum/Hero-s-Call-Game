@@ -76,14 +76,14 @@ describe('battle log rows', () => {
     assert.ok(matchesSizes(healed));
   });
 
-  test('Healing Word at the end of the turn shows its D4', () => {
+  test('Healing Word at the end of the turn shows its D6', () => {
     const game = startBattle(gm, ['Druid', 'Fighter', 'Swordsman'], FOES);
     hero(game, 0, 'Fighter').currentHP = 5;
     gm.endTurn('p0');
     const row = last(game).rows[0];
     assert.equal(last(game).action, 'Healing Word');
-    assert.deepEqual(row.dice, [3]);
-    assert.deepEqual(row.sides, [4]);
+    assert.deepEqual(row.dice, [4]);
+    assert.deepEqual(row.sides, [6]);
   });
 
   // The dice alternate between the lowest and the highest face, so heroes that roll separately show different dice
@@ -97,9 +97,11 @@ describe('battle log rows', () => {
     gm.activateSpecial('p0');
     const rows = game.log[0].rows;
     assert.equal(rows.length, 6);
+    // Allies roll 2D6, enemies 1D6 (balance pass 3)
     rows.forEach(row => {
-      assert.deepEqual(row.sides, [6, 6]);
-      assert.equal(row.dice.length, 2);
+      const ally = row.target.side === 0;
+      assert.deepEqual(row.sides, ally ? [6, 6] : [6]);
+      assert.equal(row.dice.length, ally ? 2 : 1);
     });
     assert.ok(differ(rows), 'one roll per hero, not one for all');
   });
@@ -292,7 +294,7 @@ describe('round two: Deflect, Retaliation, Command Beast, who a heal lands on', 
     game = startBattle(gm, ['Druid', 'Fighter', 'Swordsman'], FOES);
     hero(game, 0, 'Fighter').currentHP = 5;
     gm.endTurn('p0');
-    assert.deepEqual(last(game).rows.map(r => [r.target.name, r.target.side, r.dice]), [['Fighter', 0, [3]]]);
+    assert.deepEqual(last(game).rows.map(r => [r.target.name, r.target.side, r.dice]), [['Fighter', 0, [4]]]);
   });
 });
 
@@ -351,13 +353,13 @@ describe('recoil', () => {
     assert.ok(recoil.chips.some(c => c.text === 'recoil'));
   });
 
-  test("Crimson Rite: its 3D4 on the target, its 2D4 recoil on Blood Hunter", () => {
+  test("Crimson Rite: its 3D4 on the target, its 1D4 recoil on Blood Hunter", () => {
     const game = startBattle(gm, ['Blood Hunter', 'Fighter', 'Swordsman'], FOES);
     ability('p0', 'Swordsman');
     assert.deepEqual(last(game).rows.find(r => r.target.name === 'Swordsman').sides, [4, 4, 4]);
     const recoil = recoilRow(game);
     assert.equal(recoil.target.name, 'Blood Hunter');
-    assert.deepEqual([recoil.dice, recoil.sides], [[3, 3], [4, 4]]);
+    assert.deepEqual([recoil.dice, recoil.sides], [[3], [4]]);
   });
 
   test('a miss costs nothing: no recoil row, no recoil dice', () => {

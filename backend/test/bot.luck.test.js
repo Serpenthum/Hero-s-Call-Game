@@ -228,13 +228,14 @@ test('Declare War: the attack Diplomat orders Ace to make gets no Ace Up The Sle
         delete g.players[0].team[0].statusEffects.silenced; // First Pick Disadvantage would block the ability
       });
     assert.equal(out.excluded.mismatch, 0);
-    assert.equal(out.sides[0].toHit, 1, 'Ace’s ordered attack');
+    // Ace is Diplomat's only neighbour, so it attacks twice (balance pass 3)
+    assert.equal(out.sides[0].toHit, 2, 'Ace’s two ordered attacks');
     assert.equal(out.sides[0].hits, 0);
     const ace = game.players[0].team[1];
     const warden = game.players[1].team.find(h => h.name === 'Warden');
     const bonus = parseInt(String(ace.modifiedAccuracy).replace('+', ''), 10) || 0;
     const want = chanceToHit({ bonus, defense: utils.calculateEffectiveDefense(warden) });
-    assert.ok(close(out.sides[0].expectedHits, want), `${out.sides[0].expectedHits} v ${want}`);
+    assert.ok(close(out.sides[0].expectedHits, 2 * want), `${out.sides[0].expectedHits} v ${2 * want}`);
   } finally {
     back();
   }

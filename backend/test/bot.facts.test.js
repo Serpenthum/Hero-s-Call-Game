@@ -35,8 +35,11 @@ test('cards read the effects', () => {
   assert.equal(cards['Dragon Rider'].specialIsDrawback, true);
   assert.equal(cards['Hacker'].removesKillerSpecial, true);
   assert.equal(cards['Wizard'].specialIsDrawback, false);
-  assert.deepEqual(cards['Mech'].activatedSpecial, { kind: 'damage', all: true, selfDestruct: true, mean: 7 });
+  assert.deepEqual(cards['Mech'].activatedSpecial, { kind: 'damage', all: true, selfDestruct: true, mean: 7, enemyMean: 7 });
   assert.equal(cards['Diplomat'].activatedSpecial.kind, 'heal');
+  // Peace Treaty (balance pass 3): 2D6 for each ally, 1D6 for each enemy
+  assert.equal(cards['Diplomat'].activatedSpecial.mean, 7);
+  assert.equal(cards['Diplomat'].activatedSpecial.enemyMean, 3.5);
   assert.ok(facts['Hacker'].includes('defenseLow') && facts['Warden'].includes('defenseHigh'));
   assert.ok(facts['Dual Defender'].includes('roleTank'));
 });
@@ -67,12 +70,12 @@ test('level groups: equal cuts split below / equal / above, distinct cuts keep t
   assert.deepEqual([17, 18, 19].map(v => levelIndex(v, [17, 18])), [0, 1, 2]);
   const { facts } = buildFacts(heroList, roles);
   const sizes = k => ['Low', 'Mid', 'High'].map(l => Object.values(facts).filter(f => f.includes(k + l)).length);
-  // the real roster after balance pass 2: Accuracy +1 x10, +2 x22, +3 x9; the other groups as before the fix
+  // the real roster after balance pass 3: Accuracy +1 x10, +2 x22, +3 x9; the other groups as before the fix
   assert.deepEqual(sizes('accuracy'), [10, 22, 9]);
-  assert.deepEqual(sizes('health'), [17, 11, 13]);
-  assert.deepEqual(sizes('defense'), [21, 7, 13]);
-  assert.deepEqual(sizes('basic'), [14, 18, 9]);
-  assert.deepEqual(sizes('ability'), [19, 10, 12]);
+  assert.deepEqual(sizes('health'), [18, 10, 13]);
+  assert.deepEqual(sizes('defense'), [20, 8, 13]);
+  assert.deepEqual(sizes('basic'), [12, 21, 8]);
+  assert.deepEqual(sizes('ability'), [18, 11, 12]);
 });
 
 test('every effect type of the enabled heroes is known', () => {

@@ -494,7 +494,7 @@ describe('fixes j and l: healers heal the hurt ally with the fewest HP, and ever
   test('Healing Word: a 5/5 ally is never picked over a 6/20 ally', () => {
     const game = ownersExample('Druid');
     gm.endTurn('p0');
-    assert.equal(hero(game, 0, 'Cleric').currentHP, 9);
+    assert.equal(hero(game, 0, 'Cleric').currentHP, 10); // Healing Word 1D6 at 0.5 is 4
     assert.equal(hero(game, 0, 'Warden').currentHP, 5);
   });
 
@@ -518,7 +518,7 @@ describe('fixes j and l: healers heal the hurt ally with the fewest HP, and ever
     hero(game, 0, 'Druid').currentHP = 9;
     hero(game, 0, 'Warden').currentHP = 10;
     gm.endTurn('p0');
-    assert.equal(hero(game, 0, 'Druid').currentHP, 12);
+    assert.equal(hero(game, 0, 'Druid').currentHP, 13);
     assert.equal(hero(game, 0, 'Warden').currentHP, 10);
   });
 
@@ -559,7 +559,7 @@ describe('fixes j and l: healers heal the hurt ally with the fewest HP, and ever
     hero(game, 0, 'Warden').currentHP = 8;
     hero(game, 0, 'Cleric').currentHP = 8;
     gm.endTurn('p0');
-    assert.equal(hero(game, 0, 'Warden').currentHP, 11);
+    assert.equal(hero(game, 0, 'Warden').currentHP, 12);
     assert.equal(hero(game, 0, 'Cleric').currentHP, 8);
   });
 

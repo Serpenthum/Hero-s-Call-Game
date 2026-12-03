@@ -285,12 +285,12 @@
     "Special": {
       "category": "passive",
       "name": "Healing Word",
-      "description": "At the end of Druid's turn, heal the lowest-HP ally for 1D4.",
+      "description": "At the end of Druid's turn, heal the lowest-HP ally for 1D6.",
       "trigger": "end_of_turn",
       "effects": [
         {
           "type": "heal",
-          "value": "1D4",
+          "value": "1D6",
           "target": "lowest_health_ally"
         }
       ]
@@ -306,12 +306,12 @@
       {
         "category": "single_target_damage",
         "name": "Guiding Bolt",
-        "description": "Deal 1D4 damage. The next attack or ability against the target has advantage.",
+        "description": "Deal 1D6 damage. The next attack or ability against the target has advantage.",
         "target_type": "single_target",
         "primary_effects": [
           {
             "type": "damage",
-            "value": "1D4",
+            "value": "1D6",
             "target": "target",
             "condition": "target_ac_lte_attack_roll"
           }
@@ -834,7 +834,7 @@
       {
         "category": "single_target_damage",
         "name": "Crimson Rite",
-        "description": "Deal 3D4 damage. Blood Hunter takes 2D4 damage.",
+        "description": "Deal 3D4 damage. Blood Hunter takes 1D4 damage.",
         "target_type": "single_target",
         "primary_effects": [
           {
@@ -847,7 +847,7 @@
           {
             "category": "recoil_damage",
             "type": "recoil_damage",
-            "value": "2D4",
+            "value": "1D4",
             "target": "self"
           }
         ]
@@ -1021,8 +1021,8 @@
     "Special": {
       "category": "conditional_permanent",
       "name": "Dismount",
-      "description": "When Dragon Rider drops below 9 HP, it permanently loses 3 Defense and can't use its ability.",
-      "condition": "self_hp_lt_9",
+      "description": "When Dragon Rider drops below 11 HP, it permanently loses 3 Defense and can't use its ability.",
+      "condition": "self_hp_lt_11",
       "effects": [
         {
           "type": "permanent_stat_modifier",
@@ -1140,7 +1140,7 @@
     "HP": 16,
     "Defense": 6,
     "Accuracy": "+1",
-    "BasicAttack": "1D8",
+    "BasicAttack": "1D6",
     "Ability": [
       {
         "category": "single_target_damage",
@@ -1437,7 +1437,7 @@
   {
     "name": "Mech",
     "HP": 23,
-    "Defense": 5,
+    "Defense": 7,
     "Accuracy": "+2",
     "BasicAttack": "1D6",
     "Ability": [
@@ -1550,12 +1550,12 @@
     "HP": 18,
     "Defense": 7,
     "Accuracy": "+3",
-    "BasicAttack": "1D4",
+    "BasicAttack": "1D6",
     "Ability": [
       {
         "category": "utility",
         "name": "Declare War",
-        "description": "Adjacent allies make a basic attack on the target.",
+        "description": "Adjacent allies make a basic attack on the target. With only one adjacent ally, it attacks twice.",
         "target_type": "single_target",
         "primary_effects": [
           {
@@ -1569,12 +1569,13 @@
     "Special": {
       "category": "activated_aoe_heal",
       "name": "Peace Treaty",
-      "description": "Once per game: Diplomat can heal all heroes for 2D6, including enemies.",
+      "description": "Once per game: Diplomat can heal allies for 2D6 and enemies for 1D6.",
       "frequency": "once",
       "effects": [
         {
           "type": "heal",
           "value": "2D6",
+          "enemy_value": "1D6",
           "target": "all_heroes"
         }
       ]
@@ -2151,7 +2152,7 @@
   },
   {
     "name": "Pyromancer",
-    "HP": 18,
+    "HP": 16,
     "Defense": 6,
     "Accuracy": "+1",
     "BasicAttack": "1D6",
@@ -2273,7 +2274,7 @@
     "HP": 17,
     "Defense": 6,
     "Accuracy": "+2",
-    "BasicAttack": "1D4",
+    "BasicAttack": "1D6",
     "Ability": [
       {
         "category": "single_target_damage",

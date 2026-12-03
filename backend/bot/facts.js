@@ -171,7 +171,10 @@ function activatedSpecialOf(hero) {
     kind,
     all: effects.some(e => e.target === 'all_heroes' || e.target === 'all_enemies' || e.target === 'all_allies'),
     selfDestruct: effects.some(e => e.cost && e.cost.type === 'self_destruct'),
-    mean: counted.reduce((sum, e) => sum + diceMean(e.value), 0)
+    mean: counted.reduce((sum, e) => sum + diceMean(e.value), 0),
+    // What it gives each enemy when it reaches them too: enemy_value when the card has one (Peace Treaty: 2D6 for
+    // allies, 1D6 for enemies), else the same as an ally
+    enemyMean: counted.reduce((sum, e) => sum + diceMean(e.enemy_value !== undefined ? e.enemy_value : e.value), 0)
   };
 }
 

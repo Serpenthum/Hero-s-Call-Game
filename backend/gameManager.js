@@ -5527,19 +5527,23 @@ class GameManager {
           this.updatePassiveEffectsOnDeath(game, currentHero, null, 'self_destruct');
         }
       } else if (effect.type === 'heal' && effect.target === 'all_heroes') {
-        // Diplomat's Peace Treaty - heal ALL heroes (both teams)
+        // Diplomat's Peace Treaty - heal ALL heroes (both teams): its allies (Diplomat itself included) by value,
+        // its enemies by enemy_value when the card has one (balance pass 3: 2D6 and 1D6). Allies are the heroes
+        // of the side Diplomat fights for: Hacker's team while Diplomat is stolen (rule 5, sideOf).
         const { rollDiceString } = require('./utils');
-        
+
         console.log(`🕊️ ${special.name}: Rolling healing for all heroes`);
-        
+
         const areaRolls = []; // { side, slot, rolls, sides }: the dice each hero healed by, for the battle log
         let totalHealed = 0;
+        const casterSide = this.sideOf(game, currentHero);
 
         // Heal all heroes on both teams, each with its own roll
         game.players.forEach((targetPlayer, playerIndex) => {
           targetPlayer.team.forEach((target, slot) => {
             if (target.currentHP > 0) {
-              const healingRoll = rollDiceString(effect.value);
+              const isAlly = target === currentHero || this.sideOf(game, target) === casterSide;
+              const healingRoll = rollDiceString(isAlly ? effect.value : (effect.enemy_value || effect.value));
               const healingAmount = healingRoll.total;
               areaRolls.push({ side: playerIndex, slot, rolls: healingRoll.rolls, sides: healingRoll.sides });
               const oldHP = target.currentHP;
@@ -5808,7 +5812,9 @@ class GameManager {
           if (lowestHealthAlly) {
             debugLog(` Lowest health ally found: ${lowestHealthAlly.name} (${lowestHealthAlly.currentHP}/${lowestHealthAlly.HP})`);
             const { rollDiceString } = require('./utils');
-            const healingRoll = rollDiceString('1D4');
+            // The card's heal (1D6 since balance pass 3)
+            const healEffect = (druidSpecial.effects || []).find(e => e && e.type === 'heal');
+            const healingRoll = rollDiceString((healEffect && healEffect.value) || '1D6');
             const healingAmount = healingRoll.total;
             const oldHP = lowestHealthAlly.currentHP;
             lowestHealthAlly.currentHP = Math.min(lowestHealthAlly.HP, lowestHealthAlly.currentHP + healingAmount);
@@ -8510,12 +8516,23 @@ class GameManager {
       return results;
     }
     
-    // Make each adjacent ally perform a basic attack on the primary target
-    for (const { ally, position } of adjacentAllies) {
+    // Make each adjacent ally perform a basic attack on the primary target. With only one adjacent ally, that ally
+    // attacks twice (balance pass 3): two separate commanded basic attacks, each rolled and logged like one ally's
+    // attack in the two-ally case. A target that fell to the first attack is treated as in the two-ally case
+    // (the second roll is made and can't hit it); an ally that fell (Retaliation) or can't attack makes no more.
+    const attacks = adjacentAllies.length === 1 ? [adjacentAllies[0], adjacentAllies[0]] : adjacentAllies;
+    const stopped = new Set(); // allies already shown as unable to attack: their second attack says nothing more
+    for (const { ally, position } of attacks) {
+      if (stopped.has(ally)) continue;
+      if (ally.currentHP <= 0) {
+        stopped.add(ally);
+        continue;
+      }
       console.log(`🤝 Commanding ${ally.name} (${position} of Diplomat) to attack ${primaryTarget.name}`);
-      
+
       // Check if ally can attack (not disarmed or stunned, has basic attack)
       if (ally.statusEffects?.disableAttack?.active || ally.statusEffects?.stun?.active) {
+        stopped.add(ally);
         const why = ally.statusEffects?.stun?.active ? 'stunned' : 'disarmed';
         console.log(`❌ ${ally.name} cannot attack (${why})`);
         results.push({
@@ -8528,6 +8545,7 @@ class GameManager {
       
       // Check if ally has a basic attack
       if (ally.BasicAttack === '—' || ally.BasicAttack === '-' || hasSpecialEffect(ally, 'disable_basic_attack')) {
+        stopped.add(ally);
         console.log(`❌ ${ally.name} has no basic attack`);
         results.push({
           type: 'attack_prevented',
