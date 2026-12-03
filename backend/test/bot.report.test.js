@@ -403,3 +403,21 @@ test('writeReport adds combos only when learn.json beside the run was learned fr
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a judge run (Task 9): the replay hint carries --bot judge with its model and depth; the full match line says its rule', () => {
+  const dial = { judge: 'gen-3', tries: 768, depth: 'turn', slip: 0, earlyStop: true };
+  assert.equal(replayHint({ run: 'report-judge', seed: 1, runGames: 4000, dial }),
+    'node bot/arena.js report --seed 1 --games 4000 --bot judge --judge gen-3 --depth turn --only GAME');
+  assert.equal(replayHint({ run: 'sanity-judge', seed: 1, runGames: 2000 }),
+    'node bot/arena.js sanity --seed 1 --bot judge --judge MODEL --depth DEPTH --only GAME');
+  // meta.dial comes from the run's meta.json, and only a judge run has one
+  const judged = summarize([rec(0, 0)], { runMeta: { run: 'report-judge', seed: 1, games: 2, dial } });
+  assert.deepEqual(judged.meta.dial, dial);
+  const plain = summarize([rec(0, 0)], { runMeta: { run: 'report', seed: 1, games: 2 } });
+  assert.equal('dial' in plain.meta, false);
+  // the 'full' match of a judge sanity stamp
+  const sanity = { codeVersion: 'v', date: new Date().toISOString(), passed: true,
+    results: [{ match: 'full', winRate: 0.6, margin: 0.03, passMark: 0.5, games: 800, passed: true }] };
+  const html = renderHtml(summarize([rec(0, 0)], { sanity }));
+  assert.match(html, /full 60\.0% ±3\.0 \(win rate less its margin must be above 50\.0%, 800 games\)/);
+});

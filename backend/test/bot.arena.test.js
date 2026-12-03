@@ -371,7 +371,13 @@ test('checkJudgeModel: refuses a missing model; checkGates: the judge report nee
     fs.writeFileSync(path.join(root, 'sanity-stamp-judge.json'), JSON.stringify({ codeVersion: full, passed: true }));
     checkGates('report', { version: 'abc1234', outRoot: root, judge: full });
     assert.throws(() => checkGates('report', { version: 'abc1234-dirty', outRoot: root, judge: full }), /uncommitted/);
-    assert.throws(() => checkGates('draftcheck', { version: null, outRoot: root, judge: 'random' }), /not ready/);
+    // the judge's draftcheck needs the tables (its rival drafts from them) but no team model
+    const tablesFile = path.join(root, 'tables.json');
+    const teamModelFile = path.join(root, 'teamModel.json'); // never written
+    assert.throws(() => checkGates('draftcheck', { version: null, outRoot: root, judge: 'random', tablesFile, teamModelFile }), /has no heroes/);
+    fs.writeFileSync(tablesFile, JSON.stringify({ heroes: { Monk: { winRate: 0.5, games: 10 } } }));
+    checkGates('draftcheck', { version: null, outRoot: root, judge: 'random', tablesFile, teamModelFile });
+    assert.throws(() => checkGates('draftcheck', { version: null, outRoot: root, tablesFile, teamModelFile }), /Fit the team model/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -411,5 +417,67 @@ test('runLong --bot judge: sanity, report and habits write only to their -judge 
     assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'report-judge', 'meta.json'), 'utf8')).run, 'report-judge');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A stand-in brain that notes every dial it is asked with: the first candidate before the battle (go second when it
+// may choose), endTurn in the battle
+function notingBrain(gm, calls) {
+  const { listCandidates } = require('../bot/moves');
+  return {
+    stats: { decisions: 0, tries: 0, tryErrors: 0, lastExplored: false },
+    resetStats() {},
+    decide(board, side, dial) {
+      calls.push({ phase: board.phase, side, dial });
+      if (board.phase === 'battle') return { type: 'endTurn' };
+      const candidates = listCandidates(gm, board, side);
+      return candidates.find(m => m.type === 'goFirst' && m.value === false) || candidates[0];
+    }
+  };
+}
+
+test('playGame: a seat draftDial is used for the ban and picks only; without one a seat drafts as before; goFirst saved', async () => {
+  const { arenaManager } = require('../bot/arenaWorker');
+  const { playGame } = require('../bot/play');
+  const { log, warn } = console;
+  console.log = () => {};
+  console.warn = () => {};
+  try {
+    const gm = arenaManager();
+    gm.getOwnedHeroes = async () => gm.heroes;
+    const play = async (job) => {
+      const calls = [];
+      const record = await playGame(gm, job, { brain: notingBrain(gm, calls) });
+      gm.games.clear();
+      gm.playerGameMap.clear();
+      assert.notEqual(record.status, 'error', record.error && record.error.message);
+      return { record, calls };
+    };
+
+    // The judge's draftcheck, game 0: the judge in seat 0, the rival (draftDial FULL) in seat 1
+    const { record, calls } = await play(jobsFor('draftcheck', { bot: 'judge', judge: 'random', depth: 'move' })[0]);
+    const rivalDraft = calls.filter(c => c.side === 1 && c.phase === 'draft');
+    const rivalElse = calls.filter(c => c.side === 1 && c.phase !== 'draft');
+    assert.ok(rivalDraft.length >= 1 && rivalElse.length >= 1);
+    rivalDraft.forEach(c => assert.deepEqual(c.dial, FULL, 'the rival bans and picks with FULL (the strength list)'));
+    rivalElse.forEach(c => assert.equal(c.dial.judge, 'random', `the rival's ${c.phase} is the judge's`));
+    calls.filter(c => c.side === 0).forEach(c => assert.equal(c.dial.judge, 'random'));
+    calls.filter(c => c.side === 0 && c.phase === 'draft').forEach(c => assert.equal(c.dial.drafter, 'team'));
+    assert.ok(record.goFirst && [0, 1].includes(record.goFirst.side), 'the go-first choice is saved');
+    assert.equal(record.goFirst.value, false);
+    assert.equal(record.firstSide, 1 - record.goFirst.side, 'it went second');
+
+    // The old draftcheck: no draftDial, the seat's own dial (team drafter: with drafter 'team') as before
+    const old = await play(jobsFor('draftcheck', {})[0]);
+    old.calls.filter(c => c.side === 1 && c.phase === 'draft').forEach(c => assert.deepEqual(c.dial, FULL));
+    old.calls.filter(c => c.side === 0 && c.phase === 'draft').forEach(c => assert.deepEqual(c.dial, { ...FULL, drafter: 'team' }));
+
+    // A battle game makes no go-first choice, so its record has none
+    const battle = await play(jobsFor('report', { games: 2 })[0]);
+    assert.equal('goFirst' in battle.record, false);
+    assert.equal(battle.calls.some(c => c.phase === 'initiative'), false);
+  } finally {
+    console.log = log;
+    console.warn = warn;
   }
 });

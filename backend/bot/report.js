@@ -210,6 +210,8 @@ function summarize(records, {
     seed: runSeed !== null ? runSeed
       : first && Number.isFinite(first.seed) && Number.isFinite(first.gameNo) ? (first.seed - first.gameNo) >>> 0 : null,
     runGames: runMeta && Number.isInteger(runMeta.games) ? runMeta.games : null,
+    // a judge run's dial (arena.js --bot judge writes it into meta.json), for the replay hint; absent otherwise
+    ...(runMeta && runMeta.dial ? { dial: runMeta.dial } : {}),
     games: records.length, finished: finished.length, unfinished: unfinished.length, errors: errored.length,
     loggedGames: logged.length,
     sanity: sanity ? { codeVersion: sanity.codeVersion, date: sanity.date, results: sanity.results || [] } : null,
@@ -336,7 +338,9 @@ function sanityLine(meta) {
   const results = s.results || [];
   const passed = results.length > 0 && results.every(r => r.passed);
   // self (the bot against itself) passes when 50% lies within seat 0's margin, not when it reaches 50%
-  const need = r => (r.match === 'self' ? '50% must lie within the margin' : `needs ${pct(r.passMark)}`);
+  // 'full' (the judge bot v FULL, sanity --bot judge only) passes when win rate less its margin is above the mark
+  const need = r => (r.match === 'self' ? '50% must lie within the margin'
+    : r.match === 'full' ? `win rate less its margin must be above ${pct(r.passMark)}` : `needs ${pct(r.passMark)}`);
   const parts = results.map(r => `${esc(r.match)} ${pct(r.winRate)} ${pts(r.margin)} (${need(r)}, ${count(r.games)} games)`);
   const head = passed ? '<b class="ok">Sanity run passed</b>' : '<b class="bad">Sanity run did not pass</b>';
   let line = `<p>${head} (${niceDate(s.date)}, code ${esc(s.codeVersion)})${parts.length ? ': ' + parts.join('; ') : ''}.</p>`;
@@ -654,11 +658,20 @@ ${rows}
 }
 
 // replayHint(meta) -> the command that replays game GAME of the run: run name, base seed, --games for a report run
-// (the run's own game count), --only. The same command as arena.js replayCommand.
+// (the run's own game count), --only. The same command as arena.js replayCommand. A judge run ('<run>-judge') replays
+// as '<run> ... --bot judge --judge <model> --depth <depth>', from meta.dial (the run's meta.json) when it is there.
 function replayHint(meta) {
-  const run = meta.run || 'RUN';
+  const named = meta.run || 'RUN';
+  const judge = /-judge$/.test(named);
+  const run = judge ? named.slice(0, -'-judge'.length) : named;
   const parts = ['node bot/arena.js', run, '--seed', meta.seed === null || meta.seed === undefined ? 'SEED' : meta.seed];
-  if (run === 'report' || run === 'luck') parts.push('--games', meta.runGames === null || meta.runGames === undefined ? 'GAMES' : meta.runGames);
+  if (run === 'report' || run === 'luck' || (judge && run === 'habits')) {
+    parts.push('--games', meta.runGames === null || meta.runGames === undefined ? 'GAMES' : meta.runGames);
+  }
+  if (judge) {
+    const dial = meta.dial || {};
+    parts.push('--bot', 'judge', '--judge', dial.judge || 'MODEL', '--depth', dial.depth || 'DEPTH');
+  }
   parts.push('--only', 'GAME');
   return parts.join(' ');
 }

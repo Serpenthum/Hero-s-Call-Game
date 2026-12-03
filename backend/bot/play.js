@@ -98,7 +98,9 @@ const seatRng = (seed, side) => createRng((seed ^ (0x9e3779b9 * (side + 1))) >>>
 // - battle: the brain for a brain seat, else the seat's quick policy.
 // - draft: the brain from the tables ('tables'), the brain's team drafter ('team': it thinks with
 //   { ...dial, drafter: 'team' }, and falls back to the tables when the brain has no team model), else a uniform
-//   ban or pick ('random').
+//   ban or pick ('random'). spec.draftDial (optional): the dial the ban and picks think with in place of the seat's
+//   own (the judge's draftcheck: the rival drafts from the strength list with FULL but plays with the judge); order,
+//   go-first and battle keep spec.dial. A seat without draftDial drafts as before.
 // - attack order and go-first: the brain for a brain seat or when job.orders is 'brain' (a seat without a dial
 //   then uses FULL, which never slips); otherwise the pick order, and going first.
 function makeSeat(gm, getGame, job, spec, side, brain, stats) {
@@ -113,7 +115,7 @@ function makeSeat(gm, getGame, job, spec, side, brain, stats) {
     throw new Error(`playGame: seat ${side} draft '${spec.draft}' is not supported`);
   }
   const dial = spec.dial || FULL;
-  const draftDial = spec.draft === 'team' ? { ...dial, drafter: 'team' } : dial;
+  const draftDial = spec.draftDial || (spec.draft === 'team' ? { ...dial, drafter: 'team' } : dial);
 
   const think = (type, thinkDial = dial) => {
     const t0 = Date.now();
@@ -270,7 +272,9 @@ function winnerOf(game) {
 //   both seats' orders on setup boards. Then job.firstSide goes first (null: the initiative winner).
 // - kind 'draft': hands dealt from the deal seed (gm.getOwnedHeroes must return gm.heroes), then ban, three
 //   picks, attack orders and go-first as makeSeat says; job.firstSide is not used. The record holds the bans,
-//   the picks in pick order and the first player the initiative winner chose. A draft move the engine refuses
+//   the picks in pick order and the first player the initiative winner chose, and record.goFirst = { side, value }:
+//   the initiative winner's go-first choice (value false = it went second). A battle game makes no go-first choice
+//   (job.firstSide or the initiative decides), so its record has no goFirst. A draft move the engine refuses
 //   ends the game as an error.
 // - job.rolls (the luck run): record.rolls holds the battle's to-hit rolls and damage dice per seat (rollTap.js
 //   createRecorder), taken during the real moves only (never the brain's look-ahead tries); null if the game broke
@@ -331,6 +335,7 @@ async function playGame(gm, job, deps = { brain: null }) {
         }
         if (move.type === 'ban') record.bans[side] = move.card;
         if (move.type === 'pick') record.picks[side].push(move.card);
+        if (move.type === 'goFirst') record.goFirst = { side, value: move.value };
       }
       if (game.phase !== 'battle') throw new Error(`playGame: the draft ended in phase ${game.phase}`);
     } else {

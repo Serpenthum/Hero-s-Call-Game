@@ -94,8 +94,8 @@ const JUDGE_DRAFTCHECK_MATCHES = [
   { match: 'judge v tables', other: 'tables', games: 800 }, { match: 'judge v random', other: 'random', games: 400 }
 ];
 // The judge's draftcheck needs play.js to honour a seat's `draftDial` (the rival drafts from the strength list
-// with FULL but plays its battles, order and go-first with the judge). Until play.js does, the run refuses.
-const SEAT_DRAFT_DIAL_READY = false;
+// with FULL but plays its battles, order and go-first with the judge); it does since Task 9 round 2.
+const SEAT_DRAFT_DIAL_READY = true;
 const CURRENT_MODEL_FILE = path.join(__dirname, 'judgeModel.json');
 const DEFAULT_SEED = 1;
 const LOG_EVERY = 10; // one game in 10 runs with the battle log on

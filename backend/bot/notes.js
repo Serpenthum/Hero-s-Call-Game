@@ -25,9 +25,9 @@
 // 2. championWithOthers: the events are the attacks with a known target made in turns that began with an enemy
 //    Champion standing and at least one other enemy standing. The share is the part aimed at Champion.
 // 3. goSecond: the events are the go-first choices saved in the records (record.goFirst = { side, value }, value
-//    false = go second; written by play.js for the initiative winner of a Draft game, once play.js saves it). The
-//    share is the part that chose to go second. Battle-only runs (habits, report, sanity) make no go-first choice,
-//    so it shows 0 there.
+//    false = go second; play.js writes it for the initiative winner of a Draft game). The share is the part that
+//    chose to go second. Battle-only runs (habits, report, sanity) make no go-first choice (the job or the
+//    initiative sets the first player), so it shows 0 there: run notes.js on a draftcheck folder for it.
 // 4. angelFirstAttacked: the events are the team-sides whose enemy team (record.teams of the other side) has Angel
 //    and that made at least one attack with a known target. The share is the part whose first such attack in the
 //    game was aimed at Angel.
