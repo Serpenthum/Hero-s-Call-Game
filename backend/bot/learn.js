@@ -30,7 +30,7 @@
 // spreads, rangeZ chosen so that all the combo ranges together hold zero 95 times in 100 when nothing is real.
 //
 // rangeZ is measured, not only worked out. The worked-out cut (rangeZTheory: 5% shared out over the combo lines,
-// a vs: mirror pair counted once, about 4.2 spreads) assumes the resampled spreads are the true spreads; they run
+// a vs: mirror pair counted once, about 4.3 spreads) assumes the resampled spreads are the true spreads; they run
 // about 13% narrow (on synthetic games with nothing planted the z-scores of the combo terms spread 1.13, not 1).
 // So the learner also builds null worlds: the real matchups with winners drawn from the heroes-only fit (no combo
 // is real there), runs the same fit-and-resample on each (nullRuns worlds of nullResamples resamples, seeded), and

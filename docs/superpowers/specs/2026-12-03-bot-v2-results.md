@@ -25,7 +25,7 @@ reach 60%, and is not clearly better than the old one.
 | Balance report | 10,000, all finished, 0 errors | ca290e8 | 494 min (about 8.2 hours) | `backend/bot/out/report/report.html` |
 | Learner, first | reads the 10,000 games, plays none | ca290e8 games | 159 s | 5 combo lines (before the fixes) |
 | Learner, again | the same games, fixed Accuracy groups and measured bar | ca290e8 games, code 4b1d4f5 | 443 s | no combo line clears the bar |
-| Draft test | 1,200 | 01b7ac4 | 68 min | **missed**: 53.31% ±3.43 v the old drafter |
+| Draft test | 1,200 | 01b7ac4 | 68 min | **missed**: 53.31% ±3.43 v the old drafter (repeat on 2a2d916: 52.94% ±3.42) |
 | Full test suite | 1,196 tests | 186c64d | under 1 min | 1,195 pass, 0 fail, 1 left to do on purpose |
 
 Proof run 2 and the report had balance pass 2 (23 heroes changed) and the Chrono Shift / Hack rule merged in
@@ -152,14 +152,16 @@ Read again after the fixes: the same figures and verdicts (none of the ten ideas
 
 ## The draft test against the 60% goal
 
-Both seats play the battles with the same bot; only the drafting differs. These figures are from the first team
-model; the draft test is being repeated on the new team model (fixed Accuracy groups).
+Both seats play the battles with the same bot; only the drafting differs. The test was run twice: on the first team
+model, and again on the new team model (fixed Accuracy groups). Both gave the same answer.
 
 - New drafter against the old strength-list drafter: **53.31% ±3.43** (800 games). The goal was 60%. It did not
   pass even the basic mark (more than 50% after the margin): the low end is 49.88%. So it is **not clearly
   better** than the old drafter.
 - New drafter against random drafting: 62.63% ±4.56 (400 games). The old drafter scored 64.9% against random in
   project 1.
+- Repeat on the new team model (code 2a2d916): **52.94% ±3.42** against the old drafter (800 games), low end
+  49.52%; 62.50% ±4.54 against random drafting (400 games). Fixing the Accuracy groups did not help the drafter.
 
 ## Still open
 
@@ -189,8 +191,8 @@ model; the draft test is being repeated on the new team model (fixed Accuracy gr
   back. These are a checklist for judging the bot, not rules yet.
 - **The habits figures are old.** They were measured on the v2 play, before balance pass 2, and were not measured
   again on the old play.
-- The new drafter missed its goal. The draft test is being repeated on the new team model; whether to try more
-  after that is David's call.
+- The new drafter missed its goal. The repeat on the new team model missed it too (52.94% ±3.42); whether to try
+  more is David's call.
 - Engine findings 3 and 4 (`2026-11-30-bot-arena-engine-findings.md`): the live server sends each player the hand
   they will pick from during the ban; the fast bot's Vanished-target refusal.
 
