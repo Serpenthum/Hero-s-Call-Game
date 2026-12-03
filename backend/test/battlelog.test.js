@@ -445,7 +445,7 @@ describe('data for the tally', () => {
     assert.equal(entry.action, 'Attack');
     assert.equal(entry.note, null);
     assert.equal(row.outcome, 'hit');
-    assert.equal(row.amount, -5);
+    assert.equal(row.amount, -4);
     assert.deepEqual(chips(row), []);
     assert.equal(row.roll.why, null);
     const { reasons, accBonuses, ...drawn } = row.roll;

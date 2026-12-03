@@ -304,9 +304,9 @@ describe('mirror (Review Focus 3)', () => {
     assert.equal(gm.getActingHero(game, gm.getCurrentTurnInfo(game)), theirDiplomat);
     const result = gm.useAbility('p0', 0, 'Paladin');
     assert.equal(result.success, true);
-    // Hacker's slot 0 has one neighbour: p0's own Diplomat attacks p1's Paladin
+    // Hacker's slot 0 has one neighbour: p0's own Diplomat attacks p1's Paladin, twice (balance round 3: a lone adjacent ally attacks twice)
     const attacks = result.results.filter(r => r.type === 'attack');
-    assert.equal(attacks.length, 1);
+    assert.equal(attacks.length, 2);
     assert.ok(theirPaladin.currentHP < 19);
     assert.equal(myPaladin.currentHP, 19);
     assert.equal(heroAt(game, 1, 0).currentHP, 14, "p1's Hacker untouched");
