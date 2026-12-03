@@ -199,3 +199,202 @@ test('readSamples skips a cut-off last line, throws on a bad line elsewhere, war
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /play did not finish/);
 });
+
+// ---- The round driver (Task 7): driveRounds with stand-in steps, a store in memory and a made-up clock ----
+
+const { driveRounds, roundSeed, isDraftPair, unitsResult } = require('../bot/selfplay');
+
+const ROUND_OPTS = { rounds: 3, games: 100, gateGames: 1600, keep: 2, hours: 60, seed: 1 };
+const copy = x => (x === null || x === undefined ? null : JSON.parse(JSON.stringify(x)));
+
+// A store in memory: what driveRounds saved last, every save, and the rounds.log lines
+function memoryStore(start = null) {
+  const store = { saved: copy(start), saves: [], lines: [] };
+  store.load = () => copy(store.saved);
+  store.save = (state) => { store.saved = copy(state); store.saves.push(copy(state)); };
+  store.log = line => store.lines.push(line);
+  return store;
+}
+
+// Stand-in steps. verdicts: one per gate batch, 'win' (all pairs to --a), 'lose' or 'even' (inside the margin).
+// minutesPerStep: what each step adds to the made-up clock.
+function standInSteps(verdicts, clock, minutesPerStep = 10) {
+  const calls = [];
+  let next = 0;
+  const units = v => Array.from({ length: 800 }, (_, k) => (v === 'win' ? 1 : v === 'lose' ? 0 : k % 2));
+  const step = (name, answer) => async (args) => {
+    calls.push({ name, ...copy(args) });
+    clock.ms += minutesPerStep * 60000;
+    return answer(args);
+  };
+  const steps = {
+    play: step('play', a => ({ games: a.games })),
+    learn: step('learn', () => ({ holdoutLoss: 0.6, baseLoss: 0.7 })),
+    gate: step('gate', (a) => {
+      if (next >= verdicts.length) throw new Error('more gate batches than the test planned');
+      return { units: units(verdicts[next++]), games: a.games };
+    }),
+    accept: step('accept', () => undefined),
+    discard: step('discard', () => undefined),
+    prune: async dirs => calls.push({ name: 'prune', dirs: copy(dirs) })
+  };
+  return { steps, calls, of: name => calls.filter(c => c.name === name) };
+}
+
+const madeUpClock = () => {
+  const clock = { ms: 0 };
+  clock.now = () => clock.ms;
+  return clock;
+};
+
+test('accepted round advances the generation and resets failuresInARow', async () => {
+  const clock = madeUpClock();
+  const store = memoryStore({ generation: 2, accepted: 'gen-2', failuresInARow: 2, hoursUsed: 1, nextAttempt: 4,
+    positionDirs: ['gen-2-1'], round: null, history: [] });
+  const s = standInSteps(['win'], clock);
+  const got = await driveRounds({ ...ROUND_OPTS, rounds: 1 }, s.steps, store, { now: clock.now, log: quiet });
+  assert.equal(got.code, 0);
+  assert.equal(store.saved.generation, 3);
+  assert.equal(store.saved.accepted, 'gen-3');
+  assert.equal(store.saved.failuresInARow, 0);
+  assert.equal(store.saved.nextAttempt, 1);
+  assert.equal(store.saved.round, null);
+  // the candidate is gated under its own name against the accepted model, then saved as gen-3
+  assert.deepEqual(s.of('play').map(c => [c.dir, c.model, c.games]), [['gen-3-4', 'gen-2', 100]]);
+  assert.deepEqual(s.of('learn').map(c => [c.from, c.base, c.cand, c.generation]), [[['gen-2-1', 'gen-3-4'], 'gen-2', 'cand-3-4', 3]]);
+  assert.deepEqual(s.of('gate').map(c => [c.a, c.b, c.games]), [['cand-3-4', 'gen-2', 1600]]);
+  assert.deepEqual(s.of('accept').map(c => [c.cand, c.name]), [['cand-3-4', 'gen-3']]);
+  assert.equal(s.of('discard').length, 0);
+  // one plain line in rounds.log, and the run time counted (4 steps of 10 minutes)
+  assert.equal(store.lines.length, 1);
+  assert.match(store.lines[0], /^gen 3: 100 games, holdout loss 0\.600 \(was 0\.700\), gate 100\.0% ±0\.0 over 1,600 games: ACCEPTED, 40 min$/);
+  assert.ok(Math.abs(store.saved.hoursUsed - (1 + 40 / 60)) < 1e-9);
+  assert.equal(store.saved.history.length, 1);
+  // every step's seed differs
+  const seeds = [...s.of('play'), ...s.of('learn'), ...s.of('gate')].map(c => c.seed);
+  assert.equal(new Set(seeds).size, seeds.length);
+});
+
+test('rejected round retries once with double the games, then stops with code 3', async () => {
+  const clock = madeUpClock();
+  const store = memoryStore();
+  const s = standInSteps(['lose', 'lose'], clock);
+  const printed = [];
+  const got = await driveRounds(ROUND_OPTS, s.steps, store, { now: clock.now, log: l => printed.push(l) });
+  assert.equal(got.code, 3);
+  assert.deepEqual(s.of('play').map(c => [c.dir, c.model, c.games]), [['gen-1-1', 'random', 100], ['gen-1-2', 'random', 200]]);
+  // the retry trains on the rejected try's positions too, as a new candidate name
+  assert.deepEqual(s.of('learn').map(c => [c.from, c.cand]), [[['gen-1-1'], 'cand-1-1'], [['gen-1-1', 'gen-1-2'], 'cand-1-2']]);
+  assert.deepEqual(s.of('discard').map(c => c.cand), ['cand-1-1', 'cand-1-2']);
+  assert.equal(s.of('accept').length, 0);
+  assert.notEqual(s.of('play')[0].seed, s.of('play')[1].seed);
+  assert.equal(store.saved.generation, 0);
+  assert.equal(store.saved.accepted, 'random');
+  assert.equal(store.saved.failuresInARow, 1);
+  assert.equal(store.saved.round, null);
+  assert.equal(store.lines.length, 2);
+  assert.match(store.lines[1], /^gen 1 \(retry\): 200 games, .*REJECTED/);
+  assert.match(printed[printed.length - 1], /rejected twice/);
+});
+
+test('three failures in a row stop with code 4', async () => {
+  const clock = madeUpClock();
+  const store = memoryStore({ generation: 1, accepted: 'gen-1', failuresInARow: 2, hoursUsed: 5, nextAttempt: 5,
+    positionDirs: ['gen-2-3', 'gen-2-4'], round: null, history: [] });
+  const s = standInSteps(['lose', 'lose'], clock);
+  const printed = [];
+  const got = await driveRounds(ROUND_OPTS, s.steps, store, { now: clock.now, log: l => printed.push(l) });
+  assert.equal(got.code, 4);
+  assert.equal(store.saved.failuresInARow, 3);
+  assert.match(printed[printed.length - 1], /stop rule: 3 rounds in a row with no accepted model/);
+  // started again, it stops at once without playing
+  const again = standInSteps([], clock);
+  const printed2 = [];
+  const got2 = await driveRounds(ROUND_OPTS, again.steps, store, { now: clock.now, log: l => printed2.push(l) });
+  assert.equal(got2.code, 4);
+  assert.equal(again.calls.length, 0);
+  assert.match(printed2[printed2.length - 1], /rounds in a row with no accepted model/);
+});
+
+test('hoursUsed past the limit stops with code 4 before a new round starts', async () => {
+  const clock = madeUpClock();
+  // the first round takes 4 steps of 30 minutes: 59.5 + 2 = 61.5 hours, past 60, so no second round
+  const store = memoryStore({ ...{ generation: 0, accepted: 'random', failuresInARow: 0, nextAttempt: 1, positionDirs: [],
+    round: null, history: [] }, hoursUsed: 59.5 });
+  const s = standInSteps(['win'], clock, 30);
+  const printed = [];
+  const got = await driveRounds(ROUND_OPTS, s.steps, store, { now: clock.now, log: l => printed.push(l) });
+  assert.equal(got.code, 4);
+  assert.equal(s.of('play').length, 1, 'the round under way finishes; the next one does not start');
+  assert.equal(store.saved.generation, 1);
+  assert.equal(store.saved.round, null);
+  assert.ok(store.saved.hoursUsed >= 61.5 - 1e-9);
+  assert.match(printed[printed.length - 1], /stop rule: the time limit is used up/);
+  // already past it: nothing is played
+  const none = standInSteps([], clock);
+  assert.equal((await driveRounds(ROUND_OPTS, none.steps, store, { now: clock.now, log: quiet })).code, 4);
+  assert.equal(none.calls.length, 0);
+});
+
+test('a run resumed from state.json continues at the saved generation', async () => {
+  // A run stopped during learn: play is done and saved, so the games are not played again
+  const clock = madeUpClock();
+  const first = memoryStore();
+  const s1 = standInSteps(['win'], clock);
+  s1.steps.learn = async () => { throw new Error('stopped'); };
+  await assert.rejects(driveRounds(ROUND_OPTS, s1.steps, first, { now: clock.now, log: quiet }), /stopped/);
+  const midRound = first.saved;
+  assert.equal(midRound.round.generation, 1);
+  assert.ok(midRound.round.play, 'play was saved before learn ran');
+  assert.equal(midRound.round.learn, null);
+
+  const s2 = standInSteps(['win', 'win'], clock);
+  const resumed = memoryStore(midRound);
+  const got = await driveRounds({ ...ROUND_OPTS, rounds: 2 }, s2.steps, resumed, { now: clock.now, log: quiet });
+  assert.equal(got.code, 0);
+  assert.equal(s2.of('play').length, 1, 'only the second round plays');
+  assert.equal(s2.of('play')[0].dir, 'gen-2-1');
+  assert.deepEqual(s2.of('learn').map(c => [c.cand, c.seed]), [['cand-1-1', midRound.round.seeds.learn], ['cand-2-1', roundSeed(1, 2, 1, 'learn')]]);
+  assert.equal(resumed.saved.generation, 2);
+  assert.equal(resumed.saved.accepted, 'gen-2');
+
+  // A state saved between rounds: the next round is generation + 1 against the accepted model
+  const s3 = standInSteps(['win'], clock);
+  const between = memoryStore({ generation: 4, accepted: 'gen-4', failuresInARow: 0, hoursUsed: 3, nextAttempt: 1,
+    positionDirs: ['gen-3-1', 'gen-4-1'], round: null, history: [] });
+  await driveRounds({ ...ROUND_OPTS, rounds: 1 }, s3.steps, between, { now: clock.now, log: quiet });
+  assert.deepEqual(s3.of('play').map(c => [c.dir, c.model]), [['gen-5-1', 'gen-4']]);
+  assert.deepEqual(s3.of('prune').map(c => c.dirs), [['gen-3-1']], 'positions older than --keep 2 rounds are removed');
+  assert.equal(between.saved.generation, 5);
+});
+
+test('a gate inside the margin at the first batch plays a second batch and judges on both', async () => {
+  const clock = madeUpClock();
+  const store = memoryStore();
+  const s = standInSteps(['even', 'win'], clock);
+  await driveRounds({ ...ROUND_OPTS, rounds: 1 }, s.steps, store, { now: clock.now, log: quiet });
+  const gates = s.of('gate');
+  assert.equal(gates.length, 2);
+  assert.notEqual(gates[0].seed, gates[1].seed);
+  assert.match(store.lines[0], /gate 75\.0% ±[\d.]+ over 3,200 games: ACCEPTED/);
+  const joined = unitsResult([...Array.from({ length: 800 }, (_, k) => k % 2), ...Array(800).fill(1)]);
+  assert.ok(Math.abs(store.saved.history[0].winRate - joined.winRate) < 1e-12);
+});
+
+test('roundSeed differs by generation, attempt and step, and is the same for the same numbers', () => {
+  const seeds = [];
+  for (const g of [1, 2]) for (const a of [1, 2]) for (const step of ['play', 'learn', 'gate1', 'gate2']) seeds.push(roundSeed(1, g, a, step));
+  assert.equal(new Set(seeds).size, seeds.length);
+  assert.equal(roundSeed(1, 3, 2, 'play'), roundSeed(1, 3, 2, 'play'));
+  assert.notEqual(roundSeed(1, 3, 2, 'play'), roundSeed(2, 3, 2, 'play'));
+});
+
+test('draft share: 0.5 is every odd pair (as before), 0.25 one pair in four, 0 none', () => {
+  const drafts = share => Array.from({ length: 8 }, (_, p) => (isDraftPair(p, share) ? 'd' : 'b')).join('');
+  assert.equal(drafts(0.5), 'bdbdbdbd');
+  assert.equal(drafts(0.25), 'bbbdbbbd');
+  assert.equal(drafts(0), 'bbbbbbbb');
+  assert.equal(drafts(1), 'dddddddd');
+  const jobs = selfPlayJobs({ model: 'random', games: 8, seed: 1, tries: 4, depth: 'move', explore: 0 });
+  assert.deepEqual(jobs.map(j => j.kind), ['battle', 'battle', 'draft', 'draft', 'battle', 'battle', 'draft', 'draft']);
+});

@@ -43,7 +43,8 @@ function loadTeamModel() {
 // then, naming the model (as a broken teamModel.json): a run never plays a model it did not mean to.
 const RANDOM_MODEL_SEED = 0;
 const CURRENT_MODEL_FILE = path.join(__dirname, 'judgeModel.json');
-const SELFPLAY_MODELS_DIR = path.join(__dirname, 'out', 'selfplay', 'models');
+// SELFPLAY_MODELS_DIR (environment) moves the folder: selfplay.js rounds --out <dir> sets it to <dir>/models
+const SELFPLAY_MODELS_DIR = process.env.SELFPLAY_MODELS_DIR || path.join(__dirname, 'out', 'selfplay', 'models');
 
 function loadJudges(heroList = heroes) {
   const randomModel = () => {

@@ -1,11 +1,11 @@
 // Self-play (Node), run from backend/. Self-taught bot, Task 5: one round is play, learn, gate.
 //   node bot/selfplay.js play  --model <name> --games N --seed S --out <dir> [--tries 64] [--depth move]
-//                              [--explore 0.1] [--keep 16] [--workers W]
+//                              [--explore 0.1] [--keep 16] [--draft-share 0.5] [--workers W]
 //   node bot/selfplay.js learn --from <dir>[,<dir>...] --base <model name|none> --out <model file> --generation G
 //                              [--seed 1] [--epochs 10] [--patience 3] [--weight-decay 0] [--holdout 0.1]
 //   node bot/selfplay.js gate  --a <name> --b <name> --games N --seed S [--tries 64] [--depth move] [--workers W]
-// play: N games with the judge brain in both seats (the same dial, with explore). Even pairs are battle-only on
-//   random teams with brain orders, odd pairs full drafts. Each game keeps its two start positions and --keep of the
+// play: N games with the judge brain in both seats (the same dial, with explore). --draft-share of the pairs are
+//   full drafts, the others battle-only on random teams with brain orders. Each game keeps its two start positions and --keep of the
 //   others (keptPositions), written to <dir>/positions-<k>.jsonl (one game per line, GAMES_PER_FILE games per file);
 //   a summary goes to <dir>/play.json when play finishes.
 // learn: trains the judge on the saved positions (judgeTrain.js), from a fresh model (--base none) or on from a
@@ -15,6 +15,14 @@
 // gate: --a against --b in paired battle-only games exactly as the arena's versus run makes them, both with the same
 //   tries and depth, no slip, no explore. ACCEPTED (exit 0) only when --a's win rate - margin > 50%, else REJECTED
 //   (exit 3).
+// rounds (Task 7): node bot/selfplay.js rounds --rounds N [--games 2000] [--gate-games 1600] [--keep 3] [--hours 60]
+//     [--seed 1] [--depth move] [--play-tries 64] [--gate-tries JUDGE_TRIES[depth] or 256] [--draft-share 0.25]
+//     [--explore 0.1] [--epochs 10] [--patience 3] [--weight-decay 0] [--workers W] [--out bot/out/selfplay]
+//   Runs N rounds of play, learn, gate by itself (driveRounds), keeping state.json and rounds.log in --out; a run
+//   that was stopped carries on from state.json. A candidate is gated as cand-<G>-<attempt>; accepted, it becomes
+//   models/gen-<G>.json (and bot/judgeModel.json, for the default --out only). A rejected round is retried once
+//   with twice the games. Exit 0: N rounds done; 3: a round rejected twice; 4: a stop rule (3 failed rounds in a
+//   row, or --hours used up). The last line says why.
 // Model names are the arena's (arenaWorker.js loadJudges): 'random', 'current' (bot/judgeModel.json) and every
 // bot/out/selfplay/models/<name>.json. No flag takes JSON.
 const fs = require('fs');
@@ -29,24 +37,52 @@ const { newModel, createNet, heroesHash } = require('./judge');
 const { train, saveModel, loadModel, createTrainer, splitHoldout } = require('./judgeTrain');
 
 const CURRENT_MODEL_FILE = path.join(__dirname, 'judgeModel.json');
-const MODELS_DIR = path.join(__dirname, 'out', 'selfplay', 'models');
+const DEFAULT_OUT = path.join(__dirname, 'out', 'selfplay');
+// The models folder: out/selfplay/models, or SELFPLAY_MODELS_DIR when set (rounds --out <dir> sets it to
+// <dir>/models; arenaWorker.js reads the same variable, and a worker starts with the main thread's environment)
+const modelsDir = () => process.env.SELFPLAY_MODELS_DIR || path.join(DEFAULT_OUT, 'models');
 const GAMES_PER_FILE = 500;
 const MAX_MODEL_BYTES = 2 * 1024 * 1024;
 const DEPTHS = ['move', 'turn', 'reply'];
 const DEFAULTS = {
   tries: 64, depth: 'move', explore: 0.1, keep: 16, seed: 1, epochs: 10, patience: 3, weightDecay: 0, holdout: 0.1,
-  gateGames: 400
+  gateGames: 400, draftShare: 0.5
 };
+// rounds: games per round, gate games (3,200 when the first 1,600 land inside the margin), rounds of positions
+// trained on, hours of run time in all, tries per move in self-play, share of self-play games that are drafts
+const ROUND_DEFAULTS = { games: 2000, gateGames: 1600, keep: 3, hours: 60, playTries: 64, draftShare: 0.25 };
 const PROGRESS_EVERY = 50;
 const KEEP_SALT = 0x2545f491; // keptPositions' stream, apart from the game's dice stream
 
 // ---- Flags ----
 
 const FLAGS = {
-  play: ['model', 'games', 'seed', 'out', 'tries', 'depth', 'explore', 'keep', 'workers'],
+  play: ['model', 'games', 'seed', 'out', 'tries', 'depth', 'explore', 'keep', 'workers', 'draft-share'],
   learn: ['from', 'base', 'out', 'generation', 'seed', 'epochs', 'patience', 'weight-decay', 'holdout'],
-  gate: ['a', 'b', 'games', 'seed', 'tries', 'depth', 'workers']
+  gate: ['a', 'b', 'games', 'seed', 'tries', 'depth', 'workers'],
+  rounds: ['rounds', 'games', 'gate-games', 'keep', 'hours', 'seed', 'depth', 'play-tries', 'gate-tries', 'draft-share',
+    'explore', 'epochs', 'patience', 'weight-decay', 'workers', 'out']
 };
+
+// judgeTries(depth) -> the gate's tries: judgeBrain.js's JUDGE_TRIES[depth] (the equal-time tries) when it has
+// them, else FALLBACK_GATE_TRIES
+const FALLBACK_GATE_TRIES = 256;
+function judgeTries(depth) {
+  const table = require('./judgeBrain').JUDGE_TRIES;
+  return table && Number.isInteger(table[depth]) && table[depth] > 0 ? table[depth] : FALLBACK_GATE_TRIES;
+}
+
+function partFlag(name, value) {
+  const n = Number(value);
+  if (value === undefined || !Number.isFinite(n) || n < 0 || n > 1) throw new Error(`--${name} needs a number from 0 to 1, got ${value}`);
+  return n;
+}
+
+function hoursFlag(name, value) {
+  const n = Number(value);
+  if (value === undefined || !Number.isFinite(n) || n <= 0) throw new Error(`--${name} needs a number of hours above 0, got ${value}`);
+  return n;
+}
 
 function wholeFlag(name, value, min) {
   if (value === undefined || !/^\d+$/.test(String(value))) throw new Error(`--${name} needs a whole number, got ${value}`);
@@ -64,7 +100,7 @@ function shareFlag(name, value) {
 // parseArgs(argv) -> { command, ...options } with defaults filled in; argv without node and the script
 function parseArgs(argv) {
   const command = argv[0];
-  if (!FLAGS[command]) throw new Error(`usage: node bot/selfplay.js <play|learn|gate> ... (got ${command})`);
+  if (!FLAGS[command]) throw new Error(`usage: node bot/selfplay.js <play|learn|gate|rounds> ... (got ${command})`);
   const raw = {};
   for (let i = 1; i < argv.length; i++) {
     const arg = argv[i];
@@ -90,7 +126,25 @@ function parseArgs(argv) {
       command, ...common, model: raw.model, games: wholeFlag('games', raw.games, 1), out: raw.out,
       tries: raw.tries === undefined ? DEFAULTS.tries : wholeFlag('tries', raw.tries, 1), depth: depthOf(raw.depth),
       explore: raw.explore === undefined ? DEFAULTS.explore : shareFlag('explore', raw.explore),
-      keep: raw.keep === undefined ? DEFAULTS.keep : wholeFlag('keep', raw.keep, 0)
+      keep: raw.keep === undefined ? DEFAULTS.keep : wholeFlag('keep', raw.keep, 0),
+      draftShare: raw['draft-share'] === undefined ? DEFAULTS.draftShare : partFlag('draft-share', raw['draft-share'])
+    };
+  }
+  if (command === 'rounds') {
+    need('rounds');
+    const R = ROUND_DEFAULTS;
+    const depth = depthOf(raw.depth);
+    const whole = (flag, dflt, min) => (raw[flag] === undefined ? dflt : wholeFlag(flag, raw[flag], min));
+    return {
+      command, ...common, rounds: wholeFlag('rounds', raw.rounds, 1), games: whole('games', R.games, 2),
+      gateGames: whole('gate-games', R.gateGames, 2), keep: whole('keep', R.keep, 1),
+      hours: raw.hours === undefined ? R.hours : hoursFlag('hours', raw.hours), depth,
+      playTries: whole('play-tries', R.playTries, 1), gateTries: whole('gate-tries', judgeTries(depth), 1),
+      draftShare: raw['draft-share'] === undefined ? R.draftShare : partFlag('draft-share', raw['draft-share']),
+      explore: raw.explore === undefined ? DEFAULTS.explore : shareFlag('explore', raw.explore),
+      epochs: whole('epochs', DEFAULTS.epochs, 1), patience: whole('patience', DEFAULTS.patience, 1),
+      weightDecay: raw['weight-decay'] === undefined ? DEFAULTS.weightDecay : shareFlag('weight-decay', raw['weight-decay']),
+      out: raw.out === undefined ? DEFAULT_OUT : raw.out
     };
   }
   if (command === 'learn') {
@@ -118,8 +172,8 @@ function parseArgs(argv) {
 function modelNames() {
   const names = ['random'];
   if (fs.existsSync(CURRENT_MODEL_FILE)) names.push('current');
-  if (fs.existsSync(MODELS_DIR)) {
-    for (const entry of fs.readdirSync(MODELS_DIR).sort()) {
+  if (fs.existsSync(modelsDir())) {
+    for (const entry of fs.readdirSync(modelsDir()).sort()) {
       const name = entry.slice(0, -'.json'.length);
       if (entry.endsWith('.json') && !names.includes(name)) names.push(name);
     }
@@ -129,7 +183,7 @@ function modelNames() {
 
 function checkName(name) {
   if (!modelNames().includes(name)) {
-    throw new Error(`No judge model named '${name}' (have: ${modelNames().join(', ')}; models live in bot/out/selfplay/models/)`);
+    throw new Error(`No judge model named '${name}' (have: ${modelNames().join(', ')}; models live in ${modelsDir()})`);
   }
 }
 
@@ -144,7 +198,7 @@ function modelByName(name) {
     });
   }
   if (name === 'current') return loadModel(CURRENT_MODEL_FILE);
-  return loadModel(path.join(MODELS_DIR, `${name}.json`));
+  return loadModel(path.join(modelsDir(), `${name}.json`));
 }
 
 // ---- Positions to samples ----
@@ -244,13 +298,18 @@ async function readSamples(dirs, log = () => {}) {
 
 // ---- play ----
 
-// selfPlayJobs(opts) -> Job[]: both seats the same judge dial; even pairs battle-only (random teams, brain orders,
-// first player swapped within the pair), odd pairs full drafts (the brain drafts with the judge dial)
-function selfPlayJobs({ model, games, seed, tries, depth, explore }) {
+// isDraftPair(pairNo, share): `share` of the pairs are drafts, spread evenly (pair p is one when
+// floor((p + 1) * share) > floor(p * share)); at 0.5 that is every odd pair
+const isDraftPair = (pairNo, share) => Math.floor((pairNo + 1) * share) > Math.floor(pairNo * share);
+
+// selfPlayJobs(opts) -> Job[]: both seats the same judge dial; battle-only pairs (random teams, brain orders, first
+// player swapped within the pair) and, a draftShare of them (default 0.5), full-draft pairs (the brain drafts with
+// the judge dial)
+function selfPlayJobs({ model, games, seed, tries, depth, explore, draftShare = DEFAULTS.draftShare }) {
   const dial = { judge: model, tries, depth, slip: 0, explore };
   const jobs = [];
   for (let g = 0; g < games; g++) {
-    const kind = Math.floor(g / 2) % 2 === 0 ? 'battle' : 'draft';
+    const kind = isDraftPair(Math.floor(g / 2), draftShare) ? 'draft' : 'battle';
     // draft 'tables' only means "the brain drafts": with a judge dial every choice (ban, pick, order, go-first)
     // goes to the judge brain through brain.decide, never to tables.json or the old drafter
     const sides = [0, 1].map(() => ({ battle: 'brain', dial: { ...dial }, draft: 'tables' }));
@@ -268,7 +327,8 @@ async function play(opts, deps = {}) {
   fs.mkdirSync(opts.out, { recursive: true });
   const jobs = selfPlayJobs(opts);
   const keep = opts.keep === undefined ? DEFAULTS.keep : opts.keep;
-  log(`play: ${opts.model} v itself, ${jobs.length} games, tries ${opts.tries}, depth ${opts.depth}, explore ${opts.explore}, keep ${keep}, ` +
+  const draftShare = opts.draftShare === undefined ? DEFAULTS.draftShare : opts.draftShare;
+  log(`play: ${opts.model} v itself, ${jobs.length} games (draft share ${draftShare}), tries ${opts.tries}, depth ${opts.depth}, explore ${opts.explore}, keep ${keep}, ` +
     `${opts.workers} workers, seed ${opts.seed} -> ${opts.out}`);
   const tally = { games: 0, done: 0, unfinished: 0, error: 0, recorded: 0, positions: 0, explored: 0, bytes: 0 };
   const start = Date.now();
@@ -288,7 +348,7 @@ async function play(opts, deps = {}) {
   const minutes = (Date.now() - start) / 60000;
   const summary = {
     command: 'play', model: opts.model, games: opts.games, seed: opts.seed, tries: opts.tries, depth: opts.depth,
-    explore: opts.explore, keep, workers: opts.workers, done: tally.done, unfinished: tally.unfinished, errors: tally.error,
+    explore: opts.explore, keep, draftShare, workers: opts.workers, done: tally.done, unfinished: tally.unfinished, errors: tally.error,
     recorded: tally.recorded, positions: tally.positions, explored: tally.explored, bytes: tally.bytes, minutes: Math.round(minutes * 100) / 100,
     date: new Date().toISOString()
   };
@@ -383,9 +443,9 @@ async function learn(opts, deps = {}) {
 // gateRule(winRate, margin) -> true when --a is better beyond doubt: winRate - margin > 0.5
 const gateRule = (winRate, m) => winRate - m > 0.5;
 
-// gateResult(records) -> { winRate, margin, pairs, accepted }: --a's win rate as the versus run counts it (--a sits
-// in seat pairNo % 2; finished games only, ties 0.5; one unit per pair, the mean of its finished games)
-function gateResult(records) {
+// gateUnits(records) -> number[]: --a's score per pair as the versus run counts it (--a sits in seat pairNo % 2;
+// finished games only, ties 0.5; one unit per pair, the mean of its finished games), in pairNo order
+function gateUnits(records) {
   const pairs = new Map();
   for (const r of records) {
     if (r.status !== 'done') continue;
@@ -394,14 +454,31 @@ function gateResult(records) {
     if (!pairs.has(r.pairNo)) pairs.set(r.pairNo, []);
     pairs.get(r.pairNo).push(score);
   }
-  const units = [...pairs.values()].map(s => s.reduce((sum, x) => sum + x, 0) / s.length);
+  return [...pairs.keys()].sort((a, b) => a - b).map((k) => {
+    const s = pairs.get(k);
+    return s.reduce((sum, x) => sum + x, 0) / s.length;
+  });
+}
+
+// unitsResult(units) -> { winRate, margin, pairs, accepted }; units of two gate batches may simply be joined
+function unitsResult(units) {
   const winRate = units.length > 0 ? units.reduce((sum, u) => sum + u, 0) / units.length : 0;
   const m = margin(units);
   return { winRate, margin: m, pairs: units.length, accepted: gateRule(winRate, m) };
 }
 
+// gateResult(records) -> { winRate, margin, pairs, accepted }
+const gateResult = records => unitsResult(gateUnits(records));
+
 // gate(opts, deps) -> Promise<exit code>: 0 ACCEPTED, 3 REJECTED
 async function gate(opts, deps = {}) {
+  const { result } = await gatePlay(opts, deps);
+  (deps.log || console.log)(result.accepted ? 'ACCEPTED' : 'REJECTED');
+  return result.accepted ? 0 : 3;
+}
+
+// gatePlay(opts, deps) -> Promise<{ records, units, result, minutes }>: plays the gate games and prints the win rate
+async function gatePlay(opts, deps = {}) {
   const run = deps.runJobs || runJobs;
   const log = deps.log || console.log;
   if (!deps.runJobs) { checkName(opts.a); checkName(opts.b); } // a stand-in runner (tests) plays no models
@@ -421,19 +498,284 @@ async function gate(opts, deps = {}) {
     }
     if (records.length % PROGRESS_EVERY === 0) log(`  ${records.length}/${jobs.length} games, ${((Date.now() - start) / 60000).toFixed(1)} min`);
   });
-  const result = gateResult(records);
+  const units = gateUnits(records);
+  const result = unitsResult(units);
+  const minutes = (Date.now() - start) / 60000;
   const count = s => records.filter(r => r.status === s).length;
   log(`--a win rate ${(result.winRate * 100).toFixed(2)}% ±${(result.margin * 100).toFixed(2)} (${result.pairs} pairs; ` +
-    `${count('done')} done, ${count('unfinished')} unfinished, ${count('error')} errors; ` +
-    `${((Date.now() - start) / 60000).toFixed(1)} min)`);
-  log(result.accepted ? 'ACCEPTED' : 'REJECTED');
-  return result.accepted ? 0 : 3;
+    `${count('done')} done, ${count('unfinished')} unfinished, ${count('error')} errors; ${minutes.toFixed(1)} min)`);
+  return { records, units, result, minutes };
+}
+
+// ---- rounds: play, learn, gate, again, without anyone there ----
+//
+// state.json: { generation, accepted, failuresInARow, hoursUsed, nextAttempt, positionDirs, round, history }
+// - generation / accepted: the last accepted model (0 / 'random' before the first);
+// - failuresInARow: rounds in a row (across runs) that ended with no accepted model (first try and retry both
+//   rejected);
+// - hoursUsed: run time in all, across runs;
+// - nextAttempt: the number of the next attempt at generation + 1 (seeds and candidate names), across runs;
+// - positionDirs: the position folders still kept, oldest first (the last --keep are trained on);
+// - round: the round under way, each finished step's numbers in it (play, learn, gate1, gate2), so a run that
+//   was stopped carries on after the last finished step; null between rounds;
+// - history: one entry per gate verdict.
+
+const STOP_FAILURES = 3;
+const STEP_SALT = { play: 1, learn: 2, gate1: 3, gate2: 4 };
+
+// roundSeed(base, generation, attempt, step) -> a seed of its own for every step of every attempt; the same
+// numbers give the same seed, so a resumed run goes on with the same sequence
+function roundSeed(base, generation, attempt, step) {
+  let h = (2166136261 ^ base) >>> 0;
+  for (const n of [generation, attempt, STEP_SALT[step]]) {
+    h = Math.imul(h ^ n, 16777619) >>> 0;
+    h = (h ^ (h >>> 15)) >>> 0;
+    h = Math.imul(h, 2246822519) >>> 0;
+  }
+  return (h ^ (h >>> 13)) >>> 0;
+}
+
+const freshState = () => ({
+  generation: 0, accepted: 'random', failuresInARow: 0, hoursUsed: 0, nextAttempt: 1, positionDirs: [], round: null, history: []
+});
+
+// A new attempt at generation + 1: try 1 of the round, or its retry (try 2) with twice the games
+function newRound(state, opts, tryNo, games) {
+  const generation = state.generation + 1;
+  const attempt = state.nextAttempt;
+  state.nextAttempt += 1;
+  const seeds = {};
+  for (const step of Object.keys(STEP_SALT)) seeds[step] = roundSeed(opts.seed, generation, attempt, step);
+  return {
+    generation, tryNo, attempt, games, model: state.accepted, seeds,
+    dir: `gen-${generation}-${attempt}`, cand: `cand-${generation}-${attempt}`, startHours: state.hoursUsed,
+    play: null, learn: null, gate1: null, gate2: null
+  };
+}
+
+const thousands = n => Math.round(n).toLocaleString('en-US');
+const lossText = x => (x === null || x === undefined ? 'n/a' : x.toFixed(3));
+
+// The plain line rounds.log gets for each gate verdict
+function summaryLine(round, final, accepted, minutes) {
+  const gateGames = round.gate1.games + (round.gate2 ? round.gate2.games : 0);
+  return `gen ${round.generation}${round.tryNo === 2 ? ' (retry)' : ''}: ${thousands(round.play.games)} games, ` +
+    `holdout loss ${lossText(round.learn.holdoutLoss)} (was ${lossText(round.learn.baseLoss)}), ` +
+    `gate ${(final.winRate * 100).toFixed(1)}% ±${(final.margin * 100).toFixed(1)} over ${thousands(gateGames)} games: ` +
+    `${accepted ? 'ACCEPTED' : 'REJECTED'}, ${Math.round(minutes)} min`;
+}
+
+// driveRounds(opts, steps, store, deps) -> Promise<{ code, reason, state }>
+// opts: { rounds, games, gateGames, keep, hours, seed }.
+// steps (all async; the command's are makeSteps, tests pass stand-ins):
+//   play({ dir, model, games, seed, generation }) -> { games, ... }
+//   learn({ from: dirs, base, cand, generation, seed }) -> { holdoutLoss, baseLoss, ... }
+//   gate({ a, b, games, seed }) -> { units, games, ... } (units: --a's score per pair)
+//   accept({ cand, name, generation }), discard({ cand }), prune(dirs)
+// store: { load() -> state | null, save(state), log(line) } (log: rounds.log)
+// deps: { now() -> ms, log(line), saveEveryMs }
+// code 0: --rounds rounds finished; 3: a round was rejected twice; 4: a stop rule. The last line logged says why.
+async function driveRounds(opts, steps, store, deps = {}) {
+  const now = deps.now || Date.now;
+  const print = deps.log || console.log;
+  const loaded = store.load();
+  const state = loaded ? { ...freshState(), ...loaded } : freshState();
+  let mark = now();
+  const tick = () => {
+    const t = now();
+    state.hoursUsed += (t - mark) / 3600000;
+    mark = t;
+  };
+  const save = () => { tick(); store.save(state); };
+  const timer = deps.saveEveryMs ? setInterval(save, deps.saveEveryMs) : null;
+  if (timer && timer.unref) timer.unref();
+  const stop = (code, reason) => {
+    if (timer) clearInterval(timer);
+    save();
+    print(reason);
+    return { code, reason, state };
+  };
+  const hoursText = () => `${state.hoursUsed.toFixed(1)} hours used of ${opts.hours}`;
+
+  print(loaded
+    ? `rounds: resuming at generation ${state.generation} (${state.accepted}), ${hoursText()}` +
+      (state.round ? `, ${state.round.cand} under way` : '')
+    : 'rounds: starting from nothing (random model)');
+  let finished = 0;
+  try {
+    for (;;) {
+      if (!state.round) {
+        if (finished >= opts.rounds) return stop(0, `Stopped: all ${opts.rounds} rounds asked for are done (generation ${state.generation}, ${state.accepted}).`);
+        if (state.failuresInARow >= STOP_FAILURES) {
+          return stop(4, `Stopped by the stop rule: ${state.failuresInARow} rounds in a row with no accepted model.`);
+        }
+        tick();
+        if (state.hoursUsed >= opts.hours) return stop(4, `Stopped by the stop rule: the time limit is used up (${hoursText()}).`);
+        state.round = newRound(state, opts, 1, opts.games);
+        save();
+      }
+      const round = state.round;
+      if (!round.play) {
+        // also before a retry, and before a round that was set up but never played
+        tick();
+        if (state.hoursUsed >= opts.hours) return stop(4, `Stopped by the stop rule: the time limit is used up (${hoursText()}).`);
+        print(`gen ${round.generation}, try ${round.tryNo}: play ${round.games} games with ${round.model}`);
+        round.play = await steps.play({ dir: round.dir, model: round.model, games: round.games, seed: round.seeds.play, generation: round.generation });
+        if (!state.positionDirs.includes(round.dir)) state.positionDirs.push(round.dir);
+        save();
+      }
+      if (!round.learn) {
+        const from = state.positionDirs.slice(-opts.keep);
+        print(`gen ${round.generation}, try ${round.tryNo}: learn from ${from.join(', ')} on top of ${round.model}`);
+        round.learn = await steps.learn({ from, base: round.model, cand: round.cand, generation: round.generation, seed: round.seeds.learn });
+        save();
+      }
+      if (!round.gate1) {
+        print(`gen ${round.generation}, try ${round.tryNo}: gate ${round.cand} v ${round.model}, ${opts.gateGames} games`);
+        round.gate1 = await steps.gate({ a: round.cand, b: round.model, games: opts.gateGames, seed: round.seeds.gate1 });
+        save();
+      }
+      const first = unitsResult(round.gate1.units);
+      if (Math.abs(first.winRate - 0.5) <= first.margin && !round.gate2) {
+        print(`gen ${round.generation}, try ${round.tryNo}: ${(first.winRate * 100).toFixed(1)}% ±${(first.margin * 100).toFixed(1)} ` +
+          `is inside the margin; ${opts.gateGames} more gate games`);
+        round.gate2 = await steps.gate({ a: round.cand, b: round.model, games: opts.gateGames, seed: round.seeds.gate2 });
+        save();
+      }
+      const final = round.gate2 ? unitsResult([...round.gate1.units, ...round.gate2.units]) : first;
+
+      // The verdict. Every file step here may run twice (a run stopped half way through it) and still be right.
+      const name = `gen-${round.generation}`;
+      if (final.accepted) await steps.accept({ cand: round.cand, name, generation: round.generation });
+      else await steps.discard({ cand: round.cand });
+      const old = state.positionDirs.slice(0, Math.max(0, state.positionDirs.length - opts.keep));
+      if (old.length > 0) await steps.prune(old);
+      state.positionDirs = state.positionDirs.slice(old.length);
+      tick();
+      const minutes = (state.hoursUsed - round.startHours) * 60;
+      const line = summaryLine(round, final, final.accepted, minutes);
+      store.log(line);
+      print(line);
+      state.history.push({
+        generation: round.generation, tryNo: round.tryNo, attempt: round.attempt, model: round.model, cand: round.cand,
+        games: round.play.games, holdoutLoss: round.learn.holdoutLoss, baseLoss: round.learn.baseLoss,
+        gateGames: round.gate1.games + (round.gate2 ? round.gate2.games : 0), winRate: final.winRate, margin: final.margin,
+        accepted: final.accepted, name: final.accepted ? name : null, minutes: Math.round(minutes * 10) / 10,
+        date: new Date(now()).toISOString()
+      });
+      if (final.accepted) {
+        state.generation = round.generation;
+        state.accepted = name;
+        state.failuresInARow = 0;
+        state.nextAttempt = 1;
+        state.round = null;
+        finished++;
+        save();
+        continue;
+      }
+      if (round.tryNo === 1) {
+        state.round = newRound(state, opts, 2, round.games * 2);
+        save();
+        continue;
+      }
+      state.failuresInARow += 1;
+      state.round = null;
+      save();
+      if (state.failuresInARow >= STOP_FAILURES) {
+        return stop(4, `Stopped by the stop rule: ${state.failuresInARow} rounds in a row with no accepted model.`);
+      }
+      return stop(3, `Stopped: generation ${round.generation} was rejected twice (first try and the retry with ` +
+        `${thousands(round.games)} games); ${state.failuresInARow} round(s) in a row with no accepted model.`);
+    }
+  } finally {
+    if (timer) clearInterval(timer);
+  }
+}
+
+// makeSteps(opts) -> the real steps for driveRounds, in opts.out: position folders in <out>/positions/<dir>,
+// models in <out>/models (SELFPLAY_MODELS_DIR must point there before workers start). An accepted model is also
+// copied to bot/judgeModel.json, only when out is the default folder (a trial in another folder leaves it alone).
+function makeSteps(opts, log = console.log) {
+  const out = path.resolve(opts.out);
+  const models = path.join(out, 'models');
+  const dirOf = dir => path.join(out, 'positions', dir);
+  const modelFile = name => path.join(models, `${name}.json`);
+  const copyCurrent = out === path.resolve(DEFAULT_OUT);
+  return {
+    async play({ dir, model, games, seed }) {
+      const where = dirOf(dir);
+      fs.rmSync(where, { recursive: true, force: true }); // a play cut off half way starts again (same seed, same games)
+      const s = await play({ model, games, seed, out: where, tries: opts.playTries, depth: opts.depth, explore: opts.explore,
+        keep: DEFAULTS.keep, draftShare: opts.draftShare, workers: opts.workers }, { log });
+      return { games: s.games, done: s.done, unfinished: s.unfinished, errors: s.errors, positions: s.positions, minutes: s.minutes };
+    },
+    async learn({ from, base, cand, generation, seed }) {
+      fs.mkdirSync(models, { recursive: true });
+      const r = await learn({ from: from.map(dirOf), base, out: modelFile(cand), generation, seed, epochs: opts.epochs,
+        patience: opts.patience, weightDecay: opts.weightDecay, holdout: DEFAULTS.holdout }, { log });
+      return {
+        samples: r.samples, holdoutLoss: r.holdoutLoss, baseLoss: r.baseLoss === undefined ? null : r.baseLoss,
+        holdoutAccuracy: r.holdoutAccuracy, epochsRun: r.epochsRun, bestEpoch: r.bestEpoch
+      };
+    },
+    async gate({ a, b, games, seed }) {
+      const g = await gatePlay({ a, b, games, seed, tries: opts.gateTries, depth: opts.depth, workers: opts.workers }, { log });
+      const count = s => g.records.filter(r => r.status === s).length;
+      return { units: g.units, games, done: count('done'), errors: count('error'), minutes: Math.round(g.minutes * 100) / 100 };
+    },
+    async accept({ cand, name }) {
+      if (fs.existsSync(modelFile(cand))) {
+        fs.copyFileSync(modelFile(cand), modelFile(name));
+        fs.rmSync(modelFile(cand), { force: true });
+      }
+      if (!fs.existsSync(modelFile(name))) throw new Error(`rounds: neither ${cand} nor ${name} is in ${models}`);
+      if (copyCurrent) fs.copyFileSync(modelFile(name), CURRENT_MODEL_FILE);
+      log(`accepted: saved as ${modelFile(name)}${copyCurrent ? ` and ${CURRENT_MODEL_FILE}` : ' (trial folder: bot/judgeModel.json left alone)'}`);
+    },
+    async discard({ cand }) {
+      fs.rmSync(modelFile(cand), { force: true });
+    },
+    async prune(dirs) {
+      for (const dir of dirs) fs.rmSync(dirOf(dir), { recursive: true, force: true });
+      log(`removed old positions: ${dirs.join(', ')}`);
+    }
+  };
+}
+
+// fileStore(out) -> the store driveRounds keeps its state in: <out>/state.json (written to a temp file, then
+// renamed over the old one, so a stop mid-write never leaves half a file) and <out>/rounds.log
+function fileStore(out) {
+  const file = path.join(out, 'state.json');
+  return {
+    load() { return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null; },
+    save(state) {
+      fs.mkdirSync(out, { recursive: true });
+      const tmp = `${file}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(state, null, 1) + '\n');
+      fs.renameSync(tmp, file);
+    },
+    log(line) {
+      fs.mkdirSync(out, { recursive: true });
+      fs.appendFileSync(path.join(out, 'rounds.log'), line + '\n');
+    }
+  };
+}
+
+async function rounds(opts) {
+  const out = path.resolve(opts.out);
+  process.env.SELFPLAY_MODELS_DIR = path.join(out, 'models'); // before any worker starts: workers find models here
+  console.log(`rounds: ${opts.rounds} rounds, ${opts.games} games each (draft share ${opts.draftShare}, tries ${opts.playTries}), ` +
+    `gate ${opts.gateGames} games at tries ${opts.gateTries}, depth ${opts.depth}, keep ${opts.keep} rounds of positions, ` +
+    `${opts.hours} hours in all, seed ${opts.seed}, ${opts.workers} workers -> ${out}`);
+  const result = await driveRounds(opts, makeSteps(opts), fileStore(out), { saveEveryMs: 5 * 60000 });
+  return result.code;
 }
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.command === 'play') await play(opts);
   else if (opts.command === 'learn') await learn(opts);
+  else if (opts.command === 'rounds') process.exitCode = await rounds(opts);
   else process.exitCode = await gate(opts);
 }
 
@@ -445,6 +787,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  parseArgs, samplesOf, keptPositions, gameLine, readSamples, selfPlayJobs, play, learn, holdoutCheck, gateRule, gateResult, gate,
-  modelNames, modelByName, GAMES_PER_FILE
+  parseArgs, samplesOf, keptPositions, gameLine, readSamples, selfPlayJobs, isDraftPair, play, learn, holdoutCheck, gateRule,
+  gateResult, gateUnits, unitsResult, gate, gatePlay, modelNames, modelByName, roundSeed, driveRounds, makeSteps, fileStore,
+  rounds, GAMES_PER_FILE
 };
