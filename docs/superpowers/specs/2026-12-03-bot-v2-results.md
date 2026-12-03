@@ -8,9 +8,10 @@ learner that finds combos and counters, and a drafter that uses them. David's go
 against the old drafter.
 
 **In short:** the new play options did not make the bot better and are switched off; the report was played with
-the old play, on the game with balance pass 2 and the new Chrono Shift / Hack rule in it. The learner found five
-combo lines, but they help only a little. The new drafter did not reach 60%, and is not clearly better than the
-old one.
+the old play, on the game with balance pass 2 and the new Chrono Shift / Hack rule in it. After two fixes to the
+learner (fairer Accuracy groups, a stricter and measured bar for "real"), no combo line stands out clearly from
+chance; knowing combos still picks winners about one point better than single heroes. The new drafter did not
+reach 60%, and is not clearly better than the old one.
 
 ## What was run
 
@@ -22,7 +23,8 @@ old one.
 | Proof run 1 (v2 play) | 2,400 | 090e049 | 117 min | **failed**: tutorial 62.38% ±5.14, mark 65% |
 | Proof run 2 (old play) | 1,600 | ca290e8 | 60 min | passed: random 100.00%, tutorial 65.88% ±5.17, quick routine 74.75% ±4.62, self 53.25% ±5.10 |
 | Balance report | 10,000, all finished, 0 errors | ca290e8 | 494 min (about 8.2 hours) | `backend/bot/out/report/report.html` |
-| Learner | reads the 10,000 games, plays none | ca290e8 games | 159 s | 5 combo lines |
+| Learner, first | reads the 10,000 games, plays none | ca290e8 games | 159 s | 5 combo lines (before the fixes) |
+| Learner, again | the same games, fixed Accuracy groups and measured bar | ca290e8 games, code 4b1d4f5 | 443 s | no combo line clears the bar |
 | Draft test | 1,200 | 01b7ac4 | 68 min | **missed**: 53.31% ±3.43 v the old drafter |
 | Full test suite | 1,196 tests | 186c64d | under 1 min | 1,195 pass, 0 fail, 1 left to do on purpose |
 
@@ -108,24 +110,32 @@ Beast Tamer, Brawler, Reaper, Swordsman, Mech, Diplomat, Hacker, Arcane Archer, 
 
 ## Combos and counters found
 
-The learner read the 10,000 games. One game in five was kept aside to test it. On those games:
+The learner read the 10,000 games again, after two fixes: the Accuracy groups are fair again (10 low, 22 middle,
+9 high), and the bar a combo must clear to count as real is now measured instead of worked out. One game in five
+was kept aside to test it. On those games:
 
-- Knowing the combos picked the winner **57.8%** of the time; knowing each hero's own strength alone, **57.2%**; a
-  coin toss, 50%. So the gain over single heroes is small: about half a point.
-- It looked at 2,378 possible combos and counters. Five stood out clearly from chance:
+- Knowing the combos picked the winner **58.1%** of the time; knowing each hero's own strength alone, **57.2%**; a
+  coin toss, 50%. So the gain over single heroes is small: about one point. (Before the fixes: 57.8% against 57.2%.)
+- Its guesses on those games also scored a little better with combos (log loss 0.6703, heroes alone 0.6727, coin
+  toss 0.6931; lower is better).
+- It looked at 2,522 possible combos and counters. **None stood out clearly from chance.** The five lines of the
+  first run are gone.
 
-| Line | Teams with it | Teams without | Games |
-|---|---|---|---|
-| A low-Accuracy hero against a team with a high-Accuracy hero | 51.7% | 48.3% | 10,632 |
-| A Burst hero against a team with a Support hero | 56.7% | 45.7% | 4,160 |
-| A Burst hero against a team with a hero that heals allies | 58.4% | 45.7% | 3,496 |
-| A low-Accuracy hero and a low-Health hero on the same team | 52.2% | 44.3% | 15,884 |
-| A high-Health hero with a high-damage hero on its right (bad) | 49.0% | 52.2% | 2,209 |
+How the bar was set: the learner made up ten worlds with the same teams, where the winners came from hero strength
+alone, so no combo was real there. In each it looked for the combo that seemed strongest by pure chance. Those
+chance "best combos" stood 4.0 to 5.7 spreads from zero; the bar is set so that 19 worlds in 20 would show no
+false line: **5.28 spreads**. The old worked-out bar was 4.27. The strongest-looking combo now stands 4.73 spreads
+from zero, so it does not pass. Under the old bar four lines would have passed: a Burst hero against a team with a
+Support hero (4.73), a Burst hero against a team with a hero that heals allies (4.58), a high-Health hero with a
+high-damage hero on its right (4.32), and a low-ability hero against a team with a high-Defense hero (4.27). They
+may still be real; there are not enough games to tell them from chance.
 
-All five only just cleared the line, and some may be chance (see "Still open"). After balance pass 2 almost every
-hero counts as "low Accuracy", so the two Accuracy lines say little.
+The team model still uses all its combo weights (they are small): the bar only decides which lines the combos page
+lists.
 
 ## David's checklist
+
+Read again after the fixes: the same figures and verdicts (none of the ten ideas uses Accuracy).
 
 | Idea | With | Without | Verdict |
 |---|---|---|---|
@@ -142,7 +152,8 @@ hero counts as "low Accuracy", so the two Accuracy lines say little.
 
 ## The draft test against the 60% goal
 
-Both seats play the battles with the same bot; only the drafting differs.
+Both seats play the battles with the same bot; only the drafting differs. These figures are from the first team
+model; the draft test is being repeated on the new team model (fixed Accuracy groups).
 
 - New drafter against the old strength-list drafter: **53.31% ±3.43** (800 games). The goal was 60%. It did not
   pass even the basic mark (more than 50% after the margin): the low end is 49.88%. So it is **not clearly
@@ -156,14 +167,17 @@ Both seats play the battles with the same bot; only the drafting differs.
 - **Balance pass 2 and the Chrono Shift / Hack rule wait on David's word** before they go live. The report above
   already includes them. Before balance pass 2 goes live, its branch needs the same two sudden-death test seed
   changes made here (seed 95 for 9, 31 for 36).
-- **The learner's ranges are about 13% too narrow.** Measured on made-up games with nothing planted. So it may
-  report 0.3 to 0.4 false lines a run (about one in every two or three runs), where it was built for 0.05. All five lines sit close to the cut;
-  if the ranges were widened by 13%, only the first Accuracy line would still pass. Some of the five may be chance.
-  Not fixed: David decides whether to widen them and run the learner again.
-- **The Accuracy groups broke after balance pass 2.** "Low Accuracy" held 32 of 41 heroes and "middle
-  Accuracy" none. These groups feed only the team model, the team drafter, David's checklist and the combos page.
-  Battle play, the 10,000 games, the strength list and the proof run do not use them, so none of those change.
-  Fixed in the code (now 10 low, 22 middle, 9 high); the learner has to be run again for the figures above.
+- **The learner's bar for "real" is now measured.** The first bar was about 13% too easy (worked out on paper, it
+  trusted the measured spreads too much). The bar is now set from ten made-up worlds with no real combos, and it
+  came out at 5.28 spreads instead of 4.27. Fixed; with it no combo line passes on these 10,000 games. More games
+  would be needed to show the near misses are real.
+- **The Accuracy groups are fixed.** After balance pass 2 "low Accuracy" held 32 of 41 heroes and "middle
+  Accuracy" none; now 10 low, 22 middle, 9 high. The groups feed only the team model, the team drafter, David's
+  checklist and the combos page. Battle play, the 10,000 games, the strength list and the proof run do not use
+  them and did not change. The checklist did not move either (none of its ten ideas uses Accuracy).
+- The team model and the learner's file now carry a stamp of `heros.json`, and a draft run warns when the hero
+  numbers changed since the model was fitted. The strength list (`tables.json`) does not carry it: adding it
+  would change that file and with it the stamp of every draft run.
 - **The fast bot's random move can be refused and lose its turn.** One move in ten, the fast quick routine picks at
   random, and it can pick an enemy that has Vanished. The game refuses, and that seat loses its turn. This makes
   the proof run's "quick routine" mark a little easy. The full bot (used for the report) is not affected. Not fixed.
@@ -175,8 +189,8 @@ Both seats play the battles with the same bot; only the drafting differs.
   back. These are a checklist for judging the bot, not rules yet.
 - **The habits figures are old.** They were measured on the v2 play, before balance pass 2, and were not measured
   again on the old play.
-- The new drafter missed its goal. Whether to try again (for example after the Accuracy groups are fixed) is
-  David's call.
+- The new drafter missed its goal. The draft test is being repeated on the new team model; whether to try more
+  after that is David's call.
 - Engine findings 3 and 4 (`2026-11-30-bot-arena-engine-findings.md`): the live server sends each player the hand
   they will pick from during the ban; the fast bot's Vanished-target refusal.
 

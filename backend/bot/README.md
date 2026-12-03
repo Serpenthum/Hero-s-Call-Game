@@ -29,7 +29,7 @@ runs on David's PC (11 workers, 2026-12-02 and 03), except dial and luck, which 
 | 2 | `node bot/arena.js sanity` | Proves the bot plays well, four marks (1,600 games): it must beat random moves (90%), the tutorial routine (65%) and its own quick routine (65%), and draw even with itself. | about 1 hour |
 | 3 | `node bot/arena.js habits` | Plays 1,000 more games and writes down what each hero did each turn, to check the bot plays the way a person would (seven figures, below). Needs no sanity run. | about 1 hour (56.5 minutes) |
 | 4 | `node bot/arena.js report` | The balance report: 10,000 games. | about 8 to 8.5 hours (494 minutes) |
-| 5 | `node bot/learn.js` | Plays no games: reads the report's games and writes the team model `backend/bot/teamModel.json` and `backend/bot/out/learn.json`. Then `node bot/report.js` adds the **Combos and counters** section to the report (below). | about 3 minutes (159 seconds) |
+| 5 | `node bot/learn.js` | Plays no games: reads the report's games and writes the team model `backend/bot/teamModel.json` and `backend/bot/out/learn.json`. Then `node bot/report.js` adds the **Combos and counters** section to the report (below). | about 7.5 minutes (443 seconds) |
 | 6 | `node bot/arena.js draftcheck` | Checks the team drafter: 1,200 draft games, 800 against the old strength-list drafter and 400 against random drafting. It needs `backend/bot/teamModel.json` from step 5. | about 70 minutes (68 minutes) |
 | 7 | `node bot/arena.js dial` | Measures how much weaker each difficulty level is (3,600 draft games). | about 3 to 5 hours (not timed in v2) |
 | 8 | `node bot/arena.js luck` | Plays 1,000 more games and saves every dice roll, to show how much luck decides. | about 1 hour (67.8 minutes in project 1) |
@@ -72,7 +72,7 @@ runs on David's PC (11 workers, 2026-12-02 and 03), except dial and luck, which 
   `node bot/report.js`. It takes a few seconds and plays no games. It leaves `tables.json` as it is when only its
   date would change.
 - **The team drafter's model** (`backend/bot/teamModel.json`) comes from the report's saved games:
-  `node bot/learn.js` (step 5; plays no games; 159 seconds for 10,000 games). It writes that file (commit it, like
+  `node bot/learn.js` (step 5; plays no games; 443 seconds for 10,000 games). It writes that file (commit it, like
   `tables.json`) and
   `backend/bot/out/learn.json`, and prints three numbers for the games it kept aside: how well it picks winners
   knowing the combos, knowing each hero alone, and always saying 50-50. If the combos do no better than the heroes
@@ -82,7 +82,11 @@ runs on David's PC (11 workers, 2026-12-02 and 03), except dial and luck, which 
   marked found / not found / too few games). The section is left out when `learn.json` is missing or was learned
   from another run folder.
   Options: `--dir <run folder>` (default `bot/out/report`), `--model-out <file>`, `--learn-out <file>`,
-  `--resamples N` (default 200; each one is a refit on reshuffled games, about 1.3 seconds each).
+  `--resamples N` (default 200; each one is a refit on reshuffled games, about 0.7 seconds each),
+  `--null-runs N` and `--null-resamples N` (default 10 and 40: the made-up "nothing real" worlds that set how far
+  from zero a combo must stand; about 4.5 minutes of the run).
+  The model file and `learn.json` carry a stamp of `heros.json`; a draft run prints a WARNING when the hero numbers
+  changed since the model was fitted (it still runs).
 
 ## The v2 play options (switched off)
 
