@@ -99,13 +99,19 @@ async function playTeamDraft(teamModel, seed) {
   return playGame(gm, teamJob(seed), { brain });
 }
 
+// The brain only drafts here (a refused ban or pick ends the game as an error, caught by the status check); both
+// battle seats are 'fast', whose random action (fastPolicy, 1 move in 10) may name a Vanished enemy or attack a
+// fallen focus. playGame counts those in brain.realRefusals and ends that turn, so that count says nothing about the
+// drafter and is not checked (seed 41 with no model: a Diplomat's random focus on a Vanished Ninja at turn 20).
+// What is checked of the brain: it made the draft's choices and none of its tries broke.
 function assertDrafted(record) {
   assert.ok(record.status === 'done' || record.status === 'unfinished', `${record.status}: ${record.error && record.error.message}`);
   assert.equal(record.teams[0].length, 3);
   assert.equal(record.teams[1].length, 3);
   assert.equal(new Set(record.teams.flat()).size, 6);
   assert.ok(record.bans.every(ban => typeof ban === 'string'));
-  assert.equal(record.brain.realRefusals, 0);
+  assert.ok(record.brain.decisions >= 8, `${record.brain.decisions} brain decisions`);
+  assert.equal(record.brain.tryErrors, 0);
 }
 
 test('playGame: a seeded Draft game with the team drafter in both seats drafts 3 + 3 and plays', async () => {

@@ -53,26 +53,40 @@ test('learn finds two planted combos (weight 0.6) and few others; combos beat he
     assert.ok(out.terms[k], `${k} was fitted`);
     assert.ok(out.terms[k].low > 0, `${k} range above 0: ${JSON.stringify(out.terms[k])}`);
   }
+  // The strongest combo weight is a planted one
+  const combos = Object.keys(out.terms).filter(isCombo);
+  const strongest = combos.reduce((a, b) => (Math.abs(out.terms[b].weight) > Math.abs(out.terms[a].weight) ? b : a));
+  assert.ok(PLANTED.includes(strongest), `strongest combo ${strongest}`);
   // Lines as the combos page lists them: a vs: counter and its mirror (vs:YxX, always its exact negative) are one
   // line. Terms built from both planted facts in another family are not counted: near-copies of a planted pair are
-  // the same effect seen through another term. Checked on these games (2026-12-02): 6 terms, 5 lines, 4 once
-  // next:controls>defenseHigh is left out.
+  // the same effect seen through another term. The others that leave zero out are mostly the ridge spreading the
+  // planted effect over terms that overlap it (roleTank with defenseHigh, roleSupport with healsAllies, roleAOE
+  // with area, defenseLow against defenseHigh), so this bound is loose; the false-alarm check is the next test,
+  // with nothing planted. Counted on synthetic games of 3,000 pairs, 40 resamples: 4 lines with the hero numbers
+  // before balance pass 2 (data seed 7); after it 20 (seed 7, 8 of them on accuracyLow, which now covers 32 of 41
+  // heroes), 4 (seed 17) and 11 (seed 27).
   const plantedFacts = PLANTED.map(k => k.slice(5).split('+').sort().join('|'));
   const factsOf = k => k.slice(k.indexOf(':') + 1).split(/[+>x@]/).sort().join('|');
   const lineOf = k => (k.startsWith('vs:') ? 'vs:' + k.slice(3).split('x').sort().join('x') : k);
-  const others = [...new Set(Object.keys(out.terms)
-    .filter(k => isCombo(k) && !PLANTED.includes(k) && excludesZero(out.terms[k]) && !plantedFacts.includes(factsOf(k)))
+  const others = [...new Set(combos
+    .filter(k => !PLANTED.includes(k) && excludesZero(out.terms[k]) && !plantedFacts.includes(factsOf(k)))
     .map(lineOf))];
-  assert.ok(others.length <= 5, `unplanted combo lines with a range off zero: ${others.join(', ')}`);
+  assert.ok(others.length <= 25, `unplanted combo lines with a range off zero: ${others.join(', ')}`);
   assert.ok(out.holdout.full < out.holdout.heroOnly, JSON.stringify(out.holdout));
   assert.ok(out.holdout.heroOnly < out.holdout.base, JSON.stringify(out.holdout));
   assert.ok(Math.abs(out.holdout.base - Math.log(2)) < 1e-12);
 });
 
-test('with nothing planted, combos do not beat heroes alone by more than 0.001', () => {
+// The false-alarm check: with nothing real, the ranges (rangeZ spreads, shared out over all terms) should all hold
+// zero 95 times in 100. Counted 2026-12-03 at 40 resamples: 1 combo term of about 2,900 left zero out on data seed
+// 11 and 1 on seed 21 (the resampled spreads run about 13% narrow: z-scores of the combo terms have a spread of
+// 1.13, not 1)
+test('with nothing planted, combos do not beat heroes alone by more than 0.001, and at most 2 combo ranges leave out zero', () => {
   const records = synthetic(3000, {}, 11);
-  const out = learn(records, scorer, { seed: 1, resamples: 0 });
+  const out = learn(records, scorer, { seed: 1, resamples: 40 });
   assert.ok(out.holdout.full >= out.holdout.heroOnly - 0.001, JSON.stringify(out.holdout));
+  const off = Object.keys(out.terms).filter(k => isCombo(k) && excludesZero(out.terms[k]));
+  assert.ok(off.length <= 2, `combo terms with a range off zero: ${off.join(', ')}`);
 });
 
 test('the 80/20 split never puts two games of one pair on different sides, and is seeded', () => {

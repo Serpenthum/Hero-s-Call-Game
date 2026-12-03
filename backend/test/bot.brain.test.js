@@ -478,17 +478,19 @@ test('bind: Mech whose attack finished its focus, at 4 health: Self Destruct sta
   assert.ok(chosen.includes('special'), `some seed blows up: ${chosen}`);
 });
 
-// Captured from commit 36bfde3 (before the fallen-focus fix): bind unset on boards that list the special
+// Captured from commit 36bfde3 (before the fallen-focus fix): bind unset on boards that list the special.
+// Re-captured 2026-12-03 for balance pass 2 (Mech 22 -> 23 health and other numbers moved the look-ahead): the bot
+// code of 36bfde3 run on today's engine and heros.json gives these same ten moves, so the fix still changes none
 test('bind unset: Mech boards with the special listed give the same decisions as before', () => {
   const timed = { tries: 64, slip: 0, play: { special: 'timed' } };
   const brain = newBrain();
   const spent = mechSpentBoard(makeManager(), 4);
   assert.deepEqual([1, 2, 3, 4, 5].map(seed => moveKey(brain.decide(copyGame(spent), 0, timed, createRng(seed)))),
-    ['special', 'special', 'endTurn', 'special', 'special']);
+    ['special', 'special', 'special', 'special', 'special']);
   const gm = makeManager();
   const fresh = mechGame(gm);
   hero(fresh, 0, 'Mech').currentHP = 20;
   playFirst(gm, fresh, 'focus');
   assert.deepEqual([1, 2, 3, 4, 5].map(seed => moveKey(brain.decide(copyGame(fresh), 0, timed, createRng(seed)))),
-    ['attack', 'ability:0:', 'attack', 'ability:0:', 'ability:0:']);
+    ['attack', 'attack', 'endTurn', 'attack', 'attack']);
 });

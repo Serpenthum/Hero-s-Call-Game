@@ -152,18 +152,18 @@ test('quickRoutine with play { focus: "danger" } focuses the pickFocus row and d
 });
 
 // v1, captured with the routine before the play options were added (2026-12-02): seed 7, these teams, seat 0
-// first, quickRoutine in both seats; each entry is '<seat> <moveKey>' of an accepted move
+// first, quickRoutine in both seats; each entry is '<seat> <moveKey>' of an accepted move. Re-captured 2026-12-03
+// for balance pass 2 (Hoarder 16 -> 17 and Ranger 17 -> 16 health change the fewest-HP focus): the bot code of
+// 39fe9f5 (before the play options) on today's engine and heros.json plays these same moves
 const V1_TEAMS = [['Dragon Rider', 'Medic', 'Warden'], ['Hoarder', 'Ranger', 'Cleric']];
 const V1_MOVES = [
-  '0 focus:Hoarder', '0 attack', '1 focus:Medic', '1 ability:0:', '1 attack', '0 focus:Hoarder',
-  '0 ability:0:', '0 attack', '1 focus:Medic', '1 ability:0:', '1 attack', '0 focus:Hoarder',
-  '0 ability:0:', '0 attack', '1 focus:Medic', '1 ability:0:', '1 attack', '0 focus:Hoarder',
-  '0 ability:0:', '0 attack', '1 focus:Medic', '1 ability:0:', '0 focus:Ranger', '0 ability:0:',
-  '0 attack', '1 focus:Warden', '1 ability:0:', '1 attack', '0 focus:Ranger', '0 ability:0:',
-  '0 attack', '1 focus:Warden', '1 ability:0:', '1 attack', '0 focus:Ranger', '0 ability:0:',
-  '1 focus:Warden', '1 ability:0:', '1 attack', '0 focus:Cleric', '0 ability:0:', '0 attack',
-  '1 focus:Warden', '1 ability:0:', '1 attack', '0 focus:Cleric', '0 ability:0:', '0 attack',
-  '1 focus:Warden', '1 ability:0:', '1 attack', '0 focus:Cleric', '0 ability:0:', '0 attack',
+  '0 focus:Ranger', '0 attack', '1 focus:Medic', '1 ability:0:', '1 attack', '0 focus:Ranger', '0 ability:0:',
+  '0 attack', '1 focus:Medic', '1 ability:0:', '1 attack', '0 focus:Ranger', '0 ability:0:', '0 attack',
+  '1 focus:Medic', '1 ability:0:', '1 attack', '0 focus:Ranger', '0 ability:0:', '0 attack', '1 focus:Medic',
+  '1 ability:0:', '1 attack', '0 focus:Hoarder', '0 ability:0:', '0 attack', '1 focus:Warden', '1 ability:0:',
+  '1 attack', '0 focus:Hoarder', '0 ability:0:', '0 attack', '1 focus:Warden', '1 ability:0:', '1 attack',
+  '0 focus:Hoarder', '0 attack', '0 endTurn', '1 focus:Warden', '1 ability:0:', '0 focus:Hoarder', '0 ability:0:',
+  '1 focus:Dragon Rider', '1 ability:0:', '1 attack', '0 focus:Cleric', '0 ability:0:', '0 attack',
   '1 focus:Dragon Rider', '1 ability:0:', '1 attack', '0 focus:Cleric', '0 ability:0:'
 ];
 

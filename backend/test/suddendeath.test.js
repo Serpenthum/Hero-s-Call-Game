@@ -321,7 +321,9 @@ describe('matches that end before turn 40 are untouched', () => {
     return { record, log: m.games.get(`arena-sd-${seed}`).log };
   };
 
-  for (const seed of [4, 9, 13]) {
+  // Seeds picked for games that end late, just before turn 40 (re-picked 2026-12-03 for balance pass 2: seed 9
+  // now runs to turn 42; 95 ends at 39; the one-off check against the code before the rule was made on 4, 9, 13)
+  for (const seed of [4, 13, 95]) {
     test(`seeded game ${seed} ends before turn 40 and plays out exactly as without the rule`, async () => {
       resetDice();
       const on = await play(seed, true);
@@ -336,8 +338,9 @@ describe('matches that end before turn 40 are untouched', () => {
 
   test('a seeded game that goes past turn 40 is the same game up to turn 39, then ends soon after', async () => {
     resetDice();
-    const on = await play(36, true);
-    const off = await play(36, false);
+    // Seed 31 runs to turn 61 without the rule (re-picked 2026-12-03 for balance pass 2: seed 36 now ends at 43)
+    const on = await play(31, true);
+    const off = await play(31, false);
     assert.ok(off.record.turns > 50, `precondition: without the rule it ran to turn ${off.record.turns}`);
     assert.deepEqual(on.log.filter(e => e.turn.n <= 38), off.log.filter(e => e.turn.n <= 38));
     assert.equal(on.record.status, 'done');
