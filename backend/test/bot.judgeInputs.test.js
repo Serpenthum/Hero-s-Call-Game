@@ -10,7 +10,7 @@ const { copyGame } = require('../bot/copyGame');
 const { buildBoard } = require('../bot/board');
 const { playMove, turnsOf, TURN_CAP } = require('../bot/moves');
 const { setupBattle, beginBattle, setupDraft } = require('../bot/play');
-const { createEncoder, INPUT_VERSION } = require('../bot/judgeInputs');
+const { createEncoder, INPUT_VERSION, diceTotal } = require('../bot/judgeInputs');
 
 afterEach(() => { setRandomSource(null); });
 
@@ -199,6 +199,48 @@ test('a start-of-battle board and a draft-finished setup board both encode', asy
   }
 });
 
+test('a buffed basic attack counts every dice group and flat bonus', () => {
+  const gm = makeManager();
+  gm.recordBattleLog = false;
+  const game = copyGame(startedBattle(gm, [['Hacker', 'Ninja', 'Angel'], ['Paladin', 'Timekeeper', 'Mech']]));
+  const hero = game.players[0].team[1];
+  const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} is not ${b}`);
+  hero.modifiedBasicAttack = '1D6 +1D8 +2'; // collected dice and a damage aura, as updateHeroDisplayStats writes it
+  close(input(enc.encode(game, 0).mine[1], 'basicNow'), (3.5 + 4.5 + 2) / 15);
+  hero.modifiedBasicAttack = '2D6 +2';
+  close(input(enc.encode(game, 0).mine[1], 'basicNow'), (7 + 2) / 15);
+  hero.modifiedBasicAttack = '—';
+  assert.equal(input(enc.encode(game, 0).mine[1], 'basicNow'), 0);
+  close(diceTotal('1D6 +1D8'), 8);
+  close(diceTotal('3D4 -1'), 6.5);
+  close(diceTotal('1D6+2'), 5.5);
+  assert.equal(diceTotal(''), 0);
+});
+
+test('Defense and Accuracy changes are separate inputs', () => {
+  const gm = makeManager();
+  gm.recordBattleLog = false;
+  const game = copyGame(startedBattle(gm, [['Hacker', 'Ninja', 'Angel'], ['Paladin', 'Timekeeper', 'Mech']]));
+  game.players[1].team[2].statusEffects.statModifiers = { Defense: 2, accuracy: -2 };
+  const slot = enc.encode(game, 1).mine[2];
+  assert.equal(input(slot, 'statDefense'), 1);
+  assert.ok(Math.abs(input(slot, 'statDefenseAmount') - 0.4) < 1e-6);
+  assert.equal(input(slot, 'statAccuracy'), 1);
+  assert.ok(Math.abs(input(slot, 'statAccuracyAmount') + 0.4) < 1e-6);
+  assert.equal(input(slot, 'statOther'), 0);
+});
+
+test('encode refuses a missing game or a bad side with a clear message', () => {
+  assert.throws(() => enc.encode(null, 0), /judgeInputs\.encode: no game/);
+  assert.throws(() => enc.encode({}, 0), /judgeInputs\.encode: no game/);
+  const gm = makeManager();
+  gm.recordBattleLog = false;
+  const game = startedBattle(gm, [['Hacker', 'Ninja', 'Angel'], ['Paladin', 'Timekeeper', 'Mech']]);
+  assert.throws(() => enc.encode(game, 2), /side must be 0 or 1/);
+});
+
+// What really protects the layout is the length check inside encodeSlot (it throws if any path pushes a different
+// number of inputs) plus the layout-names test above; this test only walks many real positions through it.
 test('slotSize and globalSize are fixed across 200 positions of 20 random games', () => {
   const gm = makeManager();
   gm.recordBattleLog = false;
