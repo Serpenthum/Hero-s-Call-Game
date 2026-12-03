@@ -62,6 +62,37 @@ test('board: the opponent\'s ban and hand stay hidden until this seat has banned
   assert.equal(buildBoard(game, 1).players[0].bannedCard, banned, 'after both ban, seat 0\'s ban shows');
 });
 
+test('board: no draftHandBefore in the ban round, and draftKnown.theirHand is null', async () => {
+  const { gm, game } = await draftGame(17);
+  play(gm, game, 0, { type: 'ban', card: hand(game, 0)[2] });
+  assert.ok(game.players[0].draftHandBefore, 'the engine keeps the hand from before the ban');
+  const board = buildBoard(game, 1);
+  assert.ok(!JSON.stringify(board).includes('draftHandBefore'), 'no draftHandBefore anywhere on the board');
+  board.players.forEach(p => assert.equal(p.draftHandBefore, undefined));
+  assert.deepEqual(board.draftKnown, { theirHand: null });
+  assert.deepEqual(buildBoard(game, 0).draftKnown, { theirHand: null });
+  assert.ok(game.players[0].draftHandBefore, 'building a board never changes the game');
+});
+
+test('board: in pick round 1, after seat 0 has picked, seat 1 knows seat 0\'s whole start-of-round hand', async () => {
+  const { gm, game } = await draftGame(19);
+  play(gm, game, 0, { type: 'ban', card: hand(game, 0)[0] });
+  play(gm, game, 1, { type: 'ban', card: hand(game, 1)[0] });
+  const start = hand(game, 0);
+  assert.equal(start.length, 4);
+  // Before seat 0 picks, its hand is the one it holds
+  assert.deepEqual(buildBoard(game, 1).draftKnown.theirHand, start);
+  play(gm, game, 0, { type: 'pick', card: start[1] });
+
+  const board = buildBoard(game, 1);
+  assert.deepEqual(board.draftKnown.theirHand.slice().sort(), start.slice().sort(), 'all four cards, the pick included');
+  assert.equal(board.players[0].team.length, 0, 'seat 0\'s pick stays hidden');
+  assert.equal(board.players[0].draftCards.length, 0);
+  assert.ok(!JSON.stringify(board).includes('draftHandBefore'));
+  // Seat 0 sees seat 1's start-of-round hand too
+  assert.deepEqual(buildBoard(game, 0).draftKnown.theirHand, hand(game, 1));
+});
+
 test('board: the opponent\'s pick in the round this seat hasn\'t picked in is dropped', async () => {
   const { gm, game } = await draftGame(5);
   draftTo(gm, game, 1); // round 1 done: one hero each

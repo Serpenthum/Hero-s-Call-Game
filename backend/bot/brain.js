@@ -2,20 +2,36 @@
 // A battle decision tries each candidate on copies of the board, lets the fast policy play both sides to the
 // end, and keeps the candidate with the best average, splitting the tries in rounds that drop the worse half
 // ("sequential halving"); a close call goes to the quick routine's move (leanChoice). Every candidate faces the
-// same seeds within a round. Before the battle (spec "Draft, order and go-first"): ban and picks from the hero
-// and pair win rates in `tables`; attack order and go-first from quick games on copies.
+// same seeds within a round. With dial.play.lines (bot v2, an experiment) the candidates are whole-turn lines
+// (moves.js turnLines) and the decision is the first move of the best line: the brain thinks again after it.
+// With dial.play.bind 'special' (bot v2 Task 4b) the special-timing rule (danger.js specialPlan) narrows the
+// candidates before the search, so the look-ahead can't overrule it (bindSpecial).
+// Before the battle (spec "Draft, order and go-first"): ban and picks from the hero and pair win rates in
+// `tables`; attack order and go-first from quick games on copies. With dial.drafter 'team' (bot v2) and a team
+// model, ban and picks come from the team drafter (drafter.js) instead.
 const GameManager = require('../gameManager');
 const { setRandomSource } = require('../utils');
 const { createRng, nextSeed } = require('./rng');
 const { copyGame, loadInto } = require('./copyGame');
-const { permutations, listCandidates, playMove, autoEndIfIdle, moveKey } = require('./moves');
+const { permutations, listCandidates, playMove, autoEndIfIdle, moveKey, turnLines, playLine } = require('./moves');
 const { playout, quickRoutine } = require('./policies');
+const { specialPlan, specialLeadsTurn } = require('./danger');
+const { createTeamScorer } = require('./teamScore');
+const { createDrafter } = require('./drafter');
 
 // Named strength levels (spec anchors 1 / 5 / 10; the dial run measures what each is worth).
-// earlyStop / cutoff are the speed fallbacks, off unless set. Speed runs 2026-12-01 (11 workers, tries spent
-// in full): level 10 at 0.26 games/s without earlyStop, 0.29 with it, short of 0.5; earlyStop kept (47.5% ±5.4
-// v without); cutoff 8 (33.3%) and 128 tries (40.3%, measured before the budget fix) were weaker, so level 10
-// stays at 256 tries (spec: strength first).
+// earlyStop / cutoff are the speed fallbacks, off unless set. `play` (bot v2) holds the quick routine's play
+// options (policies.js), used in every playout and in leanChoice's routine move; absent or {} is the v1 routine.
+// Its keys lines and bind are the brain's own (decideBattle); the routine ignores them.
+// Speed runs 2026-12-01 (11 workers, tries spent in full): level 10 at 0.26 games/s without earlyStop, 0.29
+// with it, short of 0.5; earlyStop kept (47.5% ±5.4 v without); cutoff 8 (33.3%) and 128 tries (40.3%, measured
+// before the budget fix) were weaker, so level 10 stays at 256 tries (spec: strength first).
+// V2_PLAY: the play set kept by the keep-or-drop runs 2026-12-02 (each option against the old play, 800 games at
+// 128 tries: focus 49.9%, ally 53.4%, special 53.1%, lines 48.6% so lines is off; focus+ally+special 51.0% on
+// 1,600 games). 128 tries scored 46.8% against 256, so 256 stays. V2_PLAY is no level's default (see below).
+// V1_FULL is the bot before v2 (no play key: the v1 routine).
+const V2_PLAY = Object.freeze({ focus: 'danger', ally: 'best', special: 'timed' });
+const V1_FULL = { tries: 256, slip: 0, earlyStop: true };
 const DIAL_LEVELS = {
   1: { tries: 4, slip: 0.4 },
   2: { tries: 6, slip: 0.33 },
@@ -26,8 +42,9 @@ const DIAL_LEVELS = {
   7: { tries: 64, slip: 0.06 },
   8: { tries: 96, slip: 0.03 },
   9: { tries: 128, slip: 0.01 },
-  10: { tries: 256, slip: 0, earlyStop: true }
+  10: { ...V1_FULL }
 };
+// The old play: the v2 set was measured not better (proof run 2026-12-02, see README) and is off by the owner's decision
 const FULL = DIAL_LEVELS[10];
 
 // A slip leans toward candidates that scored almost as well as the best: weight exp(-(top - mean) / SLIP_SCALE),
@@ -85,6 +102,46 @@ function leanChoice(best, scored, routineMove) {
   return best;
 }
 
+// firstMoveRows(winner, scored) -> one line row per first move: the winning line for its own first move; for
+// each other first move the best-mean line among those with at least half the winner's tries (the rows
+// leanChoice may switch to), else its best-mean line. A line's score counts for its first move. List order kept.
+function firstMoveRows(winner, scored) {
+  const groups = new Map();
+  for (const row of scored) {
+    const key = moveKey(row.move);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  const winnerKey = moveKey(winner.move);
+  const out = [];
+  for (const [key, group] of groups) {
+    if (key === winnerKey) {
+      out.push(winner);
+      continue;
+    }
+    const eligible = group.filter(row => row.tries * 2 >= winner.tries);
+    out.push(byMean(eligible.length > 0 ? eligible : group)[0]);
+  }
+  return out.sort((a, b) => a.order - b.order);
+}
+
+// bindSpecial(gm, game, side, candidates) -> the candidates the special-timing rule allows (dial.play.bind
+// 'special'). A run with the look-ahead free to choose had a self-destruct used at 13.5 health of 22 and a
+// heal-all before its hero's ability and attack in only 24% of its uses; the owner wants the rule kept.
+// 'no' or 'later': the special is dropped (offered again at the turn's next decision). 'now' for a special the
+// rest of the turn builds on (specialLeadsTurn): ability and attack are dropped for this decision, so it comes
+// before them (focus stays: the engine wants a focus first; ending moves stay). Any other 'now' (a self-destruct
+// once attack and ability are spent, damage, other): nothing dropped, the look-ahead chooses. Draws no rng.
+function bindSpecial(gm, game, side, candidates) {
+  if (!candidates.some(c => c.type === 'special')) return candidates;
+  const acting = gm.getActingHero(game);
+  const plan = specialPlan(gm, game, side, acting, candidates);
+  if (plan !== 'now') return candidates.filter(c => c.type !== 'special');
+  if (!specialLeadsTurn(acting)) return candidates;
+  // Trade-off: the look-ahead then only weighs the special against ending the turn (ability first is never tried)
+  return candidates.filter(c => c.type !== 'ability' && c.type !== 'attack');
+}
+
 // Pair key in the tables: the two names sorted, joined by '|'
 const pairKey = (a, b) => [a, b].sort().join('|');
 
@@ -98,10 +155,18 @@ function shuffled(items, rng) {
   return out;
 }
 
-// createBrain({ heroes, tables }) -> { decide(board, side, dial, rng) -> Move, stats, resetStats() }
+// createBrain({ heroes, tables, teamModel, roles }) -> { decide(board, side, dial, rng) -> Move, stats, resetStats() }
 // `tables` = { codeVersion, date, games, heroes: { [name]: { winRate, games } }, pairs: { 'A|B': { winRate,
-// games } } } (bot/tables.json), used by the ban and the picks.
-function createBrain({ heroes, tables } = {}) {
+// games } } } (bot/tables.json), used by the ban and the picks. `teamModel` (bot/teamModel.json, or null) and
+// `roles` (bot/roles.json) feed the team drafter; without a model that has weights the tables drafter runs.
+function createBrain({ heroes, tables, teamModel = null, roles = null } = {}) {
+  const hasWeights = !!(teamModel && teamModel.weights && typeof teamModel.weights === 'object' &&
+    Object.keys(teamModel.weights).length > 0);
+  // Every enabled hero can be dealt (the arena owns them all): the ban samples the hand to come from these
+  const drafter = hasWeights
+    ? createDrafter(createTeamScorer({ heroes, roles, model: teamModel }),
+      { allHeroes: heroes.filter(h => h && h.disabled !== true).map(h => h.name) })
+    : null;
   const heroRates = (tables && tables.heroes) || {};
   const pairRates = (tables && tables.pairs) || {};
   const scratch = new GameManager(JSON.parse(JSON.stringify(heroes)), null);
@@ -117,15 +182,22 @@ function createBrain({ heroes, tables } = {}) {
 
   // One try: play `row.move` on a fresh copy of `root` with dice seed `seed`, then playout. Returns false when
   // the engine refused the move (the candidate is dropped), true otherwise (row scored: a throw scores 0).
+  // A line row (`row.line`) plays its moves in order and stops at the first one the engine refuses: only a
+  // refused first move drops the line, a later refusal is the dice of this copy (a line is a plan).
   function tryOnce(root, side, row, seed, dial) {
     stats.tries++;
     const prev = setRandomSource(createRng(seed));
     try {
       const copy = loadInto(scratch, copyGame(root));
-      const result = playMove(scratch, copy, side, row.move);
-      if (!result || !result.success) return false;
+      if (row.line) {
+        if (playLine(scratch, copy, side, row.line) === 0) return false;
+      } else {
+        const result = playMove(scratch, copy, side, row.move);
+        if (!result || !result.success) return false;
+      }
       autoEndIfIdle(scratch, copy);
-      row.score += playout(scratch, copy, side, createRng((seed ^ 0xa5a5a5a5) >>> 0), { cutoff: dial.cutoff });
+      row.score += playout(scratch, copy, side, createRng((seed ^ 0xa5a5a5a5) >>> 0),
+        { cutoff: dial.cutoff, play: dial.play });
     } catch (err) {
       stats.tryErrors++;
     } finally {
@@ -138,16 +210,27 @@ function createBrain({ heroes, tables } = {}) {
   function decideBattle(board, side, dial, rng) {
     // Candidates are listed on a copy: listing can move the turn past fallen heroes, and the board stays untouched
     const root = loadInto(scratch, copyGame(board));
-    const candidates = listCandidates(scratch, root, side);
+    let candidates = listCandidates(scratch, root, side);
     if (candidates.length === 0) throw new Error(`brain: no candidates for seat ${side}`);
     if (candidates.length === 1) return candidates[0];
+    const lines = dial.play && dial.play.lines === true;
+    // Bind: narrowed before any try or rng draw; the routine's move (leanChoice) comes from the narrowed list.
+    // Not combined with lines (an experiment that is off): there the rows come from turnLines as before
+    if (!lines && dial.play && dial.play.bind === 'special') {
+      candidates = bindSpecial(scratch, root, side, candidates);
+      if (candidates.length === 1) return candidates[0];
+    }
 
     // The budget: every try counts, the probes and refused attempts included. Without earlyStop, and with
     // dial.tries >= K (listed candidates), a decision spends more than dial.tries - S tries and at most
     // dial.tries (S = candidates left after the probe): each round's share is what is left over the rounds
     // still to come, and the last round spends all but fewer than its candidate count. Low dials still give
     // every candidate its probe try, so a dial under K spends exactly K (accepted overspend).
-    const rows = candidates.map((move, order) => ({ move, order, score: 0, tries: 0, refused: false }));
+    // Lines: a row per line, `move` its first move; the budget counts tries the same way
+    const rows = lines
+      ? turnLines(scratch, root, side)
+        .map((line, order) => ({ move: line[0], line, order, score: 0, tries: 0, refused: false }))
+      : candidates.map((move, order) => ({ move, order, score: 0, tries: 0, refused: false }));
     // Probe: one shared seed for every candidate drops the ones the engine refuses (a refusal costs no
     // playout); the probe is each standing candidate's first scored try.
     const probe = nextSeed(rng);
@@ -187,12 +270,16 @@ function createBrain({ heroes, tables } = {}) {
       alive = alive.slice(0, Math.ceil(alive.length / 2));
     }
 
-    const scored = rows.filter(row => !row.refused && row.tries > 0);
+    let scored = rows.filter(row => !row.refused && row.tries > 0);
     if (alive.length === 0) {
       // Every candidate was refused on the copies: End turn is the move the game falls back to anyway
       return candidates.find(c => c.type === 'endTurn') || candidates[0];
     }
-    const best = leanChoice(byMean(alive)[0], scored, quickRoutine(scratch, root, side, candidates, rng, {}));
+    const routineMove = quickRoutine(scratch, root, side, candidates, rng, {}, dial.play);
+    const winner = byMean(alive)[0];
+    // Lines: one row per first move, so leanChoice and the slip choose between first moves
+    if (lines) scored = firstMoveRows(winner, scored);
+    const best = leanChoice(winner, scored, routineMove);
     const others = scored.filter(row => row !== best);
     if (dial.slip > 0 && others.length > 0 && rng() < dial.slip) {
       // From the top mean, which is not best's when leanChoice switched, so no weight goes over 1
@@ -232,6 +319,44 @@ function createBrain({ heroes, tables } = {}) {
     return ranked[0].move;
   }
 
+  // The team drafter's choice among `candidates` (ban or pick moves). ranked: the drafter's card first, then the
+  // rest by score, higher first (ties: name order). A slip takes the 2nd or 3rd, equal chance, as draftChoice.
+  function teamChoice(candidates, chosen, scores, dial, rng) {
+    const rest = candidates.filter(move => move.card !== chosen)
+      .sort((a, b) => scores[b.card] - scores[a.card] || (a.card < b.card ? -1 : a.card > b.card ? 1 : 0));
+    const first = candidates.find(move => move.card === chosen);
+    const ranked = first ? [first, ...rest] : rest;
+    if (dial && dial.slip > 0 && ranked.length > 1 && rng() < dial.slip) {
+      const others = ranked.slice(1, 3);
+      return others[Math.floor(rng() * others.length)];
+    }
+    return ranked[0];
+  }
+
+  // Team drafter ban: from my hand (the ban candidates' cards); a slip ranks by the mean over the samples
+  function teamBan(candidates, dial, rng) {
+    const out = drafter.ban({ hand: candidates.map(move => move.card) }, rng);
+    return teamChoice(candidates, out.card, out.means, dial, rng);
+  }
+
+  // Team drafter pick: both teams as the board shows them, my hand and the opponent's hand as the round began;
+  // a slip ranks by the average row value at the root
+  function teamPick(board, side, candidates, dial, rng) {
+    const state = {
+      mine: board.players[side].team.map(h => h.name),
+      theirs: board.players[1 - side].team.map(h => h.name),
+      myHand: board.players[side].draftCards.map(h => h.name),
+      theirHand: board.draftKnown.theirHand
+    };
+    const out = drafter.pick(state, rng);
+    return teamChoice(candidates, out.card, out.rows, dial, rng);
+  }
+
+  // The team drafter runs when the dial asks for it and there is a model; a pick also needs the opponent's hand
+  const teamDrafts = dial => !!(drafter && dial && dial.drafter === 'team');
+  const knowsTheirHand = board => !!(board.draftKnown && Array.isArray(board.draftKnown.theirHand) &&
+    board.draftKnown.theirHand.length > 0);
+
   // Pick score: win rate + the mean pair bonus with the heroes already on my team
   function pickScore(board, side) {
     const mine = board.players[side].team.map(h => h.name);
@@ -241,8 +366,9 @@ function createBrain({ heroes, tables } = {}) {
 
   // One quick game on a copy of `board` under dice seed `seed`: `prepare()` makes the pre-battle moves on the
   // copy loaded in the scratch manager (false if the engine refused one), then the fast policy plays both
-  // sides out. Returns `side`'s score; a refusal or a throw scores 0 and counts as a try error.
-  function quickGame(board, side, seed, prepare) {
+  // sides out with the play options `play`. Returns `side`'s score; a refusal or a throw scores 0 and counts as a
+  // try error.
+  function quickGame(board, side, seed, prepare, play) {
     stats.tries++;
     const prev = setRandomSource(createRng(seed));
     try {
@@ -251,7 +377,7 @@ function createBrain({ heroes, tables } = {}) {
         stats.tryErrors++;
         return 0;
       }
-      return playout(scratch, copy, side, createRng((seed ^ 0xa5a5a5a5) >>> 0));
+      return playout(scratch, copy, side, createRng((seed ^ 0xa5a5a5a5) >>> 0), { play });
     } catch (err) {
       stats.tryErrors++;
       return 0;
@@ -284,7 +410,7 @@ function createBrain({ heroes, tables } = {}) {
             const set = scratch.setAttackOrder(myId, move.names);
             if (!set.success || !set.initiative) return false;
             return scratch.chooseTurnOrder(set.initiative.winner, true).success;
-          });
+          }, dial && dial.play);
           row.tries++;
         }
       }
@@ -301,7 +427,8 @@ function createBrain({ heroes, tables } = {}) {
     const rows = candidates.map((move, order) => {
       const row = { move, order, score: 0, tries: 0 };
       for (const seed of seeds) {
-        row.score += quickGame(board, side, seed, () => scratch.chooseTurnOrder(myId, move.value).success);
+        row.score += quickGame(board, side, seed, () => scratch.chooseTurnOrder(myId, move.value).success,
+          dial && dial.play);
         row.tries++;
       }
       return row;
@@ -315,8 +442,12 @@ function createBrain({ heroes, tables } = {}) {
     if (candidates.length === 0) throw new Error(`brain: no candidates for seat ${side} in phase ${board.phase}`);
     if (candidates.length === 1) return candidates[0];
     switch (candidates[0].type) {
-      case 'ban': return draftChoice(candidates, winRate, dial, rng);
-      case 'pick': return draftChoice(candidates, pickScore(board, side), dial, rng);
+      case 'ban':
+        if (teamDrafts(dial)) return teamBan(candidates, dial, rng);
+        return draftChoice(candidates, winRate, dial, rng);
+      case 'pick':
+        if (teamDrafts(dial) && knowsTheirHand(board)) return teamPick(board, side, candidates, dial, rng);
+        return draftChoice(candidates, pickScore(board, side), dial, rng);
       case 'order': return decideOrder(board, side, candidates, dial, rng);
       case 'goFirst': return decideGoFirst(board, side, candidates, dial, rng);
       default: throw new Error(`brain: unexpected ${candidates[0].type} move in phase ${board.phase}`);
@@ -348,6 +479,6 @@ function createBrain({ heroes, tables } = {}) {
 }
 
 module.exports = {
-  DIAL_LEVELS, FULL, ORDER_GAMES_PER_CELL, GO_FIRST_GAMES, PAIR_MIN_GAMES, END_MARGIN, ROUTINE_MARGIN, createBrain,
+  DIAL_LEVELS, FULL, V1_FULL, V2_PLAY, ORDER_GAMES_PER_CELL, GO_FIRST_GAMES, PAIR_MIN_GAMES, END_MARGIN, ROUTINE_MARGIN, createBrain,
   leanChoice
 };

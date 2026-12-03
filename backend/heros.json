@@ -47,21 +47,21 @@
   },
   {
     "name": "Engineer",
-    "HP": 15,
+    "HP": 16,
     "Defense": 6,
-    "Accuracy": "+1",
-    "BasicAttack": "1D4",
+    "Accuracy": "+2",
+    "BasicAttack": "1D6",
     "Ability": [
       {
         "category": "summon",
         "name": "Call Turret",
-        "description": "Summon a Turret (max 2). At the end of Engineer's turn, deal 1D4 damage to a random enemy per Turret.",
+        "description": "Summon a Turret (max 3). At the end of Engineer's turn, deal 1D4 damage to a random enemy per Turret.",
         "target_type": "self_only",
         "primary_effects": [
           {
             "type": "summon",
             "unit": "Mechanical Turret",
-            "max": 2,
+            "max": 3,
             "behavior": {
               "trigger": "owner_turn_end",
               "action": "damage",
@@ -137,7 +137,7 @@
   },
   {
     "name": "Assassin",
-    "HP": 18,
+    "HP": 17,
     "Defense": 9,
     "Accuracy": "+3",
     "BasicAttack": "—",
@@ -263,9 +263,9 @@
   },
   {
     "name": "Druid",
-    "HP": 17,
+    "HP": 18,
     "Defense": 6,
-    "Accuracy": "+1",
+    "Accuracy": "+2",
     "BasicAttack": "1D6",
     "Ability": [
       {
@@ -298,9 +298,9 @@
   },
   {
     "name": "Cleric",
-    "HP": 20,
+    "HP": 21,
     "Defense": 10,
-    "Accuracy": "+1",
+    "Accuracy": "+2",
     "BasicAttack": "1D4",
     "Ability": [
       {
@@ -390,8 +390,8 @@
   },
   {
     "name": "Cavalier",
-    "HP": 20,
-    "Defense": 9,
+    "HP": 19,
+    "Defense": 8,
     "Accuracy": "+2",
     "BasicAttack": "1D6",
     "Ability": [
@@ -461,19 +461,19 @@
   {
     "name": "Silencer",
     "HP": 18,
-    "Defense": 7,
+    "Defense": 6,
     "Accuracy": "+2",
     "BasicAttack": "1D6",
     "Ability": [
       {
         "category": "single_target_damage",
         "name": "Silence",
-        "description": "Deal 1D6 damage and Silence the target on its next turn.",
+        "description": "Deal 1D4 damage and Silence the target on its next turn.",
         "target_type": "single_target",
         "primary_effects": [
           {
             "type": "damage",
-            "value": "1D6",
+            "value": "1D4",
             "target": "target"
           }
         ],
@@ -563,8 +563,8 @@
     "Special": {
       "category": "reaction",
       "name": "Arcane Shield",
-      "description": "Once per game, when Wizard would take more than 5 damage, block it.",
-      "trigger": "on_take_damage_gt_5",
+      "description": "Once per game, when Wizard would take more than 7 damage, block it.",
+      "trigger": "on_take_damage_gt_7",
       "frequency": "once_per_battle",
       "effects": [
         {
@@ -576,7 +576,7 @@
   },
   {
     "name": "Fighter",
-    "HP": 18,
+    "HP": 17,
     "Defense": 8,
     "Accuracy": "+2",
     "BasicAttack": "1D6",
@@ -782,7 +782,7 @@
   },
   {
     "name": "Ranger",
-    "HP": 17,
+    "HP": 16,
     "Defense": 7,
     "Accuracy": "+3",
     "BasicAttack": "1D8",
@@ -826,9 +826,9 @@
   },
   {
     "name": "Blood Hunter",
-    "HP": 18,
+    "HP": 20,
     "Defense": 6,
-    "Accuracy": "+2",
+    "Accuracy": "+3",
     "BasicAttack": "—",
     "Ability": [
       {
@@ -891,7 +891,7 @@
       {
         "category": "summon_and_damage",
         "name": "Elemental Strike",
-        "description": "Summon a Totem (max 3), then deal 1D4 damage per Totem.",
+        "description": "Summon a Totem (max 3), even on a miss. Deal 1D4 damage per Totem.",
         "target_type": "single_target",
         "primary_effects": [
           {
@@ -926,7 +926,7 @@
   },
   {
     "name": "Timekeeper",
-    "HP": 20,
+    "HP": 18,
     "Defense": 6,
     "Accuracy": "+2",
     "BasicAttack": "2D4",
@@ -1038,10 +1038,10 @@
   },
   {
     "name": "Bomber",
-    "HP": 14,
+    "HP": 15,
     "Defense": 5,
     "Accuracy": "+1",
-    "BasicAttack": "1D4",
+    "BasicAttack": "1D6",
     "Ability": [
       {
         "category": "aoe_damage",
@@ -1076,7 +1076,7 @@
     "HP": 18,
     "Defense": 6,
     "Accuracy": "+2",
-    "BasicAttack": "1D4",
+    "BasicAttack": "1D6",
     "Ability": [
       {
         "category": "conditional",
@@ -1118,8 +1118,8 @@
   },
   {
     "name": "Brawler",
-    "HP": 18,
-    "Defense": 8,
+    "HP": 17,
+    "Defense": 7,
     "Accuracy": "+2",
     "BasicAttack": "2D4",
     "Ability": [],
@@ -1137,7 +1137,7 @@
   },
   {
     "name": "Reaper",
-    "HP": 17,
+    "HP": 16,
     "Defense": 6,
     "Accuracy": "+1",
     "BasicAttack": "1D8",
@@ -1270,7 +1270,7 @@
   },
   {
     "name": "Swordsman",
-    "HP": 17,
+    "HP": 16,
     "Defense": 8,
     "Accuracy": "+1",
     "BasicAttack": "1D8",
@@ -1436,7 +1436,7 @@
   },
   {
     "name": "Mech",
-    "HP": 22,
+    "HP": 23,
     "Defense": 5,
     "Accuracy": "+2",
     "BasicAttack": "1D6",
@@ -1547,9 +1547,9 @@
   },
   {
     "name": "Diplomat",
-    "HP": 17,
+    "HP": 18,
     "Defense": 7,
-    "Accuracy": "+1",
+    "Accuracy": "+3",
     "BasicAttack": "1D4",
     "Ability": [
       {
@@ -1679,7 +1679,7 @@
     "HP": 14,
     "Defense": 4,
     "Accuracy": "+3",
-    "BasicAttack": "1D4",
+    "BasicAttack": "1D8",
     "Ability": [
       {
         "category": "control",
@@ -1890,7 +1890,7 @@
     "name": "Arcane Archer",
     "HP": 18,
     "Defense": 6,
-    "Accuracy": "+2",
+    "Accuracy": "+3",
     "BasicAttack": "1D4",
     "Ability": [
       {
@@ -2151,7 +2151,7 @@
   },
   {
     "name": "Pyromancer",
-    "HP": 19,
+    "HP": 18,
     "Defense": 6,
     "Accuracy": "+1",
     "BasicAttack": "1D6",
@@ -2270,20 +2270,20 @@
   },
   {
     "name": "Hoarder",
-    "HP": 16,
+    "HP": 17,
     "Defense": 6,
-    "Accuracy": "+1",
+    "Accuracy": "+2",
     "BasicAttack": "1D4",
     "Ability": [
       {
         "category": "single_target_damage",
         "name": "Offer Bribe",
-        "description": "Deal 1D4 damage. The target can't use its ability on Hoarder until Hoarder's next turn.",
+        "description": "Deal 1D6 damage. The target can't use its ability on Hoarder until Hoarder's next turn.",
         "target_type": "single_target",
         "primary_effects": [
           {
             "type": "damage",
-            "value": "1D4",
+            "value": "1D6",
             "target": "target"
           }
         ],

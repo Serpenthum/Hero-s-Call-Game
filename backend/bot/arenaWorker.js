@@ -16,6 +16,17 @@ function arenaManager() {
   return gm;
 }
 
+// bot/teamModel.json (the team drafter's model), or null when it has not been fitted yet: the brain then drafts
+// from the tables
+function loadTeamModel() {
+  try {
+    return require('./teamModel.json');
+  } catch (err) {
+    if (err && err.code === 'MODULE_NOT_FOUND') return null;
+    throw err; // a broken file is an error, not a missing model
+  }
+}
+
 // The record of a job that failed outside playGame (playGame catches its own errors)
 function errorRecord(job, err) {
   return {
@@ -56,7 +67,7 @@ if (parentPort) {
       console.warn = () => {};
       gm = arenaManager();
       gm.getOwnedHeroes = async () => gm.heroes; // Draft games: both seats own every enabled hero
-      brain = createBrain({ heroes, tables: require('./tables.json') });
+      brain = createBrain({ heroes, tables: require('./tables.json'), teamModel: loadTeamModel(), roles: require('./roles.json') });
       parentPort.postMessage({ type: 'ready' });
     } else if (message.type === 'job') {
       const record = await handleJob(gm, brain, message.job);
@@ -67,4 +78,4 @@ if (parentPort) {
   });
 }
 
-module.exports = { arenaManager, handleJob, errorRecord };
+module.exports = { arenaManager, handleJob, errorRecord, loadTeamModel };

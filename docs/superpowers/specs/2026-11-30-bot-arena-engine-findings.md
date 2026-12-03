@@ -50,3 +50,41 @@ ends only when a player gives up or leaves.
 **Decision for David:** whether the live game gets a rule for matches that cannot end (a turn limit with a tie or a
 most-health-left win, or healing that weakens over time). Long arena runs use `--game-timeout-min 40` so these
 games reach the 200-turn cap and are counted, not timed out.
+
+## 3. The live server sends each player the hand they will pick from during the ban
+
+**Status: not fixed.** Found while building the bot v2 drafter (spec `2026-12-02-bot-v2-design.md`, "A leak to
+close first"; plan `2026-12-02-bot-v2.md`, Task 11).
+
+**What happens:** in the ban round each player bans one of five cards from the hand the opponent will pick from.
+That hand is the banning player's `draftCards`. `getFullGameState` (`gameManager.js`) sends every player's
+`draftCards`, and `draftViewFor` (`gameManager.js`), which hides a player's ban until both have banned, still sends
+the other player's hand: their `draftCards` before they ban, and the same five cards (`draftHandBefore`) after. So
+during the ban each browser receives the five cards its own player will pick from.
+
+**What should happen:** a player sees only the hand they ban from. The site's draft screen does not show the other
+hand, so honest players never see it; a changed client could read it from the messages and plan its ban knowing
+its own first hand.
+
+**Bot:** `bot/board.js` removes the opponent's `draftHandBefore` from the bot's board and gives it
+`draftKnown.theirHand = null` in the ban round, so the bot drafts as a player on the site would (Task 11).
+
+**Decision for David:** whether `draftViewFor` should send an empty hand for the other player during the ban.
+
+## 4. The fast quick routine's random move can be refused, and the seat loses its turn
+
+**Status: not fixed** (bot code, not the live game). Found by the Task 14 test run (2026-12-03,
+`.superpowers/sdd/2026-12-02-bot-v2/task-14-tests-report.md`, case 3).
+
+**What happens:** one move in ten, `fastPolicy` (`bot/policies.js`) picks any listed move at random.
+`listCandidates` (`bot/moves.js`) lists a Vanished enemy as a focus move (and an attack after the focus fell);
+`quickRoutine` skips Vanished enemies, but the random move does not. The engine refuses it ("Can't be Focused").
+In a real game `playGame` (`bot/play.js`) counts a refusal and ends that seat's turn. Example: seed 41 with no team
+model, a Diplomat's random focus on a Vanished Ninja at turn 20.
+
+**Effect:** in the bot's look-ahead games a refused move only costs a retry. In a real game with a 'fast' seat (the
+proof run's "quick routine" match) the fast seat loses that turn, which makes that mark slightly easy. Full-bot
+seats (the balance report, the draft test) are not affected.
+
+**Decision for David:** whether the random move should skip moves the engine would refuse. It changes the fast
+seat's play, so the proof run's quick-routine mark would move a little.

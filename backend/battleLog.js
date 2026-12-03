@@ -47,7 +47,7 @@ const { isSpecialOn } = require('./utils');
 
 const SUMMONS = {
   totem_count: { label: 'Totems', max: 3 },
-  turret_count: { label: 'Turrets', max: 2 },
+  turret_count: { label: 'Turrets', max: 3 },
   med_bot_count: { label: 'Med Bots', max: 3 }
 };
 const LOG_TAIL = 40; // entries sent with every game state; clients keep what they have already received
@@ -409,10 +409,11 @@ function build(game, kind, before, result, meta) {
       }
     });
     addPieces(result.deathTriggerEffects, null);
-    // Hack: the target's row is a hit (it took control) or a miss, not an empty effect
+    // Hack: the target's row is a hit (it took control) or a miss, not an empty effect. On Chrono Shift's order
+    // the row is on Hacker's own entry ("ordered by Timekeeper"), not on Timekeeper's
     const hack = results.find(r => r.type === 'hack');
     if (hack) {
-      const row = main.rows.find(x => x.target.name === hack.target && x.target.side === foeSide);
+      const row = [].concat(...entries.map(e => e.rows)).find(x => x.target.name === hack.target && x.target.side === foeSide);
       if (row) {
         row.outcome = hack.hit ? 'hit' : 'miss';
         row.amount = null;

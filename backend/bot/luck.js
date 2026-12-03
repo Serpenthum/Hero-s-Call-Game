@@ -37,8 +37,10 @@ function favouredFrom(agreement) {
 }
 
 // skillEdges(stamp, draftcheck) -> [{ label, winRate, margin, games, codeVersion, date }]: the edges measured so far
-// (sanity: the full bot against its quick routine and the tutorial routine; draftcheck: table drafting against
-// random drafting). Either input may be null.
+// (sanity: the full bot against its quick routine and the tutorial routine; draftcheck: the team drafter against
+// the strength-list drafter and against random drafting, or, in a draftcheck.json from before bot v2, drafting from
+// the strength list against random drafting). Either input may be null.
+const DRAFT_LABELS = { 'team v tables': 'Team drafter v strength-list drafter', 'team v random': 'Team drafter v drafting at random' };
 function skillEdges(stamp, draftcheck) {
   const out = [];
   const labels = { fast: 'Full bot v its own quick routine', tutorial: 'Full bot v the tutorial routine' };
@@ -46,7 +48,15 @@ function skillEdges(stamp, draftcheck) {
     const r = stamp && Array.isArray(stamp.results) ? stamp.results.find(x => x.match === match) : null;
     if (r) out.push({ label: labels[match], winRate: r.winRate, margin: r.margin, games: r.games, codeVersion: stamp.codeVersion, date: stamp.date });
   }
-  if (draftcheck && Number.isFinite(draftcheck.winRate)) {
+  if (draftcheck && Array.isArray(draftcheck.results)) {
+    for (const r of draftcheck.results) {
+      if (!DRAFT_LABELS[r.match] || !Number.isFinite(r.winRate)) continue;
+      out.push({
+        label: DRAFT_LABELS[r.match], winRate: r.winRate, margin: r.margin, games: r.games,
+        codeVersion: draftcheck.codeVersion, date: draftcheck.date
+      });
+    }
+  } else if (draftcheck && Number.isFinite(draftcheck.winRate)) {
     out.push({
       label: 'Drafting with the report’s numbers v drafting at random', winRate: draftcheck.winRate, margin: draftcheck.margin,
       games: draftcheck.games, codeVersion: draftcheck.codeVersion, date: draftcheck.date

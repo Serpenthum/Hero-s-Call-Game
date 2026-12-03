@@ -112,7 +112,7 @@ describe('abilities', () => {
   test('a summon is a note with the count', () => {
     const game = startBattle(gm, ['Engineer', 'Fighter', 'Swordsman'], FOES);
     ability('p0', 'Swordsman');
-    assert.equal(last(game).note, 'Turrets 1/2');
+    assert.equal(last(game).note, 'Turrets 1/3');
   });
 
   test('in a mirror match the row names the enemy copy', () => {

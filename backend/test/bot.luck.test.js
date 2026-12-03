@@ -396,6 +396,15 @@ test('skill edges: from the sanity stamp (quick routine, tutorial) and draftchec
   assert.deepEqual(skillEdges(stamp, draft).map(e => e.winRate), [0.77, 0.67, 0.65]);
   assert.deepEqual(skillEdges(null, null), []);
   assert.equal(skillEdges(null, draft).length, 1);
+  // The bot v2 draftcheck: one edge per match, team drafter v the strength list, then v random
+  const v2 = {
+    codeVersion: 'def+t2', date: 'f', passed: true, goalMet: false,
+    results: [{ match: 'team v tables', games: 798, winRate: 0.56, margin: 0.03 }, { match: 'team v random', games: 400, winRate: 0.7, margin: 0.04 }]
+  };
+  const edges = skillEdges(stamp, v2);
+  assert.deepEqual(edges.map(e => e.winRate), [0.77, 0.67, 0.56, 0.7]);
+  assert.deepEqual(edges.slice(2).map(e => e.label), ['Team drafter v strength-list drafter', 'Team drafter v drafting at random']);
+  assert.deepEqual(edges.slice(2).map(e => [e.games, e.margin, e.codeVersion, e.date]), [[798, 0.03, 'def+t2', 'f'], [400, 0.04, 'def+t2', 'f']]);
 });
 
 test('luck run: 1,000 paired games by default from seed 100001, FULL brain both seats, every roll saved', () => {

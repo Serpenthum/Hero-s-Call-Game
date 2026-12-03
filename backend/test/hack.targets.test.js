@@ -53,7 +53,7 @@ describe('never hits itself (anti-goal)', () => {
     hackThenFocus('Pyromancer', 'Paladin');
     assert.equal(gm.useAbility('p0', 0, 'Paladin').success, true);
     assert.ok(hero(game, 1, 'Paladin').currentHP <= 0, 'the focus fell');
-    assert.equal(pyro.currentHP, 19, 'the splash skipped the Pyromancer');
+    assert.equal(pyro.currentHP, 18, 'the splash skipped the Pyromancer');
     assert.ok(hero(game, 1, 'Warden').currentHP < 21, 'the splash went on past its empty slot to Warden');
   });
 
@@ -122,10 +122,14 @@ describe("allies are Hacker's team (rule 5)", () => {
     assert.ok(blocks.some(b => b.name === 'Hacker' && b.label === "Can't be ordered"));
   });
 
-  test('chronoShiftRefusal refuses Hacker outside control too (C13)', () => {
+  test('chronoShiftRefusal accepts Hacker outside control, refuses it inside control (C13 as changed 2026-12-02)', () => {
     const game = startBattle(gm, ['Timekeeper', 'Hacker', 'Druid'], ['Paladin', 'Wizard', 'Warden']);
     const refusal = gm.chronoShiftRefusal(hero(game, 0, 'Hacker'), hero(game, 1, 'Paladin'), null, game);
-    assert.deepEqual(refusal, { error: "Hacker can't be ordered to Hack", label: "Can't be ordered" });
+    assert.equal(refusal, null, 'Chrono Shift may order Hacker to Hack');
+    game.control = { hackerSide: 0, hackerSlot: 1, heroSide: 1, heroSlot: 1, saved: {} };
+    const nested = gm.chronoShiftRefusal(hero(game, 0, 'Hacker'), hero(game, 1, 'Paladin'), null, game);
+    assert.deepEqual(nested, { error: "Hacker can't be ordered to Hack", label: "Can't be ordered" });
+    game.control = null;
   });
 });
 

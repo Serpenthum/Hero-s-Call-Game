@@ -94,7 +94,8 @@ other heroes gets added here.
   - `resetHeroToOriginalState` clears `specialLost` between Survival battles; clear any new per-battle field there.
 - [ ] **Timekeeper's Chrono Shift**: can the ability be ordered? The ordered ally makes every roll itself
       (`runCommandedAbility`). `chronoShiftRefusal` must give the right reason: another Timekeeper, Hacker
-      ("can't be ordered"), no ability, Stunned, Silenced, permanently disabled (dismounted), Bribed. Add a branch
+      while a hero is already controlled ("can't be ordered"; outside control Chrono Shift may order Hack and the
+      control runs on Timekeeper's turn, spec 2026-12-02), no ability, Stunned, Silenced, permanently disabled (dismounted), Bribed. Add a branch
       if the new ability can't be ordered.
 - [ ] **Diplomat's Declare War** (`processDiplomatAbility`): ordered basic attacks. Disarmed or Stunned neighbours
       don't attack; a hero with no basic attack (`BasicAttack` "—") doesn't; neighbours are found by object in

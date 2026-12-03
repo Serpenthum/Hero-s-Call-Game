@@ -19,22 +19,103 @@ Everything is run from the `backend` folder, in PowerShell.
 
 ## The runs, in order
 
+The bot that plays every run below (`FULL`, level 10 in `bot/brain.js`) is the **old play**: 256 look-forwards a
+move, with all the v2 play options switched off (see "The v2 play options" below). The times are from the bot v2
+runs on David's PC (11 workers, 2026-12-02 and 03), except dial and luck, which were not run again for v2.
+
 | Step | Command | What it does | How long |
 |---|---|---|---|
-| 1 | `node bot/arena.js speed` | Measures how fast your PC plays games. | about 2 minutes |
-| 2 | `node bot/arena.js sanity` | Proves the bot plays well: it must beat random moves (90%), the tutorial routine (65%) and its own quick routine (65%), and draw even with itself. | about 2 hours |
-| 3 | `node bot/arena.js report` | The balance report: 10,000 games. | about 11 hours |
-| 4 | `node bot/arena.js draftcheck` | Checks that the bot drafts better using the report's numbers. | about half an hour |
-| 5 | `node bot/arena.js dial` | Measures how much weaker each difficulty level is. | about 3 to 4 hours |
-| 6 | `node bot/arena.js luck` | Plays 1,000 more games and saves every dice roll, to show how much luck decides. | about 1 hour |
+| 1 | `node bot/arena.js speed` | Measures how fast your PC plays games. | about 2.5 minutes |
+| 2 | `node bot/arena.js sanity` | Proves the bot plays well, four marks (1,600 games): it must beat random moves (90%), the tutorial routine (65%) and its own quick routine (65%), and draw even with itself. | about 1 hour |
+| 3 | `node bot/arena.js habits` | Plays 1,000 more games and writes down what each hero did each turn, to check the bot plays the way a person would (seven figures, below). Needs no sanity run. | about 1 hour (56.5 minutes) |
+| 4 | `node bot/arena.js report` | The balance report: 10,000 games. | about 8 to 8.5 hours (494 minutes) |
+| 5 | `node bot/learn.js` | Plays no games: reads the report's games and writes the team model `backend/bot/teamModel.json` and `backend/bot/out/learn.json`. Then `node bot/report.js` adds the **Combos and counters** section to the report (below). | about 7.5 minutes (443 seconds) |
+| 6 | `node bot/arena.js draftcheck` | Checks the team drafter: 1,200 draft games, 800 against the old strength-list drafter and 400 against random drafting. It needs `backend/bot/teamModel.json` from step 5. | about 70 minutes (68 minutes) |
+| 7 | `node bot/arena.js dial` | Measures how much weaker each difficulty level is (3,600 draft games). | about 3 to 5 hours (not timed in v2) |
+| 8 | `node bot/arena.js luck` | Plays 1,000 more games and saves every dice roll, to show how much luck decides. | about 1 hour (67.8 minutes in project 1) |
 
 - `report` only starts after `sanity` has passed on the same code.
-- A shorter report: `node bot/arena.js report --games 4000` (about 4.4 hours). Its numbers are less precise.
-- After the report, commit `backend/bot/tables.json` before step 4 (or after step 5, not in between).
+- A shorter report: `node bot/arena.js report --games 4000` (about 3.3 hours at the v2 pace). Its numbers are less
+  precise.
+- Two bots against each other: `node bot/arena.js versus --games N (--a <dial json> | --play-a <list>)
+  (--b <dial json> | --play-b <list>) [--tries N | --tries-a N --tries-b N]`. `--tries` sets the look-forwards of
+  both bots, `--tries-a` / `--tries-b` of one each. Fewer tries on both sides makes a fair, faster comparison.
+- After the report (step 4) and the learner (step 5), commit `backend/bot/tables.json` and
+  `backend/bot/teamModel.json` before step 6 (or after step 7, not in between), so draftcheck and dial use the same
+  data. Both draft runs may start with only these two files uncommitted.
+- `draftcheck` prints two lines. **Team drafter v strength list**: how often the new drafter beats the old one
+  (both bots play the battles at full strength, so only the drafting differs). It passes when this win rate less
+  its margin is above 50%; the goal is 60% or more. **Team drafter v random**: how often it beats picking at random,
+  shown next to the old drafter's 64.9% against random for comparison. It refuses to start without a fitted
+  `teamModel.json`.
 - `luck` can run any time after the report, on committed code. It does not need a new sanity run. When it ends it
   rebuilds the balance report with the luck numbers in it (it never changes `tables.json`).
+- `habits` can run any time, on committed code; it needs no sanity run. Its seven figures are for reading, not
+  pass marks. Each is a share (or, for Mech's health, an average):
+  - **Diplomat in the middle**: of the teams with Diplomat, how often the bot put it in the middle.
+  - **Dual Defender, lowest-Defense ally on its right**: of the teams with Dual Defender, how often its weaker
+    ally stood on its right.
+  - **Diplomat heals first**: of the turns Diplomat used its heal-everyone special, how often before its ability
+    and attack.
+  - **Mech blows up last**: of the turns Mech used its self-destruct, how often after both its attack and ability.
+  - **Mech's health when it blows up**: its average health at the start of those turns (low is good).
+  - **First focus is the most dangerous enemy**: of the teams, how often the first enemy they hit was the most
+    dangerous one then.
+  - **Focus leaves a hero that lost its ability** (Dragon Rider once dismounted): when the enemy being hit lost
+    its ability for good (a one-turn Silence or Stun does not count) and a more dangerous enemy stood, how often
+    the bot switched within its next two turns.
+  - The figures run slightly low: a side forced onto a Taunting enemy counts as a miss in the two focus figures,
+    and a special used by a hero under Hack control is not counted.
+  - To work the seven figures out again from the saved games, without playing any: `node bot/habits.js`
+    (or `node bot/habits.js --dir <folder>`). It rewrites `habits.json`.
 - To rebuild the balance report from the saved games at any time (for example after changing `roles.json`):
-  `node bot/report.js`. It takes a few seconds and plays no games.
+  `node bot/report.js`. It takes a few seconds and plays no games. It leaves `tables.json` as it is when only its
+  date would change.
+- **The team drafter's model** (`backend/bot/teamModel.json`) comes from the report's saved games:
+  `node bot/learn.js` (step 5; plays no games; 443 seconds for 10,000 games). It writes that file (commit it, like
+  `tables.json`) and
+  `backend/bot/out/learn.json`, and prints three numbers for the games it kept aside: how well it picks winners
+  knowing the combos, knowing each hero alone, and always saying 50-50. If the combos do no better than the heroes
+  alone it prints `NOTHING LEARNED BEYOND SINGLE HEROES`, stops with exit code 2 and writes no model: more games
+  are needed. Then run `node bot/report.js` again: it reads `backend/bot/out/learn.json` and the report gets a
+  **Combos and counters** section in `report.html` (the combos and counters that held up, and David's checklist
+  marked found / not found / too few games). The section is left out when `learn.json` is missing or was learned
+  from another run folder.
+  Options: `--dir <run folder>` (default `bot/out/report`), `--model-out <file>`, `--learn-out <file>`,
+  `--resamples N` (default 200; each one is a refit on reshuffled games, about 0.7 seconds each),
+  `--null-runs N` and `--null-resamples N` (default 10 and 40: the made-up "nothing real" worlds that set how far
+  from zero a combo must stand; about 4.5 minutes of the run).
+  The model file and `learn.json` carry a stamp of `heros.json`; a draft run prints a WARNING when the hero numbers
+  changed since the model was fitted (it still runs).
+
+## The v2 play options (switched off)
+
+The bot's quick routine (the one it plays forward with to judge a move) was given four new play options:
+`focus` (hit the most dangerous enemy), `ally` (give a helping ability to the ally it helps most), `special` (use
+a special when it pays, not at random) and `lines` (plan the whole turn); a fifth, `bind`, makes the special rules
+bind the bot's real move. The bot looks forward 256 times a move. The first six lines were measured against the
+old play:
+
+| What was tried | Win rate | Games |
+|---|---|---|
+| focus | 49.94% ±3.70 | 800 |
+| ally | 53.37% ±3.61 | 800 |
+| special | 53.06% ±3.76 | 800 |
+| lines | 48.63% ±3.73 | 800 |
+| ally + special | 52.53% ±2.69 | 1,600 |
+| focus + ally + special | 50.97% ±2.61 | 1,600 |
+| v2 play on both sides: 128 look-forwards against 256 | 46.81% ±3.78 | 800 |
+
+The first six lines were played at 128 look-forwards on both sides. The last line is not against the old play:
+both sides play v2, one at 128 look-forwards and one at 256; it is why 256 stays. The set `focus` + `ally` +
+`special` was accepted by the owner as "not worse than v1" and made the default, then measured again:
+
+- The proof run on the v2 default (code 090e049, 2,400 games): random 100.00%, tutorial 62.38% ±5.14 FAILED, fast
+  73.50% ±4.56, self 50.88% ±5.35, v2 against v1 46.50% ±3.71.
+- The binding special rule (`bind`): 51.75% ±3.72 against v2 without it (800 games at 128 look-forwards).
+
+The owner chose the old play for the report on 2026-12-02: the bot plays as before v2. The options stay in the
+code and can be tried with `--play-a` / `--play-b` (for example `--play-a focus,ally,special --play-b none`).
 
 ## Stopping and going on
 
@@ -57,6 +138,7 @@ Everything is run from the `backend` folder, in PowerShell.
   - **Luck**: how often the same two teams give the same winner twice, the first-player edge, and, once `luck` has
     run, how often misses decide a game.
 - The luck run's games: `backend\bot\out\luck\` (shown in the balance report).
+- The habits run: `backend\bot\out\habits.json` (the seven figures) and its games in `backend\bot\out\habits\`.
 - The sanity result: `backend\bot\out\sanity-stamp.json`; draftcheck and dial: `backend\bot\out\draftcheck.json` and
   `backend\bot\out\dial.json`. Each run also prints its result at the end.
 - If a game broke, the report lists it with the exact command that replays it (`... --only <game number>`).
