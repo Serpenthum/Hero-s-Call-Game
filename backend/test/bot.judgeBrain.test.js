@@ -1,6 +1,7 @@
 // The judge brain (bot/judgeBrain.js, self-taught bot Task 3): legal moves, the same move for the same seed, a
 // sure kill under a judge that likes fallen enemies, explore, no typed-in strategy in its source, and the
-// dispatch in createBrain (a judge dial goes to it, FULL still goes to the old brain).
+// dispatch in createBrain (a judge dial goes to it, FULL still goes to the old brain). Task 6: ban, picks, attack
+// order and go-first from the judge (startValue), a mistyped depth, and one whole game the same twice.
 const { test, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -16,6 +17,8 @@ const { createEncoder } = require('../bot/judgeInputs');
 const { newModel, createJudge } = require('../bot/judge');
 const { createJudgeBrain } = require('../bot/judgeBrain');
 const { createBrain, FULL } = require('../bot/brain');
+const { buildBoard } = require('../bot/board');
+const { setupBattle, setupDraft, playGame } = require('../bot/play');
 
 afterEach(() => { setRandomSource(null); resetDice(); });
 
@@ -125,7 +128,8 @@ test('judgeBrain.js requires nothing from danger.js, teamScore.js, and uses no f
   const code = source.replace(/\/\/.*$/gm, '');
   const required = [...code.matchAll(/require\(\s*['"]([^'"]+)['"]\s*\)/g)].map(m => m[1]);
   const names = required.map(r => path.basename(r).replace(/\.js$/, ''));
-  for (const banned of ['danger', 'teamScore', 'drafter', 'brain', 'tables.json', 'teamModel.json']) {
+  // drafter.js is allowed since Task 6 (it requires nothing; the scorer it is given is built on the judge)
+  for (const banned of ['danger', 'teamScore', 'brain', 'play', 'policies', 'tables.json', 'teamModel.json']) {
     assert.ok(!names.includes(banned), `judgeBrain.js requires ${banned}`);
   }
   for (const word of ['fastPolicy', 'quickRoutine', 'tutorialPolicy', 'playout', 'leanChoice', 'tables.json',
@@ -164,4 +168,130 @@ test('a FULL dial still goes to the old brain: same five moves as before on a fi
     assert.deepEqual(brain.decide(game, 0, FULL, createRng(seed)), before[seed - 1], `seed ${seed}`);
     assert.equal(brain.stats.lastExplored, false);
   }
+});
+
+// ---- Task 6: before the battle ----
+
+const enabled = heroList.filter(h => h.disabled !== true).map(h => h.name);
+const middleOf = (game, side) => game.players[side].attackOrder[1];
+
+test('order: with a stub judge that likes hero X in the middle, X is placed in the middle', () => {
+  const X = 'Cleric';
+  // Symmetric, as a real judge is: value(g, 0) + value(g, 1) = 1
+  const stub = { value: (g, side) => 0.5 + 0.3 * ((middleOf(g, side) === X) - (middleOf(g, 1 - side) === X)) };
+  const brain = createJudgeBrain({ heroes: heroList, judges: { stub } });
+  for (let seed = 1; seed <= 5; seed++) {
+    const gm = makeManager();
+    const game = setupBattle(gm, { gameId: `order-${seed}`, teams: [[X, 'Swordsman', 'Fighter'], ['Ranger', 'Warden', 'Brawler']] });
+    const move = brain.decide(buildBoard(game, 0), 0, { judge: 'stub', slip: 0 }, createRng(seed));
+    assert.equal(move.type, 'order');
+    assert.equal(move.names[1], X, `seed ${seed}: ${move.names}`);
+    assert.deepEqual(move.names.slice().sort(), [X, 'Swordsman', 'Fighter'].sort());
+  }
+});
+
+test('go first: with a stub judge that prefers going second, the move is go second', () => {
+  const stub = { value: (g, side) => (g.firstPlayerIndex === side ? 0.3 : 0.7) };
+  const brain = createJudgeBrain({ heroes: heroList, judges: { stub } });
+  for (let seed = 1; seed <= 5; seed++) {
+    const gm = makeManager();
+    const prev = setRandomSource(createRng(seed));
+    let game;
+    try {
+      game = setupBattle(gm, { gameId: `first-${seed}`, teams: [['Swordsman', 'Fighter', 'Cleric'], ['Ranger', 'Warden', 'Brawler']] });
+      for (const p of game.players) assert.ok(gm.setAttackOrder(p.id, p.attackOrder.slice()).success);
+    } finally {
+      setRandomSource(prev);
+    }
+    assert.equal(game.phase, 'initiative');
+    const side = sideToAct(gm, game);
+    const move = brain.decide(buildBoard(game, side), side, { judge: 'stub', slip: 0 }, createRng(seed));
+    assert.deepEqual(move, { type: 'goFirst', value: false }, `seed ${seed}`);
+  }
+});
+
+test('ban and pick return one of the candidates in a full draft played by two judge brains (20 drafts, 0 errors)', async () => {
+  const brain = createJudgeBrain({ heroes: heroList, judges: { random: randomJudge() } });
+  for (let d = 0; d < 20; d++) {
+    const gm = makeManager();
+    gm.recordBattleLog = false;
+    gm.getOwnedHeroes = async () => gm.heroes;
+    const prev = setRandomSource(createRng(500 + d));
+    let game;
+    try {
+      game = await setupDraft(gm, { gameId: `draft-${d}` });
+    } finally {
+      setRandomSource(prev);
+    }
+    const rngs = [createRng(600 + d), createRng(700 + d)];
+    let moves = 0;
+    while (game.phase === 'draft') {
+      const side = sideToAct(gm, game);
+      assert.notEqual(side, null, `draft ${d}: someone acts`);
+      const board = buildBoard(game, side);
+      const listed = listCandidates(gm, board, side).map(moveKey);
+      const move = brain.decide(board, side, { judge: 'random', slip: d % 2 ? 0.3 : 0 }, rngs[side]);
+      assert.ok(listed.includes(moveKey(move)), `draft ${d}: ${moveKey(move)} not in ${listed}`);
+      assert.ok(playMove(gm, game, side, move).success, `draft ${d}: ${moveKey(move)} refused`);
+      moves++;
+    }
+    assert.equal(game.phase, 'setup', `draft ${d} ends in setup`);
+    assert.ok(moves >= 8, `draft ${d}: two bans and six picks, got ${moves} moves`);
+    for (const p of game.players) assert.equal(p.team.length, 3);
+  }
+});
+
+test('startValue(A, B, f) + startValue(B, A, other f) === 1', () => {
+  const judge = randomJudge();
+  const brain = createJudgeBrain({ heroes: heroList, judges: { random: judge } });
+  const rng = createRng(31);
+  for (let i = 0; i < 20; i++) {
+    const pool = enabled.slice();
+    for (let k = 0; k < 6; k++) {
+      const j = k + Math.floor(rng() * (pool.length - k));
+      [pool[k], pool[j]] = [pool[j], pool[k]];
+    }
+    const A = pool.slice(0, 3);
+    const B = pool.slice(3, 6);
+    for (const f of [0, 1]) {
+      const ab = brain.startValue(judge, A, B, f);
+      const ba = brain.startValue(judge, B, A, 1 - f);
+      assert.ok(ab > 0 && ab < 1, `${A} v ${B}, first ${f}: ${ab}`);
+      assert.ok(Math.abs(ab + ba - 1) < 1e-12, `${A} v ${B}, first ${f}: ${ab} + ${ba}`);
+    }
+  }
+});
+
+test('a mistyped depth throws on every battle decision, explored ones too', () => {
+  const gm = makeManager();
+  const game = fixedBoard(gm);
+  const brain = createJudgeBrain({ heroes: heroList, judges: { random: randomJudge() } });
+  for (const explore of [0, 1]) {
+    for (let seed = 1; seed <= 5; seed++) {
+      assert.throws(() => brain.decide(game, 0, { ...DIAL, depth: 'trun', explore }, createRng(seed)),
+        /depth must be 'move', 'turn' or 'reply', got 'trun'/, `explore ${explore}, seed ${seed}`);
+    }
+  }
+});
+
+test('one whole game with a judge dial in both seats, played twice from the same job seed: the same moves', async () => {
+  const dial = { judge: 'random', tries: 8, depth: 'move', slip: 0.2, explore: 0.1 };
+  const job = {
+    run: 'test', match: 'judge-twice', gameNo: 0, pairNo: 0, seed: 4321, dealSeed: 8765, kind: 'battle',
+    sides: [0, 1].map(() => ({ battle: 'brain', dial: { ...dial }, draft: 'random' })),
+    firstSide: 0, orders: 'brain', logged: false
+  };
+  const play = () => {
+    const gm = makeManager();
+    gm.recordBattleLog = false;
+    const brain = createBrain({ heroes: heroList, tables: { heroes: {}, pairs: {} }, judges: { random: randomJudge() } });
+    return playGame(gm, job, { brain });
+  };
+  const first = await play();
+  const second = await play();
+  assert.ok(first.status === 'done' || first.status === 'unfinished', `${first.status}: ${first.error && first.error.message}`);
+  assert.deepEqual(second.teams, first.teams);
+  assert.deepEqual(second.moves, first.moves);
+  assert.equal(second.turns, first.turns);
+  assert.equal(second.winner, first.winner);
 });

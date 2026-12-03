@@ -10,12 +10,17 @@
 // dial.explore: with this chance the move is a uniformly random candidate (of those the engine takes), no search
 // (self-play only); the last
 // decision's choice shows in stats.lastExplored, the Move itself stays as the engine knows it.
-// Draft, setup and initiative (ban, pick, order, goFirst): a uniformly random candidate for now (Task 6).
+// Draft, setup and initiative (Task 6): every choice comes from startValue(teamA, teamB, firstSide), the judge's
+// number for team A in the position at the start of a battle between the two ordered teams (built on the scratch
+// manager as play.js setupBattle + beginBattle do, under a fixed dice seed). Attack order: my order with the best
+// worst case over the opponent's six orders, averaged over who goes first. Go first: the better of the two starts.
+// Ban and picks: the team drafter (drafter.js) with a scorer built on startValue. A slip works as in brain.js.
 const GameManager = require('../gameManager');
 const { setRandomSource } = require('../utils');
 const { createRng, nextSeed } = require('./rng');
 const { copyGame, loadInto } = require('./copyGame');
-const { TURN_CAP, listCandidates, playMove, autoEndIfIdle, turnsOf, sideToAct } = require('./moves');
+const { TURN_CAP, permutations, listCandidates, playMove, autoEndIfIdle, turnsOf, sideToAct } = require('./moves');
+const { createDrafter } = require('./drafter');
 
 // Same settings as brain.js: a slip leans toward candidates that scored almost as well as the best; earlyStop
 // keeps the leader when its mean beats the second's by EARLY_MARGIN, both with EARLY_MIN_TRIES tries
@@ -25,9 +30,24 @@ const EARLY_MIN_TRIES = 16;
 // Turns played on a copy after the move: 'move' none, 'turn' to the end of this turn, 'reply' through the next
 const DEPTH_TURNS = { move: 0, turn: 1, reply: 2 };
 const BEFORE_BATTLE = ['draft', 'setup', 'initiative'];
+// The dice seed every start position is built under, so startValue never depends on the seat's stream
+const START_SEED = 0x5eed;
+const START_GAME_ID = 'judge-start';
 
 const meanOf = row => (row.tries > 0 ? row.score / row.tries : 0);
 const pickOne = (items, rng) => items[Math.floor(rng() * items.length)];
+const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+// Same fields as play.js newPlayer (play.js is not required here: it brings in the quick policies)
+function newPlayer(id, name) {
+  return {
+    id, name, userId: null, connected: true, team: [], draftCards: [], bannedCard: null,
+    attackOrder: [], currentHeroIndex: 0, hasUsedAttack: false, hasUsedAbility: false,
+    usedAbilities: [], selectedTarget: null, twinSpellUsed: false, oneTwoPunchUsed: false,
+    monkAttacksRemaining: 1, oneTwoPunchAttacksRemaining: 0, profile_icon: 'Sorcerer',
+    monkDeflectUsed: false
+  };
+}
 
 // Best mean first; equal means keep the candidates' list order
 function byMean(rows) {
@@ -140,6 +160,12 @@ function createJudgeBrain({ heroes, judges } = {}) {
   }
 
   function decideBattle(board, side, dial, rng, judge) {
+    // A mistyped depth throws on every battle decision, the explored and single-candidate ones too
+    const depth = dial.depth === undefined ? 'move' : dial.depth;
+    if (!Object.prototype.hasOwnProperty.call(DEPTH_TURNS, depth)) {
+      throw new Error(`judgeBrain: depth must be 'move', 'turn' or 'reply', got '${depth}'`);
+    }
+    const turns = DEPTH_TURNS[depth];
     // Candidates are listed on a copy: listing can move the turn past fallen heroes, and the board stays untouched
     const root = loadInto(scratch, copyGame(board));
     const candidates = listCandidates(scratch, root, side);
@@ -149,11 +175,6 @@ function createJudgeBrain({ heroes, judges } = {}) {
       stats.lastExplored = true;
       return explorePick(root, side, candidates, rng);
     }
-    const depth = dial.depth === undefined ? 'move' : dial.depth;
-    if (!Object.prototype.hasOwnProperty.call(DEPTH_TURNS, depth)) {
-      throw new Error(`judgeBrain: depth must be 'move', 'turn' or 'reply', got '${depth}'`);
-    }
-    const turns = DEPTH_TURNS[depth];
 
     // The budget, as brain.js: every try counts, the probes and refused attempts included
     const rows = candidates.map((move, order) => ({ move, order, score: 0, tries: 0, refused: false }));
@@ -214,12 +235,206 @@ function createJudgeBrain({ heroes, judges } = {}) {
     return best.move;
   }
 
-  // Ban, pick, attack order and go-first: a uniformly random candidate (Task 6 gives these a judge too).
-  // Listing these moves only reads the board, so it lists on the board itself.
-  function randomBeforeBattle(board, side, rng) {
+  // ---- Before the battle ----
+
+  // The judge and caches of the before-battle decision under way (startValue and the scorer read them; decide
+  // sets them). bestCache: the drafter asks for the same two teams many times over (a ban: about 69,000 asks, 8,640
+  // team pairs), and the best-orders value does not depend on the order the names come in.
+  let startJudge = null;
+  let startCache = new Map();
+  let bestCache = new Map();
+
+  // The start of a battle on the scratch manager, as play.js setupBattle + beginBattle: seat 0 holds `seat0`, seat
+  // 1 `seat1`, both in the given attack order, and seat `firstSeat` won initiative and goes first. Built under
+  // START_SEED. Returns the judge's value for seat 0.
+  function startSeat0(seat0, seat1, firstSeat) {
+    const prev = setRandomSource(createRng(START_SEED));
+    try {
+      scratch.games.clear();
+      scratch.playerGameMap.clear();
+      const game = scratch.createNewGame(START_GAME_ID, 'random');
+      const players = [newPlayer('p0', 'Seat 0'), newPlayer('p1', 'Seat 1')];
+      [seat0, seat1].forEach((names, seat) => {
+        players[seat].team = names.map(name => {
+          const hero = scratch.heroes.find(h => h.name === name);
+          if (!hero) throw new Error(`judgeBrain: no hero named ${name}`);
+          return scratch.resetHeroToOriginalState(hero);
+        });
+        players[seat].attackOrder = names.slice();
+        players[seat].isReady = false;
+      });
+      game.players = players;
+      game.phase = 'setup';
+      game.rewardsSettled = true;
+      loadInto(scratch, game);
+      players.forEach((player, seat) => {
+        const set = scratch.setAttackOrder(player.id, seat === 0 ? seat0 : seat1);
+        if (!set.success) throw new Error(`judgeBrain: start position, attack order for seat ${seat}: ${set.error}`);
+      });
+      players[firstSeat].initiativeRoll = 20;
+      players[1 - firstSeat].initiativeRoll = 1;
+      const chosen = scratch.chooseTurnOrder(players[firstSeat].id, true);
+      if (!chosen.success) throw new Error(`judgeBrain: start position, go-first: ${chosen.error}`);
+      return startJudge.value(game, 0);
+    } finally {
+      setRandomSource(prev);
+      scratch.games.clear();
+      scratch.playerGameMap.clear();
+    }
+  }
+
+  // startValue(teamA, teamB, firstSide) -> the judge's number for team A at the start of a battle between the
+  // ordered teams; firstSide 0: team A goes first, 1: team B. The two teams sit in seats by name order of their
+  // lists, so startValue(A, B, f) and startValue(B, A, 1 - f) read the one position (they add up to 1). Cached
+  // for the decision.
+  function startValue(teamA, teamB, firstSide) {
+    const a = teamA.join(',');
+    const b = teamB.join(',');
+    const f = firstSide === 0 ? 0 : 1;
+    const aFirstSeat = byName(a, b) <= 0;
+    const key = aFirstSeat ? `${a}|${b}|${f}` : `${b}|${a}|${1 - f}`;
+    let v0 = startCache.get(key);
+    if (v0 === undefined) {
+      v0 = aFirstSeat ? startSeat0(teamA, teamB, f) : startSeat0(teamB, teamA, 1 - f);
+      startCache.set(key, v0);
+    }
+    return aFirstSeat ? v0 : 1 - v0;
+  }
+
+  // Team A's chance with nobody known to go first: the mean of the two starts
+  const evenStart = (teamA, teamB) => (startValue(teamA, teamB, 0) + startValue(teamA, teamB, 1)) / 2;
+
+  // worstCase(order, theirOrders) -> the lowest evenStart of my `order` over the opponent's orders
+  function worstCase(order, theirOrders) {
+    let worst = Infinity;
+    for (const p of theirOrders) {
+      const v = evenStart(order, p);
+      if (v < worst) worst = v;
+    }
+    return worst;
+  }
+
+  // The scorer the drafter needs, the team scorer's shape: winChance(a, b, first) (first null: either may go
+  // first) and bestOrders(mine, theirs) -> { order, value }. bestOrders works on the names in name order, so the
+  // same two teams give the same answer however they are listed (ties: the first order found).
+  const scorer = {
+    winChance: (a, b, first) => (first === 0 || first === 1 ? startValue(a, b, first) : evenStart(a, b)),
+    bestOrders(mine, theirs) {
+      const m = mine.slice().sort(byName);
+      const t = theirs.slice().sort(byName);
+      const key = `${m.join(',')}|${t.join(',')}`;
+      let best = bestCache.get(key);
+      if (best) return { order: best.order.slice(), value: best.value };
+      const theirOrders = permutations(t);
+      for (const order of permutations(m)) {
+        const value = worstCase(order, theirOrders);
+        if (!best || value > best.value) best = { order, value };
+      }
+      bestCache.set(key, best);
+      return { order: best.order.slice(), value: best.value };
+    }
+  };
+  const drafter = createDrafter(scorer, {
+    allHeroes: (heroes || []).filter(h => h && h.disabled !== true).map(h => h.name)
+  });
+
+  // Best value first (equal values: list order); a slip takes the 2nd best (go-first: flips the choice)
+  function bestOrSecond(rows, dial, rng) {
+    const ranked = rows.slice().sort((a, b) => b.value - a.value || a.order - b.order);
+    if (dial && dial.slip > 0 && ranked.length > 1 && rng() < dial.slip) return ranked[1].move;
+    return ranked[0].move;
+  }
+
+  // The drafter's choice among ban or pick moves, as brain.js teamChoice: the drafter's card first, then the rest
+  // by score, higher first (ties: name order); a slip takes the 2nd or 3rd, equal chance
+  function draftChoice(candidates, chosen, scores, dial, rng) {
+    const rest = candidates.filter(move => move.card !== chosen)
+      .sort((a, b) => scores[b.card] - scores[a.card] || byName(a.card, b.card));
+    const first = candidates.find(move => move.card === chosen);
+    const ranked = first ? [first, ...rest] : rest;
+    if (dial && dial.slip > 0 && ranked.length > 1 && rng() < dial.slip) {
+      const others = ranked.slice(1, 3);
+      return others[Math.floor(rng() * others.length)];
+    }
+    return ranked[0];
+  }
+
+  // Ban: from my hand (the ban candidates' cards); a slip ranks by the mean over the drafter's samples
+  function decideBan(candidates, dial, rng) {
+    const out = drafter.ban({ hand: candidates.map(move => move.card) }, rng);
+    return draftChoice(candidates, out.card, out.means, dial, rng);
+  }
+
+  // Pick: both teams as the board shows them, my hand, and the opponent's hand as the round began; a slip ranks
+  // by the average row value at the root
+  function decidePick(board, side, candidates, dial, rng) {
+    const theirHand = board.draftKnown && board.draftKnown.theirHand;
+    if (!Array.isArray(theirHand) || theirHand.length === 0) {
+      throw new Error(`judgeBrain: a pick for seat ${side} with the opponent's hand unknown`);
+    }
+    const out = drafter.pick({
+      mine: board.players[side].team.map(h => h.name),
+      theirs: board.players[1 - side].team.map(h => h.name),
+      myHand: board.players[side].draftCards.map(h => h.name),
+      theirHand
+    }, rng);
+    return draftChoice(candidates, out.card, out.rows, dial, rng);
+  }
+
+  // Attack order: each of my orders scored by its worst case over the opponent's orders (as the board shows its
+  // team), averaged over who goes first
+  function decideOrder(board, side, candidates, dial, rng) {
+    const theirOrders = permutations(board.players[1 - side].team.map(h => h.name));
+    const rows = candidates.map((move, order) => ({ move, order, value: worstCase(move.names, theirOrders) }));
+    return bestOrSecond(rows, dial, rng);
+  }
+
+  // Go first or second: both attack orders are set; the better of the two starts. A slip flips the choice.
+  function decideGoFirst(board, side, candidates, dial, rng) {
+    const mine = board.players[side].attackOrder.slice();
+    const theirs = board.players[1 - side].attackOrder.slice();
+    const rows = candidates.map((move, order) => ({ move, order, value: startValue(mine, theirs, move.value ? 0 : 1) }));
+    return bestOrSecond(rows, dial, rng);
+  }
+
+  // Draft, setup and initiative. Listing these moves only reads the board, so it lists on the board itself.
+  function decideBeforeBattle(board, side, dial, rng, judge) {
     const candidates = listCandidates(scratch, board, side);
     if (candidates.length === 0) throw new Error(`judgeBrain: no candidates for seat ${side} in phase ${board.phase}`);
-    return pickOne(candidates, rng);
+    if (candidates.length === 1) return candidates[0];
+    startJudge = judge;
+    startCache = new Map();
+    bestCache = new Map();
+    try {
+      switch (candidates[0].type) {
+        case 'ban': return decideBan(candidates, dial, rng);
+        case 'pick': return decidePick(board, side, candidates, dial, rng);
+        case 'order': return decideOrder(board, side, candidates, dial, rng);
+        case 'goFirst': return decideGoFirst(board, side, candidates, dial, rng);
+        default: throw new Error(`judgeBrain: unexpected ${candidates[0].type} move in phase ${board.phase}`);
+      }
+    } finally {
+      startJudge = null;
+      startCache = new Map();
+      bestCache = new Map();
+    }
+  }
+
+  // startValue for tests and measurements: one judge, a cache that lasts for this call only
+  function startValueWith(judge, teamA, teamB, firstSide) {
+    const { log, warn } = console;
+    console.log = () => {};
+    console.warn = () => {};
+    startJudge = judge;
+    startCache = new Map();
+    try {
+      return startValue(teamA, teamB, firstSide);
+    } finally {
+      startJudge = null;
+      startCache = new Map();
+      console.log = log;
+      console.warn = warn;
+    }
   }
 
   // decide(board, side, dial, rng) -> Move. `board` is never changed; `rng` is the seat's bot stream.
@@ -234,7 +449,7 @@ function createJudgeBrain({ heroes, judges } = {}) {
     try {
       stats.decisions++;
       stats.lastExplored = false;
-      if (BEFORE_BATTLE.includes(board.phase)) return randomBeforeBattle(board, side, rng);
+      if (BEFORE_BATTLE.includes(board.phase)) return decideBeforeBattle(board, side, dial, rng, judge);
       if (board.phase !== 'battle') throw new Error(`judgeBrain: nothing to decide in phase ${board.phase}`);
       return decideBattle(board, side, dial, rng, judge);
     } finally {
@@ -246,7 +461,7 @@ function createJudgeBrain({ heroes, judges } = {}) {
     }
   }
 
-  return { decide, stats, resetStats };
+  return { decide, startValue: startValueWith, stats, resetStats };
 }
 
 module.exports = { createJudgeBrain, judgeOf, DEPTH_TURNS };
