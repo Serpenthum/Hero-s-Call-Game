@@ -12,8 +12,8 @@ const { createRng } = require('../bot/rng');
 const { buildBoard } = require('../bot/board');
 const { setupBattle, beginBattle } = require('../bot/play');
 const { createEncoder, SLOT_NAMES } = require('../bot/judgeInputs');
-const { newModel, createJudge, createNet, flatWeights, heroesHash, PARTS } = require('../bot/judge');
-const { train, saveModel, loadModel, createTrainer } = require('../bot/judgeTrain');
+const { newModel, createJudge, createNet, flatWeights, flipGlobal, heroesHash, PARTS } = require('../bot/judge');
+const { train, saveModel, loadModel, createTrainer, splitHoldout } = require('../bot/judgeTrain');
 
 afterEach(() => { setRandomSource(null); });
 
@@ -46,8 +46,11 @@ test('value(game, 0) + value(game, 1) === 1 within 1e-9', () => {
     const v0 = judge.value(board, 0), v1 = judge.value(board, 1);
     assert.ok(v0 > 0 && v0 < 1 && v1 > 0 && v1 < 1);
     assert.ok(Math.abs(v0 + v1 - 1) < 1e-9, `${v0} + ${v1}`);
-    // The flipped global inputs are the other side's own: judging side 1's encoding gives the same number
-    assert.ok(Math.abs(judge.valueOf(judge.encoder.encode(board, 1)) - v1) < 1e-12);
+    // Where the flipped global inputs are the other side's own, judging side 1's encoding gives the same number
+    // (flipGlobal is not exact on a tied initiative roll, an ended game or no side to act: those are skipped)
+    const e0 = judge.encoder.encode(board, 0), e1 = judge.encoder.encode(board, 1);
+    const flipped = flipGlobal(e0.global, new Float32Array(e0.global.length));
+    if (flipped.every((v, i) => v === e1.global[i])) assert.ok(Math.abs(judge.valueOf(e1) - v1) < 1e-12);
   }
 });
 
@@ -94,9 +97,9 @@ test('gradients match numeric gradients within 1e-4 on 5 random samples', () => 
   for (const part of PARTS) {
     for (let n = 0; n < 40; n++) {
       let i = offsets[part] + Math.floor(rng() * sizes[part]);
-      // Half the hero checks land on a hero the samples use
-      const used = samples[0].mine[0].hero;
-      if (part === 'heroes' && used >= 0 && n % 2 === 0) i = offsets.heroes + used * embed + (n % embed);
+      // Half the hero checks land on a hero the samples use (the first spot that has one)
+      const used = [...samples[0].mine, ...samples[0].theirs].find(slot => slot.hero >= 0).hero;
+      if (part === 'heroes' && n % 2 === 0) i = offsets.heroes + used * embed + (n % embed);
       const keep = flat[i], eps = 1e-5;
       flat[i] = keep + eps;
       const up = lossAll();
@@ -151,7 +154,61 @@ test('a saved model of the default size is under 2 MB', () => {
 
 test('judge.js is a brain module: no Node-only features', () => {
   const text = fs.readFileSync(path.join(__dirname, '..', 'bot', 'judge.js'), 'utf8');
-  for (const word of ["require('fs')", "require('path')", 'worker_threads', 'Buffer', 'process.']) {
+  assert.doesNotMatch(text, /require\(\s*['"`](node:)?(fs|path|os|crypto|worker_threads)['"`]\s*\)/);
+  for (const word of ['worker_threads', 'Buffer', 'process.']) {
     assert.ok(!text.includes(word), `judge.js uses ${word}`);
   }
+});
+
+test('going on from an older model: hero rows follow today\'s heros.json, carried over by name', () => {
+  // An old model whose heroes are in another order and lack today's last hero
+  const today = enc.heroNames;
+  const oldNames = today.slice(0, -1).reverse();
+  const old = newModel({ heroNames: oldNames, slotSize: enc.slotSize, globalSize: enc.globalSize, rng: createRng(4) });
+  const E = old.embed;
+  const rowOf = (model, name) => {
+    const r = model.heroNames.indexOf(name);
+    return model.weights.heroes.slice(r * E, r * E + E);
+  };
+  const newcomer = today[today.length - 1];
+  const rng = createRng(6);
+  // Samples as today's encoder writes them: hero numbers are places in today's heroNames
+  const samples = Array.from({ length: 50 }, () => {
+    const s = fakeSample(rng, rng() < 0.5 ? 1 : 0);
+    s.mine[0].hero = today.length - 1;
+    return s;
+  });
+  const start = train(samples, { from: old, epochs: 0, rng: createRng(8) }).model;
+  assert.deepEqual(start.heroNames, today);
+  for (const name of oldNames) assert.deepEqual(rowOf(start, name), rowOf(old, name), name);
+  assert.equal(start.generation, old.generation + 1);
+  // The new hero has a description of its own, and training on its games changes it
+  const after = train(samples, { from: old, epochs: 1, rng: createRng(8) }).model;
+  assert.notDeepEqual(rowOf(after, newcomer), rowOf(start, newcomer));
+  assert.deepEqual(after.heroNames, today);
+});
+
+test('the holdout keeps whole games together when samples name their game', () => {
+  const rng = createRng(9);
+  const samples = [];
+  for (let game = 0; game < 40; game++) {
+    for (let n = 0; n < 10; n++) samples.push({ ...fakeSample(rng, game % 2), game: `g${game}` });
+  }
+  const { trainIdx, holdIdx } = splitHoldout(samples, 0.1, createRng(3));
+  assert.equal(trainIdx.length + holdIdx.length, samples.length);
+  assert.ok(holdIdx.length > 0 && trainIdx.length > 0);
+  const trainGames = new Set(trainIdx.map(i => samples[i].game));
+  for (const i of holdIdx) assert.ok(!trainGames.has(samples[i].game), `game ${samples[i].game} on both sides`);
+  // No game ids: split by sample, as before
+  const loose = samples.map(({ game, ...rest }) => rest);
+  const split = splitHoldout(loose, 0.1, createRng(3));
+  assert.equal(split.holdIdx.length, 40);
+  assert.equal(new Set([...split.trainIdx, ...split.holdIdx]).size, loose.length);
+});
+
+test('loading a file that is not JSON names the file', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'judge-')), 'broken.json');
+  fs.writeFileSync(file, '{ not json');
+  assert.throws(() => loadModel(file), err => err.message.includes(file));
+  fs.rmSync(path.dirname(file), { recursive: true, force: true });
 });

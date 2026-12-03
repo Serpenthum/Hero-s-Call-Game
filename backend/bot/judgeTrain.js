@@ -126,8 +126,8 @@ function startModel(samples, { from, heroNames, rng, embed, hidden, slot }) {
 // train(samples, { from, epochs, rng, holdout, heroNames, heroesHash, embed, hidden, slot, batch, rate })
 //   -> { model, trainLoss, holdoutLoss, holdoutAccuracy }
 // from: a model to go on from (null: new random weights). heroNames: what the samples' hero numbers mean (default:
-// from's, else today's heros.json). A `holdout` share of the samples (picked by rng) is kept out of training to
-// check the result: holdoutLoss is its mean loss, holdoutAccuracy the share of its won or lost games (ties left
+// today's heros.json, also when `from` is given). A `holdout` share of the samples (picked by rng; whole games
+// when samples carry a `game` id) is kept out of training to check the result: holdoutLoss is its mean loss, holdoutAccuracy the share of its won or lost games (ties left
 // out) where the judge leans to the right side. Same samples, same options, same rng seed: same model.
 function train(samples, options = {}) {
   const {
@@ -135,7 +135,9 @@ function train(samples, options = {}) {
     embed = 8, hidden = 64, slot = DEFAULT_SLOT, batch = DEFAULTS.batch, rate = DEFAULTS.rate
   } = options;
   if (!Array.isArray(samples) || samples.length === 0) throw new Error('judgeTrain.train: no samples');
-  const heroNames = options.heroNames || (from ? from.heroNames : createEncoder(require(HEROES_FILE)).heroNames);
+  // Samples are encoded with today's encoder, so their hero numbers follow today's heros.json even when going on
+  // from an older model (startModel carries its descriptions over by name)
+  const heroNames = options.heroNames || createEncoder(require(HEROES_FILE)).heroNames;
   const hash = options.heroesHash !== undefined ? options.heroesHash : heroesFileHash();
 
   const model = startModel(samples, { from, heroNames, rng, embed, hidden, slot });
@@ -147,12 +149,7 @@ function train(samples, options = {}) {
   const net = createNet(model, flat);
   const trainer = createTrainer(net);
 
-  // Split: shuffle once, the last `holdout` share is kept aside
-  const order = samples.map((_, i) => i);
-  shuffle(order, rng);
-  const keep = Math.min(samples.length - 1, Math.round(samples.length * holdout));
-  const trainIdx = order.slice(0, order.length - keep);
-  const holdIdx = order.slice(order.length - keep);
+  const { trainIdx, holdIdx } = splitHoldout(samples, holdout, rng);
 
   const grad = new Float64Array(flat.length);
   const m = new Float64Array(flat.length), v = new Float64Array(flat.length);
@@ -196,6 +193,25 @@ function train(samples, options = {}) {
     holdoutAccuracy: decided > 0 ? right / decided : null };
 }
 
+// splitHoldout(samples, share, rng) -> { trainIdx, holdIdx }: about `share` of the samples kept aside, picked by rng.
+// Samples with a `game` id are kept together (all of one game on the same side of the split), so the holdout
+// checks games the judge has not seen; a sample with no `game` is its own group. At least one group trains.
+function splitHoldout(samples, share, rng) {
+  const groups = new Map();
+  samples.forEach((s, i) => {
+    const key = s.game !== undefined && s.game !== null ? 'g:' + String(s.game) : 'i:' + i;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(i);
+  });
+  const list = shuffle([...groups.values()], rng);
+  const want = Math.round(samples.length * share);
+  const holdIdx = [];
+  let g = list.length - 1;
+  while (g > 0 && holdIdx.length < want) holdIdx.push(...list[g--]);
+  const trainIdx = list.slice(0, g + 1).flat();
+  return { trainIdx, holdIdx };
+}
+
 function shuffle(items, rng) {
   for (let i = items.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
@@ -213,10 +229,16 @@ function saveModel(file, model) {
 
 // loadModel(file) -> Model; throws when the file is not a judge model for today's inputs
 function loadModel(file) {
-  const model = JSON.parse(fs.readFileSync(file, 'utf8'));
+  let model;
+  try {
+    model = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    if (e instanceof SyntaxError) throw new Error(`judgeTrain.loadModel: ${file} is not valid JSON (${e.message})`);
+    throw e;
+  }
   checkModel(model);
   flatWeights(model); // the weights fit the shape
   return model;
 }
 
-module.exports = { train, saveModel, loadModel, heroesHash, heroesFileHash, createTrainer, lossAt };
+module.exports = { train, saveModel, loadModel, heroesHash, heroesFileHash, createTrainer, lossAt, splitHoldout };
