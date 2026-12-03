@@ -18,6 +18,7 @@ const { playout, quickRoutine } = require('./policies');
 const { specialPlan, specialLeadsTurn } = require('./danger');
 const { createTeamScorer } = require('./teamScore');
 const { createDrafter } = require('./drafter');
+const { createJudgeBrain, judgeOf } = require('./judgeBrain');
 
 // Named strength levels (spec anchors 1 / 5 / 10; the dial run measures what each is worth).
 // earlyStop / cutoff are the speed fallbacks, off unless set. `play` (bot v2) holds the quick routine's play
@@ -159,7 +160,9 @@ function shuffled(items, rng) {
 // `tables` = { codeVersion, date, games, heroes: { [name]: { winRate, games } }, pairs: { 'A|B': { winRate,
 // games } } } (bot/tables.json), used by the ban and the picks. `teamModel` (bot/teamModel.json, or null) and
 // `roles` (bot/roles.json) feed the team drafter; without a model that has weights the tables drafter runs.
-function createBrain({ heroes, tables, teamModel = null, roles = null } = {}) {
+// `judges` (name -> Judge, judge.js) serve any dial with a `judge` key: decide hands it to the judge brain
+// (judgeBrain.js), whose counts are added to `stats`; stats.lastExplored says whether its last move was explored.
+function createBrain({ heroes, tables, teamModel = null, roles = null, judges = null } = {}) {
   const hasWeights = !!(teamModel && teamModel.weights && typeof teamModel.weights === 'object' &&
     Object.keys(teamModel.weights).length > 0);
   // Every enabled hero can be dealt (the arena owns them all): the ban samples the hand to come from these
@@ -171,13 +174,14 @@ function createBrain({ heroes, tables, teamModel = null, roles = null } = {}) {
   const pairRates = (tables && tables.pairs) || {};
   const scratch = new GameManager(JSON.parse(JSON.stringify(heroes)), null);
   scratch.recordBattleLog = false;
-  const stats = { decisions: 0, tries: 0, tryErrors: 0, refusedCandidates: 0 };
+  const stats = { decisions: 0, tries: 0, tryErrors: 0, refusedCandidates: 0, lastExplored: false };
 
   function resetStats() {
     stats.decisions = 0;
     stats.tries = 0;
     stats.tryErrors = 0;
     stats.refusedCandidates = 0;
+    stats.lastExplored = false;
   }
 
   // One try: play `row.move` on a fresh copy of `root` with dice seed `seed`, then playout. Returns false when
@@ -454,8 +458,30 @@ function createBrain({ heroes, tables, teamModel = null, roles = null } = {}) {
     }
   }
 
+  // The judge brain, made on the first judge dial
+  let judgeBrain = null;
+
+  // A judge dial: the judge brain decides; its counts for this decision go into stats
+  function decideByJudge(board, side, dial, rng) {
+    if (!judgeOf(judges, dial.judge)) throw new Error(`brain: no judge model '${dial.judge}'`);
+    if (!judgeBrain) judgeBrain = createJudgeBrain({ heroes, judges });
+    const js = judgeBrain.stats;
+    const before = { decisions: js.decisions, tries: js.tries, tryErrors: js.tryErrors, refused: js.refusedCandidates };
+    try {
+      return judgeBrain.decide(board, side, dial, rng);
+    } finally {
+      stats.decisions += js.decisions - before.decisions;
+      stats.tries += js.tries - before.tries;
+      stats.tryErrors += js.tryErrors - before.tryErrors;
+      stats.refusedCandidates += js.refusedCandidates - before.refused;
+      stats.lastExplored = js.lastExplored;
+    }
+  }
+
   // decide(board, side, dial, rng) -> Move. `board` is never changed; `rng` is the seat's bot stream.
   function decide(board, side, dial, rng) {
+    if (dial && dial.judge !== undefined) return decideByJudge(board, side, dial, rng);
+    stats.lastExplored = false;
     const { log, warn } = console;
     console.log = () => {};
     console.warn = () => {};

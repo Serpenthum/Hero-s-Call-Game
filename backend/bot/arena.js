@@ -24,7 +24,7 @@ const { listCandidates, playMove, turnsOf, sideToAct, TURN_CAP } = require('./mo
 const { randomPolicy, settleIdle } = require('./policies');
 const { drawTeams, setupBattle, beginBattle, playGame } = require('./play');
 const { buildBoard } = require('./board');
-const { arenaManager, errorRecord } = require('./arenaWorker');
+const { arenaManager, errorRecord, loadJudges } = require('./arenaWorker');
 const { DIAL_LEVELS, FULL, createBrain } = require('./brain');
 const heroes = require('../heros.json');
 const { margin, writeReport } = require('./report');
@@ -1044,7 +1044,7 @@ async function timeFullStrength(args) {
 // the initiative winner decides go-first on its board.
 function timeOrderAndGoFirst(baseSeed) {
   const gm = arenaManager();
-  const brain = createBrain({ heroes, tables: require('./tables.json') });
+  const brain = createBrain({ heroes, tables: require('./tables.json'), judges: loadJudges() });
   let orderMs = 0;
   let goFirstMs = 0;
   for (let k = 0; k < PRE_BATTLE_SAMPLES; k++) {
