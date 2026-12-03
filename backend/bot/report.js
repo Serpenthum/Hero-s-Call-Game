@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
 const heroData = require('../heros.json');
+const { herosHash } = require('./learn');
 
 const CAVEAT = "This shows how THIS BOT plays. A strong human may find different answers. The bot's quick play undervalues heroes that need careful play (heals, Taunt timing, specials).";
 const FULL_RUN_GAMES = 10000; // fewer games than this is a short run
@@ -334,7 +335,9 @@ function sanityLine(meta) {
   if (!s) return '<p>No sanity run was found, so nothing yet shows that this bot plays better than random moves.</p>';
   const results = s.results || [];
   const passed = results.length > 0 && results.every(r => r.passed);
-  const parts = results.map(r => `${esc(r.match)} ${pct(r.winRate)} ${pts(r.margin)} (needs ${pct(r.passMark)}, ${count(r.games)} games)`);
+  // self (the bot against itself) passes when 50% lies within seat 0's margin, not when it reaches 50%
+  const need = r => (r.match === 'self' ? '50% must lie within the margin' : `needs ${pct(r.passMark)}`);
+  const parts = results.map(r => `${esc(r.match)} ${pct(r.winRate)} ${pts(r.margin)} (${need(r)}, ${count(r.games)} games)`);
   const head = passed ? '<b class="ok">Sanity run passed</b>' : '<b class="bad">Sanity run did not pass</b>';
   let line = `<p>${head} (${niceDate(s.date)}, code ${esc(s.codeVersion)})${parts.length ? ': ' + parts.join('; ') : ''}.</p>`;
   if (meta.codeVersion && s.codeVersion && s.codeVersion !== meta.codeVersion) {
@@ -785,6 +788,9 @@ function writeReport(dir, opts = {}) {
     draftcheck: readJsonOr(path.join(outRoot, 'draftcheck.json')),
     luck: readLuck(opts.luckDir !== undefined ? opts.luckDir : path.join(outRoot, 'luck'))
   });
+  // The hero numbers the report was written with (the report's own stamp only; tables.json does not carry it, so
+  // its text, and with it the draft runs' hash, stays as it was)
+  report.meta.herosHash = herosHash();
   const learnOut = readJsonOr(opts.learnFile || path.join(outRoot, 'learn.json'));
   if (learnOut && typeof learnOut.dir === 'string' && samePath(learnOut.dir, dir)) {
     const scorer = createTeamScorer({ heroes: heroData, roles: loadRoles(opts.rolesFile), model: null });

@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const heroList = require('../heros.json');
 const roles = require('../bot/roles.json');
-const { diceMean, buildFacts, FACT_WORDS, KNOWN_EFFECT_TYPES } = require('../bot/facts');
+const { diceMean, buildFacts, levelIndex, FACT_WORDS, KNOWN_EFFECT_TYPES } = require('../bot/facts');
 
 const LEVEL_KEYS = ['health', 'defense', 'accuracy', 'basic', 'ability'];
 
@@ -59,6 +59,20 @@ test('every enabled hero gets all five level facts, and every fact has words', (
       assert.ok(FACT_WORDS[k].length > 0, `${k} has non-empty words`);
     }
   }
+});
+
+test('level groups: equal cuts split below / equal / above, distinct cuts keep the plain rule', () => {
+  assert.deepEqual([1, 2, 3].map(v => levelIndex(v, [2, 2])), [0, 1, 2], 'equal cuts: below, equal, above');
+  assert.deepEqual([6, 7, 8].map(v => levelIndex(v, [6, 7])), [0, 1, 2], 'distinct cuts: at the first cut is Low');
+  assert.deepEqual([17, 18, 19].map(v => levelIndex(v, [17, 18])), [0, 1, 2]);
+  const { facts } = buildFacts(heroList, roles);
+  const sizes = k => ['Low', 'Mid', 'High'].map(l => Object.values(facts).filter(f => f.includes(k + l)).length);
+  // the real roster after balance pass 2: Accuracy +1 x10, +2 x22, +3 x9; the other groups as before the fix
+  assert.deepEqual(sizes('accuracy'), [10, 22, 9]);
+  assert.deepEqual(sizes('health'), [17, 11, 13]);
+  assert.deepEqual(sizes('defense'), [21, 7, 13]);
+  assert.deepEqual(sizes('basic'), [14, 18, 9]);
+  assert.deepEqual(sizes('ability'), [19, 10, 12]);
 });
 
 test('every effect type of the enabled heroes is known', () => {

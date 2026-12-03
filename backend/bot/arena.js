@@ -30,6 +30,7 @@ const heroes = require('../heros.json');
 const { margin, writeReport } = require('./report');
 const { luckSummary } = require('./luck');
 const { habitCards, habitsSummary, habitsLines } = require('./habits');
+const { modelHeroesWarning } = require('./learn');
 
 const OUT_DIR = path.join(__dirname, 'out');
 const TABLES_FILE = path.join(__dirname, 'tables.json');
@@ -795,6 +796,10 @@ async function runLong(args, env = {}) {
       const t = readJson(tablesFile);
       console.log(`Draft tables: ${Object.keys(t.heroes).length} heroes from ${t.games} games (code ${t.codeVersion}, ${t.date}).`);
     } catch (err) { /* checked by the gate */ }
+    let model = null;
+    try { model = readJson(teamModelFile); } catch (err) { /* none: the brain drafts from the tables */ }
+    const warning = modelHeroesWarning(model);
+    if (warning) console.log(warning);
   }
 
   // A report run keeps a SIGINT listener from here until its report is written, so a Ctrl+C while report.json

@@ -252,9 +252,16 @@ function thirds(values) {
   return [sorted[third - 1], sorted[sorted.length - third]];
 }
 
-// Low at or below the first cut, High above the second, Mid between. Values tie a lot (Accuracy is +1..+3), and
-// this way round a tie on the second cut lands in Mid, so Mid is not left empty (my call)
-const levelOf = (v, [low, high]) => (v <= low ? 'Low' : v > high ? 'High' : 'Mid');
+// Group index of a value (0 Low, 1 Mid, 2 High): Low at or below the first cut, High above the second, Mid
+// between. Values tie a lot (Accuracy is only +1..+3), and when both cuts come out the same value the usual rule
+// would leave Mid empty (Accuracy after balance pass 2: cuts 2 and 2 gave 32 / 0 / 9). So when the cuts are equal
+// the groups are below / equal to / above that value instead (Accuracy: 10 / 22 / 9). Distinct cuts group as before.
+function levelIndex(v, [low, high]) {
+  if (low === high) return v < low ? 0 : v > high ? 2 : 1;
+  return v <= low ? 0 : v > high ? 2 : 1;
+}
+const LEVEL_NAMES = ['Low', 'Mid', 'High'];
+const levelOf = (v, cuts) => LEVEL_NAMES[levelIndex(v, cuts)];
 
 // buildFacts(heroes, roles) -> { cards, facts, cuts } for the enabled heroes (disabled !== true)
 function buildFacts(heroes, roles) {
@@ -301,4 +308,4 @@ Object.assign(FACT_WORDS, {
 });
 for (const r of ROLE_NAMES) FACT_WORDS['role' + r] = r + ' role';
 
-module.exports = { diceMean, cardOf, abilityDamage, buildFacts, FACT_WORDS, KNOWN_EFFECT_TYPES };
+module.exports = { diceMean, cardOf, abilityDamage, buildFacts, thirds, levelIndex, FACT_WORDS, KNOWN_EFFECT_TYPES };

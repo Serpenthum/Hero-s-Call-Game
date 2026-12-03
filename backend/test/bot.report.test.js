@@ -219,6 +219,10 @@ test('meta carries the caveat, the run, the base seed and the sanity stamp', () 
   assert.equal(report.meta.seed, 1000);
   assert.deepEqual(report.meta.sanity, { codeVersion: 'abc1234', date: stamp.date, results: stamp.results });
   assert.match(renderHtml(report), /Sanity run passed/);
+  const selfStamp = { ...stamp, results: [{ match: 'self', games: 400, winRate: 0.51, margin: 0.03, passMark: 0.5, passed: true }] };
+  const selfHtml = renderHtml(summarize([rec(0, 0), rec(1, 1)], { sanity: selfStamp, codeVersion: 'abc1234' }));
+  assert.match(selfHtml, /50% must lie within the margin/);
+  assert.doesNotMatch(selfHtml, /needs 50\.0%/);
 
   const none = summarize([rec(0, 0)], {});
   assert.equal(none.meta.sanity, null);

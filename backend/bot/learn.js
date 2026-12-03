@@ -1,6 +1,6 @@
 // The team model learner (Node allowed). Bot v2 plan, Task 10. Run from backend/:
 //   node bot/learn.js [--dir bot/out/report] [--model-out bot/teamModel.json] [--learn-out bot/out/learn.json]
-//                     [--resamples 200] [--seed 1]
+//                     [--resamples 200] [--null-runs 10] [--null-resamples 40] [--seed 1]
 // Reads a report run's saved games (dir/results.jsonl), fits the team score's weights (bot/teamScore.js features)
 // and writes the model (--model-out) and everything else the combos page needs (--learn-out). Plays no games.
 //
@@ -27,9 +27,16 @@
 // The range is wider than the brief's 2.5th to 97.5th percentiles (those are kept as low95 / high95). With about
 // 3,200 terms, a 95% range leaves out zero for about 1 term in 10 even when nothing is there: on synthetic games
 // with no combo planted, 270 to 320 combo terms did. So the range is the resampled mean plus or minus rangeZ
-// spreads, rangeZ chosen so that all the ranges together hold zero 95 times in 100 when nothing is real (about 4.3
-// spreads): on the same games 0 to 2 terms then left out zero, while two planted combos (weight 0.6) stood 5 to 7
-// spreads clear.
+// spreads, rangeZ chosen so that all the combo ranges together hold zero 95 times in 100 when nothing is real.
+//
+// rangeZ is measured, not only worked out. The worked-out cut (rangeZTheory: 5% shared out over the combo lines,
+// a vs: mirror pair counted once, about 4.2 spreads) assumes the resampled spreads are the true spreads; they run
+// about 13% narrow (on synthetic games with nothing planted the z-scores of the combo terms spread 1.13, not 1).
+// So the learner also builds null worlds: the real matchups with winners drawn from the heroes-only fit (no combo
+// is real there), runs the same fit-and-resample on each (nullRuns worlds of nullResamples resamples, seeded), and
+// takes the largest |z| among the combo lines of each world (nullMaxZ). rangeZ is the 95th percentile of those
+// largest |z|, never below rangeZTheory (rangeZCalibrated is that percentile before the floor). A null world has
+// fewer resamples than the real fit, so its spreads are a little noisier and the cut leans a little wide.
 const fs = require('fs');
 const path = require('path');
 const { createRng } = require('./rng');
@@ -40,6 +47,9 @@ const L2_GRID = [0.3, 1, 3, 10, 30, 100, 300, 1000, 3000, 10000, 30000, 100000];
 const MIN_GAMES = 150; // games a feature must appear in to be fitted
 const HOLDOUT_SHARE = 0.2;
 const RESAMPLES = 200;
+const NULL_RUNS = 10; // null worlds for the calibrated cut
+const NULL_RESAMPLES = 40; // resamples per null world
+const COMBO_FAMILIES = ['with:', 'next:', 'spot:', 'vs:'];
 const Z_LIMIT = 30; // same clamp as teamScore.js, so a held-out loss is the loss the scorer would give
 const MAX_STEPS = 2000; // L-BFGS steps per fit (a safety stop; fits settle well before it)
 // Stop when no rescaled weight's slope is above GRAD_TOL (see fitCompiled). On project 1's games (pull 10,000)
@@ -49,8 +59,40 @@ const GRAD_TOL = 0.003;
 const HISTORY = 10; // L-BFGS memory
 const UNPENALIZED = new Set(['first']);
 const BOT_DIR = __dirname;
+const HEROES_FILE = path.join(BOT_DIR, '..', 'heros.json');
+
+// herosHash(text) -> the first 8 hex digits of the SHA-1 of heros.json's text (CRLF made LF first, as arena.js's
+// tablesHash), or of the file itself when no text is given. teamModel.json and learn.json carry it, so a model fitted
+// on other hero numbers can be noticed.
+function herosHash(text = null) {
+  const t = text === null ? fs.readFileSync(HEROES_FILE, 'utf8') : String(text);
+  return require('crypto').createHash('sha1').update(t.replace(/\r\n/g, '\n')).digest('hex').slice(0, 8);
+}
+
+// modelHeroesWarning(model, currentHash) -> a warning line when the model names a heros.json hash other than the
+// current one (or none), else null. A warning only: the model is still used.
+function modelHeroesWarning(model, currentHash = herosHash()) {
+  if (!model || typeof model !== 'object') return null;
+  if (!model.herosHash) return `WARNING: the team model (${model.date || 'no date'}) does not say which heros.json it was fitted on; the hero numbers may have changed since. Refit with node bot/learn.js after a report run.`;
+  if (model.herosHash !== currentHash) return `WARNING: the team model was fitted on heros.json ${model.herosHash}, but heros.json is now ${currentHash}: the hero numbers changed since. It is still used; refit with node bot/learn.js after a report run.`;
+  return null;
+}
 
 const heroOnlyKey = k => k.startsWith('hero:') || k === 'first';
+
+// comboLines(keys) -> the combo and counter keys among `keys` (families with/next/spot/vs), with only one half of
+// each mirrored vs: pair (vs:AxB and vs:BxA are exact negatives in every game, so they are one line; the half kept
+// is the one whose key sorts first, as on the combos page). Fact keys hold no 'x', so a vs: body splits on its 'x'.
+function comboLines(keys) {
+  const set = new Set(keys);
+  return keys.filter(k => {
+    if (!COMBO_FAMILIES.some(f => k.startsWith(f))) return false;
+    if (!k.startsWith('vs:')) return true;
+    const [a, b] = k.slice(3).split('x');
+    const mirror = `vs:${b}x${a}`;
+    return a === b || !set.has(mirror) || k < mirror;
+  });
+}
 
 // rowsFrom(records, scorer) -> one row per finished game: { pair, x: matchFeatures(teams in attack order), y: seat 0's score }
 function rowsFrom(records, scorer) {
@@ -325,9 +367,10 @@ function normalQuantile(p) {
     (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
 }
 
-// rangeZFor(nTerms) -> the half-width of every term's range, in spreads of its resampled values: wide enough that,
-// with nothing real in any of the nTerms terms, all their ranges together hold zero 95 times in 100 (5% shared
-// out over the terms, each side). About 4.3 for 3,200 terms.
+// rangeZFor(nTerms) -> the worked-out half-width of every term's range, in spreads of its resampled values: wide
+// enough that, with nothing real in any of the nTerms terms, all their ranges together hold zero 95 times in 100
+// (5% shared out over the terms, each side). About 4.3 for 3,200 terms. learn() uses it as the floor of the measured
+// cut (see the top of this file).
 const rangeZFor = nTerms => normalQuantile(1 - 0.025 / Math.max(1, nTerms));
 
 // percentile(sorted, q) with straight-line steps between neighbours
@@ -364,8 +407,13 @@ function splitPairs(rows, seed) {
 // { full, heroOnly, base }, terms: { key: { weight, low, high, size } }, ... }. size: the typical |value| of the
 // key in a game where it is not zero, so weight x size is how much the key moves a typical game (the combos page
 // sorts by it). Also: games, pairs, the per-pull grid, heroL2 (the hero terms' pull), picked (share of held-back
-// games whose winner had the better chance: full, heroOnly), maxZ (largest |z| on held-back games), resamples.
-function learn(records, scorer, { seed = 1, resamples = RESAMPLES, l2Grid = L2_GRID, minGames = MIN_GAMES, onProgress = null } = {}) {
+// games whose winner had the better chance: full, heroOnly), maxZ (largest |z| on held-back games), resamples, and
+// the range cut: rangeZ (used), rangeZTheory, rangeZCalibrated, nullMaxZ (one per null world), nullZSpread (the
+// spread of all combo-line z-scores in the null worlds; 1 if the resampled spreads were right), comboLines.
+function learn(records, scorer, {
+  seed = 1, resamples = RESAMPLES, l2Grid = L2_GRID, minGames = MIN_GAMES, nullRuns = NULL_RUNS, nullResamples = NULL_RESAMPLES,
+  onProgress = null
+} = {}) {
   const say = msg => { if (onProgress) onProgress(msg); };
   const rows = rowsFrom(records, scorer);
   if (!rows.length) throw new Error('No finished games to learn from');
@@ -418,33 +466,85 @@ function learn(records, scorer, { seed = 1, resamples = RESAMPLES, l2Grid = L2_G
   const final = fitCompiled(mat, ones(rows.map((_, i) => i)), { l2, heroL2, minGames, init: trainFits.get(l2).w });
   say(`final fit on all ${rows.length} games: ${final.steps} steps`);
 
-  // Ranges: refits on resamples of the training pairs (with replacement)
-  const draws = [];
-  const rng = createRng((seed ^ 0x5bd1e995) >>> 0);
-  const startW = trainFits.get(l2).w;
-  const t0 = Date.now();
-  for (let b = 0; b < resamples; b++) {
-    const mult = new Map();
-    for (let k = 0; k < split.trainPairs.length; k++) {
-      const pair = split.trainPairs[Math.floor(rng() * split.trainPairs.length)];
-      for (const i of split.pairRows.get(pair)) mult.set(i, (mult.get(i) || 0) + 1);
+  // Refits on resamples of the training pairs (with replacement), on table m (the real games or a null world)
+  const resampleFits = (m, count, rng, init, label) => {
+    const out = [];
+    const t0 = Date.now();
+    for (let b = 0; b < count; b++) {
+      const mult = new Map();
+      for (let k = 0; k < split.trainPairs.length; k++) {
+        const pair = split.trainPairs[Math.floor(rng() * split.trainPairs.length)];
+        for (const i of split.pairRows.get(pair)) mult.set(i, (mult.get(i) || 0) + 1);
+      }
+      const list = [...mult.entries()].sort((x, y) => x[0] - y[0]);
+      out.push(fitCompiled(m, list, { l2, heroL2, minGames, init }).w);
+      if ((b + 1) % 10 === 0 || b + 1 === count) say(`${label}resample ${b + 1} of ${count} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
     }
-    const list = [...mult.entries()].sort((x, y) => x[0] - y[0]);
-    draws.push(fitCompiled(mat, list, { l2, heroL2, minGames, init: startW }).w);
-    if ((b + 1) % 10 === 0 || b + 1 === resamples) say(`resample ${b + 1} of ${resamples} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
-  }
+    return out;
+  };
+  // Mean and spread of one column over a set of resampled fits
+  const column = new Float64Array(Math.max(resamples, nullResamples));
+  const meanSd = (fits, c) => {
+    const n = fits.length;
+    for (let b = 0; b < n; b++) column[b] = fits[b][c];
+    let mean = 0;
+    for (let b = 0; b < n; b++) mean += column[b];
+    mean /= n || 1;
+    let ss = 0;
+    for (let b = 0; b < n; b++) ss += (column[b] - mean) ** 2;
+    return { mean, sd: n > 1 ? Math.sqrt(ss / (n - 1)) : 0, n };
+  };
+
+  // Ranges: refits on resamples of the real training pairs
+  const draws = resampleFits(mat, resamples, createRng((seed ^ 0x5bd1e995) >>> 0), trainFits.get(l2).w, '');
   const weights = toObject(mat, final);
+  const lines = comboLines(Object.keys(weights));
+  const rangeZTheory = rangeZFor(lines.length);
+
+  // Null worlds: the same matchups, winners drawn from the heroes-only fit, the same fit and resamples
+  const nullMaxZ = [];
+  const nullZ = [];
+  if (nullRuns > 0 && nullResamples > 1) {
+    const heroW = heroFits.get(heroL2).fitted.w;
+    const chance = new Float64Array(mat.n);
+    for (let i = 0; i < mat.n; i++) {
+      let z = 0;
+      for (let a = mat.start[i]; a < mat.start[i + 1]; a++) z += mat.val[a] * heroW[mat.col[a]];
+      chance[i] = sigmoid(clampZ(z));
+    }
+    const lineCols = lines.map(k => mat.index.get(k));
+    for (let run = 0; run < nullRuns; run++) {
+      const rng = createRng((seed * 7919 + 104729 * (run + 1)) >>> 0);
+      const y = new Float64Array(mat.n);
+      for (let i = 0; i < mat.n; i++) y[i] = rng() < chance[i] ? 1 : 0;
+      const nullMat = { ...mat, y };
+      const start = fitCompiled(nullMat, trainList, { l2, heroL2, minGames, init: heroW }).w;
+      const fits = resampleFits(nullMat, nullResamples, rng, start, `null world ${run + 1} of ${nullRuns}: `);
+      let max = 0;
+      for (const c of lineCols) {
+        const { mean, sd } = meanSd(fits, c);
+        if (!(sd > 0)) continue;
+        const z = mean / sd;
+        nullZ.push(z);
+        if (Math.abs(z) > max) max = Math.abs(z);
+      }
+      nullMaxZ.push(max);
+      say(`null world ${run + 1} of ${nullRuns}: largest |z| ${max.toFixed(2)}`);
+    }
+  }
+  const sortedMax = [...nullMaxZ].sort((a, b) => a - b);
+  const rangeZCalibrated = sortedMax.length ? percentile(sortedMax, 0.95) : null;
+  const rangeZ = rangeZCalibrated === null ? rangeZTheory : Math.max(rangeZTheory, rangeZCalibrated);
+  const zMean = nullZ.length ? nullZ.reduce((a, b) => a + b, 0) / nullZ.length : 0;
+  const nullZSpread = nullZ.length > 1 ? Math.sqrt(nullZ.reduce((a, b) => a + (b - zMean) ** 2, 0) / (nullZ.length - 1)) : null;
+  say(`range cut: worked out ${rangeZTheory.toFixed(2)} (${lines.length} combo lines), measured ${rangeZCalibrated === null ? 'none' : rangeZCalibrated.toFixed(2)}, used ${rangeZ.toFixed(2)}`);
+
   const terms = {};
-  const column = new Float64Array(draws.length);
-  const nTerms = Object.keys(weights).length;
-  const rangeZ = rangeZFor(nTerms);
   for (const k of Object.keys(weights)) {
     const c = mat.index.get(k);
-    for (let b = 0; b < draws.length; b++) column[b] = draws[b][c];
-    const sorted = Array.from(column).sort((a, c2) => a - c2);
-    const n = draws.length;
-    const mean = n ? sorted.reduce((s, v) => s + v, 0) / n : weights[k];
-    const sd = n > 1 ? Math.sqrt(sorted.reduce((s, v) => s + (v - mean) ** 2, 0) / (n - 1)) : 0;
+    const { mean: m0, sd, n } = meanSd(draws, c);
+    const sorted = Array.from(column.subarray(0, n)).sort((a, c2) => a - c2);
+    const mean = n ? m0 : weights[k];
     terms[k] = {
       weight: weights[k],
       low: n > 1 ? mean - rangeZ * sd : weights[k],
@@ -462,6 +562,7 @@ function learn(records, scorer, { seed = 1, resamples = RESAMPLES, l2Grid = L2_G
     grid,
     games: rows.length, pairs: split.pairRows.size, trainPairs: split.trainPairs.length, testPairs: split.testPairs.length,
     testGames: split.test.length, maxZ: best.maxZ, finalSteps: final.steps, resamples, minGames, seed, rangeZ,
+    rangeZTheory, rangeZCalibrated, nullMaxZ, nullZSpread, nullRuns: nullMaxZ.length, nullResamples, comboLines: lines.length,
     terms
   };
 }
@@ -495,6 +596,10 @@ function main(argv) {
   const learnOut = path.resolve(argOf(argv, '--learn-out', path.join(BOT_DIR, 'out', 'learn.json')));
   const resamples = Number(argOf(argv, '--resamples', String(RESAMPLES)));
   const seed = Number(argOf(argv, '--seed', '1'));
+  const nullRuns = Number(argOf(argv, '--null-runs', String(NULL_RUNS)));
+  const nullResamples = Number(argOf(argv, '--null-resamples', String(NULL_RESAMPLES)));
+  if (!Number.isInteger(nullRuns) || nullRuns < 0) throw new Error('--null-runs needs a whole number, 0 or more');
+  if (!Number.isInteger(nullResamples) || nullResamples < 0) throw new Error('--null-resamples needs a whole number, 0 or more');
   if (!Number.isInteger(resamples) || resamples < 0) throw new Error('--resamples needs a whole number, 0 or more');
   if (!Number.isInteger(seed)) throw new Error('--seed needs a whole number');
   const { readResults } = require('./report');
@@ -504,15 +609,17 @@ function main(argv) {
   try { runMeta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')); } catch (err) { /* none */ }
   const scorer = createTeamScorer({ heroes: require('../heros.json'), roles: require('./roles.json'), model: null });
   const t0 = Date.now();
-  const out = learn(readResults(file), scorer, { seed, resamples, onProgress: msg => console.log(msg) });
+  const out = learn(readResults(file), scorer, { seed, resamples, nullRuns, nullResamples, onProgress: msg => console.log(msg) });
   const seconds = (Date.now() - t0) / 1000;
   const codeVersion = (runMeta && runMeta.codeVersion) || require('./report').currentCodeVersion();
   const date = new Date().toISOString();
+  const heroes = herosHash();
   const { weights, ...rest } = out;
   fs.mkdirSync(path.dirname(learnOut), { recursive: true });
-  fs.writeFileSync(learnOut, sortedJson({ ...rest, codeVersion, date, dir, run: runMeta ? runMeta.run : null, seconds }));
+  fs.writeFileSync(learnOut, sortedJson({ ...rest, codeVersion, date, dir, herosHash: heroes, run: runMeta ? runMeta.run : null, seconds }));
   const h = out.holdout;
   console.log(`Held-back games (${out.testGames}): log loss with combos ${h.full.toFixed(5)}, heroes only ${h.heroOnly.toFixed(5)}, always 0.5 ${h.base.toFixed(5)}`);
+  console.log(`Range cut: worked out ${out.rangeZTheory.toFixed(2)} spreads (${out.comboLines} combo lines), measured ${out.rangeZCalibrated === null ? 'none' : out.rangeZCalibrated.toFixed(2)} (null worlds' largest |z|: ${out.nullMaxZ.map(z => z.toFixed(2)).join(', ')}), used ${out.rangeZ.toFixed(2)}`);
   console.log(`Winner picked: with combos ${(out.picked.full * 100).toFixed(1)}%, heroes only ${(out.picked.heroOnly * 100).toFixed(1)}% (l2 ${out.l2}; ${seconds.toFixed(0)} s)`);
   console.log(`${learnOut} written.`);
   if (!(h.full < h.heroOnly)) {
@@ -522,12 +629,12 @@ function main(argv) {
       : `No model was written (${modelOut} does not exist).`);
     return 2;
   }
-  fs.writeFileSync(modelOut, sortedJson({ codeVersion, date, games: out.games, weights }));
+  fs.writeFileSync(modelOut, sortedJson({ codeVersion, date, games: out.games, herosHash: heroes, weights }));
   console.log(`${modelOut} written (${Object.keys(weights).length} terms).`);
   return 0;
 }
 
-module.exports = { compile, fitCompiled, scoreCompiled, normalQuantile, rangeZFor, L2_GRID, MIN_GAMES, rowsFrom, fit, logLoss, learn, splitPairs, percentile, main };
+module.exports = { herosHash, modelHeroesWarning, comboLines, compile, fitCompiled, scoreCompiled, normalQuantile, rangeZFor, L2_GRID, MIN_GAMES, rowsFrom, fit, logLoss, learn, splitPairs, percentile, main };
 
 if (require.main === module) {
   try {

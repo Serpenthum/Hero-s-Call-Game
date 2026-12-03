@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const heroes = require('../heros.json');
 const roles = require('../bot/roles.json');
 const { createTeamScorer, matchFeatures } = require('../bot/teamScore');
-const { rowsFrom, fit, logLoss, learn, splitPairs, percentile, normalQuantile, rangeZFor } = require('../bot/learn');
+const { rowsFrom, fit, logLoss, learn, splitPairs, percentile, normalQuantile, rangeZFor, comboLines, herosHash, modelHeroesWarning } = require('../bot/learn');
 
 const scorer = createTeamScorer({ heroes, roles, model: null });
 const names = Object.keys(scorer.facts).sort();
@@ -48,7 +48,7 @@ const excludesZero = t => t.low > 0 || t.high < 0;
 
 test('learn finds two planted combos (weight 0.6) and few others; combos beat heroes alone, which beat 0.5', () => {
   const records = synthetic(3000, { [PLANTED[0]]: 0.6, [PLANTED[1]]: 0.6 }, 7);
-  const out = learn(records, scorer, { seed: 1, resamples: 40 });
+  const out = learn(records, scorer, { seed: 1, resamples: 40, nullRuns: 0 });
   for (const k of PLANTED) {
     assert.ok(out.terms[k], `${k} was fitted`);
     assert.ok(out.terms[k].low > 0, `${k} range above 0: ${JSON.stringify(out.terms[k])}`);
@@ -62,9 +62,10 @@ test('learn finds two planted combos (weight 0.6) and few others; combos beat he
   // the same effect seen through another term. The others that leave zero out are mostly the ridge spreading the
   // planted effect over terms that overlap it (roleTank with defenseHigh, roleSupport with healsAllies, roleAOE
   // with area, defenseLow against defenseHigh), so this bound is loose; the false-alarm check is the next test,
-  // with nothing planted. Counted on synthetic games of 3,000 pairs, 40 resamples: 4 lines with the hero numbers
-  // before balance pass 2 (data seed 7); after it 20 (seed 7, 8 of them on accuracyLow, which now covers 32 of 41
-  // heroes), 4 (seed 17) and 11 (seed 27).
+  // with nothing planted. Counted on synthetic games of 3,000 pairs, 40 resamples, worked-out cut only (no null
+  // worlds here, to keep the test short; the measured cut is never narrower): 4 lines with the hero numbers before
+  // balance pass 2 (data seed 7); after it 20 (seed 7, 8 of them on accuracyLow, which then covered 32 of 41
+  // heroes), 4 (seed 17) and 11 (seed 27); after the Accuracy groups were fixed (10 / 22 / 9) 19 on seed 7.
   const plantedFacts = PLANTED.map(k => k.slice(5).split('+').sort().join('|'));
   const factsOf = k => k.slice(k.indexOf(':') + 1).split(/[+>x@]/).sort().join('|');
   const lineOf = k => (k.startsWith('vs:') ? 'vs:' + k.slice(3).split('x').sort().join('x') : k);
@@ -77,16 +78,28 @@ test('learn finds two planted combos (weight 0.6) and few others; combos beat he
   assert.ok(Math.abs(out.holdout.base - Math.log(2)) < 1e-12);
 });
 
-// The false-alarm check: with nothing real, the ranges (rangeZ spreads, shared out over all terms) should all hold
-// zero 95 times in 100. Counted 2026-12-03 at 40 resamples: 1 combo term of about 2,900 left zero out on data seed
-// 11 and 1 on seed 21 (the resampled spreads run about 13% narrow: z-scores of the combo terms have a spread of
-// 1.13, not 1)
-test('with nothing planted, combos do not beat heroes alone by more than 0.001, and at most 2 combo ranges leave out zero', () => {
+// The false-alarm check: with nothing real, the ranges should all hold zero 95 times in 100. Before the measured
+// cut (worked-out cut only, 40 resamples) 1 combo term of about 2,900 left zero out on data seed 11 and 1 on seed
+// 21: the resampled spreads run about 13% narrow. Here the cut is measured on 3 null worlds of 20 resamples (the
+// real run uses 10 of 40), so it is at least the worked-out cut and is recorded with its null maxima.
+test('with nothing planted, combos do not beat heroes alone by more than 0.001, and at most 1 combo range leaves out zero', () => {
   const records = synthetic(3000, {}, 11);
-  const out = learn(records, scorer, { seed: 1, resamples: 40 });
+  const out = learn(records, scorer, { seed: 1, resamples: 40, nullRuns: 3, nullResamples: 20 });
   assert.ok(out.holdout.full >= out.holdout.heroOnly - 0.001, JSON.stringify(out.holdout));
+  assert.equal(out.nullMaxZ.length, 3);
+  assert.ok(out.nullMaxZ.every(z => z > 2 && z < 10), JSON.stringify(out.nullMaxZ));
+  assert.ok(out.rangeZ >= out.rangeZTheory);
+  assert.ok(out.rangeZCalibrated > 0);
+  assert.ok(Math.abs(out.rangeZTheory - rangeZFor(out.comboLines)) < 1e-12);
   const off = Object.keys(out.terms).filter(k => isCombo(k) && excludesZero(out.terms[k]));
-  assert.ok(off.length <= 2, `combo terms with a range off zero: ${off.join(', ')}`);
+  assert.ok(off.length <= 1, `combo terms with a range off zero: ${off.join(', ')} (cut ${out.rangeZ})`);
+});
+
+test('comboLines keeps the four combo families and one half of each mirrored vs: pair', () => {
+  const keys = ['hero:Mech', 'first', 'with:area+controls', 'next:area>controls', 'spot:area@left',
+    'vs:areaxcontrols', 'vs:controlsxarea', 'vs:areaxhealsSelf'];
+  assert.deepEqual(comboLines(keys), ['with:area+controls', 'next:area>controls', 'spot:area@left',
+    'vs:areaxcontrols', 'vs:areaxhealsSelf']);
 });
 
 test('the 80/20 split never puts two games of one pair on different sides, and is seeded', () => {
@@ -150,4 +163,13 @@ test('normalQuantile matches the normal table; the range width grows with the nu
   assert.ok(Math.abs(normalQuantile(0.001) + 3.090232) < 1e-5);
   assert.ok(Math.abs(rangeZFor(1) - 1.959964) < 1e-5);
   assert.ok(rangeZFor(3200) > 4.2 && rangeZFor(3200) < 4.4);
+});
+
+test('herosHash ignores line endings; a model on other or unnamed hero numbers gets a warning, not a refusal', () => {
+  assert.equal(herosHash('a\r\nb'), herosHash('a\nb'));
+  assert.match(herosHash(), /^[0-9a-f]{8}$/);
+  assert.equal(modelHeroesWarning({ herosHash: 'abcd1234', weights: {} }, 'abcd1234'), null);
+  assert.match(modelHeroesWarning({ herosHash: 'abcd1234', weights: {} }, 'ffff0000'), /WARNING.*abcd1234.*ffff0000/);
+  assert.match(modelHeroesWarning({ weights: {} }, 'ffff0000'), /WARNING/);
+  assert.equal(modelHeroesWarning(null, 'ffff0000'), null);
 });

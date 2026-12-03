@@ -16,7 +16,7 @@ old one.
 
 | Run | Games | Code | Time | Result |
 |---|---|---|---|---|
-| Keep-or-drop, 9 runs (below) | 800 or 1,600 each | e19d70a; bind run 090e049 | 15 to 31 min each | no option clearly better |
+| Keep-or-drop, 8 runs (below; a ninth, the first bind run, was stopped with no result) | 800 or 1,600 each | e19d70a; bind run 090e049 | 15 to 31 min each | no option clearly better |
 | Speed check | short | 32c2354 (v2 play) | about 2.5 min | 0.362 games a second (old bot: 0.257) |
 | Habits (human-play checks) | 1,000 | eab1ef0 (v2 play, before balance pass 2) | 56.5 min | below |
 | Proof run 1 (v2 play) | 2,400 | 090e049 | 117 min | **failed**: tutorial 62.38% ±5.14, mark 65% |
@@ -160,9 +160,10 @@ Both seats play the battles with the same bot; only the drafting differs.
   report 0.3 to 0.4 false lines a run (about one in every two or three runs), where it was built for 0.05. All five lines sit close to the cut;
   if the ranges were widened by 13%, only the first Accuracy line would still pass. Some of the five may be chance.
   Not fixed: David decides whether to widen them and run the learner again.
-- **The Accuracy groups broke after balance pass 2.** "Low Accuracy" now holds 32 of 41 heroes and "middle
-  Accuracy" none. These groups feed the team score and the bot's sense of danger, so fixing them changes play.
-  Not fixed.
+- **The Accuracy groups broke after balance pass 2.** "Low Accuracy" held 32 of 41 heroes and "middle
+  Accuracy" none. These groups feed only the team model, the team drafter, David's checklist and the combos page.
+  Battle play, the 10,000 games, the strength list and the proof run do not use them, so none of those change.
+  Fixed in the code (now 10 low, 22 middle, 9 high); the learner has to be run again for the figures above.
 - **The fast bot's random move can be refused and lose its turn.** One move in ten, the fast quick routine picks at
   random, and it can pick an enemy that has Vanished. The game refuses, and that seat loses its turn. This makes
   the proof run's "quick routine" mark a little easy. The full bot (used for the report) is not affected. Not fixed.

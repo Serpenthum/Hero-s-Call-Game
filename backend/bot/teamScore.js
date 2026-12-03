@@ -20,7 +20,7 @@
 // createTeamScorer precomputes per-hero and per-pair sums of the weights once, so its winChance is a few table
 // reads; the plain functions below build the feature maps and are the reference the fast path must match.
 
-const { buildFacts } = require('./facts');
+const { buildFacts, thirds } = require('./facts');
 
 const SPOTS = ['left', 'middle', 'right'];
 const LEVELS = ['Low', 'Mid', 'High'];
@@ -32,12 +32,9 @@ const healthOf = (cards, name) => (cards && cards[name] && Number(cards[name].he
 const withKey = (x, y) => 'with:' + (x < y ? x + '+' + y : y + '+' + x);
 const add = (out, key, v) => { out[key] = (out[key] || 0) + v; };
 
-// The two cut values of a list (same rule as facts.js): the values at the one-third and two-thirds marks
-function thirds(values) {
-  const sorted = [...values].sort((p, q) => p - q);
-  const third = Math.ceil(sorted.length / 3);
-  return [sorted[third - 1], sorted[sorted.length - third]];
-}
+// The cut values come from facts.js (thirds). The grouping here is the plain rule (Low at or below the first cut,
+// High above the second, Mid between) and does NOT take facts.js's equal-cuts turn: team health totals have distinct
+// cuts (52 and 55 for 41 heroes), and keeping the plain rule leaves the empty-roster case ([0, 0] cuts) in Low as before
 const levelIndex = (v, [low, high]) => (v <= low ? 0 : v > high ? 2 : 1);
 
 // Total-health cuts at the thirds of all three-hero totals of the heroes in `cards` (10,660 teams for 41 heroes);
