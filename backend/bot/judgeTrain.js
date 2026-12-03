@@ -132,6 +132,8 @@ function startModel(samples, { from, heroNames, rng, embed, hidden, slot }) {
 // check (optional, samples kept apart by the caller): scored after each epoch; the weights of the epoch with the
 // lowest check loss are kept (bestEpoch, 1-based; checkLoss its loss), and training stops after `patience` epochs
 // (default 3) without a lower one. Without check every epoch runs and the last weights are kept (bestEpoch = epochs).
+// With both from and check, the start weights are epoch 0 and are scored first: when no epoch beats them, they are
+// kept and bestEpoch is 0 (training did not improve on `from` on the check set).
 // weightDecay (default 0: none): adds weightDecay * w to each weight's gradient (L2), pulling weights toward 0.
 function train(samples, options = {}) {
   const {
@@ -166,6 +168,7 @@ function train(samples, options = {}) {
     return total / check.length;
   };
   let best = null; // { epoch, loss, weights } when a check set is given
+  if (check && from) best = { epoch: 0, loss: checkLossNow(), weights: flat.slice() };
   let epochsRun = 0;
   for (let epoch = 0; epoch < epochs; epoch++) {
     shuffle(trainIdx, rng);
@@ -233,6 +236,28 @@ function splitHoldout(samples, share, rng) {
   return { trainIdx, holdIdx };
 }
 
+// splitByGameHash(samples, share) -> { trainIdx, holdIdx }: a sample is held out when a fixed hash of its
+// `holdKey` (a whole number naming its game, e.g. the game's seed) falls in the lowest `share` of the range. The
+// same game is held out every time, whatever other samples come with it, so a model trained on one window of
+// games is never checked on a game it trained on in another window (same share). Every sample needs a holdKey.
+function splitByGameHash(samples, share) {
+  const trainIdx = [], holdIdx = [];
+  samples.forEach((s, i) => {
+    if (!Number.isInteger(s.holdKey)) throw new Error('judgeTrain.splitByGameHash: a sample has no whole-number holdKey');
+    (hashUnit(s.holdKey) < share ? holdIdx : trainIdx).push(i);
+  });
+  if (trainIdx.length === 0) throw new Error('judgeTrain.splitByGameHash: every sample is held out; nothing to train on');
+  return { trainIdx, holdIdx };
+}
+
+// hashUnit(n) -> a number in [0, 1) fixed for n (a 32-bit mix)
+function hashUnit(n) {
+  let h = (n ^ 0x9e3779b9) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
 function shuffle(items, rng) {
   for (let i = items.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
@@ -262,4 +287,4 @@ function loadModel(file) {
   return model;
 }
 
-module.exports = { train, saveModel, loadModel, heroesHash, heroesFileHash, createTrainer, lossAt, splitHoldout };
+module.exports = { train, saveModel, loadModel, heroesHash, heroesFileHash, createTrainer, lossAt, splitHoldout, splitByGameHash };

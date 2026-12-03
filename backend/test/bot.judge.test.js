@@ -13,7 +13,7 @@ const { buildBoard } = require('../bot/board');
 const { setupBattle, beginBattle } = require('../bot/play');
 const { createEncoder, SLOT_NAMES } = require('../bot/judgeInputs');
 const { newModel, createJudge, createNet, flatWeights, flipGlobal, heroesHash, PARTS } = require('../bot/judge');
-const { train, saveModel, loadModel, createTrainer, splitHoldout } = require('../bot/judgeTrain');
+const { train, saveModel, loadModel, createTrainer, splitHoldout, splitByGameHash } = require('../bot/judgeTrain');
 
 afterEach(() => { setRandomSource(null); });
 
@@ -244,4 +244,40 @@ test('weightDecay 0 is the old training; weightDecay > 0 gives smaller weights',
   const decayed = train(samples, { ...opts, rng: createRng(6), weightDecay: 0.05 }).model;
   const norm = m => flatWeights(m).reduce((sum, w) => sum + w * w, 0);
   assert.ok(norm(decayed) < norm(plain), `${norm(decayed)} v ${norm(plain)}`);
+});
+
+test('going on from a model with a check set: the start weights are epoch 0 and are kept when no epoch beats them', () => {
+  const samples = noiseSamples(300, 41);
+  const check = noiseSamples(200, 42);
+  const base = freshModel(5);
+  // rate 0: no epoch changes the weights, so none has a lower check loss than the start
+  const out = train(samples, { from: base, epochs: 10, rng: createRng(7), heroNames: enc.heroNames, holdout: 0, check, patience: 2, rate: 0 });
+  assert.equal(out.bestEpoch, 0);
+  assert.equal(out.epochsRun, 2, 'patience 2 counts from epoch 0');
+  assert.deepEqual(flatWeights(out.model), flatWeights(base));
+  const trainer = createTrainer(createNet(base));
+  const baseLoss = check.reduce((sum, s) => sum + trainer.evaluate(s).loss, 0) / check.length;
+  assert.ok(Math.abs(out.checkLoss - baseLoss) < 1e-9);
+  // without `from` the first epoch is still the first candidate (bestEpoch >= 1), as before
+  const fresh = train(samples, { epochs: 3, rng: createRng(7), heroNames: enc.heroNames, holdout: 0, check, patience: 2 });
+  assert.ok(fresh.bestEpoch >= 1);
+});
+
+test('splitByGameHash holds out the same games whatever comes with them, about the share asked', () => {
+  const sample = holdKey => ({ holdKey });
+  const all = Array.from({ length: 20000 }, (_, i) => sample(1000 + i));
+  const { holdIdx } = splitByGameHash(all, 0.1);
+  assert.ok(holdIdx.length > 1700 && holdIdx.length < 2300, `${holdIdx.length} held out of 20000`);
+  const held = new Set(holdIdx.map(i => all[i].holdKey));
+  // a later window: half the old games plus new ones; the old games are held out exactly as before
+  const window = [...all.slice(10000), ...Array.from({ length: 10000 }, (_, i) => sample(50000 + i))];
+  const split = splitByGameHash(window, 0.1);
+  const heldNow = new Set(split.holdIdx.map(i => window[i].holdKey));
+  for (const s of all.slice(10000)) assert.equal(heldNow.has(s.holdKey), held.has(s.holdKey));
+  // all positions of one game go the same way
+  // (keys 7 and 9 fall on different sides at share 0.5)
+  const twice = [sample(7), sample(9), sample(7), sample(9)];
+  assert.deepEqual(splitByGameHash(twice, 0.5), { trainIdx: [1, 3], holdIdx: [0, 2] });
+  assert.throws(() => splitByGameHash([{}], 0.1), /holdKey/);
+  assert.throws(() => splitByGameHash([sample(7)], 0.5), /nothing to train on/);
 });
