@@ -243,6 +243,18 @@ function settleTraced(gm, game, trace) {
 // The step a played move adds to its turn: 'focus:<name>' or the move type
 const stepOf = move => (move.type === 'focus' ? `focus:${move.target}` : move.type);
 
+// ---- Saved positions (job.positions, self-play) ----
+// A position is encoded on the real game (judgeInputs.js), so the brain never knows it is being recorded. Numbers
+// are rounded to 4 decimals and typed arrays written as plain arrays, to keep the saved lines short.
+const round4 = v => Math.round(v * 1e4) / 1e4;
+const plainSlot = slot => ({ hero: slot.hero, x: Array.from(slot.x, round4) });
+function positionOf(encoded, side, explored) {
+  return {
+    mine: encoded.mine.map(plainSlot), theirs: encoded.theirs.map(plainSlot), global: Array.from(encoded.global, round4),
+    side, explored
+  };
+}
+
 function winnerOf(game) {
   if (game.phase !== 'ended') return null;
   if (game.winner === 'TIE') return 'tie';
@@ -266,6 +278,11 @@ function winnerOf(game) {
 //   'attack', 'special', 'chronoPick', 'returnControl', 'endTurn'; a turn the engine ends by itself has no
 //   'endTurn'), enemies: [{ name, health, canAbility, danger }] as they stood when the turn began }. Without
 //   job.trace the record has no `trace` field and no trace code runs. Tracing never changes the game.
+// - job.positions (self-play): record.positions holds { mine, theirs, global, side, explored } (judgeInputs.js
+//   encode on the real game, from `side`; deps.encoder, made from the whole heros.json so hero numbers match the
+//   trainer's): one per side when the battle starts (explored false), then one before each battle decision of a
+//   brain seat, from that seat's side; explored is true when the brain's move was an explore pick. Without
+//   job.positions the record has no `positions` field. Encoding reads the game only, so the game is the same.
 async function playGame(gm, job, deps = { brain: null }) {
   const brain = (deps && deps.brain) || null;
   const stats = { decisions: 0, tries: 0, tryErrors: 0, realRefusals: 0, ms: 0 };
@@ -278,6 +295,9 @@ async function playGame(gm, job, deps = { brain: null }) {
   if (job.rolls) record.rolls = null;
   const trace = job.trace ? { lastTurn: 0, turns: [] } : null;
   if (trace) record.trace = trace.turns;
+  const positions = job.positions ? [] : null;
+  if (positions) record.positions = positions;
+  const encoder = (deps && deps.encoder) || null;
   let recorder = null;
   const real = fn => rollTap.recording(recorder, fn); // a real move, recorded when this is a luck game
   if (brain) brain.resetStats();
@@ -286,6 +306,7 @@ async function playGame(gm, job, deps = { brain: null }) {
   try {
     if (job.kind !== 'battle' && job.kind !== 'draft') throw new Error(`playGame: unknown kind ${job.kind}`);
     if (job.orders !== 'draw' && job.orders !== 'brain') throw new Error(`playGame: unknown orders ${job.orders}`);
+    if (positions && !encoder) throw new Error('playGame: job.positions needs deps.encoder');
     const seats = job.sides.map((spec, side) => makeSeat(gm, () => game, job, spec, side, brain, stats));
     const gameId = `arena-${job.run}-${job.gameNo}`;
 
@@ -324,6 +345,7 @@ async function playGame(gm, job, deps = { brain: null }) {
     record.teams = game.players.map(p => p.attackOrder.slice());
     record.firstSide = game.firstPlayerIndex;
     record.moves = emptyMoves(game);
+    if (positions) [0, 1].forEach(side => positions.push(positionOf(encoder.encode(game, side), side, false)));
 
     for (;;) {
       if (trace) real(() => settleTraced(gm, game, trace));
@@ -336,7 +358,9 @@ async function playGame(gm, job, deps = { brain: null }) {
         throw new Error('playGame: no side to act in the battle');
       }
       const candidates = listCandidates(gm, game, side);
+      const seen = positions && job.sides[side].battle === 'brain' ? encoder.encode(game, side) : null;
       const move = choosers[side](candidates);
+      if (seen) positions.push(positionOf(seen, side, !!(brain && brain.stats.lastExplored)));
       const acting = gm.getActingHero(game);
       let played = move;
       const result = real(() => playMove(gm, game, side, move));

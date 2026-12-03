@@ -92,14 +92,15 @@ function errorRecord(job, err) {
   };
 }
 
-// handleJob(gm, brain, job) -> Promise<Record>: one job on this worker's manager. Never throws: a throw (the
+// handleJob(gm, brain, job, encoder) -> Promise<Record>: one job on this worker's manager. Never throws: a throw (the
 // engine's included) becomes an error record with the job's seed, and the manager is emptied for the next job.
-async function handleJob(gm, brain, job) {
+// encoder (judgeInputs.js, from the whole heros.json): what a job with `positions` saves its positions with.
+async function handleJob(gm, brain, job, encoder = null) {
   let record;
   try {
     if (!gm) throw new Error('arenaWorker: job before init');
     gm.recordBattleLog = !!job.logged;
-    record = await playGame(gm, job, { brain });
+    record = await playGame(gm, job, { brain, encoder });
   } catch (err) {
     record = errorRecord(job, err);
   } finally {
@@ -114,6 +115,7 @@ async function handleJob(gm, brain, job) {
 if (parentPort) {
   let gm = null;
   let brain = null; // one look-ahead brain per worker, shared by every brain seat it plays
+  let encoder = null; // for self-play jobs that save positions
   parentPort.on('message', async (message) => {
     if (!message) return;
     if (message.type === 'init') {
@@ -123,9 +125,10 @@ if (parentPort) {
       gm.getOwnedHeroes = async () => gm.heroes; // Draft games: both seats own every enabled hero
       brain = createBrain({ heroes, tables: require('./tables.json'), teamModel: loadTeamModel(), roles: require('./roles.json'),
         judges: loadJudges() });
+      encoder = createEncoder(heroes);
       parentPort.postMessage({ type: 'ready' });
     } else if (message.type === 'job') {
-      const record = await handleJob(gm, brain, message.job);
+      const record = await handleJob(gm, brain, message.job, encoder);
       parentPort.postMessage({ type: 'result', record });
     } else if (message.type === 'stop') {
       parentPort.close(); // nothing else keeps the thread alive, so it exits

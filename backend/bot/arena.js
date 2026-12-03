@@ -1174,5 +1174,7 @@ if (require.main === module) {
 
 module.exports = {
   parseArgs, defaultSeed, codeVersion, versionOf, draftCodeVersion, tablesHash, jobsFor, runJobs, loadResults, prepareRun, checkGates, seatRate, sanityStamp,
-  draftcheckResult, dialLadder, playJobs, runLong, dealSeedOf, replayCommand
+  draftcheckResult, dialLadder, playJobs, runLong, dealSeedOf, replayCommand,
+  // for selfplay.js
+  seedsOf, longJob, versusJob, margin, defaultWorkers
 };
