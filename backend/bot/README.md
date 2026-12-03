@@ -19,22 +19,30 @@ Everything is run from the `backend` folder, in PowerShell.
 
 ## The runs, in order
 
+The bot that plays every run below (`FULL`, level 10 in `bot/brain.js`) is the **old play**: 256 look-forwards a
+move, with all the v2 play options switched off (see "The v2 play options" below). The times are from the bot v2
+runs on David's PC (11 workers, 2026-12-02 and 03), except dial and luck, which were not run again for v2.
+
 | Step | Command | What it does | How long |
 |---|---|---|---|
-| 1 | `node bot/arena.js speed` | Measures how fast your PC plays games. | about 2 minutes |
-| 2 | `node bot/arena.js sanity` | Proves the bot plays well, four marks (1,600 games): it must beat random moves (90%), the tutorial routine (65%) and its own quick routine (65%), and draw even with itself. | about 1.5 hours |
-| 3 | `node bot/arena.js report` | The balance report: 10,000 games. | about 11 hours |
-| 4 | `node bot/arena.js draftcheck` | Checks the new team drafter: 1,200 draft games, 800 against the old strength-list drafter and 400 against random drafting. It needs `backend/bot/teamModel.json` (the fitted team model). | about 1.5 to 2 hours |
-| 5 | `node bot/arena.js dial` | Measures how much weaker each difficulty level is. | about 3 to 4 hours |
-| 6 | `node bot/arena.js luck` | Plays 1,000 more games and saves every dice roll, to show how much luck decides. | about 1 hour |
-| 7 | `node bot/arena.js habits` | Plays 1,000 more games and writes down what each hero did each turn, to check the bot plays the way a person would (seven figures, below). | about 1 hour |
+| 1 | `node bot/arena.js speed` | Measures how fast your PC plays games. | about 2.5 minutes |
+| 2 | `node bot/arena.js sanity` | Proves the bot plays well, four marks (1,600 games): it must beat random moves (90%), the tutorial routine (65%) and its own quick routine (65%), and draw even with itself. | about 1 hour |
+| 3 | `node bot/arena.js habits` | Plays 1,000 more games and writes down what each hero did each turn, to check the bot plays the way a person would (seven figures, below). Needs no sanity run. | about 1 hour (56.5 minutes) |
+| 4 | `node bot/arena.js report` | The balance report: 10,000 games. | about 8 to 8.5 hours (494 minutes) |
+| 5 | `node bot/learn.js` | Plays no games: reads the report's games and writes the team model `backend/bot/teamModel.json` and `backend/bot/out/learn.json`. Then `node bot/report.js` adds the **Combos and counters** section to the report (below). | about 3 minutes (159 seconds) |
+| 6 | `node bot/arena.js draftcheck` | Checks the team drafter: 1,200 draft games, 800 against the old strength-list drafter and 400 against random drafting. It needs `backend/bot/teamModel.json` from step 5. | about 70 minutes (68 minutes) |
+| 7 | `node bot/arena.js dial` | Measures how much weaker each difficulty level is (3,600 draft games). | about 3 to 5 hours (not timed in v2) |
+| 8 | `node bot/arena.js luck` | Plays 1,000 more games and saves every dice roll, to show how much luck decides. | about 1 hour (67.8 minutes in project 1) |
 
 - `report` only starts after `sanity` has passed on the same code.
-- A shorter report: `node bot/arena.js report --games 4000` (about 4.4 hours). Its numbers are less precise.
+- A shorter report: `node bot/arena.js report --games 4000` (about 3.3 hours at the v2 pace). Its numbers are less
+  precise.
 - Two bots against each other: `node bot/arena.js versus --games N (--a <dial json> | --play-a <list>)
   (--b <dial json> | --play-b <list>) [--tries N | --tries-a N --tries-b N]`. `--tries` sets the look-forwards of
   both bots, `--tries-a` / `--tries-b` of one each. Fewer tries on both sides makes a fair, faster comparison.
-- After the report, commit `backend/bot/tables.json` before step 4 (or after step 5, not in between).
+- After the report (step 4) and the learner (step 5), commit `backend/bot/tables.json` and
+  `backend/bot/teamModel.json` before step 6 (or after step 7, not in between), so draftcheck and dial use the same
+  data. Both draft runs may start with only these two files uncommitted.
 - `draftcheck` prints two lines. **Team drafter v strength list**: how often the new drafter beats the old one
   (both bots play the battles at full strength, so only the drafting differs). It passes when this win rate less
   its margin is above 50%; the goal is 60% or more. **Team drafter v random**: how often it beats picking at random,
@@ -63,13 +71,16 @@ Everything is run from the `backend` folder, in PowerShell.
 - To rebuild the balance report from the saved games at any time (for example after changing `roles.json`):
   `node bot/report.js`. It takes a few seconds and plays no games. It leaves `tables.json` as it is when only its
   date would change.
-- **The team drafter's model** comes from the report's saved games: `node bot/learn.js` (plays no games; about
-  5 minutes for 8,568 games). It writes `backend/bot/teamModel.json` (commit it, like `tables.json`) and
+- **The team drafter's model** (`backend/bot/teamModel.json`) comes from the report's saved games:
+  `node bot/learn.js` (step 5; plays no games; 159 seconds for 10,000 games). It writes that file (commit it, like
+  `tables.json`) and
   `backend/bot/out/learn.json`, and prints three numbers for the games it kept aside: how well it picks winners
   knowing the combos, knowing each hero alone, and always saying 50-50. If the combos do no better than the heroes
   alone it prints `NOTHING LEARNED BEYOND SINGLE HEROES`, stops with exit code 2 and writes no model: more games
-  are needed. Then run `node bot/report.js` again: the report gets a **Combos and counters** section (the combos
-  and counters that held up, and David's checklist marked found / not found / too few games).
+  are needed. Then run `node bot/report.js` again: it reads `backend/bot/out/learn.json` and the report gets a
+  **Combos and counters** section in `report.html` (the combos and counters that held up, and David's checklist
+  marked found / not found / too few games). The section is left out when `learn.json` is missing or was learned
+  from another run folder.
   Options: `--dir <run folder>` (default `bot/out/report`), `--model-out <file>`, `--learn-out <file>`,
   `--resamples N` (default 200; each one is a refit on reshuffled games, about 1.3 seconds each).
 
