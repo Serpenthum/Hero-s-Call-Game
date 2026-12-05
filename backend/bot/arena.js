@@ -44,7 +44,10 @@ const TABLES_PATH = 'backend/bot/tables.json'; // as git status prints it
 // The team model (a later task writes it): drafting reads it beside tables.json, so it is treated like the tables
 const TEAM_MODEL_FILE = path.join(__dirname, 'teamModel.json');
 const TEAM_MODEL_PATH = 'backend/bot/teamModel.json';
-const DATA_PATHS = [TABLES_PATH, TEAM_MODEL_PATH];
+// The self-taught bot's model: selfplay.js rewrites it on every accepted round; judge runs name it by its own hash
+// (judgeVersion), so like the tables it must not make the old bot's runs see uncommitted code
+const JUDGE_MODEL_PATH = 'backend/bot/judgeModel.json';
+const DATA_PATHS = [TABLES_PATH, TEAM_MODEL_PATH, JUDGE_MODEL_PATH];
 const WORKER_FILE = path.join(__dirname, 'arenaWorker.js');
 const SPEED_POLICIES = ['random', 'tutorial', 'fast'];
 const SPEED_SECONDS = 20; // per policy
@@ -319,7 +322,7 @@ function tablesHash(text) {
 function draftCodeVersion(head, changed, tablesText, modelText = null) {
   const other = changed.filter(p => !DATA_PATHS.includes(p));
   if (other.length > 0) {
-    throw refusal('Draft runs refuse to run on uncommitted code (only backend/bot/tables.json and teamModel.json may ' +
+    throw refusal('Draft runs refuse to run on uncommitted code (only backend/bot/tables.json, teamModel.json and judgeModel.json may ' +
       `be uncommitted): ${other.slice(0, 5).join(', ')}${other.length > 5 ? ', ...' : ''}. Commit first.`);
   }
   const text = modelText === null || modelText === undefined ? String(tablesText)
