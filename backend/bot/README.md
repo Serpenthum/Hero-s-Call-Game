@@ -117,6 +117,25 @@ both sides play v2, one at 128 look-forwards and one at 256; it is why 256 stays
 The owner chose the old play for the report on 2026-12-02: the bot plays as before v2. The options stay in the
 code and can be tried with `--play-a` / `--play-b` (for example `--play-a focus,ally,special --play-b none`).
 
+## The self-taught bot
+
+A second bot that writes none of its play by hand: it learns a "judge" (a battle position -> the chance to win)
+from games against itself, then thinks ahead with that judge. Its model is `backend\bot\judgeModel.json`
+(generation 6, trained 2026-12-04/05). Results: `docs/superpowers/specs/2026-12-05-bot-self-learning-results.md`.
+
+| Step | Command | What it does | How long |
+|---|---|---|---|
+| 1 | `node bot/selfplay.js rounds --rounds 8 --games 6000 --gate-games 1600 --gate-tries 128 --depth reply` | Learns by itself: each round plays 6,000 games, trains a new judge on them, and keeps it only if it beats the last version (1,600 games). Stopped runs carry on from `bot\out\selfplay\state.json`. Exit 3 = a round failed twice (start it again); exit 4 = a stop rule. | 45-105 minutes a round |
+| 2 | `node bot/arena.js versus --games 800 --a <judge dial> --b <judge dial>` | Compares two judge set-ups, e.g. depths. A judge dial is `{"judge":"current","tries":512,"depth":"reply","slip":0,"earlyStop":true}`; in Windows PowerShell 5.1 write every `"` inside it as `\"`. | about 25 minutes |
+| 3 | `node bot/arena.js sanity --bot judge --depth reply` | The judge bot against random moves (90%), the tutorial routine (65%), itself (50%) and the old bot `FULL` (must win). 2,000 games. Refuses on uncommitted code (a new `judgeModel.json` from self-play is allowed: the run names it by its hash). | about 57 minutes |
+| 4 | `node bot/arena.js draftcheck --bot judge --depth reply` | The judge drafts and plays: 800 games against the strength-list drafter, 400 against random drafting. | about 48 minutes |
+| - | `habits --bot judge`, then `node bot/notes.js --dir bot/out/habits-judge`; `report --bot judge` | Not run yet: the play-habit figures from David's practice-match notes, and the 10,000-game balance report with the judge. | 1 hour; 8+ hours |
+
+- Depths: `move` (one move ahead), `turn` (the whole own turn), `reply` (also the enemy's answer). `reply` won.
+- Equal time: `JUDGE_TRIES` in `bot/judgeBrain.js` (move 768, turn 768, reply 512). Under full load the judge at
+  reply/512 took 385 ms a decision, `FULL` 524 ms.
+- Do not run `node bot/habits.js --dir bot/out/habits-judge`: it overwrites the old bot's `out/habits.json`.
+
 ## Stopping and going on
 
 - **Ctrl+C is safe.** Every finished game is already saved. Run **the same command** again and it carries on

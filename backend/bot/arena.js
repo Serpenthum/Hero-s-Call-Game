@@ -1,6 +1,6 @@
 // Arena runner (Node), run from backend/:
 //   node bot/arena.js <run> [--games N] [--seed S] [--workers W] [--fresh] [--only GAMENO] [--a <dial json>] [--b <dial json>]
-//                           [--game-timeout-min M]
+//                           [--game-timeout-min M] [--bot judge [--judge <model>] [--depth move|turn|reply]]
 // Plays games in worker threads (arenaWorker.js), one job per worker at a time. Output goes to bot/out/.
 // Runs: speed, versus (--a / --b dials, 400 games by default), and the long runs sanity, report (--games, 10,000
 // by default), draftcheck (1,200 games: the team drafter v the strength list, then v random), dial, luck
@@ -10,6 +10,11 @@
 // --only N plays just game N of the run in one worker, prints its record, writes no files.
 // --game-timeout-min M: a game still running after M minutes is stopped and saved as an error (default 20, 0 = no
 // limit); a worker that dies saves its game as an error too, and the run goes on with a new worker.
+// --bot judge (sanity, habits, draftcheck, report; self-taught bot Task 9): the judge bot sits in the brain seats in
+// place of FULL, with the dial { judge: <model>, tries: JUDGE_TRIES[depth], depth, slip: 0, earlyStop: true }.
+// --judge names the model (default 'current': bot/judgeModel.json; or a model in bot/out/selfplay/models, or
+// 'random'), --depth the look-ahead (default 'move'). Its games go to bot/out/<run>-judge/ and its sanity stamp to
+// bot/out/sanity-stamp-judge.json, so the old bot's results (and bot/tables.json) are never touched.
 require('./rollTap'); // first: it must wrap utils before gameManager.js is loaded (luck run roll recording)
 const fs = require('fs');
 const os = require('os');
@@ -24,8 +29,9 @@ const { listCandidates, playMove, turnsOf, sideToAct, TURN_CAP } = require('./mo
 const { randomPolicy, settleIdle } = require('./policies');
 const { drawTeams, setupBattle, beginBattle, playGame } = require('./play');
 const { buildBoard } = require('./board');
-const { arenaManager, errorRecord } = require('./arenaWorker');
+const { arenaManager, errorRecord, loadJudges } = require('./arenaWorker');
 const { DIAL_LEVELS, FULL, createBrain } = require('./brain');
+const { JUDGE_TRIES } = require('./judgeBrain');
 const heroes = require('../heros.json');
 const { margin, writeReport } = require('./report');
 const { luckSummary } = require('./luck');
@@ -38,13 +44,24 @@ const TABLES_PATH = 'backend/bot/tables.json'; // as git status prints it
 // The team model (a later task writes it): drafting reads it beside tables.json, so it is treated like the tables
 const TEAM_MODEL_FILE = path.join(__dirname, 'teamModel.json');
 const TEAM_MODEL_PATH = 'backend/bot/teamModel.json';
-const DATA_PATHS = [TABLES_PATH, TEAM_MODEL_PATH];
+// The self-taught bot's model: selfplay.js rewrites it on every accepted round; judge runs name it by its own hash
+// (judgeVersion), so like the tables it must not make the old bot's runs see uncommitted code
+const JUDGE_MODEL_PATH = 'backend/bot/judgeModel.json';
+const DATA_PATHS = [TABLES_PATH, TEAM_MODEL_PATH, JUDGE_MODEL_PATH];
 const WORKER_FILE = path.join(__dirname, 'arenaWorker.js');
 const SPEED_POLICIES = ['random', 'tutorial', 'fast'];
 const SPEED_SECONDS = 20; // per policy
 const COPY_SAMPLES = 1000;
 const FULL_SECONDS = 60; // full-strength games are handed out for this long, on all workers
 const PRE_BATTLE_SAMPLES = 5; // attack-order and go-first decisions timed
+// Equal-time budget (self-taught bot Task 4): FULL and the judge brain ('random' model) timed per decision on the
+// same battle positions, one thread; the judge's tries that fit in FULL's time, per depth
+const JUDGE_POSITIONS = 60; // 200 asked for; 200 took 3.5 min alone, 60 keeps this section near 2 min
+const POSITION_EVERY = 7; // a position every 7 actions of a random-policy game ...
+const POSITIONS_PER_GAME = 10; // ... at most 10 from one game, so they come from many games and turns
+const JUDGE_BASE_TRIES = 256; // the judge's tries when timed, as FULL's
+const JUDGE_TRIES_CAP = 4096;
+const WARM_UP = 3; // positions decided untimed before each timing
 const VERSUS_GAMES = 400;
 const TARGETS = { fastPerThread: 250, fullPerSecond: 0.5 };
 const LONG_RUNS = ['sanity', 'report', 'draftcheck', 'dial', 'luck', 'habits'];
@@ -67,6 +84,22 @@ const LUCK_GAMES = 1000;
 const LUCK_SEED = 100001; // fresh games, not a replay of the report run's first 1,000 (spec 2026-12-01)
 const HABITS_GAMES = 1000;
 const HABITS_SEED = 200001; // fresh games again, apart from the report's and the luck run's
+// --bot judge (Task 9): the runs it is offered for, its sanity matches (the 'full' match, the judge v FULL, in place
+// of 'fast') and marks, and its draftcheck matches. A match in CLEAR_MATCHES passes when win rate - margin > mark.
+const JUDGE_RUNS = ['sanity', 'habits', 'draftcheck', 'report'];
+const JUDGE_DEPTHS = Object.keys(JUDGE_TRIES);
+const JUDGE_SANITY_MATCHES = [
+  { match: 'random', games: 400 }, { match: 'tutorial', games: 400 }, { match: 'full', games: 800 }, { match: 'self', games: 400 }
+];
+const JUDGE_PASS_MARKS = { random: 0.90, tutorial: 0.65, full: 0.5, self: 0.5 };
+const CLEAR_MATCHES = ['full'];
+const JUDGE_DRAFTCHECK_MATCHES = [
+  { match: 'judge v tables', other: 'tables', games: 800 }, { match: 'judge v random', other: 'random', games: 400 }
+];
+// The judge's draftcheck needs play.js to honour a seat's `draftDial` (the rival drafts from the strength list
+// with FULL but plays its battles, order and go-first with the judge); it does since Task 9 round 2.
+const SEAT_DRAFT_DIAL_READY = true;
+const CURRENT_MODEL_FILE = path.join(__dirname, 'judgeModel.json');
 const DEFAULT_SEED = 1;
 const LOG_EVERY = 10; // one game in 10 runs with the battle log on
 const REPLAY_PASSES = 3; // a game whose record never came back is handed out again up to this many times
@@ -134,6 +167,7 @@ function parseArgs(argv) {
   };
   const set = new Set();
   const tries = { both: null, a: null, b: null };
+  const judgeFlags = { bot: null, judge: null, depth: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (['--a', '--play-a', '--b', '--play-b'].includes(arg)) {
@@ -155,6 +189,9 @@ function parseArgs(argv) {
       case '--tries': tries.both = triesFlag(arg, argv[++i]); break;
       case '--tries-a': tries.a = triesFlag(arg, argv[++i]); break;
       case '--tries-b': tries.b = triesFlag(arg, argv[++i]); break;
+      case '--bot': judgeFlags.bot = argv[++i]; break;
+      case '--judge': judgeFlags.judge = argv[++i]; break;
+      case '--depth': judgeFlags.depth = argv[++i]; break;
       default:
         if (arg.startsWith('--')) throw new Error(`Unknown flag ${arg}`);
         if (out.run !== null) throw new Error(`Only one run name, got ${out.run} and ${arg}`);
@@ -173,8 +210,68 @@ function parseArgs(argv) {
       out[seat] = { ...copyDial(out[seat] || FULL), ...(n !== null ? { tries: n } : {}) };
     }
   }
+  Object.assign(out, judgeArgs(judgeFlags, out.run));
   return out;
 }
+
+// judgeArgs({ bot, judge, depth }, run) -> {} (no --bot judge: the args keep their old shape) or { bot: 'judge',
+// judge, depth }. Refusals: --judge / --depth without --bot judge, a --bot other than judge or full, a run the judge
+// bot is not offered for, a depth not in JUDGE_TRIES, a model name that is not a plain file name.
+function judgeArgs({ bot, judge, depth }, run) {
+  if (bot === 'full') bot = null; // the old bot, as with no --bot
+  if (bot !== null && bot !== 'judge') throw refusal(`--bot needs judge or full, got ${bot}`);
+  if (bot === null) {
+    if (judge !== null || depth !== null) throw refusal('--judge and --depth go with --bot judge');
+    return {};
+  }
+  if (!JUDGE_RUNS.includes(run)) {
+    throw refusal(`--bot judge is offered for ${JUDGE_RUNS.join(', ')} only, not ${run}` +
+      (run === 'versus' ? ' (versus takes a judge dial as JSON with --a / --b)' : ''));
+  }
+  const name = judge === null ? 'current' : judge;
+  if (name === undefined || !/^[A-Za-z0-9._-]+$/.test(name) || name.startsWith('-')) {
+    throw refusal(`--judge needs a model name (current, random or a file name in bot/out/selfplay/models), got ${name}`);
+  }
+  const d = depth === null ? 'move' : depth;
+  if (!JUDGE_DEPTHS.includes(d)) throw refusal(`--depth needs one of ${JUDGE_DEPTHS.join(', ')}, got ${d}`);
+  return { bot: 'judge', judge: name, depth: d };
+}
+
+// judgeDialOf({ judge, depth }) -> the judge seat's dial for the end-test runs
+function judgeDialOf({ judge = 'current', depth = 'move' } = {}) {
+  return { judge, tries: JUDGE_TRIES[depth], depth, slip: 0, earlyStop: true };
+}
+
+// judgeModelFile(name) -> the model file a judge name reads (arenaWorker.js loadJudges), or null for 'random'
+function judgeModelFile(name) {
+  if (name === 'random') return null;
+  if (name === 'current') return CURRENT_MODEL_FILE;
+  const dir = process.env.SELFPLAY_MODELS_DIR || path.join(__dirname, 'out', 'selfplay', 'models');
+  return path.join(dir, `${name}.json`);
+}
+
+// checkJudgeModel({ judge }, { judges }) -> the model's tag '<name>.<hash>' (the first 8 hex of the SHA-1 of its
+// file; 'random' for the random model). Refuses, before any game, when the model is missing or can't be read as a
+// judge. judges (tests): the name -> Judge table, default arenaWorker.js loadJudges().
+function checkJudgeModel({ judge }, { judges = null } = {}) {
+  const file = judgeModelFile(judge);
+  const table = judges || loadJudges();
+  if (!Object.prototype.hasOwnProperty.call(table, judge)) {
+    throw refusal(judge === 'current'
+      ? `--bot judge refuses: there is no judge model yet (${CURRENT_MODEL_FILE} is missing). Self-play writes it; or name another with --judge <name>.`
+      : `--bot judge refuses: no judge model '${judge}' (looked for ${file}).`);
+  }
+  try {
+    if (!table[judge]) throw new Error('empty');
+  } catch (err) {
+    throw refusal(`--bot judge refuses: the judge model '${judge}' can't be used: ${err.message}`);
+  }
+  return file ? `${judge}.${tablesHash(fs.readFileSync(file, 'utf8'))}` : judge;
+}
+
+// The code version of a judge run: the code's, then the model and the depth, so a stamp or a resumed run on
+// another model or depth never counts as the same
+const judgeVersion = (version, tag, depth) => `${version}+j${tag}.${depth}`;
 
 // A look-forward count for --tries / --tries-a / --tries-b: a whole number, at least 1
 function triesFlag(name, value) {
@@ -225,7 +322,7 @@ function tablesHash(text) {
 function draftCodeVersion(head, changed, tablesText, modelText = null) {
   const other = changed.filter(p => !DATA_PATHS.includes(p));
   if (other.length > 0) {
-    throw refusal('Draft runs refuse to run on uncommitted code (only backend/bot/tables.json and teamModel.json may ' +
+    throw refusal('Draft runs refuse to run on uncommitted code (only backend/bot/tables.json, teamModel.json and judgeModel.json may ' +
       `be uncommitted): ${other.slice(0, 5).join(', ')}${other.length > 5 ? ', ...' : ''}. Commit first.`);
   }
   const text = modelText === null || modelText === undefined ? String(tablesText)
@@ -309,14 +406,55 @@ function sanityJob(gameNo, baseSeed) {
   return longJob('sanity', match, gameNo, baseSeed, 'battle', sides, gameNo % 2);
 }
 
-// draftcheckMatchOf(gameNo) -> the DRAFTCHECK_MATCHES entry game gameNo plays
-function draftcheckMatchOf(gameNo) {
+// draftcheckMatchOf(gameNo, matches) -> the entry of `matches` ({ match, games }, played in order; default
+// DRAFTCHECK_MATCHES) that game gameNo plays
+function draftcheckMatchOf(gameNo, matches = DRAFTCHECK_MATCHES) {
   let start = 0;
-  for (const m of DRAFTCHECK_MATCHES) {
+  for (const m of matches) {
     start += m.games;
     if (gameNo < start) return m;
   }
   throw new Error(`draftcheck has no game ${gameNo}`);
+}
+const gamesOf = matches => matches.reduce((sum, m) => sum + m.games, 0);
+
+// The judge's sanity (--bot judge): the judge seat (dial) against random, tutorial and FULL in seat pairNo % 2,
+// and against itself in 'self'. A quick-policy seat's order and go-first come from FULL, as in the old sanity.
+function sanityJudgeJob(gameNo, baseSeed, dial) {
+  const { match } = draftcheckMatchOf(gameNo, JUDGE_SANITY_MATCHES);
+  const seat = sanitySeat(Math.floor(gameNo / 2));
+  const sides = [0, 1].map(side => {
+    if (match === 'self' || side === seat) return brainSeat(dial, 'random');
+    if (match === 'full') return brainSeat(FULL, 'random');
+    return { battle: match, dial: null, draft: 'random' };
+  });
+  return longJob('sanity-judge', match, gameNo, baseSeed, 'battle', sides, gameNo % 2);
+}
+
+// The judge's draftcheck (--bot judge): the judge plays every battle, order and go-first; the judge seat (gameNo % 2)
+// drafts with the judge brain too. The rival drafts from the strength list with FULL (draftDial, see
+// SEAT_DRAFT_DIAL_READY) or at random.
+function draftcheckJudgeJob(gameNo, baseSeed, dial) {
+  const { match, other } = draftcheckMatchOf(gameNo, JUDGE_DRAFTCHECK_MATCHES);
+  const judge = brainSeat(dial, 'team');
+  const rival = other === 'tables' ? { ...brainSeat(dial, 'tables'), draftDial: copyDial(FULL) } : brainSeat(dial, 'random');
+  return longJob('draftcheck-judge', match, gameNo, baseSeed, 'draft',
+    swappedSeat(gameNo) === 0 ? [judge, rival] : [rival, judge], null);
+}
+
+// jobsFor for --bot judge: sanity (2,000), draftcheck (1,200), report and habits (both seats the judge, as the old
+// runs with FULL)
+function judgeJobsFor(run, opts, seed, games, fixed) {
+  if (!JUDGE_RUNS.includes(run)) throw refusal(`--bot judge is offered for ${JUDGE_RUNS.join(', ')} only, not ${run}`);
+  const dial = judgeDialOf(opts);
+  if (run === 'sanity') return fixed(gamesOf(JUDGE_SANITY_MATCHES), (g, s) => sanityJudgeJob(g, s, dial));
+  if (run === 'draftcheck') return fixed(gamesOf(JUDGE_DRAFTCHECK_MATCHES), (g, s) => draftcheckJudgeJob(g, s, dial));
+  const count = games !== null ? games : run === 'report' ? REPORT_GAMES : HABITS_GAMES;
+  if (count < 2 || count % 2 !== 0) throw new Error(`${run} needs an even number of games, got ${count}`);
+  return Array.from({ length: count }, (_, gameNo) => {
+    const job = longJob(`${run}-judge`, 'judge', gameNo, seed, 'battle', [brainSeat(dial, 'random'), brainSeat(dial, 'random')], gameNo % 2);
+    return run === 'habits' ? { ...job, trace: true } : job;
+  });
 }
 
 // FULL plays every seat; only the drafter differs. The team drafter sits in seat gameNo % 2.
@@ -346,6 +484,7 @@ function jobsFor(run, opts = {}) {
     if (games !== null && games !== count) throw new Error(`${run} always plays ${count} games; --games is for report, luck, habits and versus`);
     return Array.from({ length: count }, (_, gameNo) => make(gameNo, seed));
   };
+  if (opts.bot === 'judge') return judgeJobsFor(run, opts, seed, games, fixed);
   if (run === 'sanity') return fixed(SANITY_MATCHES.length * SANITY_GAMES_PER_MATCH, sanityJob);
   if (run === 'draftcheck') return fixed(DRAFTCHECK_GAMES, draftcheckJob);
   if (run === 'dial') return fixed(DIAL_RUN_LEVELS.length * DIAL_GAMES_PER_LEVEL, dialJob);
@@ -521,10 +660,12 @@ const timeoutMs = args => (args.gameTimeoutMin === undefined || args.gameTimeout
 // replayCommand(run, { seed, games, a, b }, gameNo) -> the command that replays one game of a run, from backend/.
 // --games is given for the runs that take it (report, luck, habits, versus); a versus game also needs its two dials, given as
 // --a / --b JSON (a --play-a / --play-b dial is written out in full, play options included, so it replays the same).
-function replayCommand(run, { seed, games, a, b } = {}, gameNo) {
+// A judge run's game (bot 'judge') also gets --bot judge --judge <model> --depth <depth>.
+function replayCommand(run, { seed, games, a, b, bot, judge, depth } = {}, gameNo) {
   const parts = ['node bot/arena.js', run, '--seed', seed === undefined || seed === null ? 'SEED' : seed];
   if (run === 'report' || run === 'luck' || run === 'habits' || run === 'versus') parts.push('--games', games === undefined || games === null ? 'GAMES' : games);
   if (run === 'versus') parts.push('--a', `'${JSON.stringify(a)}'`, '--b', `'${JSON.stringify(b)}'`);
+  if (bot === 'judge') parts.push('--bot', 'judge', '--judge', judge || 'current', '--depth', depth || 'move');
   parts.push('--only', gameNo);
   return parts.join(' ');
 }
@@ -605,18 +746,28 @@ function prepareRun(dir, meta, { fresh = false, now = new Date() } = {}) {
 // version (luck and habits need none: they measure the dice and the bot's habits, and the brain is the one sanity passed). draftcheck and dial:
 // only once tables.json has heroes (the first report writes it). draftcheck also needs teamModel.json with weights:
 // without them the brain falls back to the tables and the run would measure the strength list against itself.
-function checkGates(run, { version, outRoot = OUT_DIR, tablesFile = TABLES_FILE, teamModelFile = TEAM_MODEL_FILE }) {
+// judge (--bot judge): the run's full version (judgeVersion) or null. A judge report needs a passed
+// sanity-stamp-judge.json on that version (same code, model and depth); a judge draftcheck needs no team model, and
+// refuses while play.js has no seat draftDial (SEAT_DRAFT_DIAL_READY).
+function checkGates(run, { version, outRoot = OUT_DIR, tablesFile = TABLES_FILE, teamModelFile = TEAM_MODEL_FILE, judge = null }) {
   if ((run === 'sanity' || run === 'report' || run === 'luck' || run === 'habits') && /-dirty$/.test(version)) {
     throw refusal(`${run} refuses to run on uncommitted code (${version}). Commit first, so its results name the code that made them.`);
   }
+  if (judge && run === 'draftcheck' && !SEAT_DRAFT_DIAL_READY) {
+    throw refusal('draftcheck --bot judge is not ready: the rival seat must draft from the strength list but play with ' +
+      'the judge, and bot/play.js does not yet take a seat draftDial.');
+  }
   if (run === 'report') {
-    const file = path.join(outRoot, 'sanity-stamp.json');
+    const stampName = judge ? 'sanity-stamp-judge.json' : 'sanity-stamp.json';
+    const wanted = judge || version;
+    const how = judge ? 'sanity --bot judge' : 'sanity';
+    const file = path.join(outRoot, stampName);
     let stamp = null;
     try { stamp = readJson(file); } catch (err) { /* missing or unreadable */ }
-    if (!stamp) throw refusal(`report refuses: no sanity stamp (${file}). Run sanity first.`);
+    if (!stamp) throw refusal(`report refuses: no sanity stamp (${file}). Run ${how} first.`);
     if (stamp.passed !== true) throw refusal(`report refuses: the sanity run on ${stamp.codeVersion} did not pass.`);
-    if (stamp.codeVersion !== version) {
-      throw refusal(`report refuses: sanity passed on ${stamp.codeVersion}, but the code is now ${version}. Run sanity again.`);
+    if (stamp.codeVersion !== wanted) {
+      throw refusal(`report refuses: sanity passed on ${stamp.codeVersion}, but the code is now ${wanted}. Run ${how} again.`);
     }
   }
   if (run === 'draftcheck' || run === 'dial') {
@@ -626,7 +777,7 @@ function checkGates(run, { version, outRoot = OUT_DIR, tablesFile = TABLES_FILE,
       throw refusal(`${run} refuses: ${tablesFile} has no heroes yet. A report run writes it.`);
     }
   }
-  if (run === 'draftcheck') {
+  if (run === 'draftcheck' && !judge) {
     let model = null;
     try { model = readJson(teamModelFile); } catch (err) { /* missing or unreadable */ }
     const weights = model && model.weights;
@@ -665,13 +816,16 @@ function leftOut(records) {
 
 // sanityStamp(records, { codeVersion, date }) -> the stamp: per match, the FULL brain seat's win rate (fractions)
 // against its pass mark (for 'self', seat 0's win rate); self passes when |winRate - 0.5| <= margin
-function sanityStamp(records, { codeVersion: version, date }) {
-  const results = SANITY_MATCHES.map(match => {
+// opts (--bot judge): { matches, marks } in place of SANITY_MATCHES and PASS_MARKS; a match in CLEAR_MATCHES passes
+// when winRate - margin > its mark.
+function sanityStamp(records, { codeVersion: version, date }, { matches = SANITY_MATCHES, marks = PASS_MARKS } = {}) {
+  const results = matches.map(match => {
     const rate = seatRate(records.filter(r => r.match === match), measuredSanitySeat);
-    const passMark = PASS_MARKS[match];
+    const passMark = marks[match];
     const passed = rate.units > 0 && (match === 'self'
       ? Math.abs(rate.winRate - 0.5) <= rate.margin
-      : rate.winRate >= passMark);
+      : CLEAR_MATCHES.includes(match) ? rate.winRate - rate.margin > passMark
+        : rate.winRate >= passMark);
     return { match, games: rate.games, winRate: rate.winRate, margin: rate.margin, passMark, passed };
   });
   return { codeVersion: version, date, passed: results.every(r => r.passed), results };
@@ -680,8 +834,9 @@ function sanityStamp(records, { codeVersion: version, date }) {
 // draftcheckResult(records, ...) -> { codeVersion, date, results: [{ match, games, winRate, margin }], passed,
 // goalMet }: the team drafter's win rate in each match. passed: against the strength list it is clear of 50% by
 // more than the margin; goalMet: against the strength list it wins DRAFT_GOAL or more.
-function draftcheckResult(records, { codeVersion: version, date }) {
-  const rates = DRAFTCHECK_MATCHES.map(({ match }) => ({ match, ...seatRate(records.filter(r => r.match === match), r => swappedSeat(r.gameNo)) }));
+// matches (--bot judge): JUDGE_DRAFTCHECK_MATCHES; the first is always the one against the strength list.
+function draftcheckResult(records, { codeVersion: version, date }, matches = DRAFTCHECK_MATCHES) {
+  const rates = matches.map(({ match }) => ({ match, ...seatRate(records.filter(r => r.match === match), r => swappedSeat(r.gameNo)) }));
   const vTables = rates[0];
   return {
     codeVersion: version, date,
@@ -772,22 +927,33 @@ async function runLong(args, env = {}) {
   const tablesFile = env.tablesFile || TABLES_FILE;
   const teamModelFile = env.teamModelFile || TEAM_MODEL_FILE;
   const drafting = run === 'draftcheck' || run === 'dial';
+  // --bot judge: the model is checked (and named by its hash) before anything else; env.judges (tests) stands in
+  // for the worker's judge table
+  const judge = args.bot === 'judge';
+  const judgeTag = judge ? checkJudgeModel(args, { judges: env.judges }) : null;
+  const name = judge ? `${run}-judge` : run; // the output folder and meta.run
   let version = env.codeVersion || null;
   if (!version && !drafting) version = codeVersion({ withTables: false });
-  checkGates(run, { version, outRoot, tablesFile, teamModelFile }); // a draft run's gate needs no version
+  // a draft run's gate needs no version
+  checkGates(run, { version, outRoot, tablesFile, teamModelFile,
+    judge: judge ? (version ? judgeVersion(version, judgeTag, args.depth) : judgeTag) : null });
   if (!version) {
     const { head, changed } = gitState();
-    const modelText = fs.existsSync(teamModelFile) ? fs.readFileSync(teamModelFile, 'utf8') : null;
+    // the judge's draftcheck drafts with the judge or the tables, never the team model
+    const modelText = !judge && fs.existsSync(teamModelFile) ? fs.readFileSync(teamModelFile, 'utf8') : null;
     version = draftCodeVersion(head, changed, fs.readFileSync(tablesFile, 'utf8'), modelText);
   }
+  if (judge) version = judgeVersion(version, judgeTag, args.depth);
   const jobs = jobsFor(run, args);
-  const dir = path.join(outRoot, run);
+  const dir = path.join(outRoot, name);
   const prep = prepareRun(dir, {
-    run, seed: args.seed, games: jobs.length, codeVersion: version, startedAt: new Date().toISOString()
+    run: name, seed: args.seed, games: jobs.length, codeVersion: version, startedAt: new Date().toISOString(),
+    ...(judge ? { dial: judgeDialOf(args) } : {})
   }, { fresh: args.fresh });
   if (prep.movedTo) console.log(`Moved the old run to ${prep.movedTo}`);
   const already = jobs.filter(j => prep.done.has(j.gameNo)).length;
-  console.log(`${run}: ${jobs.length} games, seed ${args.seed}, code ${version}, ${args.workers} workers, output ${dir}`);
+  console.log(`${name}: ${jobs.length} games, seed ${args.seed}, code ${version}, ${args.workers} workers, output ${dir}`);
+  if (judge) console.log(`Judge bot: ${JSON.stringify(judgeDialOf(args))}`);
   if (prep.resumed) {
     console.log(`Resuming: ${already} games already played${prep.dropped ? `, ${prep.dropped} broken line(s) dropped (played again)` : ''}.`);
   }
@@ -798,7 +964,7 @@ async function runLong(args, env = {}) {
     } catch (err) { /* checked by the gate */ }
     let model = null;
     try { model = readJson(teamModelFile); } catch (err) { /* none: the brain drafts from the tables */ }
-    const warning = modelHeroesWarning(model);
+    const warning = judge ? null : modelHeroesWarning(model);
     if (warning) console.log(warning);
   }
 
@@ -815,7 +981,7 @@ async function runLong(args, env = {}) {
   try {
     outcome = await playJobs(jobs, dir, prep.done, {
       workers: args.workers, runner: env.runner, signals: env.signals, gameTimeoutMs: timeoutMs(args),
-      replay: gameNo => replayCommand(run, { seed: args.seed, games: jobs.length }, gameNo)
+      replay: gameNo => replayCommand(run, { seed: args.seed, games: jobs.length, bot: args.bot, judge: args.judge, depth: args.depth }, gameNo)
     });
   } catch (err) {
     failure = err;
@@ -833,10 +999,19 @@ async function runLong(args, env = {}) {
       console.log('No games saved yet: the report and bot/tables.json were not written.');
     } else {
       try {
-        const { report } = writeReport(dir, { codeVersion: prep.meta.codeVersion, tablesFile });
+        // The judge's report stays in its folder: its tables go to tables-judge.json there (bot/tables.json is
+        // never written), and it reads its sanity stamp from a copy of sanity-stamp-judge.json there; it shows no
+        // luck run, draftcheck or combos (those belong to the old bot)
+        const reportTables = judge ? path.join(dir, 'tables-judge.json') : tablesFile;
+        if (judge) {
+          const stampFile = path.join(outRoot, 'sanity-stamp-judge.json');
+          if (fs.existsSync(stampFile)) fs.copyFileSync(stampFile, path.join(dir, 'sanity-stamp.json'));
+        }
+        const { report } = writeReport(dir, { codeVersion: prep.meta.codeVersion, tablesFile: reportTables,
+          ...(judge ? { outRoot: dir, luckDir: null } : {}) });
         const scope = complete ? '' : ` (PARTIAL: ${records.length} of ${jobs.length} games; the tables are partial too)`;
         console.log(`Report${scope}: ${path.join(dir, 'report.html')} (${report.meta.finished} of ` +
-          `${report.meta.games} saved games finished, ${report.errors.length} errors); ${tablesFile} rewritten.`);
+          `${report.meta.games} saved games finished, ${report.errors.length} errors); ${reportTables} rewritten.`);
       } catch (err) {
         console.error(`Writing the report failed: ${err && err.stack ? err.stack : err}`);
         if (!failure) failure = err;
@@ -887,32 +1062,40 @@ async function runLong(args, env = {}) {
   } else if (run === 'habits') {
     // Reported, not pass marks: the owner reads them
     const summary = habitsSummary(records, habitCards(heroes));
-    fs.writeFileSync(path.join(outRoot, 'habits.json'),
-      JSON.stringify({ ...stamp, games: records.length, summary }, null, 2) + '\n');
+    const habitsFile = judge ? path.join(dir, 'habits.json') : path.join(outRoot, 'habits.json');
+    fs.writeFileSync(habitsFile, JSON.stringify({ ...stamp, games: records.length, summary }, null, 2) + '\n');
     console.log('Does it play like a human:');
     for (const line of habitsLines(summary)) console.log(`  ${line}`);
-    console.log(`habits done: ${records.length} games (${leftOut(records)}) in ${dir}; wrote ${path.join(outRoot, 'habits.json')}`);
+    console.log(`${name} done: ${records.length} games (${leftOut(records)}) in ${dir}; wrote ${habitsFile}`);
+    if (judge) console.log(`The owner's notes on these games: node bot/notes.js --dir ${dir}`);
   } else if (run === 'sanity') {
-    const s = sanityStamp(records, stamp);
-    fs.writeFileSync(path.join(outRoot, 'sanity-stamp.json'), JSON.stringify(s, null, 2) + '\n');
-    console.log('match     win rate          pass mark                 games   (win rate: the FULL brain; in self, seat 0)');
+    const s = judge
+      ? { ...sanityStamp(records, stamp, { matches: JUDGE_SANITY_MATCHES.map(m => m.match), marks: JUDGE_PASS_MARKS }), dial: judgeDialOf(args) }
+      : sanityStamp(records, stamp);
+    const stampFile = path.join(outRoot, judge ? 'sanity-stamp-judge.json' : 'sanity-stamp.json');
+    fs.writeFileSync(stampFile, JSON.stringify(s, null, 2) + '\n');
+    console.log(`match     win rate          pass mark                 games   (win rate: the ${judge ? 'judge' : 'FULL'} brain; in self, seat 0)`);
     for (const r of s.results) {
-      const mark = r.match === 'self' ? 'seat 0 50% within margin' : `>= ${pct(r.passMark)}`;
+      const mark = r.match === 'self' ? 'seat 0 50% within margin'
+        : CLEAR_MATCHES.includes(r.match) ? `- margin > ${pct(r.passMark)}` : `>= ${pct(r.passMark)}`;
       console.log(`${r.match.padEnd(9)} ${pct(r.winRate).padStart(7)} ${pts(r.margin).padEnd(9)} ${mark.padEnd(25)} ` +
         `${String(r.games).padStart(5)}  ${r.passed ? 'passed' : 'FAILED'}  (${leftOut(records.filter(x => x.match === r.match))})`);
     }
-    console.log(`Sanity ${s.passed ? 'PASSED' : 'FAILED'} on ${s.codeVersion}; wrote ${path.join(outRoot, 'sanity-stamp.json')}`);
+    console.log(`Sanity ${s.passed ? 'PASSED' : 'FAILED'} on ${s.codeVersion}; wrote ${stampFile}`);
   } else if (run === 'draftcheck') {
-    const d = draftcheckResult(records, stamp);
-    fs.writeFileSync(path.join(outRoot, 'draftcheck.json'), JSON.stringify(d, null, 2) + '\n');
-    const labels = { 'team v tables': 'Team drafter v strength list', 'team v random': 'Team drafter v random' };
+    const d = judge ? { ...draftcheckResult(records, stamp, JUDGE_DRAFTCHECK_MATCHES), dial: judgeDialOf(args) }
+      : draftcheckResult(records, stamp);
+    const resultFile = judge ? path.join(dir, 'draftcheck.json') : path.join(outRoot, 'draftcheck.json');
+    fs.writeFileSync(resultFile, JSON.stringify(d, null, 2) + '\n');
+    const labels = { 'team v tables': 'Team drafter v strength list', 'team v random': 'Team drafter v random',
+      'judge v tables': 'Judge drafter v strength list', 'judge v random': 'Judge drafter v random' };
     for (const r of d.results) {
       console.log(`${labels[r.match].padEnd(29)} ${pct(r.winRate).padStart(7)} ${pts(r.margin).padEnd(7)} over ${r.games} finished games ` +
         `(${leftOut(records.filter(x => x.match === r.match))})`);
     }
     console.log(`${'Strength list v random'.padEnd(29)} ${pct(TABLES_V_RANDOM).padStart(7)}         (the draftcheck before v2, for comparison)`);
     console.log(`Draftcheck ${d.passed ? 'PASSED' : 'FAILED'} (needs win rate v strength list - margin > 50%); ` +
-      `goal of ${pct(DRAFT_GOAL)} v strength list ${d.goalMet ? 'met' : 'not met'}; wrote ${path.join(outRoot, 'draftcheck.json')}`);
+      `goal of ${pct(DRAFT_GOAL)} v strength list ${d.goalMet ? 'met' : 'not met'}; wrote ${resultFile}`);
   } else if (run === 'dial') {
     const l = dialLadder(records, stamp);
     fs.writeFileSync(path.join(outRoot, 'dial.json'), JSON.stringify(l, null, 2) + '\n');
@@ -1074,6 +1257,133 @@ function timeOrderAndGoFirst(baseSeed) {
   return { orderMs: orderMs / PRE_BATTLE_SAMPLES, goFirstMs: goFirstMs / PRE_BATTLE_SAMPLES };
 }
 
+// JUDGE_POSITIONS battle positions with a side to act, from random-policy games: { board, side, turn }
+function battlePositions(gm, baseSeed, count) {
+  const rng = createRng((baseSeed ^ 0x7a11e) >>> 0);
+  const previous = setRandomSource(createRng((baseSeed + 1) >>> 0));
+  const positions = [];
+  try {
+    for (let g = 0; positions.length < count; g++) {
+      gm.games.clear();
+      gm.playerGameMap.clear();
+      const teams = drawTeams(gm.heroes.map(h => h.name), rng);
+      const game = setupBattle(gm, { gameId: `judge-time-${g}`, teams });
+      beginBattle(gm, game, { orders: teams, firstSide: g % 2 });
+      let taken = 0;
+      for (let step = 1; positions.length < count && taken < POSITIONS_PER_GAME; step++) {
+        settleIdle(gm, game);
+        if (game.phase !== 'battle' || turnsOf(game) >= TURN_CAP) break;
+        const side = sideToAct(gm, game);
+        if (side === null) break;
+        let candidates = listCandidates(gm, game, side);
+        if (step % POSITION_EVERY === 0 && candidates.length > 0) {
+          positions.push({ board: buildBoard(game, side), side, turn: turnsOf(game) });
+          taken++;
+        }
+        let accepted = false;
+        while (candidates.length > 0 && !accepted) {
+          const move = randomPolicy(gm, game, side, candidates, rng);
+          const result = playMove(gm, game, side, move);
+          if (result && result.success) accepted = true;
+          else candidates = candidates.filter(c => c !== move);
+        }
+        if (!accepted) break;
+      }
+    }
+  } finally {
+    setRandomSource(previous);
+    gm.games.clear();
+    gm.playerGameMap.clear();
+  }
+  return positions;
+}
+
+// Mean ms per decision of each dial over `positions`, in this thread. The dials take turns position by position,
+// so a change in the PC's load while timing hits them alike. Each position's seat stream is seeded from its index,
+// so every dial sees the same streams. The first WARM_UP positions are decided once by each dial, untimed.
+function msPerDecision(brain, positions, dials, baseSeed) {
+  const rngOf = i => createRng((baseSeed + 7919 * (i + 1)) >>> 0);
+  for (let i = 0; i < Math.min(WARM_UP, positions.length); i++) {
+    for (const dial of dials) brain.decide(positions[i].board, positions[i].side, dial, rngOf(i));
+  }
+  const ns = dials.map(() => 0n);
+  positions.forEach((p, i) => {
+    dials.forEach((dial, d) => {
+      const rng = rngOf(i);
+      const t0 = process.hrtime.bigint();
+      brain.decide(p.board, p.side, dial, rng);
+      ns[d] += process.hrtime.bigint() - t0;
+    });
+  });
+  return ns.map(n => Number(n) / 1e6 / positions.length);
+}
+
+// Tries sizes: a power of two times 1 or 1.5 (1, 2, 3, 4, 6, 8, 12, ...), up to JUDGE_TRIES_CAP
+const TRIES_SIZES = (() => {
+  const sizes = [];
+  for (let p = 1; p <= JUDGE_TRIES_CAP; p *= 2) sizes.push(p, p * 1.5);
+  return sizes.filter(n => Number.isInteger(n) && n <= JUDGE_TRIES_CAP);
+})();
+// The largest size not above `tries` (at least 1)
+const roundTries = tries => TRIES_SIZES.filter(n => n <= tries).pop() || 1;
+
+// The judge brain's tries per depth that take FULL's time per decision: FULL and the judge at 256 tries (earlyStop
+// on in both) timed together on the same positions, tries = 256 x FULL ms / judge ms rounded down to a size. Then
+// the check: the judge at the chosen sizes timed together with FULL again; a depth that took longer than FULL goes
+// one size down and is checked again.
+function timeEqualTries(baseSeed) {
+  const restore = quietConsole();
+  let positions;
+  let brain;
+  try {
+    positions = battlePositions(arenaManager(), baseSeed, JUDGE_POSITIONS);
+    brain = createBrain({ heroes, tables: require('./tables.json'), judges: loadJudges() });
+  } finally { restore(); }
+  const turns = positions.map(p => p.turn);
+  console.log(`judge    FULL v judge brain ('random' model) per decision, one thread, taking turns, ${positions.length} ` +
+    `battle positions from random-policy games (turns ${Math.min(...turns)}-${Math.max(...turns)}) ...`);
+  const depths = ['move', 'turn', 'reply'];
+  const judgeDial = (depth, tries) => ({ judge: 'random', tries, depth, slip: 0, earlyStop: true });
+  const timed = dials => {
+    const back = quietConsole();
+    try { return msPerDecision(brain, positions, dials, baseSeed); } finally { back(); }
+  };
+  const [fullMs, ...baseMs] = timed([FULL, ...depths.map(depth => judgeDial(depth, JUDGE_BASE_TRIES))]);
+  const result = { positions: positions.length, fullMs: Math.round(fullMs * 10) / 10, depths: {} };
+  console.log(`judge    FULL ${fullMs.toFixed(1)} ms per decision; at ${JUDGE_BASE_TRIES} tries ` +
+    depths.map((depth, d) => `${depth} ${baseMs[d].toFixed(1)} ms`).join(', '));
+  const tries = {};
+  depths.forEach((depth, d) => {
+    const exact = JUDGE_BASE_TRIES * fullMs / baseMs[d];
+    tries[depth] = roundTries(exact);
+    result.depths[depth] = { ms: Math.round(baseMs[d] * 10) / 10, exactTries: Math.round(exact), capped: exact > JUDGE_TRIES_CAP };
+    console.log(`judge    ${depth.padEnd(5)} equal time ${exact.toFixed(0)} tries -> ${tries[depth]}` +
+      `${exact > JUDGE_TRIES_CAP ? ` (capped at ${JUDGE_TRIES_CAP})` : ''}`);
+  });
+  // The check; a depth over FULL's time goes one size down, at most a few rounds
+  let open = depths.slice();
+  for (let round = 1; open.length > 0 && round <= 3; round++) {
+    const [checkFull, ...checkMs] = timed([FULL, ...open.map(depth => judgeDial(depth, tries[depth]))]);
+    console.log(`judge    check ${round}: FULL ${checkFull.toFixed(1)} ms; ` +
+      open.map((depth, d) => `${depth} ${checkMs[d].toFixed(1)} ms at ${tries[depth]}${checkMs[d] > checkFull ? ' OVER' : ''}`).join(', '));
+    const over = [];
+    open.forEach((depth, d) => {
+      result.depths[depth].tries = tries[depth];
+      result.depths[depth].checkMs = Math.round(checkMs[d] * 10) / 10;
+      result.depths[depth].checkFullMs = Math.round(checkFull * 10) / 10;
+      if (checkMs[d] > checkFull && tries[depth] > 1) {
+        tries[depth] = TRIES_SIZES[TRIES_SIZES.indexOf(tries[depth]) - 1];
+        over.push(depth);
+      }
+    });
+    open = over;
+  }
+  if (open.length > 0) console.log(`judge    still over FULL after 3 checks: ${open.join(', ')} (tries left one size down, not checked)`);
+  depths.forEach(depth => { result.depths[depth].tries = tries[depth]; });
+  console.log(`judge    equal-time tries ${JSON.stringify(tries)} (judgeBrain.js JUDGE_TRIES ${JSON.stringify(JUDGE_TRIES)})`);
+  return result;
+}
+
 // versus: --a against --b, battle-only, brains in both seats. Prints --a's win rate (pair units, ties 0.5; a
 // pair's unit is the mean of its finished games) with its 95% margin, and whether --a is not worse than --b.
 async function runVersus(args) {
@@ -1110,7 +1420,8 @@ async function runVersus(args) {
 }
 
 // speed: single-threaded games per second for each quick policy, the copy time, then full strength on all
-// workers and the FULL attack-order and go-first decision times. Writes bot/out/speed.json.
+// workers and the FULL attack-order and go-first decision times, then the judge brain's equal-time tries.
+// Writes bot/out/speed.json.
 async function runSpeed(args) {
   const version = codeVersion();
   const restore = quietConsole();
@@ -1135,10 +1446,12 @@ async function runSpeed(args) {
   console.log(`copy     ${copyMs.toFixed(3)} ms mean over ${COPY_SAMPLES} mid-battle copies`);
 
   const fullStrength = await timeFullStrength(args);
+  const judgeTries = timeEqualTries(args.seed);
   const fastOk = perThread.fast >= TARGETS.fastPerThread;
   const fullOk = fullStrength.gamesPerSecond >= TARGETS.fullPerSecond;
   const passed = fastOk && fullOk;
-  const report = { codeVersion: version, date: new Date().toISOString(), perThread, copyMs, fullStrength, targets: TARGETS, passed };
+  const report = { codeVersion: version, date: new Date().toISOString(), perThread, copyMs, fullStrength, judgeTries, targets: TARGETS,
+    passed };
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.writeFileSync(path.join(OUT_DIR, 'speed.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(`fast target ${TARGETS.fastPerThread}/s per thread: ${fastOk ? 'met' : 'MISSED'}; ` +
@@ -1148,11 +1461,12 @@ async function runSpeed(args) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.run) {
-    console.log('usage: node bot/arena.js <run> [--games N] [--seed S] [--workers W] [--fresh] [--only GAMENO] [--a <dial json>] [--b <dial json>] [--play-a <list>] [--play-b <list>] [--tries N] [--tries-a N] [--tries-b N] [--game-timeout-min M]');
+    console.log('usage: node bot/arena.js <run> [--bot judge [--judge <model>] [--depth move|turn|reply]] [--games N] [--seed S] [--workers W] [--fresh] [--only GAMENO] [--a <dial json>] [--b <dial json>] [--play-a <list>] [--play-b <list>] [--tries N] [--tries-a N] [--tries-b N] [--game-timeout-min M]');
     process.exitCode = 1;
     return;
   }
   if (args.seed === null) args.seed = defaultSeed(args.run);
+  if (args.bot === 'judge') checkJudgeModel(args); // refuses before any game when the model is missing
   if (args.only !== null) {
     const job = jobsFor(args.run, args).find(j => j.gameNo === args.only);
     if (!job) throw new Error(`Run '${args.run}' has no game ${args.only}`);
@@ -1174,5 +1488,11 @@ if (require.main === module) {
 
 module.exports = {
   parseArgs, defaultSeed, codeVersion, versionOf, draftCodeVersion, tablesHash, jobsFor, runJobs, loadResults, prepareRun, checkGates, seatRate, sanityStamp,
-  draftcheckResult, dialLadder, playJobs, runLong, dealSeedOf, replayCommand
+  draftcheckResult, dialLadder, playJobs, runLong, dealSeedOf, replayCommand,
+  // for selfplay.js
+  seedsOf, longJob, versusJob, margin, defaultWorkers,
+  // equal-time budget
+  roundTries, TRIES_SIZES, timeEqualTries,
+  // --bot judge (Task 9)
+  judgeDialOf, checkJudgeModel, judgeVersion, JUDGE_SANITY_MATCHES, JUDGE_PASS_MARKS, JUDGE_DRAFTCHECK_MATCHES, LOG_EVERY
 };
