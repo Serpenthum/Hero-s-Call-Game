@@ -223,7 +223,7 @@ function standInSteps(verdicts, clock, minutesPerStep = 10) {
   let next = 0;
   const units = v => Array.from({ length: 800 }, (_, k) => (v === 'win' ? 1 : v === 'lose' ? 0 : k % 2));
   const step = (name, answer) => async (args) => {
-    calls.push({ name, ...copy(args) });
+    calls.push({ ...copy(args), step: name });
     clock.ms += minutesPerStep * 60000;
     return answer(args);
   };
@@ -236,9 +236,9 @@ function standInSteps(verdicts, clock, minutesPerStep = 10) {
     }),
     accept: step('accept', () => undefined),
     discard: step('discard', () => undefined),
-    prune: async dirs => calls.push({ name: 'prune', dirs: copy(dirs) })
+    prune: async dirs => calls.push({ step: 'prune', dirs: copy(dirs) })
   };
-  return { steps, calls, of: name => calls.filter(c => c.name === name) };
+  return { steps, calls, of: name => calls.filter(c => c.step === name) };
 }
 
 const madeUpClock = () => {
@@ -404,7 +404,7 @@ test('a learn that keeps epoch 0 (no better than the base) is rejected without a
   const store = memoryStore({ generation: 1, accepted: 'gen-1', failuresInARow: 0, hoursUsed: 0, nextAttempt: 1,
     positionDirs: ['gen-1-1'], round: null, history: [] });
   const s = standInSteps([], clock); // no gate batch is planned: a gate call throws
-  s.steps.learn = async (a) => { s.calls.push({ name: 'learn', ...copy(a) }); return { holdoutLoss: 0.65, baseLoss: 0.65, bestEpoch: 0 }; };
+  s.steps.learn = async (a) => { s.calls.push({ ...copy(a), step: 'learn' }); return { holdoutLoss: 0.65, baseLoss: 0.65, bestEpoch: 0 }; };
   const got = await driveRounds({ ...ROUND_OPTS, rounds: 1 }, s.steps, store, { now: clock.now, log: quiet });
   assert.equal(got.code, 3, 'try and retry both kept epoch 0: rejected twice');
   assert.equal(s.of('gate').length, 0);
