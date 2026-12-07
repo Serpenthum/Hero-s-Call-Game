@@ -1,6 +1,11 @@
 const { hashPassword, verifyPassword, randomPasswordHash } = require('./passwords');
 const { applyXP, xpForNextLevel } = require('./economy');
 
+// Every username starts with a capital letter ("bob" is saved as "Bob"); the rest is kept as typed.
+function capitalizeUsername(name) {
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 // The unseen Survival pack openings stored on a user row; anything unreadable counts as none.
 // A JSON list or object column; anything unreadable reads as empty.
 function parseJson(text, empty) {
@@ -118,6 +123,19 @@ class Database {
         console.log('Users table created or already exists');
         console.log('Database initialization complete');
       }
+    });
+
+    // Names saved before capitals were the rule get a capital first letter. A name that would then match
+    // another account's (bob and Bob both exist) is left alone; login still finds both by exact spelling.
+    // A player's old "admin3" is never turned into "Admin3": the admin auto-login owns those names.
+    this.db.run(`
+      UPDATE users SET username = upper(substr(username, 1, 1)) || substr(username, 2)
+      WHERE substr(username, 1, 1) BETWEEN 'a' AND 'z'
+        AND lower(username) NOT GLOB 'admin[0-9]*'
+        AND NOT EXISTS (SELECT 1 FROM users other
+                        WHERE other.id != users.id AND other.username = users.username COLLATE NOCASE)
+    `, (err) => {
+      if (err) console.error('Error capitalizing usernames:', err.message);
     });
 
     // Databases made before holographics existed lack the column; add it once (a no-op error after that).
@@ -301,9 +319,10 @@ class Database {
 
   // User authentication methods
   async createUser(username, password) {
+    username = capitalizeUsername(username);
     return new Promise((resolve, reject) => {
-      // First check if username already exists
-      this.db.get('SELECT id FROM users WHERE username = ?', [username], (err, row) => {
+      // First check if username already exists, in any mix of capitals ("bob" is taken when "Bob" is)
+      this.db.get('SELECT id FROM users WHERE username = ? COLLATE NOCASE', [username], (err, row) => {
         if (err) {
           reject(err);
           return;
@@ -363,22 +382,37 @@ class Database {
                survival_paid, survival_run, survival_pack_reveal,
                enchanted_heroes, gilded_heroes, hero_looks
         FROM users 
-        WHERE username = ?
+        WHERE username = ? COLLATE NOCASE
+        ORDER BY username = ? DESC
       `;
 
-      this.db.get(query, [username], async (err, row) => {
+      // Capitals don't matter at login ("bob", "BOB" and "Bob" all find Bob). If two old accounts differ
+      // only in capitals, the exact spelling is tried first, then the one whose password matches.
+      this.db.all(query, [username, username], async (err, rows) => {
         if (err) {
           reject(err);
           return;
         }
 
-        if (!row) {
+        if (!rows || rows.length === 0) {
           reject(new Error('User not found'));
           return;
         }
 
         // Compare password
-        verifyPassword(password, row.password_hash).then(async (isMatch) => {
+        let row = null;
+        try {
+          for (const candidate of rows) {
+            if (await verifyPassword(password, candidate.password_hash)) {
+              row = candidate;
+              break;
+            }
+          }
+        } catch (verifyErr) {
+          reject(verifyErr);
+          return;
+        }
+        Promise.resolve(row !== null).then(async (isMatch) => {
 
           if (!isMatch) {
             reject(new Error('Invalid password'));
@@ -964,6 +998,7 @@ class Database {
 
   async getUserByUsername(username) {
     return new Promise((resolve, reject) => {
+      // Exact spelling: the admin auto-login relies on it (a player's "admin1" is not the Admin1 account)
       const query = 'SELECT id, username FROM users WHERE username = ?';
       
       this.db.get(query, [username], (err, row) => {
@@ -973,6 +1008,15 @@ class Database {
         }
         resolve(row);
       });
+    });
+  }
+
+  // A player typing someone's name: capitals don't matter ("bob" finds Bob); the exact spelling wins
+  // if two old accounts differ only in capitals.
+  async findUserByName(username) {
+    return new Promise((resolve, reject) => {
+      const query = 'SELECT id, username FROM users WHERE username = ? COLLATE NOCASE ORDER BY username = ? DESC';
+      this.db.get(query, [username, username], (err, row) => (err ? reject(err) : resolve(row)));
     });
   }
 
