@@ -130,6 +130,14 @@ router.post('/api/register', async (req, res) => {
       });
     }
 
+    // Admin1, Admin2, ... belong to the admin auto-login; a player may not take one in any capitals
+    if (/^admin\d+$/i.test(username)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username already exists'
+      });
+    }
+
     if (password.length < 6) {
       return res.status(400).json({ 
         success: false, 
@@ -2910,7 +2918,7 @@ io.on('connection', (socket) => {
         return;
       }
 
-      const targetUser = await database.getUserByUsername(data.username);
+      const targetUser = await database.findUserByName(data.username);
       if (!targetUser) {
         socket.emit('friend-request-response', { success: false, error: 'User not found' });
         return;

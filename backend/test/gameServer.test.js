@@ -74,6 +74,16 @@ test('register and login over the router', async () => {
   assert.ok(login.json.user.id);
 });
 
+test('register saves a capital first letter; login takes any capitals; admin names are refused', async () => {
+  const reg = await api('POST', '/api/register', { username: 'carla7', password: 'secret1' });
+  assert.equal(reg.json.user.username, 'Carla7');
+  const login = await api('POST', '/api/login', { username: 'CARLA7', password: 'secret1' });
+  assert.equal(login.json.success, true);
+  assert.equal(login.json.user.username, 'Carla7');
+  const admin = await api('POST', '/api/register', { username: 'admin42', password: 'secret1' });
+  assert.equal(admin.json.success, false);
+});
+
 test('a socket authenticates with its login token', async () => {
   const client = await loggedInClient('bob123');
   await client.waitFor('authentication-success');
