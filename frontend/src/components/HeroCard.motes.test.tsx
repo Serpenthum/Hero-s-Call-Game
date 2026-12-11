@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Enchanted motes (cards/CardMotes.tsx) with card motion on: every card face gets them, the tiny one too.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
