@@ -995,7 +995,8 @@ const HeroCard: React.FC<HeroCardProps> = ({
       {enchanted && (
         <>
           <div className="card-aura" aria-hidden="true" />
-          {!still && !tiny && <CardMotes colourKey={legacy?.key ?? 'silver'} />}
+          {/* Tiny cards too (binder pockets, small hands): only the plaque has no room there */}
+          {!still && <CardMotes colourKey={legacy?.key ?? 'silver'} />}
         </>
       )}
       {legacy && !tiny && <div className="card-plaque">{plaqueText(legacy)}</div>}
