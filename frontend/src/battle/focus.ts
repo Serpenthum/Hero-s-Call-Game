@@ -124,3 +124,28 @@ export function focusButtonState(input: FocusButtonInput): FocusButtonState {
   if (blockedByVanish(effects, { id: activeHeroId, name: activeHeroName })) return disabled("Can't be Focused");
   return { show: true, enabled: true, label: `Focus ${target.name}` };
 }
+
+// Modes whose server hands a seated player the whole battle again on 'reconnect-game' (backend PVP_MODES). Elsewhere
+// that request fails and the screen would take the battle for over.
+const RESYNC_MODES = new Set(['draft', 'random', 'survival', 'gauntlet']);
+
+export interface TapCheckInput {
+  mode?: string;
+  isMyTurn: boolean;
+  isSpectating: boolean;
+  diceBusy: boolean;
+  enemy: Hero;
+  controlled: boolean; // the enemy my Hacker controls: never Focused, so no button is right
+  focus: Focus | null;
+  button: FocusButtonState;
+}
+
+// On my turn, a tap on a living enemy while I hold no living focus always offers a Focus button (greyed when taunted
+// elsewhere or vanished). When it does not, the board is out of step with the server: a refresh fixed it (2026-12-10,
+// a taunt from a Paladin whose neighbour had just died), so the battle asks the server for the whole state again.
+export function boardOutOfStep(input: TapCheckInput): boolean {
+  if (!input.mode || !RESYNC_MODES.has(input.mode)) return false;
+  if (!input.isMyTurn || input.isSpectating || input.diceBusy || input.controlled) return false;
+  if (!isHeroAlive(input.enemy) || input.focus?.alive) return false;
+  return !input.button.show;
+}
