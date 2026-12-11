@@ -14,6 +14,9 @@ import {
   type AbilityTargeting,
   type Focus,
   type FocusButtonInput,
+  type FocusButtonState,
+  type TapCheckInput,
+  boardOutOfStep,
 } from './focus';
 
 const warlock: Focus = { name: 'Warlock', alive: true };
@@ -239,5 +242,40 @@ describe('focusButtonState', () => {
     const hidden = hero('Paladin', { statusEffects: { untargetable: true } as Hero['statusEffects'] });
     expect(focusButtonState({ ...base, inspected: { hero: hidden, side: 'enemy' }, tauntTarget: 'Paladin' }))
       .toEqual({ show: true, enabled: true, label: 'Focus Paladin' });
+  });
+});
+
+describe('boardOutOfStep', () => {
+  const offered: FocusButtonState = { show: true, enabled: true, label: 'Focus Paladin' };
+  const none: FocusButtonState = { show: false };
+  const base: TapCheckInput = {
+    mode: 'draft', isMyTurn: true, isSpectating: false, diceBusy: false,
+    enemy: hero('Paladin'), controlled: false, focus: null, button: offered,
+  };
+
+  it('is in step when the tap offers a Focus button', () => {
+    expect(boardOutOfStep(base)).toBe(false);
+  });
+
+  it('is out of step when no button comes and no living focus is held', () => {
+    expect(boardOutOfStep({ ...base, button: none })).toBe(true);
+    expect(boardOutOfStep({ ...base, button: none, focus: fallen })).toBe(true);
+  });
+
+  it('is in step once a living focus is chosen', () => {
+    expect(boardOutOfStep({ ...base, button: none, focus: warlock })).toBe(false);
+  });
+
+  it('never asks off turn, for spectators, while dice play, for a fallen or controlled enemy', () => {
+    expect(boardOutOfStep({ ...base, button: none, isMyTurn: false })).toBe(false);
+    expect(boardOutOfStep({ ...base, button: none, isSpectating: true })).toBe(false);
+    expect(boardOutOfStep({ ...base, button: none, diceBusy: true })).toBe(false);
+    expect(boardOutOfStep({ ...base, button: none, enemy: hero('Paladin', { currentHP: 0 }) })).toBe(false);
+    expect(boardOutOfStep({ ...base, button: none, controlled: true })).toBe(false);
+  });
+
+  it('never asks where the server cannot hand the battle back (tutorial, unknown mode)', () => {
+    expect(boardOutOfStep({ ...base, button: none, mode: 'tutorial' })).toBe(false);
+    expect(boardOutOfStep({ ...base, button: none, mode: undefined })).toBe(false);
   });
 });

@@ -14,6 +14,7 @@ import {
   tauntTargetFor,
   blockedByVanish,
   focusButtonState,
+  boardOutOfStep,
 } from '../battle/focus';
 import type { FocusButtonState } from '../battle/focus';
 import Icon from './ui/Icon';
@@ -100,6 +101,9 @@ interface BattlePhaseProps {
   closeDetailsSignal?: number;
 }
 
+// The shortest time between two 'board out of step' resyncs
+const RESYNC_GAP_MS = 5000;
+
 const BattlePhaseView: React.FC<BattlePhaseProps> = ({ 
   gameState, 
   currentPlayer, 
@@ -131,6 +135,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
   // The card in the details panel over the left column (players and spectators)
   const [inspected, setInspected] = useState<InspectedCard | null>(null);
   const closeDetails = useCallback(() => setInspected(null), []);
+  // When the last 'board out of step' resync was asked for (one per RESYNC_GAP_MS at most)
+  const lastResyncAt = useRef(0);
 
   useEffect(() => {
     onInspectChange?.(inspected);
@@ -337,6 +343,39 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
     // The server forces a taunted hero's focus onto a living taunter, even an untargetable one
     if (tauntTarget) return tauntTarget !== enemy.name;
     return blockedByVanish(enemy.statusEffects, active);
+  };
+
+  // A tap on an enemy that should offer a Focus button and does not: the board is out of step with the server, so
+  // ask for the whole battle again, as a refresh would (battle/focus.ts boardOutOfStep)
+  const resyncIfOutOfStep = (enemy: Hero) => {
+    const active = getCurrentHero();
+    const me = gameState.players.find(p => p.id === playerId);
+    if (!active || !me) return;
+    const focus = readFocus(me, opponent);
+    const button = focusButtonState({
+      isMyTurn: isMyTurn(),
+      isSpectating,
+      inspected: { hero: enemy, side: 'enemy' },
+      focus,
+      focusLocked: !!me.focusLocked,
+      tauntTarget: activeTauntTarget(active),
+      activeHeroName: active.name,
+      activeHeroId: active.id,
+    });
+    const outOfStep = boardOutOfStep({
+      mode: gameState.mode,
+      isMyTurn: isMyTurn(),
+      isSpectating,
+      diceBusy: diceBusy(),
+      enemy,
+      controlled: isControlledHero(opponent, enemy),
+      focus,
+      button,
+    });
+    if (!outOfStep || Date.now() - lastResyncAt.current < RESYNC_GAP_MS) return;
+    lastResyncAt.current = Date.now();
+    console.warn('Battle board out of step with the server: asking for the battle again');
+    socketService.reconnectToGame(gameState.id);
   };
 
   // Attack, an ability and End Turn. Pressed while dice play (battle/dice/press.ts), the press hurries the dice and
@@ -631,7 +670,10 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                   badges={badgesFor(hero, theirTeam, myTeam)}
                   badgeResetKey={badgeResetKey}
                   // A tap only shows the enemy; the Focus button in the action bar selects it
-                  onInspect={() => setInspected({ name: hero.name, side: 'enemy' })}
+                  onInspect={() => {
+                    setInspected({ name: hero.name, side: 'enemy' });
+                    resyncIfOutOfStep(hero);
+                  }}
                 />
               ))}
             </div>
