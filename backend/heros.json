@@ -2419,5 +2419,93 @@
       ]
     },
     "disabled": true
+  },
+  {
+    "name": "Crusher",
+    "HP": 17,
+    "Defense": 7,
+    "Accuracy": "+2",
+    "BasicAttack": "1D6",
+    "Ability": [
+      {
+        "category": "conditional",
+        "name": "Pummel",
+        "description": "Deal 1D4 damage. If the roll is at least double the target's Defense, deal an extra 1D6 damage.",
+        "target_type": "single_target",
+        "primary_effects": [
+          {
+            "type": "damage",
+            "value": "1D4",
+            "target": "target",
+            "conditional_damage": "1D6",
+            "condition": "roll_gte_double_defense"
+          }
+        ]
+      }
+    ],
+    "Special": {
+      "category": "conditional",
+      "name": "Crush the Weak",
+      "description": "Crusher has advantage against enemies with less than 7 Defense.",
+      "condition": "target_defense_lt_7",
+      "effects": [
+        {
+          "type": "grant_advantage"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Planar",
+    "HP": 14,
+    "Defense": 5,
+    "Accuracy": "+0",
+    "BasicAttack": "—",
+    "Ability": [
+      {
+        "category": "multi_target_damage",
+        "name": "Plane of Silence",
+        "description": "Deal 1D4 damage to the target and 1D4 damage to the enemy on its right. Silence each enemy hit on its next turn.",
+        "target_type": "multi_target",
+        "primary_effects": [
+          {
+            "type": "damage",
+            "value": "1D4",
+            "target": "target"
+          },
+          {
+            "type": "damage",
+            "value": "1D4",
+            "target": "adjacent_enemy_right"
+          }
+        ],
+        "secondary_effects": [
+          {
+            "category": "apply_debuff",
+            "type": "apply_debuff",
+            "effect": "silence",
+            "duration": 1,
+            "duration_unit": "turn",
+            "target": "target"
+          }
+        ]
+      }
+    ],
+    "Special": {
+      "category": "scaling",
+      "name": "Plane Walker",
+      "description": "No basic attack. Each time Planar misses, it gains +1 Accuracy permanently.",
+      "trigger": "on_self_miss",
+      "effects": [
+        {
+          "type": "disable_basic_attack"
+        },
+        {
+          "type": "gain_accuracy",
+          "value": 1,
+          "target": "self"
+        }
+      ]
+    }
   }
 ]

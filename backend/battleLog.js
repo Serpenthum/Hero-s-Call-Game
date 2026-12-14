@@ -662,6 +662,8 @@ function build(game, kind, before, result, meta) {
     if ((a.scaling.defense || 0) > (b.scaling.defense || 0) || (a.scaling.damage || 0) > (b.scaling.damage || 0)) {
       react(k, 'Last Stand', `+${(a.scaling.defense || 0) - (b.scaling.defense || 0)} Defense, +${(a.scaling.damage || 0) - (b.scaling.damage || 0)}D6 damage`);
     }
+    const accuracyGained = (a.scaling.accuracy || 0) - (b.scaling.accuracy || 0);
+    if (accuracyGained > 0) react(k, 'Plane Walker', `+${accuracyGained} Accuracy`);
     const diceWas = (b.scaling.collectedDice || []).length;
     const diceNow = a.scaling.collectedDice || [];
     if (diceNow.length > diceWas) {

@@ -190,6 +190,10 @@ Strike, Swordsman Critical Strikes, Pyromancer Endless Burn.
 | Cavalier | Ride Down | Attacks against enemies hit by Cavalier have advantage. |
 | Piercer | Piercing Strike | Deal 1D4 damage. If the target has more than 8 Defense, deal an extra 1D6 damage. |
 | Piercer | Armor Breaker | Piercer has advantage against enemies with more than 8 Defense. |
+| Crusher | Pummel | Deal 1D4 damage. If the roll is at least double the target's Defense, deal an extra 1D6 damage. |
+| Crusher | Crush the Weak | Crusher has advantage against enemies with less than 7 Defense. |
+| Planar | Plane of Silence | Deal 1D4 damage to the target and 1D4 damage to the enemy on its right. Silence each enemy hit on its next turn. |
+| Planar | Plane Walker | No basic attack. Each time Planar misses, it gains +1 Accuracy permanently. |
 | Silencer | Silence | Deal 1D4 damage and Silence the target on its next turn. |
 | Silencer | Anti-Magic Field | Enemy abilities against Silencer have disadvantage. |
 | Berserker | Bloodbath | Gain 1 Bloodbath stack (max 3). Each stack gives Berserker's attacks +1 damage. |

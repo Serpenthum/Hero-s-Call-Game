@@ -80,6 +80,7 @@ export interface Hero {
   scalingBuffs?: {
     damage?: number; // Champion's Last Stand: extra D6 dice
     defense?: number;
+    accuracy?: number; // Planar's Plane Walker: Accuracy gained from misses
     collectedDice?: Array<{ from: string; dice: string }>; // Hoarder's Collect Weapons
   };
   companions?: Array<{ type: string; hp: number }>; // For summoner heroes like Beast Tamer

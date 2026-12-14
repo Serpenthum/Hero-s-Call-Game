@@ -47,7 +47,7 @@ test('cards read the effects', () => {
 test('every enabled hero gets all five level facts, and every fact has words', () => {
   const { facts, cuts } = buildFacts(heroList, roles);
   const enabled = heroList.filter(h => h.disabled !== true).map(h => h.name);
-  assert.equal(enabled.length, 41);
+  assert.equal(enabled.length, 43);
   assert.deepEqual(Object.keys(facts).sort(), [...enabled].sort());
   for (const k of LEVEL_KEYS) assert.equal(cuts[k].length, 2, `${k} has two cuts`);
   for (const name of enabled) {

@@ -32,11 +32,13 @@
   "Hoarder": "Specialist",
   "Monk": "Specialist",
   "Piercer": "Specialist",
+  "Planar": "Specialist",
   "Shroomguard": "Specialist",
   "Silencer": "Specialist",
   "Assassin": "DPS",
   "Berserker": "DPS",
   "Cavalier": "DPS",
+  "Crusher": "DPS",
   "Ranger": "DPS",
   "Reaper": "DPS",
   "Warlock": "DPS"

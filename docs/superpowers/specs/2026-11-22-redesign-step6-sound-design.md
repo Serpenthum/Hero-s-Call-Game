@@ -178,6 +178,7 @@ not chosen yet: no hero uses it as a crit in this step.
 | Shroomguard, Plague Spreader | Weapon | Plant | |
 | Sorcerer | Weapon | Chromatic Orb: Ice | Twin Spell recast: Ice |
 | Silencer | Weapon | Silence: EMP | |
+| Planar | None | Plane of Silence: Arcane | |
 | Bomber | Explosion | Bomb Toss: Explosion | death explosion special: Explosion |
 | Cleric | Weapon | Guiding Bolt: Holy (L1) | |
 | Warlock, Reaper | Weapon | Dark (L2) | heal parts: L14 |
@@ -189,7 +190,7 @@ not chosen yet: no hero uses it as a crit in this step.
 | Beast Tamer | Weapon | Call Beast: L7; beast's command attack: Weapon | |
 | Berserker | Weapon | Bloodbath: L11 | |
 | Paladin, Blood Hunter, Champion | Weapon | damage: Weapon; heal: L14 | |
-| Barbarian, Cavalier, Piercer, Fighter, Warden, Swordsman, Assassin, Ninja, Dual Defender, Hoarder, Ace | Weapon | Weapon | |
+| Barbarian, Cavalier, Crusher, Piercer, Fighter, Warden, Swordsman, Assassin, Ninja, Dual Defender, Hoarder, Ace | Weapon | Weapon | |
 | Hacker (29 November) | Weapon (light: 1D4) | Hack hit: EMP hit; Hack miss: spell miss (L4) | Placeholders until Hack gets its own sounds. Control going back: L5 (`buff.other`). System Failure (the killer loses its special): EMP crit. All four come from the battle event's `control` and `specialLost` fields (`frontend/src/sound/heroSounds.ts`, `hackCues`), not from `triggers`. |
 
 "Ability: X" means the ability's hit, crit and miss come from family X. Spell crit means the family's crit file.

@@ -569,7 +569,9 @@ const HeroCard: React.FC<HeroCardProps> = ({
       (statName === 'attack' && buff.stat === 'damage')
     ) || [];
 
-    const hasPositiveBuffs = relevantBuffs.some(buff => buff.value > 0);
+    // Planar's Plane Walker: Accuracy gained from its misses
+    const gained = statName === 'accuracy' ? hero.scalingBuffs?.accuracy ?? 0 : 0;
+    const hasPositiveBuffs = gained > 0 || relevantBuffs.some(buff => buff.value > 0);
     const hasNegativeBuffs = relevantBuffs.some(buff => buff.value < 0);
     const glowClass = getStatGlowClass(statName, hasPositiveBuffs, hasNegativeBuffs);
 
@@ -607,9 +609,10 @@ const HeroCard: React.FC<HeroCardProps> = ({
       return <span className={glowClass}>{showLabel ? `${statName === 'accuracy' ? 'Accuracy' : 'Attack'}: ${value}` : value}</span>;
     }
 
-    const tooltipText = relevantBuffs.map(buff => 
-      `+${buff.value} from ${buff.sourceHero}'s ${buff.sourceName}`
-    ).join(', ');
+    const tooltipText = [
+      ...(gained ? [`+${gained} from Plane Walker`] : []),
+      ...relevantBuffs.map(buff => `+${buff.value} from ${buff.sourceHero}'s ${buff.sourceName}`)
+    ].join(', ');
 
     return (
       <span className={`buffed-stat ${glowClass}`}>

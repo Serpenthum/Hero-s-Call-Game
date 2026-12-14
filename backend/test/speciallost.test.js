@@ -35,7 +35,7 @@ describe('every hero in play: a lost special does nothing', () => {
       'Plague Spreader', 'Dual Defender', 'Swordsman', 'Ace', 'Elementalist', 'Mech', 'Diplomat', 'Arcane Archer',
       'Shroomguard', 'Angel', 'Pyromancer', 'Medic', 'Hoarder',
       // Hacker's own System Failure is never "lost" by Hacker; it is listed so enabling Hacker keeps this green
-      'Hacker'
+      'Hacker', 'Crusher', 'Planar'
     ];
     const missing = enabled.filter(n => !covered.includes(n));
     assert.deepEqual(missing, [], `add a "lost special does nothing" test for: ${missing.join(', ')}`);
@@ -139,6 +139,28 @@ describe('every hero in play: a lost special does nothing', () => {
     assert.equal(gm.hasAdvantageDisadvantage(piercer, warden, false, game).advantage, true, 'precondition');
     lose(piercer);
     assert.equal(gm.hasAdvantageDisadvantage(piercer, warden, false, game).advantage, false);
+  });
+
+  test('Crusher: lost Crush the Weak does nothing', () => {
+    const game = startBattle(gm, ['Crusher', 'Fighter', 'Cleric'], ['Silencer', 'Fighter', 'Cleric']);
+    const crusher = hero(game, 0, 'Crusher');
+    const silencer = hero(game, 1, 'Silencer');
+    assert.equal(gm.hasAdvantageDisadvantage(crusher, silencer, false, game).advantage, true, 'precondition');
+    lose(crusher);
+    assert.equal(gm.hasAdvantageDisadvantage(crusher, silencer, false, game).advantage, false);
+  });
+
+  test('Planar: a lost Plane Walker takes back the Accuracy it gave and gives no more', () => {
+    const game = startBattle(gm, ['Planar', 'Fighter', 'Druid'], ['Paladin', 'Mech', 'Bomber']);
+    const planar = hero(game, 0, 'Planar');
+    gm.processMissTriggers(planar);
+    assert.equal(planar.modifiedAccuracy, '+1', 'precondition');
+    lose(planar);
+    gm.applyPassiveEffects(game);
+    assert.equal(planar.modifiedAccuracy, '+0');
+    gm.processMissTriggers(planar);
+    assert.equal(planar.modifiedAccuracy, '+0');
+    assert.equal(gm.basicAttack('p0', 'Paladin').success, false, 'still no basic attack');
   });
 
   test('Silencer: lost Anti-Magic Field does nothing', () => {

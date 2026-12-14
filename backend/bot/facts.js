@@ -44,7 +44,7 @@
 //   fallen                        |                               |
 //   modify_ability_usage          | special                       | abilityMean x2 when use_twice_per_turn
 //   modify_attack_frequency       | special                       | basicMean x2 when attack_twice
-//   remove_debuff, apply_vulnerability_debuff, conditional_repeat_cast, convert_to_critical_hit, force_hit,
+//   gain_accuracy, remove_debuff, apply_vulnerability_debuff, conditional_repeat_cast, convert_to_critical_hit, force_hit,
 //   damage_modifier, extra_attack_per_turn, grant_disadvantage, modify_crit_range, negate_damage,
 //   passive_modifier                                              | known, no yes/no fact
 // Damage or poison aimed at all_heroes or all_others -> hurtsAllies (the hero's own team is in the target).
@@ -61,7 +61,7 @@ const KNOWN_EFFECT_TYPES = new Set([
   'recoil_damage', 'remove_debuff', 'summon', 'take_turn_as_enemy',
   // specials
   'apply_vulnerability_debuff', 'conditional_repeat_cast', 'convert_to_critical_hit', 'damage_modifier',
-  'disable_ability', 'disable_basic_attack', 'disable_special', 'extra_attack_per_turn', 'force_hit',
+  'disable_ability', 'disable_basic_attack', 'disable_special', 'extra_attack_per_turn', 'force_hit', 'gain_accuracy',
   'grant_advantage', 'grant_disadvantage', 'inherit_attack_dice_from_fallen', 'modify_ability_usage',
   'modify_attack_frequency', 'modify_crit_range', 'negate_damage', 'passive_modifier', 'permanent_stat_modifier',
   'revive', 'stat_modifier'

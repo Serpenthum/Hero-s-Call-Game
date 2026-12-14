@@ -12,7 +12,7 @@ Line numbers drift, so look up the function by name if a line looks wrong.
 |---|---|---|
 | Rules engine | [backend/gameManager.js](../backend/gameManager.js) (~8.8k lines, one class) | All game state, draft, battle resolution, modes, rewards |
 | Dice & status helpers | [backend/utils.js](../backend/utils.js) | d20 rolls, damage dice, status application, end-of-turn ticks |
-| Hero data | [backend/heros.json](../backend/heros.json) | 57 heroes (41 enabled, 16 `disabled: true`) |
+| Hero data | [backend/heros.json](../backend/heros.json) | 59 heroes (43 enabled, 16 `disabled: true`) |
 | Server / sockets / REST | [backend/server.js](../backend/server.js) | Socket handlers, turn timer, auto end-turn, tutorial bot, shop API, reward emission |
 | Persistence | [backend/database.js](../backend/database.js) | SQLite: users, player_stats, quests, friends, messages, gauntlet saves; XP/level math |
 | Daily quests | [backend/quests.js](../backend/quests.js) | 3 fixed daily quests |
@@ -123,7 +123,7 @@ Behaviour changes that came with this (worth knowing when tuning):
 
 ---
 
-## 5. Hero roster (41 enabled)
+## 5. Hero roster (43 enabled)
 
 Stats are HP / AC / Accuracy / Basic attack. "Impl" notes how the code actually behaves.
 
@@ -139,6 +139,8 @@ Stats are HP / AC / Accuracy / Basic attack. "Impl" notes how the code actually 
 | Monk | 16 | 9 | +2 | 1D4 | One-Two Punch 1D6, +1 basic attack on hit | Deflect: ally hit by a roll < Monk AC → negate, 1D4 back | Deflect only matters for allies with AC < 9: it stops attack totals from their AC up to 8. Once per Monk turn, shared across the team. |
 | Cavalier | 20 | 9 | +2 | 1D6 | Trample 1D6 | Ride Down: basic attacks vs hit enemies get advantage | Near-permanent debuff (until full heal). Strong with Brawler/Berserker/Fighter teams. |
 | Piercer | 19 | 8 | +2 | 1D6 | 1D4, +1D6 if target AC > 8 | Advantage vs AC > 8 | Hard counter to the AC 9–11 tanks. |
+| Crusher | 17 | 7 | +2 | 1D6 | Pummel 1D4, +1D6 if the roll is at least double the target's Defense | Advantage vs Defense < 7 | Hard counter to the squishy heroes. |
+| Planar | 14 | 5 | +0 | — | Plane of Silence 1D4 + Silence, target and right neighbour (a roll each) | +1 Accuracy permanently per missed roll | Scales with bad luck. |
 | Silencer | 18 | 7 | +2 | 1D6 | 1D6 + silence | Enemy abilities aimed at Silencer have disadvantage | |
 | Berserker | 18 | 7 | +2 | 1D8 | +1 dmg stack (max 2) | < 10 HP: two attacks | Ability does no damage. Bloodbath stacks also add to ability damage. |
 | Wizard | 15 | 5 | +3 | 2D4 | Fireball 1D4 to all enemies | First instance of > 5 damage → 0 | Lowest AC in the game; Fireball rolls separately per target. |
@@ -341,7 +343,7 @@ Because so much is name-keyed, adding a hero means:
 - **Unify damage** (§4) and **key by hero id** (§9.12). These two refactors remove most of the bug classes.
 - **Poison decay** (−1 stack per tick) or a cap, so poison is a pressure tool rather than an inevitability.
 - **Give setup heroes a turn-1 payoff**: e.g. Beast Tamer summons *and* deals 1D4, or Engineer starts with 1 turret.
-- **Late-game VP sink**: cosmetics, card backs, profile icons, hero skins, or a hero mastery track. Currently VP is worthless once all 41 heroes are owned (~150 VP).
+- **Late-game VP sink**: cosmetics, card backs, profile icons, hero skins, or a hero mastery track. Currently VP is worthless once all 43 heroes are owned (~150 VP).
 - **Rotating daily quests** from a pool, using hero, mode and position conditions. The `QUESTS` array is already data-driven.
 - **Seat balance**: log first vs second win rates before tuning First Pick Silence.
 - **Gauntlet**: before un-hiding it, make HP persist, fix reward farming (award only after ≥ 1 battle, or only for trials actually *won*), add a turn timer, and validate saves server-side.

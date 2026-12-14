@@ -277,6 +277,8 @@ Notes:
 | Ninja | Vanish | Career | 10 / 40 / 150 |
 | Paladin | Taunt enemies with Shield of Faith | Career | 5 / 25 / 100 |
 | Piercer | Deal Piercing Strike's extra 1D6 | Career | 5 / 25 / 100 |
+| Crusher | Land Pummel's extra 1D6 | Career | 5 / 25 / 100 |
+| Planar | Silence enemies with Plane of Silence | Career | 10 / 40 / 150 |
 | Plague Spreader | Give 8 Poison in one battle | Hard feat | 60 |
 | Pyromancer | Defeat 2 heroes with one Incinerate | Very hard feat | 120 |
 | Ranger | Deal damage with Ranger | Career | 50 / 250 / 1,000 |

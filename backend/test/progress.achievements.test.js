@@ -6,7 +6,7 @@ const { ACHIEVEMENTS } = require('../progressData');
 const { createTestDatabase, createUser } = require('./support/db');
 const { presetQuests } = require('./support/quests');
 
-// The 41 heroes with achievements, all enabled, and one disabled hero.
+// The 43 heroes with achievements, all enabled, and one disabled hero.
 const HERO_NAMES = ACHIEVEMENTS.filter(a => a.tab === 'heroes').map(a => a.hero);
 const HEROES = [...HERO_NAMES.map(name => ({ name })), { name: 'Retired', disabled: true }];
 
@@ -422,9 +422,9 @@ describe('the achievements view', () => {
     const view = await service.getAchievements(userId);
 
     assert.equal(view.tabs.general.length, 23);
-    assert.equal(view.tabs.heroes.length, 41);
+    assert.equal(view.tabs.heroes.length, 43);
     assert.equal(view.tabs.rare.length, 7);
-    assert.equal(view.stepsTotal, 182);
+    assert.equal(view.stepsTotal, 188);
     assert.equal(view.stepsDone, 2);
     assert.equal(view.shardsEarned, 70);
     assert.deepEqual(view.tabs.general.find(a => a.id === 'g_wins'), {

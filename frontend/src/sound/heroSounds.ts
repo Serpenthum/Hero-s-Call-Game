@@ -47,6 +47,7 @@ export const HERO_SOUNDS: Record<string, HeroSound> = {
   // No Twin Spell trigger sound: the recast is its own ability event, which already plays ice.
   Sorcerer: { attack: 'weapon', ability: 'ice' },
   Silencer: { attack: 'weapon', ability: 'emp' },
+  Planar: { attack: 'weapon', ability: 'arcane' },
   Bomber: { attack: 'explosion', ability: 'explosion', triggers: { Explosion: 'explosion.hit' } },
   Cleric: { attack: 'weapon', ability: 'holy' },
   Warlock: { attack: 'weapon', ability: 'dark' },

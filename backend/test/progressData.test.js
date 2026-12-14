@@ -27,23 +27,23 @@ function totals(list) {
 }
 
 describe('achievements', () => {
-  test('there are 23 general, 41 hero and 7 rare achievements', () => {
+  test('there are 23 general, 43 hero and 7 rare achievements', () => {
     assert.equal(tab('general').length, 23);
-    assert.equal(tab('heroes').length, 41);
+    assert.equal(tab('heroes').length, 43);
     assert.equal(tab('rare').length, 7);
-    assert.equal(ACHIEVEMENTS.length, 71);
+    assert.equal(ACHIEVEMENTS.length, 73);
   });
 
-  test('the lists total 182 steps and feats and 7,440 shards', () => {
-    assert.deepEqual(totals(ACHIEVEMENTS), { count: 182, shards: 7440 });
+  test('the lists total 188 steps and feats and 7,580 shards', () => {
+    assert.deepEqual(totals(ACHIEVEMENTS), { count: 188, shards: 7580 });
   });
 
   test('general pays 4,020 over 74 steps, heroes 2,820 over 30 careers and 11 feats, rare 600', () => {
     assert.deepEqual(totals(tab('general')), { count: 74, shards: 4020 });
     const heroLines = tab('heroes');
-    assert.equal(heroLines.filter(a => a.kind === 'career').length, 30);
+    assert.equal(heroLines.filter(a => a.kind === 'career').length, 32);
     assert.equal(heroLines.filter(a => a.kind !== 'career').length, 11);
-    assert.deepEqual(totals(heroLines), { count: 101, shards: 2820 });
+    assert.deepEqual(totals(heroLines), { count: 107, shards: 2960 });
     assert.deepEqual(totals(tab('rare')), { count: 7, shards: 600 });
   });
 

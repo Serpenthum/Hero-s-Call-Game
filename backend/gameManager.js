@@ -1823,15 +1823,18 @@ class GameManager {
       }
     }
 
+    // Accuracy gained for the battle (Planar's Plane Walker); Bless and the like add on top below
+    const ownAccuracy = parseInt(String(hero.Accuracy).replace('+', ''), 10) + (hero.scalingBuffs?.accuracy || 0);
+    if (hero.scalingBuffs?.accuracy) hero.modifiedAccuracy = `+${ownAccuracy}`;
+
     // If no other buffs, return early after Defense processing
     if (!hero.passiveBuffs || hero.passiveBuffs.length === 0) return;
 
     // Update accuracy display
     const accuracyBuffs = hero.passiveBuffs.filter(b => b.stat === 'accuracy');
     if (accuracyBuffs.length > 0) {
-      const baseAccuracy = parseInt(hero.Accuracy.replace('+', ''));
       const totalAccuracyBonus = accuracyBuffs.reduce((sum, buff) => sum + buff.value, 0);
-      hero.modifiedAccuracy = `+${baseAccuracy + totalAccuracyBonus}`;
+      hero.modifiedAccuracy = `+${ownAccuracy + totalAccuracyBonus}`;
       debugLog(` ${hero.name} accuracy: ${hero.Accuracy} → ${hero.modifiedAccuracy} (buffs: ${accuracyBuffs.map(b => `+${b.value} from ${b.sourceName}`).join(', ')})`);
     }
 
@@ -1944,6 +1947,16 @@ class GameManager {
           if (effect.type === 'grant_disadvantage') {
             disadvantageCount++;
             disadvantageReasons.push(`${special.name} (high AC target)`);
+          }
+        });
+      }
+
+      // Crusher's Crush the Weak: advantage against low Defense targets (the Defense they have right now)
+      if (special.condition === 'target_defense_lt_7' && target && calculateEffectiveDefense(target) < 7) {
+        special.effects.forEach(effect => {
+          if (effect.type === 'grant_advantage') {
+            advantageCount++;
+            advantageReasons.push(`${special.name} (low Defense target)`);
           }
         });
       }
@@ -2536,6 +2549,10 @@ class GameManager {
             hero.scalingBuffs.defense = 0;
             hero.scalingBuffs.damage = 0;
           }
+          break;
+        case 'Plane Walker':
+          // Rule 13: Planar loses the Accuracy it gained
+          if (hero.scalingBuffs) hero.scalingBuffs.accuracy = 0;
           break;
         case 'Collect Weapons':
           // Rule 13: Hoarder loses the dice it collected
@@ -3621,6 +3638,7 @@ class GameManager {
     
     let attackRoll = null;
     let abilityHit = true; // Default to true for abilities that don't need rolls
+    let rollMissed = false; // The roll itself was too low (a deflected hit is not a miss)
     
     // Use the specific target for attack roll calculations if provided, otherwise use primary target
     const targetForRoll = specificTarget || primaryTarget;
@@ -3671,6 +3689,8 @@ class GameManager {
         debugLog(` ${caster.name} uses ${ability.name}: Roll ${rollText}+${caster.modifiedAccuracy} = ${attackRoll.total} vs Defense ${calculateEffectiveDefense(targetForRoll)} → ${abilityHit ? 'HIT' : 'MISS'}${attackRoll.crit ? ' (CRITICAL!)' : ''}`);
       }
       
+      rollMissed = !abilityHit;
+
       // Check for Monk's Deflect protection before ability damage is dealt
       let monkDeflected = false;
       if (abilityHit && game && targetForRoll) {
@@ -3727,6 +3747,16 @@ class GameManager {
               damageRoll.sides.push(...bonusDamageRoll.sides);
               const conditionText = effect.condition === 'target_ac_gt_8' ? 'AC > 8' : 'AC >= 9';
               debugLog(` Conditional damage bonus: +${bonusDamageRoll.total} (${conditionText})${attackRoll?.isCritical ? ' [CRIT]' : ''}`);
+            }
+
+            // Crusher's Pummel: an extra die when the roll (Accuracy included) is at least double the target's Defense.
+            // No caster: flat bonuses like Dark Pact are already in the first roll and count once.
+            if (effect.conditional_damage && effect.condition === 'roll_gte_double_defense' && attackRoll &&
+                attackRoll.total >= 2 * calculateEffectiveDefense(target)) {
+              const pummelBonus = calculateDamage(effect.conditional_damage, attackRoll.isCritical || false, false, null);
+              damage += pummelBonus.total;
+              damageRoll.rolls.push(...pummelBonus.rolls);
+              damageRoll.sides.push(...pummelBonus.sides);
             }
             
             // Check for crit bonus damage (like Ace's Stacked Deck +1D6 on crit)
@@ -4229,6 +4259,9 @@ class GameManager {
       }
     }
     
+    // After the roll is fully resolved, so a miss only helps the rolls that come after it
+    if (rollMissed) this.processMissTriggers(caster);
+
     // If the primary target was killed by this ability, spread to adjacent enemies (each needs its own roll to hit)
     let killSplashEntries = [];
     if (killSplashEffect && abilityHit && primaryWasAlive && primaryTarget.currentHP <= 0) {
@@ -4526,6 +4559,20 @@ class GameManager {
     }
   }
   
+  // Specials that answer the hero's own missed roll: Planar's Plane Walker gains Accuracy for the rest of the battle.
+  // Planar has no basic attack, so only ability rolls reach this.
+  processMissTriggers(caster) {
+    for (const special of specialsOf(caster)) {
+      if (!special || special.trigger !== 'on_self_miss') continue;
+      for (const effect of special.effects || []) {
+        if (effect.type !== 'gain_accuracy') continue;
+        if (!caster.scalingBuffs) caster.scalingBuffs = {};
+        caster.scalingBuffs.accuracy = (caster.scalingBuffs.accuracy || 0) + effect.value;
+        this.updateHeroDisplayStats(caster);
+      }
+    }
+  }
+
   processHitConfirmedTriggers(game, caster, target, actionType) {
     // Process triggers that activate when the caster successfully hits with an attack or ability
     if (!isSpecialOn(caster)) return;

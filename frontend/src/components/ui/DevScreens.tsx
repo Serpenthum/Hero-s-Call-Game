@@ -167,7 +167,9 @@ function devAchievementBook(): AchievementsView {
     ['Monk', 'Deflect 2 attacks in one battle', 'hard'],
     ['Ninja', 'Vanish', [10, 40, 150]],
     ['Paladin', 'Taunt enemies with Shield of Faith', [5, 25, 100]],
+    ['Crusher', "Land Pummel's extra 1D6", [5, 25, 100]],
     ['Piercer', "Deal Piercing Strike's extra 1D6", [5, 25, 100]],
+    ['Planar', 'Silence enemies with Plane of Silence', [10, 40, 150]],
     ['Plague Spreader', 'Give 8 Poison in one battle', 'hard'],
     ['Pyromancer', 'Defeat 2 heroes with one Incinerate', 'very_hard'],
     ['Ranger', 'Deal damage with Ranger', [50, 250, 1000]],
@@ -692,7 +694,7 @@ const DevFrame: React.FC<{ vp: string | null; children: React.ReactNode }> = ({ 
 // /#screens/profile?case=full&name=long&vp=ph and /#screens/picture?owned=12&vp=pc (the picture chooser open)
 // case: full (128 wins, level 14, the default), new (all zero, nothing played), one (one win, with Monk) or offline
 // (the achievements book answers 404, so the Collection counts are unknown). name=long: a 20-character username.
-// owned: 12, 33 (the default), 40 or all of the enabled heroes (41). The book's Own heroes count is that number, with
+// owned: 12, 33 (the default), 40 or all of the enabled heroes (43). The book's Own heroes count is that number, with
 // 12 holographics and 3 Enchanted (fewer if fewer are owned). The picture is Sorcerer. vp: pc or ph, as above.
 const DEV_PROFILE_USAGE: Record<string, Record<string, number>> = {
   full: { Monk: 86, Reaper: 71, Ranger: 64, Paladin: 48, Ninja: 37, Druid: 25, Wizard: 14, Ace: 6 },

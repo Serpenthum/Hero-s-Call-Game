@@ -210,7 +210,7 @@ describe('soundsForEvent', () => {
       Druid: { attack: 'weapon', ability: 'heal' }, Medic: { attack: 'weapon', ability: 'summon' },
       Diplomat: { attack: 'weapon', ability: 'command' }, Timekeeper: { attack: 'weapon', ability: 'command' },
       'Beast Tamer': { attack: 'weapon', ability: 'summon' }, Berserker: { attack: 'weapon', ability: 'buff.self' },
-      Hacker: { attack: 'weapon', ability: 'emp' }
+      Hacker: { attack: 'weapon', ability: 'emp' }, Planar: { attack: 'weapon', ability: 'arcane' }
     };
     for (const [name, want] of Object.entries(spec)) {
       expect(HERO_SOUNDS[name], name).toMatchObject(want);
@@ -223,7 +223,7 @@ describe('soundsForEvent', () => {
     expect(HERO_SOUNDS.Angel.triggers).toEqual({ Resurrect: 'buff.self' });
     expect(HERO_SOUNDS.Sorcerer.triggers).toBeUndefined();
 
-    const weaponOnly = ['Paladin', 'Champion', 'Barbarian', 'Cavalier', 'Piercer', 'Fighter', 'Warden', 'Swordsman',
+    const weaponOnly = ['Paladin', 'Champion', 'Barbarian', 'Cavalier', 'Crusher', 'Piercer', 'Fighter', 'Warden', 'Swordsman',
       'Assassin', 'Ninja', 'Dual Defender', 'Hoarder', 'Ace'];
     const known = new Set([...Object.keys(spec), 'Blood Hunter', ...weaponOnly]);
     const enabled = (heroes as Array<{ name: string; disabled?: boolean }>).filter(h => !h.disabled).map(h => h.name);

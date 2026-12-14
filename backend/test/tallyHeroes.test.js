@@ -319,6 +319,23 @@ describe('hero achievements', () => {
     assert.equal(count(run([strike(8)])[0]), 0);
   });
 
+  test("Crusher: Land Pummel's extra 1D6", () => {
+    const { M, F1, run, count } = cast('Crusher');
+    const pummel = total => ability(M, 'Pummel', [row(F1, 'hit', -6, { roll: roll({ total, vs: 7 }) })], { actionId: 1 });
+    const [mine, theirs] = run([pummel(14)]);
+    assert.equal(count(mine), 1);
+    assert.equal(count(theirs), 0);
+    assert.equal(count(run([pummel(13)])[0]), 0);
+  });
+
+  test('Planar: Silence enemies with Plane of Silence', () => {
+    const { M, F1, F2, run, count } = cast('Planar');
+    const silenced = { chips: [{ text: 'Silenced', tone: 'bad' }] };
+    const [mine, theirs] = run([ability(M, 'Plane of Silence', [row(F1, 'hit', -2, silenced), row(F2, 'hit', -2, silenced)], { actionId: 1 })]);
+    assert.equal(count(mine), 2);
+    assert.equal(count(theirs), 0);
+  });
+
   test('Plague Spreader: Give 8 Poison in one battle', () => {
     const { M, F1, F2, run, did } = cast('Plague Spreader');
     const me = { side: 0, slot: 0 };
@@ -451,7 +468,7 @@ describe('hero achievements', () => {
 
   test('heroTally covers every hero achievement', () => {
     const heroes = ACHIEVEMENTS.filter(a => a.id.startsWith('h_'));
-    assert.equal(heroes.length, 41);
+    assert.equal(heroes.length, 43);
     heroes.forEach(a => {
       const rule = HERO_RULES[a.hero];
       assert.ok(rule, a.id);

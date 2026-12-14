@@ -132,6 +132,10 @@ const HERO_RULES = {
     return r.total >= r.vs && r.total - bless.value < r.vs;
   }).length),
 
+  // The extra 1D6 lands when the roll is at least double the target's Defense (`roll.vs`, as for Piercer)
+  Crusher: career((ctx, p) => sum(entriesBy(ctx, p, 'Pummel'), e => rowsOf(e).filter(row =>
+    onEnemy(row, p) && isHit(row) && row.roll && typeof row.roll.vs === 'number' && row.roll.total >= 2 * row.roll.vs).length)),
+
   // Allies' attacks ordered by this Diplomat's Declare War (not while Hacker controlled it)
   Diplomat: career((ctx, p) => sum(ctx.log.filter(e => e && !e.controlledBy && e.action === 'Attack' && at(e.orderedBy, p)), e => damageOn(rowsOf(e), p))),
   'Dragon Rider': career((ctx, p) => sum(entriesBy(ctx, p, 'Fire Breath'), e => defeatedBy(rowsOf(e), p))),
@@ -174,6 +178,8 @@ const HERO_RULES = {
   // (modifiedDefense), which is what the engine's check reads (calculateEffectiveDefense).
   Piercer: career((ctx, p) => sum(entriesBy(ctx, p, 'Piercing Strike'), e => rowsOf(e).filter(row =>
     onEnemy(row, p) && isHit(row) && row.roll && typeof row.roll.vs === 'number' && row.roll.vs > 8).length)),
+
+  Planar: career((ctx, p) => sum(entriesBy(ctx, p, 'Plane of Silence'), e => chipsOn(rowsOf(e), p, 'Silenced'))),
 
   // Only Poison from Plague Spreader's own Poison Touch (not Assassin's, not a Shroomguard's aura)
   'Plague Spreader': feat((ctx, p) => poisonGiven(ctx, p, 'Poison Touch') >= 8),
