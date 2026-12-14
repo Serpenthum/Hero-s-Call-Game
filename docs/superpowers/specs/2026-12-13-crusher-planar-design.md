@@ -10,8 +10,8 @@ Defense 7, HP 17, Accuracy +2, basic attack 1D6.
 - Achievement: "Land Pummel's extra 1D6", 5 / 25 / 100. Bot role DPS (default). Weapon sounds.
 
 ## Planar
-Defense 5, HP 14, Accuracy +0, no basic attack (that is the trade-off).
-- **Plane of Silence:** 1D4 and Silence to the target and to the enemy on its right, a separate roll for each. A fallen
+Defense 6, HP 16, Accuracy +1, no basic attack (that is the trade-off).
+- **Plane of Silence:** 1D6 and Silence to the target and to the enemy on its right, a separate roll for each. A fallen
   neighbour is not skipped over.
 - **Plane Walker:** +1 Accuracy permanently each time one of its rolls misses. This replaced "+1 at the start of each
   turn" for balance. No cap.
@@ -23,5 +23,10 @@ Defense 5, HP 14, Accuracy +0, no basic attack (that is the trade-off).
 - Achievement: "Silence enemies with Plane of Silence", 10 / 40 / 150. Bot role Specialist (default). Arcane sound.
 
 The Accuracy on the card shows the gain; the log shows "Plane Walker: +1 Accuracy". No new badge.
+
+## Bot win rates (2026-12-14)
+Crusher 45.6% ±3.6 (783 games). Planar first had Defense 5, HP 14 and 1D4: 30.9% ±3.3 (792 games), too weak. About 300
+games each of four stronger versions: 1D6 42.7%, Accuracy +2 37.0%, 1D6 with Defense 6 and HP 16 48.7% (David's
+choice, and he then added Accuracy +1), 1D6 with Accuracy +2 47.3%.
 
 Spare balance idea, not picked: Planar can't Silence the same hero two turns in a row.

@@ -322,8 +322,9 @@ describe('matches that end before turn 40 are untouched', () => {
   };
 
   // Seeds picked for games that end late, just before turn 40 (re-picked 2026-12-03 for balance pass 2: seed 9
-  // now runs to turn 42; 95 ends at 39; the one-off check against the code before the rule was made on 4, 9, 13)
-  for (const seed of [4, 13, 95]) {
+  // now runs to turn 42; 95 ends at 39; the one-off check against the code before the rule was made on 4, 9, 13;
+  // re-picked 2026-12-14 for Crusher and Planar, which change the deals: 82 ends at 37, 249 at 36, 257 at 38)
+  for (const seed of [82, 249, 257]) {
     test(`seeded game ${seed} ends before turn 40 and plays out exactly as without the rule`, async () => {
       resetDice();
       const on = await play(seed, true);
@@ -338,9 +339,10 @@ describe('matches that end before turn 40 are untouched', () => {
 
   test('a seeded game that goes past turn 40 is the same game up to turn 39, then ends soon after', async () => {
     resetDice();
-    // Seed 31 runs to turn 61 without the rule (re-picked 2026-12-03 for balance pass 2: seed 36 now ends at 43)
-    const on = await play(31, true);
-    const off = await play(31, false);
+    // Seed 7 runs to turn 79 without the rule (re-picked 2026-12-03 for balance pass 2: seed 36 now ends at 43;
+    // re-picked 2026-12-14 for Crusher and Planar: seed 31 now ends at 22)
+    const on = await play(7, true);
+    const off = await play(7, false);
     assert.ok(off.record.turns > 50, `precondition: without the rule it ran to turn ${off.record.turns}`);
     assert.deepEqual(on.log.filter(e => e.turn.n <= 38), off.log.filter(e => e.turn.n <= 38));
     assert.equal(on.record.status, 'done');

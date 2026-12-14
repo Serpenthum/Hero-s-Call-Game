@@ -2457,25 +2457,25 @@
   },
   {
     "name": "Planar",
-    "HP": 14,
-    "Defense": 5,
-    "Accuracy": "+0",
+    "HP": 16,
+    "Defense": 6,
+    "Accuracy": "+1",
     "BasicAttack": "—",
     "Ability": [
       {
         "category": "multi_target_damage",
         "name": "Plane of Silence",
-        "description": "Deal 1D4 damage to the target and 1D4 damage to the enemy on its right. Silence each enemy hit on its next turn.",
+        "description": "Deal 1D6 damage to the target and 1D6 damage to the enemy on its right. Silence each enemy hit on its next turn.",
         "target_type": "multi_target",
         "primary_effects": [
           {
             "type": "damage",
-            "value": "1D4",
+            "value": "1D6",
             "target": "target"
           },
           {
             "type": "damage",
-            "value": "1D4",
+            "value": "1D6",
             "target": "adjacent_enemy_right"
           }
         ],

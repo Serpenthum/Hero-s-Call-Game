@@ -32,12 +32,15 @@ describe('Crusher', () => {
   });
 
   test('Crush the Weak: advantage on attacks and abilities below 7 Defense only', () => {
-    const game = startBattle(gm, ['Crusher', 'Fighter', 'Druid'], foes);
+    const game = startBattle(gm, ['Crusher', 'Fighter', 'Druid'], ['Mech', 'Bomber', 'Silencer']); // Defense 7, 5, 6
     const crusher = hero(game, 0, 'Crusher');
+    const advantage = (name, isAbility) => gm.hasAdvantageDisadvantage(crusher, hero(game, 1, name), isAbility, game).advantage;
     for (const isAbility of [true, false]) {
-      assert.equal(gm.hasAdvantageDisadvantage(crusher, hero(game, 1, 'Silencer'), isAbility, game).advantage, true);
-      assert.equal(gm.hasAdvantageDisadvantage(crusher, hero(game, 1, 'Mech'), isAbility, game).advantage, false);
+      assert.equal(advantage('Bomber', isAbility), true);
+      assert.equal(advantage('Mech', isAbility), false);
     }
+    assert.equal(advantage('Silencer', false), true);
+    assert.equal(advantage('Silencer', true), false, 'Anti-Magic Field cancels it out on abilities');
   });
 });
 
@@ -48,34 +51,34 @@ describe('Planar', () => {
   test('Plane of Silence hurts and Silences the target and the enemy on its right', () => {
     const game = startBattle(gm, team, foes);
     setD20(19);
-    assert.deepEqual(cast(game, 'Paladin'), [3, 3, 0]);
+    assert.deepEqual(cast(game, 'Paladin'), [4, 4, 0]);
     assert.deepEqual(game.players[1].team.map(isSilenced), [true, true, false]);
-    assert.equal(hero(game, 0, 'Planar').modifiedAccuracy, '+0');
+    assert.equal(hero(game, 0, 'Planar').modifiedAccuracy, '+1');
   });
 
   test('a separate roll for each: only the enemy that was hit is Silenced', () => {
     const game = startBattle(gm, team, foes);
     setD20(8); // misses Paladin (10), hits Mech (7)
-    assert.deepEqual(cast(game, 'Paladin'), [0, 3, 0]);
+    assert.deepEqual(cast(game, 'Paladin'), [0, 4, 0]);
     assert.deepEqual(game.players[1].team.map(isSilenced), [false, true, false]);
-    assert.equal(hero(game, 0, 'Planar').modifiedAccuracy, '+1');
+    assert.equal(hero(game, 0, 'Planar').modifiedAccuracy, '+2');
   });
 
   test('a fallen neighbour is not skipped over', () => {
     const game = startBattle(gm, team, foes);
     hero(game, 1, 'Mech').currentHP = 0;
     setD20(19);
-    assert.deepEqual(cast(game, 'Paladin'), [3, 0, 0]);
+    assert.deepEqual(cast(game, 'Paladin'), [4, 0, 0]);
   });
 
-  test('two misses give +2, on top of Bless, and the next battle starts at +0', () => {
+  test('two misses give +2, on top of Bless, and the next battle starts at its own +1', () => {
     const game = startBattle(gm, ['Planar', 'Cleric', 'Druid'], foes);
     setD20(2);
     cast(game, 'Paladin');
     const planar = hero(game, 0, 'Planar');
-    assert.equal(planar.modifiedAccuracy, '+3');
+    assert.equal(planar.modifiedAccuracy, '+4');
     assert.ok(game.log.some(e => (e.reactions || []).some(r => r.action === 'Plane Walker')), 'logged');
-    assert.equal(gm.resetHeroToOriginalState(planar).modifiedAccuracy, '+0');
+    assert.equal(gm.resetHeroToOriginalState(planar).modifiedAccuracy, '+1');
   });
 
   test('no basic attack', () => {
@@ -90,12 +93,12 @@ describe('Planar', () => {
     cast(game, 'Planar');
     setD20(2);
     cast(game, 'Mech');
-    assert.equal(hero(game, 1, 'Planar').modifiedAccuracy, '+2');
+    assert.equal(hero(game, 1, 'Planar').modifiedAccuracy, '+3');
   });
 
   test('ordered by Timekeeper, it rolls for both enemies', () => {
     const game = startBattle(gm, ['Timekeeper', 'Planar', 'Druid'], foes);
     setD20(19);
-    assert.deepEqual(cast(game, 'Paladin', 'Planar'), [3, 3, 0]);
+    assert.deepEqual(cast(game, 'Paladin', 'Planar'), [4, 4, 0]);
   });
 });

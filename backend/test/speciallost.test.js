@@ -154,12 +154,12 @@ describe('every hero in play: a lost special does nothing', () => {
     const game = startBattle(gm, ['Planar', 'Fighter', 'Druid'], ['Paladin', 'Mech', 'Bomber']);
     const planar = hero(game, 0, 'Planar');
     gm.processMissTriggers(planar);
-    assert.equal(planar.modifiedAccuracy, '+1', 'precondition');
-    lose(planar);
+    assert.equal(planar.modifiedAccuracy, '+2', 'precondition');
+    gm.loseSpecial(game, planar, null); // the real loss: it takes the gained Accuracy back
     gm.applyPassiveEffects(game);
-    assert.equal(planar.modifiedAccuracy, '+0');
+    assert.equal(planar.modifiedAccuracy, '+1');
     gm.processMissTriggers(planar);
-    assert.equal(planar.modifiedAccuracy, '+0');
+    assert.equal(planar.modifiedAccuracy, '+1');
     assert.equal(gm.basicAttack('p0', 'Paladin').success, false, 'still no basic attack');
   });
 

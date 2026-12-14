@@ -87,7 +87,9 @@ test('gradients match numeric gradients within 1e-4 on 5 random samples', () => 
   const flat = flatWeights(model);
   const net = createNet(model, flat);
   const trainer = createTrainer(net);
-  const rng = createRng(11);
+  // Seed 12 since Crusher and Planar (2026-12-14): with 43 heroes seed 11 put one check on a relu corner, where a
+  // step of 1e-5 crosses the kink (19 of 240 off at 1e-5, none at 1e-6); seeds 12-13 and models 8-12 are all clean
+  const rng = createRng(12);
   const samples = [1, 0, 0.5, 1, 0].map(result => fakeSample(rng, result));
   const grad = new Float64Array(flat.length);
   for (const s of samples) trainer.lossAndGradient(s, grad);

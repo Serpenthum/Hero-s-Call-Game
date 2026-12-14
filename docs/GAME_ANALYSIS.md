@@ -140,7 +140,7 @@ Stats are HP / AC / Accuracy / Basic attack. "Impl" notes how the code actually 
 | Cavalier | 20 | 9 | +2 | 1D6 | Trample 1D6 | Ride Down: basic attacks vs hit enemies get advantage | Near-permanent debuff (until full heal). Strong with Brawler/Berserker/Fighter teams. |
 | Piercer | 19 | 8 | +2 | 1D6 | 1D4, +1D6 if target AC > 8 | Advantage vs AC > 8 | Hard counter to the AC 9–11 tanks. |
 | Crusher | 17 | 7 | +2 | 1D6 | Pummel 1D4, +1D6 if the roll is at least double the target's Defense | Advantage vs Defense < 7 | Hard counter to the squishy heroes. |
-| Planar | 14 | 5 | +0 | — | Plane of Silence 1D4 + Silence, target and right neighbour (a roll each) | +1 Accuracy permanently per missed roll | Scales with bad luck. |
+| Planar | 16 | 6 | +1 | — | Plane of Silence 1D6 + Silence, target and right neighbour (a roll each) | +1 Accuracy permanently per missed roll | Scales with bad luck. |
 | Silencer | 18 | 7 | +2 | 1D6 | 1D6 + silence | Enemy abilities aimed at Silencer have disadvantage | |
 | Berserker | 18 | 7 | +2 | 1D8 | +1 dmg stack (max 2) | < 10 HP: two attacks | Ability does no damage. Bloodbath stacks also add to ability damage. |
 | Wizard | 15 | 5 | +3 | 2D4 | Fireball 1D4 to all enemies | First instance of > 5 damage → 0 | Lowest AC in the game; Fireball rolls separately per target. |
