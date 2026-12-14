@@ -2783,7 +2783,7 @@ class GameManager {
       const dealt = this.dealDamage(game, target, rolledDamage, currentHero, { source: 'Basic Attack', isAttack: true });
       damage = dealt.final;
       statusEffects.push(...dealt.effects);
-      this.recordArcaneArrowsTarget(currentHero, target, damage, game);
+      this.recordArcaneArrowsTarget(currentHero, target, damage);
       
       // Cavalier's Ride Down: Apply debuff to enemies hit by Cavalier (basic attacks and abilities).
       // A hero Angel revived from this hit starts clean, so it gets none.
@@ -3693,9 +3693,9 @@ class GameManager {
     // Process all effects based on whether the ability hit or missed
     const originalTarget = primaryTarget; // Store the original target for conditional effects
     
-    // Splash-on-kill (Pyromancer's Incinerate) needs the enemy line-up and primary HP as they were before damage
+    // Splash-on-kill (Pyromancer's Incinerate) needs the enemy slots, and the primary HP as it was before damage
     const killSplashEffect = allEffects.find(effect => effect.type === 'on_kill_splash');
-    const enemyOrderBeforeDamage = killSplashEffect ? this.withoutControlled(game, opponent.team).filter(hero => hero.currentHP > 0) : null;
+    const enemyOrderBeforeDamage = killSplashEffect ? this.standingTeam(game, game.players.indexOf(opponent)) : null;
     const primaryWasAlive = primaryTarget.currentHP > 0;
     
     for (const effect of allEffects) {
@@ -3759,7 +3759,7 @@ class GameManager {
             const dealt = this.dealDamage(game, target, damage, caster, { source: ability.name, isAttack: true });
             damage = dealt.final;
             results.push(...dealt.effects);
-            this.recordArcaneArrowsTarget(caster, target, damage, game);
+            this.recordArcaneArrowsTarget(caster, target, damage);
             
             // Cavalier's Ride Down: Apply debuff to enemies hit by Cavalier (none if Angel revived them from this hit)
             if (caster.name === 'Cavalier' && isSpecialOn(caster) && damage > 0 && !dealt.revived) {
@@ -4348,7 +4348,8 @@ class GameManager {
   }
 
   // Pyromancer's Incinerate: when the target dies, roll to hit the enemies adjacent to it (chaining on further kills).
-  // Adjacency follows the enemy line-up as it was before the ability, skipping heroes that were already dead.
+  // enemyOrder: the enemy slots in order. A hero that was already dead (or a controlled hero's empty slot, null)
+  // stops the spread on that side: it never jumps to the next hero along.
   processOnKillSplash(effect, ability, caster, killedHero, enemyOrder, game) {
     const entries = [];
     const visited = new Set([killedHero]);
@@ -4436,6 +4437,16 @@ class GameManager {
     this.checkHPConditions(game, hero);
   }
 
+  // The living hero in the slot right beside `target` on `opponent`'s side (step -1 = left, 1 = right), or null.
+  // Slots never close up: a fallen neighbour (or the empty slot of a hero Hacker controls) means no one is hit
+  // there, not the next hero along (David, 2026-12-13).
+  enemyBeside(game, opponent, target, step) {
+    const slots = this.standingTeam(game, game.players.indexOf(opponent));
+    const index = slots.indexOf(target);
+    const beside = index === -1 ? null : slots[index + step];
+    return beside && beside.currentHP > 0 ? beside : null;
+  }
+
   resolveEffectTarget(effect, primaryTarget, caster, casterPlayer, opponent, game, allyTarget = null) {
     // Determine target based on effect.target specification
     switch (effect.target) {
@@ -4500,71 +4511,15 @@ class GameManager {
       case 'all_enemies':
         return primaryTarget; // This will be processed differently in AOE logic
       
+      // The enemy standing right next to the primary target (Cleave and Charged Fist left, Thunderclap right)
       case 'adjacent_enemy':
-        // Legacy support - redirect to adjacent_enemy_left
-        return this.resolveEffectTarget({ ...effect, target: 'adjacent_enemy_left' }, primaryTarget, caster, player, opponent, game, allyTargetId);
-      
       case 'adjacent_enemy_left':
-        // Find the enemy adjacent to the primary target (to the left only)
-        const enemyTeamLeft = this.withoutControlled(game, opponent.team).filter(hero => hero.currentHP > 0);
-        const primaryTargetIndexLeft = enemyTeamLeft.findIndex(hero => hero.name === primaryTarget.name);
-        
-        if (primaryTargetIndexLeft === -1) return null;
-        
-        // Get adjacent enemy (to the left only, no wrapping)
-        if (primaryTargetIndexLeft === 0) {
-          return null; // No character to the left, no additional damage
-        }
-        const adjacentLeftIndex = primaryTargetIndexLeft - 1;
-        const adjacentLeftEnemy = enemyTeamLeft[adjacentLeftIndex];
-        
-        // Don't target the same hero twice
-        return adjacentLeftEnemy && adjacentLeftEnemy.name !== primaryTarget.name ? adjacentLeftEnemy : null;
-      
+        return this.enemyBeside(game, opponent, primaryTarget, -1);
+
       case 'enemy_right_of_target':
-        // Find the enemy to the right of the primary target (for Elementalist's Thunderclap)
-        const enemyTeamRight = this.withoutControlled(game, opponent.team).filter(hero => hero.currentHP > 0);
-        const primaryTargetIndexRight = enemyTeamRight.findIndex(hero => hero.name === primaryTarget.name);
-        
-        if (primaryTargetIndexRight === -1) return null;
-        
-        // Get enemy to the right (no wrapping)
-        if (primaryTargetIndexRight >= enemyTeamRight.length - 1) {
-          return null; // No character to the right
-        }
-        const rightIndex = primaryTargetIndexRight + 1;
-        const rightEnemy = enemyTeamRight[rightIndex];
-        
-        // Don't target the same hero twice
-        return rightEnemy && rightEnemy.name !== primaryTarget.name ? rightEnemy : null;
-      
       case 'adjacent_enemy_right':
-        // Find the enemy adjacent to the primary target (to the right only) - consistent with adjacent_enemy naming
-        debugLog(` Resolving adjacent_enemy_right for primary target: ${primaryTarget.name}`);
-        const enemyTeamAdjacentRight = this.withoutControlled(game, opponent.team).filter(hero => hero.currentHP > 0);
-        debugLog(` Alive enemy team:`, enemyTeamAdjacentRight.map(h => h.name));
-        const primaryTargetIndexAdjacentRight = enemyTeamAdjacentRight.findIndex(hero => hero.name === primaryTarget.name);
-        debugLog(` Primary target index: ${primaryTargetIndexAdjacentRight}`);
-        
-        if (primaryTargetIndexAdjacentRight === -1) {
-          console.log(`❌ Primary target not found in enemy team`);
-          return null;
-        }
-        
-        // Get adjacent enemy (to the right only, no wrapping)
-        if (primaryTargetIndexAdjacentRight >= enemyTeamAdjacentRight.length - 1) {
-          console.log(`❌ No character to the right (index ${primaryTargetIndexAdjacentRight} >= ${enemyTeamAdjacentRight.length - 1})`);
-          return null; // No character to the right
-        }
-        const adjacentRightIndex = primaryTargetIndexAdjacentRight + 1;
-        const adjacentRightEnemy = enemyTeamAdjacentRight[adjacentRightIndex];
-        console.log(`✅ Found adjacent right enemy: ${adjacentRightEnemy ? adjacentRightEnemy.name : 'null'}`);
-        
-        // Don't target the same hero twice
-        const result = adjacentRightEnemy && adjacentRightEnemy.name !== primaryTarget.name ? adjacentRightEnemy : null;
-        debugLog(` Final adjacent_enemy_right result: ${result ? result.name : 'null'}`);
-        return result;
-      
+        return this.enemyBeside(game, opponent, primaryTarget, 1);
+
       default:
         console.warn(`Unknown effect target type: ${effect.target}`);
         return primaryTarget;
@@ -7201,10 +7156,10 @@ class GameManager {
     return !!attacker.damagedEnemies?.includes(target.name);
   }
 
-  // game: while the Archer is under Hack control it records no marks (its "enemies" are its own teammates)
-  recordArcaneArrowsTarget(attacker, target, damage, game = null) {
+  // Under Hack control the Archer marks its own teammates: its next hit that turn gets the bonus, and endControl
+  // takes those marks away again (David, 2026-12-13)
+  recordArcaneArrowsTarget(attacker, target, damage) {
     if (damage <= 0 || !target || !this.getArcaneArrowsSpecial(attacker)) return;
-    if (game && this.isControlled(game, attacker)) return;
     if (!attacker.damagedEnemies) attacker.damagedEnemies = [];
     if (!attacker.damagedEnemies.includes(target.name)) attacker.damagedEnemies.push(target.name);
     if (target.id) {
@@ -7230,7 +7185,7 @@ class GameManager {
   // The turn is Hacker's own, or Timekeeper's when its Chrono Shift ordered the Hack (spec 2026-12-02).
   // The stolen hero never leaves its own team array, so its stats, buffs and debuffs stay exact and its owner
   // still has a living hero. game.control remembers who is controlled and the turn's own fields:
-  //   { hackerId, hackerSide, hackerSlot, heroId, heroSide, heroSlot, saved, acted, turnAbility }
+  //   { hackerId, hackerSide, hackerSlot, heroId, heroSide, heroSlot, saved, marks, acted, turnAbility }
   // saved: the turn player's fields from before the steal (controlTurnFields); acted: the stolen hero has made
   // an action. getCurrentTurnInfo keeps returning the turn hero, so end-of-turn work never runs for the stolen
   // hero; the action handlers ask getActingHero who is acting.
@@ -7363,6 +7318,8 @@ class GameManager {
       heroSide,
       heroSlot: game.players[heroSide].team.indexOf(target),
       saved,
+      // Arcane Archer's marks from before the steal: the ones it makes while stolen go when control ends
+      marks: { damagedEnemies: target.damagedEnemies?.slice(), damagedEnemyIds: target.damagedEnemyIds?.slice() },
       acted: false,
       turnAbility: this.controlTurnAbility(game, hacker)
     };
@@ -7404,6 +7361,12 @@ class GameManager {
       const usedName = control.turnAbility || (hack ? hack.name : 'Hack');
       player.hasUsedAbility = true;
       if (!player.usedAbilities.includes(usedName)) player.usedAbilities.push(usedName);
+    }
+    if (hero && control.marks) {
+      for (const field of ['damagedEnemies', 'damagedEnemyIds']) {
+        if (control.marks[field]) hero[field] = control.marks[field].slice();
+        else delete hero[field];
+      }
     }
     game.control = null;
     if (!Array.isArray(game.controlEffects)) game.controlEffects = [];
@@ -8584,7 +8547,7 @@ class GameManager {
         const dealt = this.dealDamage(game, primaryTarget, damage, ally, { source: 'Basic Attack', isAttack: true });
         damage = dealt.final;
         const onDamageTriggers = dealt.effects;
-        this.recordArcaneArrowsTarget(ally, primaryTarget, damage, game);
+        this.recordArcaneArrowsTarget(ally, primaryTarget, damage);
         
         debugLog(` ${ally.name} deals ${damage} damage to ${primaryTarget.name} (${oldHP} → ${primaryTarget.currentHP})`);
         

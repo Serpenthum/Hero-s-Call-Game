@@ -202,7 +202,9 @@ export function getBadges(hero: Hero, ctx: BadgeContext = {}): Badge[] {
   }
   // Hidden while the Archer is dead (owner decision 6). The mark stays when the Archer loses Arcane Arrows to
   // System Failure (David): marks already made keep working.
-  if (enemies?.some(e => e.name === 'Arcane Archer' && isHeroAlive(e) && hasArcaneMark(e, hero))) {
+  // A stolen Archer marks its own teammates until it goes back (by id only: those marks always have one)
+  const marks = (e: Hero) => e.name === 'Arcane Archer' && isHeroAlive(e) && hasArcaneMark(e, hero);
+  if (enemies?.some(marks) || (ctx.control && ctx.allies?.some(e => Array.isArray(e.damagedEnemyIds) && marks(e)))) {
     badges.push({
       key: 'arcaneMark', symbol: 'i-mark', rim: 'debuff', short: 'Arcane mark',
       full: 'Arcane Archer deals +1D4 to this hero.',

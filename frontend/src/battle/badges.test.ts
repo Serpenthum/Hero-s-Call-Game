@@ -173,6 +173,14 @@ describe('getBadges', () => {
     expect(keys(getBadges(fighter, { allies: [archer(14)] }))).not.toContain('arcaneMark');
   });
 
+  it('a stolen Archer shows its mark on its own teammate while Hacker controls it', () => {
+    const fighter = hero('Fighter', {}, { id: '1-1' });
+    const archer = hero('Arcane Archer', {}, { currentHP: 14, damagedEnemies: ['Fighter'], damagedEnemyIds: ['1-1'] });
+    const control = { by: { side: 0, slot: 0, name: 'Hacker' }, hero: { side: 1, slot: 0, name: 'Arcane Archer' } };
+    expect(keys(getBadges(fighter, { allies: [archer], control }))).toContain('arcaneMark');
+    expect(keys(getBadges(fighter, { allies: [archer] }))).not.toContain('arcaneMark');
+  });
+
   it('returns when the Archer is revived', () => {
     const fighter = hero('Fighter');
     const archer = hero('Arcane Archer', {}, { currentHP: 0, damagedEnemies: ['Fighter'] });

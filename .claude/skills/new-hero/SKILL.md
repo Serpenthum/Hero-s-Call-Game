@@ -72,7 +72,8 @@ other heroes gets added here.
 
 - [ ] **Hacker's Hack** (the new hero stolen and controlled; `backend/test/hack.test.js`, `hack.targets.test.js`):
   - Sides through `sideOf` / `getOwnerForRules` / `enemiesOf` / `alliesOf`; positions through `standingTeam`;
-    area and neighbour lists through `withoutControlled`. Never `player.team` / `opponent.team` directly.
+    area lists through `withoutControlled`; the enemy beside a target through `enemyBeside` (by slot: a fallen
+    neighbour is never skipped over). Never `player.team` / `opponent.team` directly.
   - It never hits itself (area, splash, neighbour, random target).
   - Its allies are Hacker's team; its position is Hacker's slot (Haste, Declare War neighbours).
   - A once-per-game special used while stolen is used up for its owner.

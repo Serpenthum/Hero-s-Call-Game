@@ -54,7 +54,7 @@ describe('never hits itself (anti-goal)', () => {
     assert.equal(gm.useAbility('p0', 0, 'Paladin').success, true);
     assert.ok(hero(game, 1, 'Paladin').currentHP <= 0, 'the focus fell');
     assert.equal(pyro.currentHP, pyro.HP, 'the splash skipped the Pyromancer');
-    assert.ok(hero(game, 1, 'Warden').currentHP < 21, 'the splash went on past its empty slot to Warden');
+    assert.equal(hero(game, 1, 'Warden').currentHP, 21, 'the splash does not jump its empty slot');
   });
 
   test('area targets for a controlled caster leave it out (abilityEnemyTargets, Bribe)', () => {
@@ -238,15 +238,32 @@ describe('where it stands (C7)', () => {
 });
 
 describe('marks', () => {
-  test('Arcane Archer records no marks while controlled', () => {
+  test('a stolen Arcane Archer marks what it hits, its next hit gets the bonus, then the mark goes', () => {
     const game = startBattle(gm, HACKERS, ['Arcane Archer', 'Paladin', 'Warden']);
     const archer = hero(game, 1, 'Arcane Archer');
+    const paladin = hero(game, 1, 'Paladin');
+    archer.currentHP -= 1; // no full-HP bonus on Far Shot
+    archer.damagedEnemies = ['Druid'];
+    archer.damagedEnemyIds = [hero(game, 0, 'Druid').id]; // its own mark, from its own turn
     hackThenFocus('Arcane Archer', 'Paladin');
     const hit = gm.basicAttack('p0', 'Paladin');
     assert.equal(hit.hit, true);
-    assert.ok(hit.damage > 0);
-    assert.ok(!(archer.damagedEnemies || []).length);
-    assert.ok(!(archer.damagedEnemyIds || []).length);
+    assert.equal(hit.damageRoll.length, 1, 'no bonus on the first hit');
+    assert.equal(gm.hasArcaneMark(archer, paladin), true, 'marked');
+    const shot = gm.useAbility('p0', 0, 'Paladin');
+    assert.equal(shot.results.find(r => r.type === 'damage').damageRoll.length, 2, '1D4 and the Arcane Arrows 1D4');
+    assert.ok(!game.control, 'control ended');
+    assert.equal(gm.hasArcaneMark(archer, paladin), false, 'the mark is gone');
+    assert.deepEqual(archer.damagedEnemies, ['Druid'], 'its own marks stay');
+    assert.deepEqual(archer.damagedEnemyIds, [hero(game, 0, 'Druid').id]);
+  });
+
+  test('a stolen Arcane Archer sent back early leaves no mark', () => {
+    const game = startBattle(gm, HACKERS, ['Arcane Archer', 'Paladin', 'Warden']);
+    hackThenFocus('Arcane Archer', 'Paladin');
+    assert.equal(gm.basicAttack('p0', 'Paladin').hit, true);
+    assert.equal(gm.returnControl('p0').success, true);
+    assert.equal(gm.hasArcaneMark(hero(game, 1, 'Arcane Archer'), hero(game, 1, 'Paladin')), false);
   });
 
   test('Arcane marks are kept by id: a mirror hero of the same name gets no bonus', () => {

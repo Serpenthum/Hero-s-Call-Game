@@ -75,8 +75,8 @@ Team order (left→right = index 0→2) is chosen in the setup phase and matters
 - Adjacency auras: Warlock, Timekeeper, Paladin, Dual Defender (ally to the right), Diplomat
 - Who acts first
 - The first-player silence (leftmost hero)
-- Multi-target splash: Fighter hits the target's left neighbour, Elementalist the right one, Pyromancer both
-- Enemy adjacency is computed on the **living** enemies only, so a dead hero closes the gap.
+- Multi-target splash: Fighter hits the target's left neighbour, Elementalist the right one, Pyromancer both; only the very next slot, so a fallen neighbour means no one extra is hit
+- Enemy adjacency is by **slot**: a dead hero never closes the gap (David, 2026-12-13; before that it did).
 
 ---
 

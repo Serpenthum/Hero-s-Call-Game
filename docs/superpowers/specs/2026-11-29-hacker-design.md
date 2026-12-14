@@ -666,7 +666,7 @@ unchanged under control, given the general rules C1-C18.
 | Brawler, Berserker (Frenzy), Assassin, Blood Hunter, Sorcerer | Counters live on the player object, so they work. | They only need the reset at control start (C1). |
 | Bomber, Wizard | Bomb Toss and Fireball hit `opponent.team`, which includes the stolen hero itself. | Exclude it (C7). |
 | Pyromancer | Incinerate's splash list includes itself (3453). Endless Burn would burn its own team if `endTurn` ran for it. | Exclude it from the splash. Keep Hacker as the turn hero. |
-| Fighter, Elementalist, Mech | The left or right neighbour of the target can be the stolen hero itself (4237-4296, found by name). | Use `standingTeam`, where its old slot is empty. |
+| Fighter, Elementalist, Mech | The left or right neighbour of the target can be the stolen hero itself (4237-4296, found by name). | Use `standingTeam`, where its old slot is empty. Since 2026-12-13 an empty or fallen slot means no neighbour is hit (`enemyBeside`); it is never skipped. |
 | Mech | Charged Fist's Taunt would point its own teammates at it, via name lookups on the wrong side. Self Destruct hits everyone, including Hacker's team and itself. | Skip the taunt (rule 25). After Self Destruct: end control, do not advance the turn (GM 5255-5280). The kill credit and the used-up special follow rules 6 and 23. |
 | Warden | Compel Duel's Taunt stores "Warden" by name. The teammate it hit would be unable to act on its own next turn. | Skip the taunt (rule 25). |
 | Paladin | Divine Smite heals the lowest-HP hero on `casterPlayer.team`, which is Hacker's team. | Matches rule 5. No change. |
@@ -675,7 +675,7 @@ unchanged under control, given the general rules C1-C18.
 | Timekeeper | Chrono Shift looks up the ordered ally on its real team (3047, 7101), but the picker shows the viewer's team. | Control-aware ally lookup. Hacker is not offered (C12, C13). Every other `chronoShiftRefusal` reason still applies; its Bribe branch calls `abilityEnemyTargets`, which must use the control-aware side. |
 | Hacker (mirror) | A stolen Hacker's Hack. | Greyed (C13). |
 | Cavalier | Ride Down marks its own teammates. Hacker's team then attacks them with advantage, which fits rule 5. Cleanup on Cavalier's death only clears the opposing side (2421). | Clear its marks on both sides when it dies. |
-| Arcane Archer | Marks its teammates' names in `damagedEnemies`. A mirror-named enemy would get the bonus later. | Don't record marks while controlled (our call), and key the marks by hero id (needed anyway, since lost-special marks now stay). |
+| Arcane Archer | Marks its teammates' names in `damagedEnemies`. A mirror-named enemy would get the bonus later. | **Changed by David, 2026-12-13:** it does mark its teammates while controlled, its next hit that turn gets the bonus, and the marks go when control ends (`control.marks`). Key the marks by hero id (needed anyway, since lost-special marks now stay). |
 | Angel | Health Link on its own teammate: when Angel is next hit, that teammate is hurt. | Allowed. |
 | Beast Tamer, Engineer, Medic, Shaman | Summons go onto the stolen hero and stay with its owner. Shaman's Elemental Strike also deals damage, so it is not a pure waste. | Allowed (C10). |
 | Druid, Champion, Berserker (Bloodbath), Warlock, Reaper, Blood Hunter | Self heals and self buffs help the stolen hero (its owner). Reaper heals to full if it kills a teammate. | Allowed (C10). |

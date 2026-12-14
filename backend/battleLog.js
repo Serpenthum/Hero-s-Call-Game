@@ -364,7 +364,9 @@ function build(game, kind, before, result, meta) {
         const offensive = r.damage > 0 || !!r.attackRoll || r.hit === false;
         const casterName = own ? actor && actor.name : r.caster;
         const onOwnSide = !offensive && (isHeal || r.target === casterName);
-        const k = typeof r.target === 'string'
+        // Its own heal or buff lands on the actor itself: a stolen hero sits on the other side from the side it
+        // fights for, where the same hero may stand too
+        const k = own && onOwnSide && actorKey && r.target === casterName ? actorKey : typeof r.target === 'string'
           ? ledger.find(r.target, { side: onOwnSide ? casterSide : 1 - casterSide, sign: isHeal ? 1 : (r.damage ? -1 : 0), fresh: true })
           : null;
         let entry = main;
