@@ -357,6 +357,33 @@ test('the player leaves mid-battle: the level goes down 1 and the bot game is cl
   assert.equal(ctx.server.queueBot.matches.size, 0);
 });
 
+test('a TIE is not a player win: the level stays and nothing is logged', async (t) => {
+  const ctx = await setup(t);
+  const a = await ctx.login('Admin1');
+  a.send('join-game', { name: 'Admin1', mode: 'random' });
+  await a.waitFor('join-result', r => r.gameReady);
+  const game = ctx.gameOf(a);
+  const match = botMatchOf(ctx);
+  game.phase = 'ended';
+  game.winner = 'TIE';
+  await until(() => match.done, 2000, 'the bot loop to stop');
+  await sleep(50);
+  assert.equal(await ctx.database.getBotLevel(a.userId), 6);
+  assert.equal((await ctx.rows('SELECT * FROM bot_matches')).length, 0);
+});
+
+test('a bot seat id looks like a real socket id and is never a hub socket', async (t) => {
+  const ctx = await setup(t);
+  const a = await ctx.login('Admin1');
+  a.send('join-game', { name: 'Admin1', mode: 'draft' });
+  const ready = await a.waitFor('join-result', r => r.gameReady);
+  const botSeat = ready.players.find(p => p.id !== a.socketId);
+  assert.match(botSeat.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(botMatchOf(ctx).botId, botSeat.id);
+  assert.equal(ctx.server.queueBot.isBotSeat(botSeat.id), true);
+  assert.equal(ctx.server.queueBot.isBotSeat(a.socketId), false);
+});
+
 test('the bot seat owns every enabled hero', async (t) => {
   const ctx = await setup(t);
   const a = await ctx.login('Admin1');

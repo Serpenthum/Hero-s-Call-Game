@@ -24,8 +24,7 @@ const { DIAL_LEVELS } = require('../bot/brain');
 const { createBotAccounts } = require('../scripts/create-bot-accounts');
 const { START_LEVEL, nextLevel } = require('./level');
 const { backupMove } = require('./backupMove');
-
-const BOT_ID_PREFIX = 'queue-bot-'; // socket ids are UUIDs, so a bot seat id never matches a real socket
+const { v4: uuidv4 } = require('uuid');
 const DEFAULT_MATCH_LIMIT = 12;
 const MODES = new Set(['random', 'draft']);
 
@@ -36,8 +35,8 @@ const DEFAULT_TIMING = {
   jitterMs: 500,
   pollMs: 250,
   // After this long on one battle turn the bot stops asking and plays backup moves, so a slow PC can never run
-  // the 40 s turn clock out (each question may take up to the link's 8 s)
-  turnBudgetMs: 20000
+  // the 40 s turn clock out (a question may take up to the link's 8 s: 15 + 8 s, then backup moves with their pauses)
+  turnBudgetMs: 15000
 };
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -76,11 +75,13 @@ function createQueueBot({
   const matches = new Map(); // gameId -> match
   const waits = new Map(); // player id -> timeout: lone searches the bot will answer
   const seating = new Set(); // bot user ids being seated right now
+  // Bot seat ids: UUIDs like the hub's socket ids (realtime/hub.js), so nothing in a frame tells a bot from a
+  // person; never registered with the hub, so io.sockets.sockets never finds one
+  const botSeats = new Set();
   let accounts = []; // [{ id, username }]
   let botIds = new Set();
   let active = false; // init() loaded the bot accounts
   let stopped = false;
-  let nextSeat = 1;
 
   const enabledHeroes = () => gameManager.heroes.filter(h => h && !h.disabled);
 
@@ -120,7 +121,7 @@ function createQueueBot({
 
   const running = () => Array.from(matches.values()).filter(m => !m.done).length;
   const matchLimit = () => Number(env.BOT_MATCH_LIMIT) || DEFAULT_MATCH_LIMIT;
-  const isBotSeat = id => typeof id === 'string' && id.startsWith(BOT_ID_PREFIX);
+  const isBotSeat = id => botSeats.has(id);
 
   function unqueueBots() {
     gameManager.draftQueue = gameManager.draftQueue.filter(entry => !isBotSeat(entry.playerId));
@@ -163,7 +164,8 @@ function createQueueBot({
     const bot = pickBot();
     if (!bot) return;
     seating.add(bot.id);
-    const botId = `${BOT_ID_PREFIX}${Date.now().toString(36)}-${Math.floor(random() * 1e9).toString(36)}-${nextSeat++}`;
+    const botId = uuidv4();
+    botSeats.add(botId);
     let result;
     try {
       let icon = 'Sorcerer';
@@ -171,7 +173,7 @@ function createQueueBot({
         const stats = await database.getPlayerStats(bot.id);
         if (stats && stats.profile_icon) icon = stats.profile_icon;
       } catch (_) { /* the default icon, as join-game does */ }
-      if (!maySeat(playerId, mode, 1)) return; // checked again after waiting on the database
+      if (!maySeat(playerId, mode, 1)) { botSeats.delete(botId); return; } // checked again after the database read
       try {
         result = await gameManager.addPlayer(botId, bot.username, mode, icon, bot.id);
       } finally {
@@ -180,14 +182,15 @@ function createQueueBot({
     } finally {
       seating.delete(bot.id);
     }
-    // A person who searched in the instant the bot was queued may have been matched with it: play that match too
-    const gameId = result && result.gameReady ? result.gameId : gameManager.playerGameMap.get(botId);
-    if (!gameId || !gameManager.games.get(gameId)) {
+    // (A bot queue entry lives only between addPlayer's push and the finally above, with no await between them
+    // that a person's search could run in, so nobody is ever matched with it.)
+    if (!result || !result.success || !result.gameReady || !result.gameId || !gameManager.games.get(result.gameId)) {
+      botSeats.delete(botId);
       log(`🤖 Queue bot found nobody to play (${(result && result.error) || 'the search was cancelled'})`);
       return;
     }
-    startMatch(gameId, botId, bot, mode);
-    if (result && result.gameReady) await act.announceMatch(botId, result);
+    startMatch(result.gameId, botId, bot, mode);
+    await act.announceMatch(botId, result);
   }
 
   function startMatch(gameId, botId, bot, mode) {
@@ -336,6 +339,7 @@ function createQueueBot({
   async function record(match) {
     if (match.recorded || stopped) return;
     const { game } = match;
+    if (game.winner === 'TIE') return; // gameManager checkWinCondition: both sides fell at once; nobody won
     let playerWon;
     if (game.winner) playerWon = game.winner !== match.botId;
     else if (!game.players.some(p => p.id !== match.botId)) playerWon = false;
@@ -367,6 +371,7 @@ function createQueueBot({
     if (gameManager.games.get(gameId) !== game) {
       matches.delete(gameId); // already gone (an abandoned draft)
       gameManager.playerGameMap.delete(match.botId);
+      botSeats.delete(match.botId);
       return;
     }
     const timers = game.disconnectionTimers;
@@ -375,6 +380,7 @@ function createQueueBot({
     if (humanHere) return;
     matches.delete(gameId);
     gameManager.closeGame(game);
+    botSeats.delete(match.botId);
   }
 
   function stop() {
@@ -384,7 +390,7 @@ function createQueueBot({
     unqueueBots();
   }
 
-  return { init, afterQueue, cleanup, stop, matches };
+  return { init, afterQueue, cleanup, stop, matches, isBotSeat };
 }
 
-module.exports = { createQueueBot, BOT_ID_PREFIX };
+module.exports = { createQueueBot };
