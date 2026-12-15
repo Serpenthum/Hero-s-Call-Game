@@ -32,6 +32,17 @@ export default {
       return new Response(null, { status: 204, headers: allowed ? corsHeaders(origin) : {} });
     }
 
+    // The owner's PC links to /brain (no Origin, key checked in its hello); off entirely without BRAIN_KEY.
+    if (url.pathname === '/brain') {
+      if (!env.BRAIN_KEY) return new Response('Not found', { status: 404 });
+      try {
+        return await env.GAME.get(env.GAME.idFromName('main')).fetch(request);
+      } catch (err) {
+        console.error('Durable Object fetch failed:', err);
+        return new Response('Server error', { status: 500 });
+      }
+    }
+
     const isWs = url.pathname === '/ws';
     if (!isWs && !url.pathname.startsWith('/api/')) {
       return new Response('Not found', { status: 404 });
