@@ -2930,7 +2930,9 @@ io.on('connection', (socket) => {
         success: true,
         onlinePlayers: onlinePlayers.filter(p => p.username),
         totalOnline: onlinePlayers.length + 1, // +1 for current user
-        friendIds: friends.map(f => f.id)
+        friendIds: friends.map(f => f.id),
+        // The Friends list also shows friends who are not signed in
+        offlineFriends: friends.filter(f => !loggedInUsers.has(f.id)).map(f => ({ id: f.id, username: f.username }))
       });
     } catch (error) {
       console.error('❌ Error getting online players:', error);
