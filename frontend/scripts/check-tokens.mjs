@@ -144,6 +144,11 @@ const MIGRATED = [
   'styles/Hack.css',
   'battle/control.ts',
   'battle/hackMotion.ts',
+  'styles/HeroNews.css',
+  'components/lobby/HeroNewsPopup.tsx',
+  'components/lobby/HeroNewsPopup.test.tsx',
+  'lobby/heroNews.ts',
+  'lobby/useHeroNews.ts',
 ];
 
 const RAW_COLOUR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g;

@@ -1,0 +1,385 @@
+/* The hero news pop-up (components/lobby/HeroNewsPopup.tsx): "New Heroes" and "Hero Changes".
+   A dimmed backdrop, a walnut panel in the window frame's look (GameWindow.css) with no X, the cards, and a foot
+   with the page count and the one button. The marks on a changed card are HeroCard's own (HeroCard.css).
+   Sizes: a card is 320px wide (290px when a screen holds three), less when the window is narrower or lower.
+   On a phone, and in any low window, the cards scroll and the button stays at the bottom.
+   The entrance's times are HERO_NEWS_MS in the component; --hn-k is the animation speed (0.6 on Fast). */
+
+.hero-news {
+  --hn-k: 1;
+  --hn-lead: 630ms;
+  --hn-n: 2;
+  --hn-vh: 100vh;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  padding: max(6px, var(--safe-top, 0px)) max(6px, var(--safe-right, 0px)) max(6px, var(--safe-bottom, 0px)) max(6px, var(--safe-left, 0px));
+}
+
+@supports (height: 100dvh) {
+  .hero-news {
+    --hn-vh: 100dvh;
+  }
+}
+
+.hero-news__scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  animation: hero-news-fade calc(var(--hn-k) * 270ms) linear both;
+}
+
+.hero-news__panel {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  background: var(--walnut);
+  border: 2px solid var(--brass-hi);
+  border-radius: 18px;
+  box-shadow:
+    0 24px 60px color-mix(in srgb, var(--card-black) 55%, transparent),
+    inset 0 0 60px color-mix(in srgb, var(--card-black) 25%, transparent);
+  color: var(--bone);
+  font: 400 17px / 1.45 var(--font-ui);
+  animation: hero-news-panel calc(var(--hn-k) * 450ms) var(--ease) calc(var(--hn-k) * 180ms) both;
+}
+
+.hero-news__head {
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 64px;
+  padding: 0 20px;
+  background: linear-gradient(180deg, var(--leather), var(--walnut));
+  border-bottom: 1px solid color-mix(in srgb, var(--brass) 40%, transparent);
+}
+
+.hero-news__title {
+  margin: 0;
+  color: var(--brass-hi);
+  font: 600 34px / 1.2 var(--font-display);
+  letter-spacing: 0.01em;
+  text-shadow: none;
+  white-space: nowrap;
+}
+
+/* ---- The cards ---- */
+.hero-news__body {
+  --hn-gap: 32px;
+  --hn-w-max: 320px;
+  --hn-extra: 0px;
+  /* Everything that is not card, top to bottom: the screen's edge, the frame, the head, the foot, the padding */
+  --hn-chrome: 216px;
+  --hn-fly: 170px;
+  --hn-w: min(
+    var(--hn-w-max),
+    (100vw - 96px - (var(--hn-n) - 1) * var(--hn-gap) - var(--hn-extra)) / var(--hn-n),
+    (var(--hn-vh) - var(--hn-chrome)) * 0.665
+  );
+  flex: 0 1 auto;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--hn-gap);
+  min-height: 0;
+  padding: 28px 40px 24px;
+}
+
+.hero-news__body--three {
+  --hn-gap: 28px;
+  --hn-w-max: 290px;
+}
+
+.hero-news__body--change {
+  --hn-gap: 28px;
+  /* The arrow and the gap beside it */
+  --hn-extra: 92px;
+  --hn-chrome: 236px;
+  padding-top: 18px;
+}
+
+.hero-news__col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.hero-news__tag {
+  color: var(--brass-hi);
+  font: italic 400 20px / 1 var(--font-label);
+}
+
+.hero-news__tag--old {
+  color: var(--bone-dim);
+}
+
+.hero-news__arrow {
+  flex: none;
+  align-self: center;
+  width: 64px;
+  height: 64px;
+  color: var(--brass-hi);
+  animation: hero-news-fade calc(var(--hn-k) * 270ms) ease-out calc(var(--hn-k) * (var(--hn-lead) + 1350ms)) both;
+}
+
+/* One card's place: the glow, the back (while the entrance plays) and the face */
+.hero-news__slot {
+  position: relative;
+  flex: none;
+  width: var(--hn-w);
+  height: calc(var(--hn-w) * 391 / 260);
+  perspective: 1100px;
+}
+
+.hero-news .hero-news__slot .hero-card.hero-layout-card {
+  --card-w: var(--hn-w);
+}
+
+.hero-news__slot--old .hero-card {
+  filter: saturate(0.6) brightness(0.86);
+}
+
+.hero-news__body--new .hero-news__slot,
+.hero-news__col {
+  animation: hero-news-fly calc(var(--hn-k) * 495ms) var(--ease) calc(var(--hn-k) * (var(--hn-lead) + var(--hn-i, 0) * 150ms)) both;
+}
+
+.hero-news__glow {
+  position: absolute;
+  inset: -12px;
+  border-radius: calc(var(--hn-w) * 0.06);
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    color-mix(in srgb, var(--pack-glow) 85%, transparent),
+    color-mix(in srgb, var(--brass-hi) 50%, transparent) 60%,
+    transparent 78%
+  );
+  filter: blur(16px);
+  opacity: 0.42;
+  pointer-events: none;
+  animation: hero-news-glow calc(var(--hn-k) * 1440ms) ease-out calc(var(--hn-k) * (var(--hn-lead) + 990ms + var(--hn-i, 0) * 450ms)) both;
+}
+
+.hero-news__face {
+  position: absolute;
+  inset: 0;
+  animation: hero-news-face calc(var(--hn-k) * 360ms) cubic-bezier(0.3, 1.2, 0.4, 1) calc(var(--hn-k) * (var(--hn-lead) + 990ms + var(--hn-i, 0) * 450ms)) both;
+}
+
+.hero-news__flash {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  border-radius: calc(var(--hn-w) * 0.0375);
+  background: var(--card-white);
+  opacity: 0;
+  pointer-events: none;
+  animation: hero-news-flash calc(var(--hn-k) * 630ms) ease-out calc(var(--hn-k) * (var(--hn-lead) + 990ms + var(--hn-i, 0) * 450ms)) both;
+}
+
+/* The card back: dark leather crosshatch, a brass inset border and the shield crest (as in the pack opening) */
+.hero-news__back {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 2px solid var(--brass);
+  border-radius: calc(var(--hn-w) * 0.0375);
+  background:
+    repeating-linear-gradient(45deg, color-mix(in srgb, var(--card-white) 3.5%, transparent) 0 6px, transparent 6px 12px),
+    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--card-white) 3.5%, transparent) 0 6px, transparent 6px 12px),
+    radial-gradient(ellipse at 50% 40%, var(--pack-back-hi), var(--pack-back-lo));
+  box-shadow: 0 8px 18px var(--shade);
+  opacity: 0;
+  animation: hero-news-back calc(var(--hn-k) * 225ms) ease-in calc(var(--hn-k) * (var(--hn-lead) + 765ms + var(--hn-i, 0) * 450ms)) both;
+}
+
+.hero-news__back::before {
+  content: "";
+  position: absolute;
+  inset: 6%;
+  border: 1px solid var(--brass-dim);
+  border-radius: 6%;
+  box-shadow: inset 0 0 0 3px var(--pack-back-lo), inset 0 0 0 4px var(--brass-dim);
+}
+
+.hero-news__crest {
+  position: absolute;
+  top: 50%;
+  left: 24%;
+  width: 52%;
+  color: var(--brass-hi);
+  filter: drop-shadow(0 2px 3px var(--card-black));
+  transform: translateY(-50%);
+}
+
+/* ---- The foot: the page count and the one button ---- */
+.hero-news__foot {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  height: 76px;
+  border-top: 1px solid color-mix(in srgb, var(--brass) 25%, transparent);
+  background: var(--walnut);
+}
+
+.hero-news__count {
+  color: var(--bone-dim);
+  font: 700 20px / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.hero-news__btn.ui-btn {
+  gap: 8px;
+  min-width: 150px;
+  min-height: 46px;
+  padding: 0 28px;
+  font: 700 19px / 1 var(--font-ui);
+  /* After the last card of the screen has turned */
+  animation: hero-news-fade calc(var(--hn-k) * 270ms) ease-out calc(var(--hn-k) * (var(--hn-lead) + 1530ms + (var(--hn-n) - 1) * 450ms)) both;
+}
+
+.hero-news__btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---- The entrance ---- */
+@keyframes hero-news-fade {
+  from { opacity: 0; }
+}
+
+@keyframes hero-news-panel {
+  from { opacity: 0; transform: translateY(26px) scale(0.96); }
+}
+
+@keyframes hero-news-fly {
+  from { opacity: 0; transform: translateY(var(--hn-fly)) rotate(-8deg) scale(0.8); }
+}
+
+@keyframes hero-news-back {
+  0% { opacity: 1; transform: rotateY(0deg); }
+  99% { opacity: 1; transform: rotateY(90deg); }
+  100% { opacity: 0; transform: rotateY(90deg); }
+}
+
+@keyframes hero-news-face {
+  0% { opacity: 0; transform: rotateY(-90deg); }
+  1% { opacity: 1; transform: rotateY(-90deg); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes hero-news-flash {
+  0% { opacity: 0; }
+  8% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+
+@keyframes hero-news-glow {
+  0% { opacity: 0; transform: scale(0.9); }
+  25% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 0.42; transform: none; }
+}
+
+/* No motion (animations off, or the entrance over or cut short): everything is where it ends up */
+.hero-news--still :is(.hero-news__scrim, .hero-news__panel, .hero-news__slot, .hero-news__col, .hero-news__arrow, .hero-news__glow, .hero-news__face, .hero-news__flash, .hero-news__back, .hero-news__btn),
+.hero-news--settled :is(.hero-news__slot, .hero-news__col, .hero-news__arrow, .hero-news__glow, .hero-news__face, .hero-news__flash, .hero-news__back, .hero-news__btn) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-news :is(.hero-news__scrim, .hero-news__panel, .hero-news__slot, .hero-news__col, .hero-news__arrow, .hero-news__glow, .hero-news__face, .hero-news__flash, .hero-news__back, .hero-news__btn) {
+    animation: none;
+  }
+}
+
+/* ---- A low window (a sideways phone, a small laptop window): the cards keep a readable size and scroll ---- */
+@media (max-height: 600px) {
+  .hero-news__panel {
+    height: 100%;
+    border-radius: 12px;
+  }
+
+  .hero-news__head {
+    height: 48px;
+  }
+
+  .hero-news__title {
+    font-size: 28px;
+  }
+
+  .hero-news__body {
+    --hn-fly: 60px;
+    --hn-w: min(260px, (100vw - 96px - (var(--hn-n) - 1) * var(--hn-gap) - var(--hn-extra)) / var(--hn-n));
+    flex: 1 1 auto;
+    overflow: hidden auto;
+    padding: 16px 40px 20px;
+  }
+
+  .hero-news__foot {
+    height: 60px;
+    box-shadow: 0 -14px 18px color-mix(in srgb, var(--walnut) 90%, transparent);
+  }
+}
+
+/* ---- A phone held upright: the cards in a scrolling column, the button fixed at the bottom ---- */
+@media (max-width: 640px) {
+  .hero-news__panel {
+    width: 100%;
+    height: 100%;
+    border-radius: 14px;
+  }
+
+  .hero-news__head {
+    height: 56px;
+  }
+
+  .hero-news__title {
+    font-size: 30px;
+  }
+
+  .hero-news__body {
+    --hn-fly: 60px;
+    --hn-w: min(320px, 100vw - 48px);
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 18px;
+    overflow: hidden auto;
+    padding: 18px 0 24px;
+  }
+
+  .hero-news__arrow {
+    width: 44px;
+    height: 44px;
+    transform: rotate(90deg);
+  }
+
+  .hero-news__foot {
+    height: 72px;
+    box-shadow: 0 -14px 18px color-mix(in srgb, var(--walnut) 90%, transparent);
+  }
+
+  .hero-news__btn.ui-btn {
+    min-width: 220px;
+    min-height: 48px;
+  }
+}

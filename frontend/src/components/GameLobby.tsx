@@ -17,6 +17,8 @@ import { useLobbyReveals } from '../lobby/useLobbyReveals';
 import { REVEALS_WAIT_MS } from '../lobby/revealTimings';
 import { questKey, staleQuestReveal, type Totals } from '../lobby/revealOrder';
 import AchievementReveal from './lobby/AchievementReveal';
+import HeroNewsPopup from './lobby/HeroNewsPopup';
+import useHeroNews from '../lobby/useHeroNews';
 import SettingsModal from './SettingsModal';
 import config from '../config';
 import { timeUntilUtcMidnight, utcDayKey, searchElapsed, formatRecord, nextFeaturedHero, collectionSummary, markLobbyArrival, consumeLobbyArrival } from '../lobby/lobbyRules';
@@ -164,11 +166,14 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
     revealsSeenRef.current?.(ids);
   }, [stale]);
 
+  // The hero news pop-up is up (set further down, once nothing else is playing or open): the reveals wait for it
+  const [newsOpen, setNewsOpen] = useState(false);
+
   // The reveals play by themselves, in the lobby only, and wait while the Shop or the Binder is open. The top bar
   // shows the totals from before them until their amounts land. The shards on show come from the reveal totals
   // (App), never from a pack or craft reply, which leaves out an achievement step that purchase paid.
   const lobbyReveals = useLobbyReveals({
-    reveals: showShop || showCollection || holding || waitForQuests || prizePacks.length > 0 ? NO_REVEALS : playable,
+    reveals: showShop || showCollection || holding || waitForQuests || prizePacks.length > 0 || newsOpen ? NO_REVEALS : playable,
     live: { coins: victoryPoints, level: user.level || 1, xp: user.xp || 0 },
     onSeen: ids => {
       socketService.markRevealsSeen(ids);
@@ -344,6 +349,21 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
     const timer = window.setTimeout(() => setUnlockToast(null), 6000);
     return () => window.clearTimeout(timer);
   }, [unlockToast]);
+
+  // Hero news (new and changed heroes, once per account): not in the tutorial (the lobby gets no Friends then).
+  // It waits its turn: after the arrival, the battle's reveals and the prize packs, and never over the Shop, the
+  // Binder, another window or a search. Held back, it shows as soon as the lobby is clear. Once up it stays up.
+  const news = useHeroNews(friends ? user.id : null, allHeroes);
+  const newsWaits = arriving || holding || !!revealing || reveals.length > 0 || prizePacks.length > 0 || showShop
+    || showCollection || showProfileModal || showSettingsModal || showRulesModal || showRequirementModal || isSearching;
+  const newsReady = news.pages.length > 0 && !newsWaits;
+  useEffect(() => {
+    if (newsReady) setNewsOpen(true);
+  }, [newsReady]);
+  const closeNews = () => {
+    setNewsOpen(false);
+    news.close();
+  };
 
   const draftVisible = revealedModes.includes('draft');
   const survivalVisible = revealedModes.includes('survival');
@@ -608,6 +628,8 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
       {revealing && revealing.reveal.kind !== 'quest' && (
         <AchievementReveal reveal={revealing.reveal} phase={revealing.phase} still={lobbyReveals.still} onSkip={lobbyReveals.skip} />
       )}
+
+      {newsOpen && news.pages.length > 0 && <HeroNewsPopup pages={news.pages} onClose={closeNews} />}
 
       <RequirementModal
         isOpen={showRequirementModal}

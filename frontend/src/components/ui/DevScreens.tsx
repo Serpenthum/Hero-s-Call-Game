@@ -21,6 +21,9 @@ import SurvivalTable from '../survival/SurvivalTable';
 import type { SurvivalResult, SurvivalRun } from '../../survival/useSurvivalRun';
 import type { Hero, SurvivalBattleXP, SurvivalPackCard, SurvivalRunState, SurvivalSettlement } from '../../types';
 import '../../styles/HeroCard.css';
+import HeroNewsPopup from '../lobby/HeroNewsPopup';
+import { newsPages, type NewsRelease, type OldCard } from '../../lobby/heroNews';
+import { getAnimSpeed, setAnimSpeed, type AnimSpeed } from '../../battleAnimations';
 
 // Loaded only when asked for, so the battle screen stays out of the main bundle
 const DevHack = React.lazy(() => import('./DevHack'));
@@ -776,6 +779,51 @@ const DevProfile: React.FC<{ query: string; chooser?: boolean }> = ({ query, cho
   );
 };
 
+// The hero news pop-up with made-up news: /#screens/hero-news?case=all&speed=normal|fast|off
+// case: all (the default: five stand-in "new" heroes on two screens, then Planar made stronger and Berserker made
+// weaker), new (the real release: Crusher and Planar), buff, nerf or attack (one change screen; attack shows a
+// changed basic attack). The "before" cards are made up. Got it plays it again. The heroes come from
+// backend/heros.json (no server needed).
+const DevHeroNews: React.FC<{ query: string }> = ({ query }) => {
+  const params = new URLSearchParams(query);
+  const which = params.get('case') ?? 'all';
+  const speed = params.get('speed') as AnimSpeed | null;
+  const [list, setList] = useState<Hero[]>([]);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    import('../../../../backend/heros.json').then(file => setList(file.default as unknown as Hero[])).catch(() => undefined);
+  }, []);
+  // The setting this screen asks for, put back on leaving
+  useEffect(() => {
+    if (!speed || !['normal', 'fast', 'off'].includes(speed)) return undefined;
+    const before = getAnimSpeed();
+    setAnimSpeed(speed);
+    return () => setAnimSpeed(before);
+  }, [speed]);
+  if (list.length === 0) return null;
+
+  const before = (name: string, change: (card: OldCard) => OldCard): OldCard => {
+    const hero = list.find(h => h.name === name)!;
+    return change({ HP: hero.HP, Defense: hero.Defense, Accuracy: hero.Accuracy, BasicAttack: hero.BasicAttack, Ability: hero.Ability, Special: hero.Special });
+  };
+  const reword = (line: { name: string; description: string }, from: string, to: string) => ({ ...line, description: line.description.split(from).join(to) });
+  const buff: NewsRelease['changes'][number] = {
+    hero: 'Planar', text: 'buff',
+    before: before('Planar', card => ({ ...card, HP: 14, Defense: 5, Accuracy: '+0', Ability: card.Ability.map(a => reword(a, '1D6', '1D4')) })),
+  };
+  const nerf: NewsRelease['changes'][number] = {
+    hero: 'Berserker', text: 'nerf',
+    before: before('Berserker', card => ({ ...card, HP: 21, Special: [card.Special ?? []].flat().map(s => reword(s, '10 HP', '12 HP')) })),
+  };
+  const attack: NewsRelease['changes'][number] = { hero: 'Ranger', text: null, before: before('Ranger', card => ({ ...card, BasicAttack: '1D6' })) };
+  const releases: NewsRelease[] = which === 'new' ? [{ id: 'dev', newHeroes: ['Crusher', 'Planar'], changes: [] }]
+    : which === 'buff' ? [{ id: 'dev', newHeroes: [], changes: [buff] }]
+      : which === 'nerf' ? [{ id: 'dev', newHeroes: [], changes: [nerf] }]
+        : which === 'attack' ? [{ id: 'dev', newHeroes: [], changes: [attack] }]
+          : [{ id: 'dev', newHeroes: ['Ranger', 'Pyromancer', 'Hoarder', 'Angel', 'Paladin'], changes: [buff, nerf] }];
+  return <HeroNewsPopup key={round} pages={newsPages(releases, list)} onClose={() => setRound(r => r + 1)} />;
+};
+
 // Dev only: shows one rarely reached screen with sample data, e.g. /#screens/requirement
 const DevScreens: React.FC = () => {
   const [name, query = ''] = window.location.hash.replace('#screens/', '').split('?');
@@ -928,10 +976,12 @@ const DevScreens: React.FC = () => {
           <React.Suspense fallback={null}><DevNumbers query={query} /></React.Suspense>
         </DevFrame>
       );
+    case 'hero-news':
+      return <DevHeroNews query={query} />;
     case 'tutorial':
       return <TutorialOverlay step={{ key: 'dev', text: 'This is your Binder. Every hero you own lives here.', showNext: true, nextLabel: 'Got it', anchor: 'center' }} onNext={noop} />;
     default:
-      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, profile, picture, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, survival, hack, numbers, tutorial</div>;
+      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, profile, picture, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, survival, hack, numbers, hero-news, tutorial</div>;
   }
 };
 

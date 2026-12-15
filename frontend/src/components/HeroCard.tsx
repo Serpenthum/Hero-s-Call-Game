@@ -14,6 +14,7 @@ import { useCardReader } from '../cards/CardReader';
 import { useLongPress } from '../cards/useLongPress';
 import { subscribeImpact, flightsPending } from '../battle/hpImpact';
 import { getAnimSpeed, speedFactor } from '../battleAnimations';
+import type { StatMark, TextLine, Verdict } from '../lobby/heroNews';
 import '../styles/HeroCard.css';
 
 export type HeroCardData = Omit<Hero, 'Ability' | 'Special'> & {
@@ -61,7 +62,27 @@ interface HeroCardProps {
   badges?: Badge[];
   // Battle: an open badge text closes when this changes (the turn)
   badgeResetKey?: unknown;
+  // Hero news (the "Hero Changes" pop-up): a changed stat's gem gets a green (buff) or red (nerf) ring and a pill
+  // with a triangle and the amount. Without it the gems are as ever.
+  statMarks?: Partial<Record<'HP' | 'Defense' | 'Accuracy' | 'BasicAttack', StatMark>>;
+  // Hero news: the rules text with its changed words marked, one line per ability then per special (the order the
+  // card lists them). Without it the text is the hero's own, unmarked.
+  textLines?: TextLine[];
 }
+
+// Hero news: the triangle beside a changed number or wording (up for a buff, down for a nerf)
+const ChangeTri: React.FC<{ verdict: Verdict }> = ({ verdict }) => (
+  <svg className="card-chg-tri" viewBox="0 0 10 10" aria-hidden="true">
+    <path d={verdict === 'buff' ? 'M5 .8l4.6 8.4H.4z' : 'M5 9.2L.4.8h9.2z'} />
+  </svg>
+);
+// Changed words: bold, underlined (dashed for a nerf) and led by the triangle. A short run stays on one line.
+const SHORT_CHANGE = 24;
+const changedWords = (verdict: Verdict, text: string, key?: React.Key) => (
+  <strong key={key} className={`card-chg card-chg--${verdict}${text.length <= SHORT_CHANGE ? ' card-chg--short' : ''}`}>
+    <ChangeTri verdict={verdict} />{text}
+  </strong>
+);
 
 // Largest share of the card's height the name-and-rules panel may cover.
 const LOWER_PANEL_MAX = 0.62;
@@ -145,7 +166,9 @@ const HeroCard: React.FC<HeroCardProps> = ({
   minTextPx,
   tiny = false,
   badges,
-  badgeResetKey
+  badgeResetKey,
+  statMarks,
+  textLines
 }) => {
   // "Show holographic effects: off" draws a holographic card plain, everywhere.
   const marks = hero as { holo?: boolean; enchanted?: boolean; gilded?: boolean; legacy?: CardLegacy };
@@ -835,19 +858,35 @@ const HeroCard: React.FC<HeroCardProps> = ({
     return () => observer.disconnect();
   }, [hero.Ability, hero.Special, hero.name, minTextPx, tiny, hero.specialLost]);
 
+  // Hero news: a changed stat's gem class and its pill ("+2" shows as a triangle and 2)
+  const gemMark = (stat: 'HP' | 'Defense' | 'Accuracy' | 'BasicAttack') => (statMarks?.[stat] ? ` card-gem--${statMarks[stat]!.verdict}` : '');
+  const renderGemDelta = (stat: 'HP' | 'Defense' | 'Accuracy' | 'BasicAttack') => {
+    const mark = statMarks?.[stat];
+    if (!mark) return null;
+    const amount = /^[+-]\d+$/.test(mark.amount) ? mark.amount.slice(1) : mark.amount;
+    return (
+      <span className="card-gem-delta" role="img" aria-label={`${mark.verdict === 'buff' ? 'Up' : 'Down'} ${amount}`}>
+        <ChangeTri verdict={mark.verdict} />{amount}
+      </span>
+    );
+  };
+
   const renderCardDetails = () => (
     <div className="card-details">
-      {ruleSections(hero).map((section, index) => (
+      {ruleSections(hero).map((section, index) => {
+        const line = textLines?.[index];
+        return (
         <section
           key={`${section.label}-${index}`}
           className={`card-text-section${section.label === 'Special' ? ' card-special' : ''}${section.lost ? ' special-lost' : ''}`}
         >
-          <h4><span className="card-type-label">{section.label}:</span> {section.name}</h4>
-          <p>{section.description}</p>
+          <h4><span className="card-type-label">{section.label}:</span> {line?.nameMark ? changedWords(line.nameMark, section.name) : section.name}</h4>
+          <p>{line ? line.pieces.map((piece, i) => (piece.mark ? changedWords(piece.mark, piece.text, i) : piece.text)) : section.description}</p>
           {/* System Failure took it: the special is greyed and struck through, and says so */}
           {section.lost && <p className="special-lost-line">{SPECIAL_LOST_LINE}</p>}
         </section>
-      ))}
+        );
+      })}
     </div>
   );
 
@@ -951,26 +990,30 @@ const HeroCard: React.FC<HeroCardProps> = ({
             </b>
           </div>
         ) : (
-          <div className="card-gem card-gem-hp" data-tutorial="hp" role="group" aria-label="Health">
+          <div className={`card-gem card-gem-hp${gemMark('HP')}`} data-tutorial="hp" role="group" aria-label="Health">
             {STAT_ICONS.hp}
             <b className="card-gem-value">
               <span style={{ color: hpColor || 'inherit' }}>
                 {animatedHP !== null ? `${animatedHP}/${maxHP}` : `${currentHP}/${maxHP}`}
               </span>
             </b>
+            {renderGemDelta('HP')}
           </div>
         )}
-        <div className="card-gem card-gem-defense" data-tutorial="defense" role="group" aria-label="Defense">
+        <div className={`card-gem card-gem-defense${gemMark('Defense')}`} data-tutorial="defense" role="group" aria-label="Defense">
           {STAT_ICONS.defense}
           <b className="card-gem-value">{renderEffectiveDefense(false)}</b>
+          {renderGemDelta('Defense')}
         </div>
-        <div className="card-gem card-gem-accuracy" data-tutorial="accuracy" role="group" aria-label="Accuracy">
+        <div className={`card-gem card-gem-accuracy${gemMark('Accuracy')}`} data-tutorial="accuracy" role="group" aria-label="Accuracy">
           {STAT_ICONS.accuracy}
           <b className="card-gem-value">{renderBuffedStat('accuracy', hero.Accuracy, hero.modifiedAccuracy, hero.passiveBuffs, false)}</b>
+          {renderGemDelta('Accuracy')}
         </div>
-        <div className="card-gem card-gem-attack" data-tutorial="attack" role="group" aria-label="Attack">
+        <div className={`card-gem card-gem-attack${gemMark('BasicAttack')}`} data-tutorial="attack" role="group" aria-label="Attack">
           {STAT_ICONS.attack}
           <b className="card-gem-value">{renderBuffedStat('attack', hero.BasicAttack, hero.modifiedBasicAttack, hero.passiveBuffs, false)}</b>
+          {renderGemDelta('BasicAttack')}
         </div>
       </div>
 

@@ -1340,3 +1340,78 @@
 .hero-card[data-fit="rail"] .card-stats {
   --gem-scale: 0.95;
 }
+
+/* ---- Hero news: what changed on a card (the "Hero Changes" pop-up; HeroCard's statMarks and textLines) ----
+   Green is a buff, red a nerf, and never by colour alone: a changed stat's gem gets a ring and a pill with a
+   triangle (up or down) and the amount; changed words are bold, led by the triangle and underlined (dashed for a
+   nerf). */
+.hero-card :is(.card-gem--buff, .card-chg--buff) {
+  --chg-ring: var(--verdigris);
+  --chg: color-mix(in srgb, color-mix(in srgb, var(--pack-mint) 50%, var(--verdigris)) 75%, var(--card-white));
+}
+
+.hero-card :is(.card-gem--nerf, .card-chg--nerf) {
+  --chg-ring: var(--ember-hi);
+  --chg: color-mix(in srgb, var(--ember-hi) 62%, var(--card-white));
+}
+
+.hero-card .card-gem:is(.card-gem--buff, .card-gem--nerf) {
+  filter: drop-shadow(0 0 0.22em var(--chg-ring)) drop-shadow(0 0 0.5em var(--chg-ring));
+}
+
+.hero-card .card-gem:is(.card-gem--buff, .card-gem--nerf)::before {
+  background: var(--chg-ring);
+}
+
+.hero-card .card-gem:is(.card-gem--buff, .card-gem--nerf) .card-gem-value {
+  color: var(--chg);
+}
+
+.hero-card .card-gem-delta {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 0.2em);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18em;
+  padding: 0.16em 0.42em 0.16em 0.34em;
+  border: 0.1em solid var(--chg-ring);
+  border-radius: 99em;
+  background: color-mix(in srgb, var(--card-ink) 88%, transparent);
+  color: var(--chg);
+  font-size: 0.7em;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.hero-card .card-chg-tri {
+  display: inline-block;
+  flex: none;
+  width: 0.72em;
+  height: 0.72em;
+  fill: currentColor;
+}
+
+.hero-card .card-chg {
+  color: var(--chg);
+  font-weight: 800;
+  text-decoration: underline;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.16em;
+}
+
+.hero-card .card-chg--nerf {
+  text-decoration-style: dashed;
+}
+
+.hero-card .card-chg--short {
+  white-space: nowrap;
+}
+
+.hero-card .card-chg .card-chg-tri {
+  margin-right: 0.14em;
+  vertical-align: -0.02em;
+}
