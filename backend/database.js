@@ -1,6 +1,7 @@
 const { hashPassword, verifyPassword, randomPasswordHash } = require('./passwords');
 const { applyXP, xpForNextLevel } = require('./economy');
 const { latestReleaseId } = require('./heroNews');
+const { START_LEVEL: BOT_START_LEVEL } = require('./queueBot/level');
 
 // Every username starts with a capital letter ("bob" is saved as "Bob"); the rest is kept as typed.
 function capitalizeUsername(name) {
@@ -298,6 +299,32 @@ class Database {
           payload TEXT NOT NULL,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           FOREIGN KEY (user_id) REFERENCES users (id)
+        )
+      `,
+      // Queue bot (2026-12-15): which accounts are bots (no client sees or sets this), each player's bot level
+      // (queueBot/level.js; no row = START_LEVEL), and one row per finished bot match.
+      bot_accounts: `
+        CREATE TABLE IF NOT EXISTS bot_accounts (
+          user_id INTEGER PRIMARY KEY
+        )
+      `,
+      bot_levels: `
+        CREATE TABLE IF NOT EXISTS bot_levels (
+          user_id INTEGER PRIMARY KEY,
+          level INTEGER NOT NULL
+        )
+      `,
+      bot_matches: `
+        CREATE TABLE IF NOT EXISTS bot_matches (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          game_id TEXT,
+          bot_user_id INTEGER,
+          player_user_id INTEGER,
+          mode TEXT,
+          level INTEGER,
+          player_won INTEGER,
+          backup_moves INTEGER,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
       `,
     };
@@ -1855,6 +1882,52 @@ class Database {
         }
       });
     });
+  }
+
+  // ---- Queue bot storage (2026-12-15) ----
+  async getBotUserIds() {
+    const rows = await this._all('SELECT user_id FROM bot_accounts ORDER BY user_id', []);
+    return rows.map(row => row.user_id);
+  }
+
+  // A bot account looks like any player's: a user row (with a password nobody knows), seeded stats, and a
+  // bot_accounts row that no client can see or set. A name taken in any capitals is refused.
+  async createBotAccount({ username, profileIcon, level, xp, wins, losses }) {
+    username = capitalizeUsername(username);
+    if (await this._get('SELECT id FROM users WHERE username = ? COLLATE NOCASE', [username])) {
+      throw new Error('Username already exists');
+    }
+    const { lastID: userId } = await this._run(
+      'INSERT INTO users (username, password_hash, available_heroes, tutorial_completed, hero_news_seen) VALUES (?, ?, ?, 1, ?)',
+      [username, await randomPasswordHash(), JSON.stringify(GAUNTLET_STARTER_HEROES), latestReleaseId()]);
+    await this._run(
+      `INSERT INTO player_stats (user_id, level, xp, total_wins, total_losses, hero_usage_count, highest_survival_run, profile_icon)
+       VALUES (?, ?, ?, ?, ?, '{}', 0, ?)`,
+      [userId, level, xp, wins, losses, profileIcon]);
+    await this._run('INSERT INTO bot_accounts (user_id) VALUES (?)', [userId]);
+    return userId;
+  }
+
+  async setOwnedHeroes(userId, names) {
+    await this._run('UPDATE users SET available_heroes = ? WHERE id = ?', [JSON.stringify(names), userId]);
+  }
+
+  async getBotLevel(playerUserId) {
+    const row = await this._get('SELECT level FROM bot_levels WHERE user_id = ?', [playerUserId]);
+    return row ? row.level : BOT_START_LEVEL;
+  }
+
+  async setBotLevel(playerUserId, level) {
+    await this._run(
+      'INSERT INTO bot_levels (user_id, level) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET level = excluded.level',
+      [playerUserId, level]);
+  }
+
+  async logBotMatch({ gameId, botUserId, playerUserId, mode, level, playerWon, backupMoves }) {
+    await this._run(
+      `INSERT INTO bot_matches (game_id, bot_user_id, player_user_id, mode, level, player_won, backup_moves)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [gameId, botUserId, playerUserId, mode, level, playerWon ? 1 : 0, backupMoves]);
   }
 
   close() {
