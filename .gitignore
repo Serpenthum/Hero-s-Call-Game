@@ -60,3 +60,6 @@ audio-source/
 
 # Bot arena output (speed, results, reports)
 backend/bot/out/
+
+# Queue bot brain program: its key stays on the PC
+backend/bot/brain.local.json
