@@ -142,12 +142,13 @@ for (const mode of ['draft', 'random']) {
   test(`a lone ${mode} search gets a bot match after the wait, like a match against a person`, async (t) => {
     const ctx = await setup(t);
     const a = await ctx.login('Admin1');
+    const searched = Date.now();
     a.send('join-game', { name: 'Admin1', mode });
     await a.waitFor('join-result', r => r.waiting);
-    await sleep(15);
-    assert.equal(a.all('join-result', r => r.gameReady).length, 0, 'not before the wait');
 
+    // Measured, not a fixed sleep: under a loaded full-suite run a short sleep can outlast the wait
     const ready = await a.waitFor('join-result', r => r.gameReady);
+    assert.ok(Date.now() - searched >= FAST.waitMinMs, 'not before the wait');
     await a.waitFor('game-start');
     assert.equal(ready.mode, mode);
     const game = ctx.gameOf(a);
