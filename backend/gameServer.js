@@ -12,8 +12,10 @@ const heroNews = require('./heroNews');
 // A turn's clock: 40 s (it was 30 s until the dice rolls of 2026-11-30 took a few seconds of every turn)
 const DEFAULT_TURN_TIME_MS = 40000;
 
-// timing overrides the clocks for tests: { turnTimeMs, reconnectGraceMs }
-async function createGameServer({ io, router, database, env = {}, timing = {} }) {
+// timing overrides the clocks for tests: { turnTimeMs, reconnectGraceMs, queueBot }
+// brainLink (queueBot/brainLink.js): the owner's PC link that chooses the queue bot's moves; with env.BOT_QUEUE
+// 'on' it seats bots in lone Random and Draft searches (queueBot/queueBot.js). Otherwise there is no queue bot.
+async function createGameServer({ io, router, database, env = {}, timing = {}, brainLink = null }) {
 const ADMIN_PASSWORD = env.ADMIN_PASSWORD;
 
 // Heroes data is loaded once
@@ -1756,7 +1758,9 @@ const act = {
   // with their own playerId (the one who joined last first), then the game starts. playerId is the one who
   // joined last.
   async announceMatch(playerId, result) {
-    const mode = gameManager.games.get(result.gameId)?.mode || 'draft';
+    const game = gameManager.games.get(result.gameId);
+    if (!game) return; // gone already (the player cancelled or left as the match was made)
+    const mode = game.mode || 'draft';
     const opponentId = result.players.find(p => p.id !== playerId)?.id;
     if (!opponentId) return;
 
@@ -1801,9 +1805,25 @@ const act = {
   }
 };
 
-// Called by join-game after every addPlayer. The queue bot hooks in here (a lone Random or Draft search may get
-// a bot opponent); until then it does nothing.
-function afterQueue(result, mode, playerId) {}
+// The queue bot (queueBot/queueBot.js): only with BOT_QUEUE=on and a brain link. Without it queueBot is null and
+// nothing below changes. If it can't load its accounts it stays inactive and the server runs as before.
+let queueBot = null;
+if (env.BOT_QUEUE === 'on' && brainLink) {
+  try {
+    queueBot = require('./queueBot/queueBot').createQueueBot({
+      gameManager, database, act, brainLink, env, timing: timing.queueBot
+    });
+    await queueBot.init();
+  } catch (err) {
+    console.error('Queue bot failed to start:', err && err.message);
+    queueBot = null;
+  }
+}
+
+// Called by join-game after every addPlayer: a lone Random or Draft search may get a bot opponent
+function afterQueue(result, mode, playerId) {
+  if (queueBot) queueBot.afterQueue(result, mode, playerId);
+}
 
 io.on('connection', (socket) => {
   console.log('Player connected:', socket.id);
@@ -2738,7 +2758,9 @@ io.on('connection', (socket) => {
     }
 
     // Remove player from any active game but preserve survival state
+    const leftGameId = gameManager.playerGameMap.get(socket.id);
     const result = await gameManager.returnToLobby(socket.id);
+    if (queueBot) queueBot.cleanup(leftGameId);
     
     if (result.success) {
       socket.emit('returned-to-lobby', {
@@ -3399,6 +3421,7 @@ io.on('connection', (socket) => {
         break;
       }
     }
+    if (queueBot) queueBot.cleanup(leftGameId);
   });
 });
 
@@ -3428,9 +3451,10 @@ function stop() {
   }
   for (const entry of pendingChallenges.values()) clearTimeout(entry.timeoutId);
   pendingChallenges.clear();
+  if (queueBot) queueBot.stop();
 }
 
-return { gameManager, act, stop };
+return { gameManager, act, stop, queueBot };
 }
 
 module.exports = { createGameServer, DEFAULT_TURN_TIME_MS };

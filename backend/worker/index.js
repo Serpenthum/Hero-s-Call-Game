@@ -35,6 +35,7 @@ export default {
     // The owner's PC links to /brain (no Origin, key checked in its hello); off entirely without BRAIN_KEY.
     if (url.pathname === '/brain') {
       if (!env.BRAIN_KEY) return new Response('Not found', { status: 404 });
+      if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected websocket', { status: 426 });
       try {
         return await env.GAME.get(env.GAME.idFromName('main')).fetch(request);
       } catch (err) {

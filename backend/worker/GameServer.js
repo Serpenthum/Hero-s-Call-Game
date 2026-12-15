@@ -30,7 +30,14 @@ export class GameServer extends DurableObject {
         io: this.io,
         router: this.router,
         database,
-        env: { ADMIN_PASSWORD: env.ADMIN_PASSWORD },
+        // BOT_QUEUE 'on' seats queue bots (BOT_MATCH_LIMIT at once, default 12); DEPLOY_COMMIT is checked by the link
+        env: {
+          ADMIN_PASSWORD: env.ADMIN_PASSWORD,
+          BOT_QUEUE: env.BOT_QUEUE,
+          BOT_MATCH_LIMIT: env.BOT_MATCH_LIMIT,
+          DEPLOY_COMMIT: env.DEPLOY_COMMIT,
+        },
+        brainLink: this.brainLink,
       });
     });
   }
@@ -70,7 +77,12 @@ export class GameServer extends DurableObject {
   attachBrain(ws) {
     const conn = this.brainLink.attach(
       (t) => ws.send(t),
-      (c, r) => { try { ws.close(c, r); } catch (_) { /* already closed */ } },
+      (c, r) => {
+        // A replaced or refused socket keeps nothing across hibernation, so a wake never makes it current again
+        try { ws.serializeAttachment({}); } catch (_) { /* already closed */ }
+        try { ws.close(c, r); } catch (_) { /* already closed */ }
+        this.brainConns.delete(ws);
+      },
       ws.deserializeAttachment() || {},
     );
     this.brainConns.set(ws, conn);
