@@ -55,7 +55,8 @@ For a local admin password, put `ADMIN_PASSWORD=whatever` in `backend/.dev.vars`
 If a limit is passed, requests fail and the game stops working until the counters reset at 00:00 UTC. Nothing is
 charged on the free plan. For a group of friends these limits are very unlikely to be reached.
 
-**The queue bot and these limits:** the PC's link can sleep with the server, and its keep-alive pings are answered by
-Cloudflare without waking it, so with no players it uses almost nothing (at most about 144 requests a day). With
-players it adds about 3 to 5 requests per bot match and no awake time of its own. Details and the check to make after
-going live: `backend/bot/README.md`, "Free plan check".
+**The queue bot and these limits:** with no players and no games the server goes to sleep, even with the PC's link
+open: the link's keep-alive pings are answered by Cloudflare without waking it, and the server's 1-second clock
+stops by itself when nobody is connected. So with no players the bot uses almost nothing (at most about 144
+requests a day). With players it adds about 3 to 5 requests per bot match and no awake time of its own. Details,
+and the dashboard check to make the day after going live: `backend/bot/README.md`, "Free plan check".

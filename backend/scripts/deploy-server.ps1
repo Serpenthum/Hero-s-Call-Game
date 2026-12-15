@@ -44,7 +44,8 @@ if ($SkipBotUpdate) {
 
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $backend 'bot\update-brain.ps1') $sha
 if ($LASTEXITCODE -ne 0) {
-    Write-Host -ForegroundColor Red "Deployed, but the PC bot update failed. Run: backend\bot\update-brain.ps1 $sha"
+    Write-Host -ForegroundColor Red ("Deployed, but the PC bot update failed. No new bots join until it is fixed: " +
+        "run backend\bot\update-brain.ps1 $sha")
     exit 1
 }
 Write-Host 'Deployed, and the PC bot runs the same code.'

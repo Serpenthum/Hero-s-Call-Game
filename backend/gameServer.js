@@ -12,7 +12,7 @@ const heroNews = require('./heroNews');
 // A turn's clock: 40 s (it was 30 s until the dice rolls of 2026-11-30 took a few seconds of every turn)
 const DEFAULT_TURN_TIME_MS = 40000;
 
-// timing overrides the clocks for tests: { turnTimeMs, reconnectGraceMs, queueBot }
+// timing overrides the clocks for tests: { turnTimeMs, reconnectGraceMs, queueBot, clocks }
 // brainLink (queueBot/brainLink.js): the owner's PC link that chooses the queue bot's moves; with env.BOT_QUEUE
 // 'on' it seats bots in lone Random and Draft searches (queueBot/queueBot.js). Otherwise there is no queue bot.
 async function createGameServer({ io, router, database, env = {}, timing = {}, brainLink = null }) {
@@ -938,7 +938,14 @@ function idleLimitFor(socket) {
   const hb = heartbeatOf(socket);
   return hb ? Math.max(SEATED_IDLE_MS, hb * 2.5) : LEGACY_SEATED_IDLE_MS;
 }
-const draftClock = setInterval(() => {
+// The 1-second clock (idle sweep + draft timers) runs only while it has work: a player socket or a game. With
+// neither, a pending interval would keep the Durable Object from sleeping, so a tick that finds nothing stops it;
+// the next connection or new game starts it again. timing.clocks swaps setInterval/clearInterval in tests.
+const clocks = timing.clocks || { setInterval, clearInterval };
+let draftClock = null;
+let clockStopped = false; // stop() ends it for good
+const connectedSockets = () => (io.sockets && io.sockets.sockets ? io.sockets.sockets.size : 0);
+function tickDraftClock() {
   if (typeof io.sweepIdle === 'function') io.sweepIdle(Date.now(), idleLimitFor);
   for (const ev of gameManager.tickDraftTimers()) {
     if (ev.kind === 'timer') {
@@ -947,7 +954,22 @@ const draftClock = setInterval(() => {
       emitToGame(ev.gameId, ev.kind === 'ban' ? 'ban-complete' : 'pick-complete', ev.result);
     }
   }
-}, 1000);
+  if (connectedSockets() === 0 && gameManager.games.size === 0) stopDraftClock();
+}
+function startDraftClock() {
+  if (draftClock === null && !clockStopped) draftClock = clocks.setInterval(tickDraftClock, 1000);
+}
+function stopDraftClock() {
+  if (draftClock !== null) clocks.clearInterval(draftClock);
+  draftClock = null;
+}
+// Every new game starts the clock (games are only ever added through games.set)
+const addGame = gameManager.games.set.bind(gameManager.games);
+gameManager.games.set = (gameId, game) => {
+  const result = addGame(gameId, game);
+  startDraftClock();
+  return result;
+};
 
 async function processEndTurn(socketId) {
   const result = withBattleEvent(socketId, 'tick', null, () => gameManager.endTurn(socketId));
@@ -1854,6 +1876,7 @@ function afterQueue(result, mode, playerId) {
 }
 
 io.on('connection', (socket) => {
+  startDraftClock();
   console.log('Player connected:', socket.id);
 
   // Handle user authentication for socket connection
@@ -3465,7 +3488,8 @@ router.get('/api/game/:gameId', (req, res) => {
 });
 
 function stop() {
-  clearInterval(draftClock);
+  clockStopped = true;
+  stopDraftClock();
   for (const timer of turnTimers.values()) clearTimeout(timer.timeout);
   turnTimers.clear();
   pausedTurnTimers.clear();

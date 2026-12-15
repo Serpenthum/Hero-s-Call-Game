@@ -128,18 +128,18 @@ test('the pool works on at most 4 decisions at once; the rest wait their turn in
   pool.close();
 });
 
-test('the pool gives a job that waited past maxWaitMs up (null) instead of starting it late', async () => {
+test('the pool gives a job that waited past maxWaitMs (8 s by default) up (null) instead of starting it late', async () => {
   let now = 0;
   const release = [];
   const makeWorker = () => ({
     run: () => new Promise(resolve => release.push(() => resolve({ type: 'endTurn' }))),
     terminate() {},
   });
-  const pool = createBrainPool({ size: 1, makeWorker, maxWaitMs: 15000, now: () => now });
+  const pool = createBrainPool({ size: 1, makeWorker, now: () => now });
   const first = pool.decide({ board: {}, side: 0, level: 6 });
   const late = pool.decide({ board: {}, side: 0, level: 6 });
   await flush();
-  now = 16000;
+  now = 8001;
   release.shift()();
   assert.deepEqual(await first, { type: 'endTurn' });
   assert.equal(await late, null);

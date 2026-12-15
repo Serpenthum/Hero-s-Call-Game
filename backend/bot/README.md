@@ -244,7 +244,13 @@ and starts the task again.
 
 In this order:
 
-1. Make the key file `%APPDATA%\HerosCallBot\brain.local.json` (above) with a long random key.
+1. Make the key file with a long random key. Paste this line into PowerShell; it writes
+   `%APPDATA%\HerosCallBot\brain.local.json` and prints the key:
+
+   ```powershell
+   $d = "$env:APPDATA\HerosCallBot"; New-Item -ItemType Directory -Force $d | Out-Null; $k = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'); [IO.File]::WriteAllText("$d\brain.local.json", "{ `"url`": `"wss://heroscall-server.heros-call-backend.workers.dev/brain`", `"key`": `"$k`" }"); $k
+   ```
+
 2. From `backend`: `npx wrangler secret put BRAIN_KEY` and paste the same key.
 3. Deploy the server from main with `BOT_QUEUE = "off"` (`npm run deploy:server`). This also creates the
    `brain-live` worktree.
@@ -260,7 +266,10 @@ Object running time a day. The game server is one Durable Object, counted at 128
 GB-seconds is about 29 hours awake a day. Awake all day long would use about 10,800 GB-seconds (83%).
 
 - **PC connected, no players: near zero.** The PC's link uses Cloudflare's "hibernation" kind of connection. With
-  only the PC connected and no players, the server can go to sleep while the link stays open. The PC sends a
+  only the PC connected and no players, the server can go to sleep while the link stays open. The server's
+  1-second clock (idle check and draft timers) runs only while a player is connected or a game is open, and stops
+  by itself after that, so it does not keep the server awake. A few short timers can keep it awake a little longer
+  after the last player leaves (for example, a login is kept for 5 minutes in case the player comes back). The PC sends a
   `ping` every 30 seconds; Cloudflare answers each one with `pong` itself, without waking the server. That is 2,880
   pings a day; even if each counted as a WebSocket message (1/20 of a request) that is 144 requests, 0.14% of the
   daily allowance.
@@ -270,8 +279,7 @@ GB-seconds is about 29 hours awake a day. Awake all day long would use about 10,
   about 3 to 5 requests a match; 100 bot matches a day is about 500 requests (0.5%).
 - **Check after going live:** the day after, look at the server's Durable Object duration in the Cloudflare
   dashboard (Workers & Pages > heroscall-server > Metrics). On a quiet day it should be far below 10,800
-  GB-seconds. If it is near that, the server is not sleeping: stop the PC program and look into it (the server's
-  1-second clock in `gameServer.js` runs whenever it is awake; it was there before the bot).
+  GB-seconds. If it is near that, the server is not sleeping: stop the PC program and look into it.
 
 ### Trying it on this PC first (local trial, about 10 minutes)
 

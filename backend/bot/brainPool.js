@@ -1,7 +1,7 @@
 // The brain program's thinking (owner's PC, Node only): `size` worker threads (brainWorker.js), each with its own
 // brain, at below-normal priority so the PC stays usable. At most `size` decisions run at once; the rest wait in
-// order. A job that waited longer than maxWaitMs (the server's turn budget) is answered null without being run:
-// the server has played its backup move by then. A worker that fails answers null, and is replaced if it died.
+// order. A job that waited longer than maxWaitMs (8 s, the server's wait for an answer) is answered null without
+// being run: the server has played its backup move by then. A worker that fails answers null, and is replaced if it died.
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
@@ -45,7 +45,7 @@ function makeThreadWorker() {
 
 // createBrainPool({ size, makeWorker, maxWaitMs, now }) -> { decide({ board, side, level }) -> Promise<Move|null>,
 // load() -> { running, waiting }, close() }
-function createBrainPool({ size = 4, makeWorker = makeThreadWorker, maxWaitMs = 15000, now = Date.now } = {}) {
+function createBrainPool({ size = 4, makeWorker = makeThreadWorker, maxWaitMs = 8000, now = Date.now } = {}) {
   lowerPriority();
   const workers = Array.from({ length: size }, () => makeWorker());
   const idle = workers.slice();

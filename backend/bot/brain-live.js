@@ -21,11 +21,18 @@ function configFile() {
 function readConfig() {
   const CONFIG_FILE = configFile();
   let config;
+  let text;
   try {
-    config = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+    text = fs.readFileSync(CONFIG_FILE, 'utf8');
   } catch (err) {
     const where = STABLE_CONFIG || LOCAL_CONFIG;
-    throw new Error(`cannot read ${CONFIG_FILE} (copy brain.local.example.json to ${where}, fill it in): ${err.message}`);
+    throw new Error(`cannot read ${CONFIG_FILE} (copy brain.local.example.json to ${where}, fill it in): ${err.code}`);
+  }
+  // Windows editors may save a byte-order mark first. A parse error is not echoed: it could quote the key.
+  try {
+    config = JSON.parse(text.replace(/^\uFEFF/, ''));
+  } catch (_) {
+    throw new Error(`${CONFIG_FILE}: brain.local.json is not valid JSON`);
   }
   if (!config || typeof config.url !== 'string' || !/^wss?:\/\//.test(config.url)) {
     throw new Error(`${CONFIG_FILE}: "url" must be the server's wss://.../brain address`);

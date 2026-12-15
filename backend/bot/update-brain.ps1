@@ -35,7 +35,7 @@ if ($task) { Stop-ScheduledTask -TaskName $TaskName }
 $botFolder = Join-Path $brainLive 'backend\bot'
 foreach ($file in 'brain-start.ps1', 'brain-live.js') {
     $full = Join-Path $botFolder $file
-    Get-CimInstance Win32_Process |
+    Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe' OR Name = 'node.exe'" |
         Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($full, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
