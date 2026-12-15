@@ -15,7 +15,7 @@ new_sqlite_classes = ["GameServer"]
 ALLOWED_ORIGINS = "https://heroscall.pages.dev,http://localhost:5173,http://127.0.0.1:5173"
 # Queue bot: "on" seats a bot in a lone Random or Draft search (needs the PC brain connected). Turning it on or off
 # for good = change this value and deploy; a change made in the Cloudflare dashboard is overwritten by the next deploy.
-BOT_QUEUE = "off"
+BOT_QUEUE = "on"
 # Most bot matches at once
 BOT_MATCH_LIMIT = "12"
 # DEPLOY_COMMIT is added by `npm run deploy:server` (--var); BRAIN_KEY is a secret (`npx wrangler secret put BRAIN_KEY`),
