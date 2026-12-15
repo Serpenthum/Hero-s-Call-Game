@@ -3079,7 +3079,8 @@ io.on('connection', (socket) => {
       }
 
       const messages = await database.getMessages(userId, data.targetUserId, data.limit || 50);
-      socket.emit('messages-response', { success: true, messages });
+      // Names the chat, so a player with two chats open puts each history in the right one
+      socket.emit('messages-response', { success: true, messages, targetUserId: data.targetUserId });
     } catch (error) {
       console.error('Error getting messages:', error);
       socket.emit('messages-response', { success: false, error: 'Failed to get messages' });

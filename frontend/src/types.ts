@@ -626,7 +626,7 @@ export interface SocketEvents {
   'friend-requests-response': (data: { success: boolean; requests?: FriendRequest[]; error?: string }) => void;
   'message-response': (data: { success: boolean; message?: Message; error?: string }) => void;
   'message-received': (data: Message) => void;
-  'messages-response': (data: { success: boolean; messages?: Message[]; error?: string }) => void;
+  'messages-response': (data: { success: boolean; messages?: Message[]; targetUserId?: number; error?: string }) => void;
   'remove-friend-response': (data: { success: boolean; message?: string; error?: string }) => void;
   'friend-removed': (data: { from: string; fromId: number }) => void;
   'challenge-received': (data: { fromId: number; from: string }) => void;

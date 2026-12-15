@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Message } from '../types';
 import { socketService } from '../socketService';
 import CloseButton from './CloseButton';
+import { historyIsFor, sentMessageIsFor } from '../social/unread';
 
 interface MessageChatProps {
   targetUserId: number;
@@ -54,16 +55,16 @@ const MessageChat: React.FC<MessageChatProps> = ({
     const socket = socketService.getSocket();
     if (!socket) return;
 
+    // Every open chat hears every reply: each keeps only its own history and its own sent messages
     const handleMessagesResponse = (data: any) => {
-      if (data.success) {
+      if (data.success && historyIsFor(targetUserId, data)) {
         setMessages(data.messages || []);
         setLoading(false);
       }
     };
 
     const handleMessageResponse = (data: any) => {
-      if (data.success && data.message) {
-        // Add the sent message to the list
+      if (data.success && data.message && sentMessageIsFor(targetUserId, data.message)) {
         setMessages(prev => [...prev, data.message]);
         setNewMessage('');
       }

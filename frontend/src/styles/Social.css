@@ -301,6 +301,12 @@
   border-color: color-mix(in srgb, var(--ember) 80%, transparent);
 }
 
+/* What went wrong with the last action: a short line, so the list below stays in view */
+.friends-action-error {
+  padding: 0 0 var(--space-3);
+  margin-top: calc(-1 * var(--space-3));
+}
+
 /* Add Friend Section */
 .add-friend-section {
   margin-bottom: 20px;

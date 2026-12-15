@@ -53,6 +53,7 @@ import { REVEALS_WAIT_MS } from './lobby/revealTimings';
 import { useSurvivalRun } from './survival/useSurvivalRun';
 import { withCoinBalance } from './app/coinBalance';
 import { type LooksAccount, looksFrom } from './cards/looks';
+import { addUnread, clearUnread, totalUnread, type UnreadChats } from './social/unread';
 
 // Code-split screens reload the page once if their chunk is gone after a deploy (see lazyWithReload)
 const DraftPhase = lazyWithReload(() => import('./components/DraftPhase'));
@@ -125,8 +126,7 @@ interface AppState {
   // Friends system state
   showFriendsOverlay: boolean;
   friendsNotificationCount: number;
-  messageNotificationCount: number;
-  unreadMessageChats: Map<number, string>; // Map of user ID to username with unread messages
+  unreadMessageChats: UnreadChats; // per friend: their name and how many messages are unread
   openMessageChats: Array<{
     targetUserId: number;
     targetUsername: string;
@@ -204,7 +204,6 @@ function App() {
     // Friends system state
     showFriendsOverlay: false,
     friendsNotificationCount: 0,
-    messageNotificationCount: 0,
     unreadMessageChats: new Map(),
     openMessageChats: [],
     minimizedMessageChats: [],
@@ -1297,7 +1296,8 @@ function App() {
     // Friends system socket listeners
     socket.on('friend-request-received', (data) => {
       console.log('Friend request received from:', data.from);
-      setState(prev => ({
+      // An open Friends list shows the request itself, so the badge only counts it while closed
+      setState(prev => (prev.showFriendsOverlay ? prev : {
         ...prev,
         friendsNotificationCount: prev.friendsNotificationCount + 1
       }));
@@ -1329,16 +1329,16 @@ function App() {
 
     socket.on('message-received', (message) => {
       console.log('Message received from:', message.sender_username);
-      setState(prev => {
-        const newUnreadChats = new Map(prev.unreadMessageChats);
-        newUnreadChats.set(message.sender_id, message.sender_username);
-        
-        return {
-          ...prev,
-          messageNotificationCount: prev.messageNotificationCount + 1,
-          unreadMessageChats: newUnreadChats
-        };
-      });
+      setState(prev => ({
+        ...prev,
+        // An open chat shows the message straight away, so only other chats count it as unread
+        unreadMessageChats: addUnread(
+          prev.unreadMessageChats,
+          message.sender_id,
+          message.sender_username,
+          prev.openMessageChats.map(chat => chat.targetUserId),
+        ),
+      }));
     });
 
     return () => {
@@ -1631,9 +1631,9 @@ function App() {
       victoryPoints: 0,
       showFriendsOverlay: false,
       friendsNotificationCount: 0,
-      messageNotificationCount: 0,
       unreadMessageChats: new Map(),
-      openMessageChats: []
+      openMessageChats: [],
+      minimizedMessageChats: []
     }));
     
     // A sign-out the player chose also ends the session on the server
@@ -1646,6 +1646,10 @@ function App() {
   };
 
   // Friends system handlers
+  const handleCloseFriendsOverlay = useCallback(() => {
+    setState(prev => (prev.showFriendsOverlay ? { ...prev, showFriendsOverlay: false } : prev));
+  }, []);
+
   const handleToggleFriendsOverlay = () => {
     setState(prev => ({
       ...prev,
@@ -1656,45 +1660,15 @@ function App() {
 
   const handleOpenMessageChat = (playerId: number, playerName: string) => {
     setState(prev => {
-      // Check if chat is already open
-      const existingChat = prev.openMessageChats.find(chat => chat.targetUserId === playerId);
-      if (existingChat) {
-        return prev; // Chat already open
-      }
-
-      // Clear notifications for this user if they have unread messages
-      const newUnreadChats = new Map(prev.unreadMessageChats);
-      const hadUnreadFromThisUser = newUnreadChats.has(playerId);
-      newUnreadChats.delete(playerId);
-
-      // Check if chat is minimized and restore it
+      if (prev.openMessageChats.some(chat => chat.targetUserId === playerId)) return prev;
+      // Opening a chat reads everything that friend sent; a minimised chat comes back as it was
       const minimizedChat = prev.minimizedMessageChats.find(chat => chat.targetUserId === playerId);
-      if (minimizedChat) {
-        return {
-          ...prev,
-          openMessageChats: [...prev.openMessageChats, minimizedChat],
-          minimizedMessageChats: prev.minimizedMessageChats.filter(chat => chat.targetUserId !== playerId),
-          showFriendsOverlay: false,
-          unreadMessageChats: newUnreadChats,
-          // Decrease notification count if this user had unread messages
-          messageNotificationCount: hadUnreadFromThisUser 
-            ? Math.max(0, prev.messageNotificationCount - 1)
-            : prev.messageNotificationCount
-        };
-      }
-
       return {
         ...prev,
-        openMessageChats: [...prev.openMessageChats, {
-          targetUserId: playerId,
-          targetUsername: playerName
-        }],
-        showFriendsOverlay: false, // Close overlay when opening chat
-        unreadMessageChats: newUnreadChats,
-        // Decrease notification count if this user had unread messages
-        messageNotificationCount: hadUnreadFromThisUser 
-          ? Math.max(0, prev.messageNotificationCount - 1)
-          : prev.messageNotificationCount
+        openMessageChats: [...prev.openMessageChats, minimizedChat ?? { targetUserId: playerId, targetUsername: playerName }],
+        minimizedMessageChats: prev.minimizedMessageChats.filter(chat => chat.targetUserId !== playerId),
+        showFriendsOverlay: false,
+        unreadMessageChats: clearUnread(prev.unreadMessageChats, playerId),
       };
     });
   };
@@ -1723,15 +1697,10 @@ function App() {
   };
 
   const handleMessageIconClick = () => {
-    // If there are unread messages, open the most recent one
+    // If there are unread messages, open the first friend's chat
     if (state.unreadMessageChats.size > 0) {
-      // Get the first unread chat (user ID and username)
-      const [firstUnreadUserId, firstUnreadUsername] = Array.from(state.unreadMessageChats)[0];
-      
-      // Open the chat with this user
-      handleOpenMessageChat(firstUnreadUserId, firstUnreadUsername);
-      
-      console.log('Opening message chat for:', firstUnreadUsername, '(ID:', firstUnreadUserId, ')');
+      const [firstUnreadUserId, firstUnread] = Array.from(state.unreadMessageChats)[0];
+      handleOpenMessageChat(firstUnreadUserId, firstUnread.username);
     }
     // If there are minimized chats, restore the most recent one
     else if (state.minimizedMessageChats.length > 0) {
@@ -1891,7 +1860,8 @@ function App() {
   };
 
   // Messages shows only when there are unread or minimised chats
-  const hasMessageChats = state.messageNotificationCount > 0 || state.unreadMessageChats.size > 0 || state.minimizedMessageChats.length > 0;
+  const unreadMessageCount = totalUnread(state.unreadMessageChats);
+  const hasMessageChats = unreadMessageCount > 0 || state.minimizedMessageChats.length > 0;
   // Whether renderGameContent shows GameLobby: its branch and the floating-icon gate both use this.
   // The lobby has Friends and Messages in its top bar, so the floating icons stay off while it shows.
   const devScreenShowing = import.meta.env.DEV && (window.location.hash === '#ui-kit' || window.location.hash.startsWith('#screens'));
@@ -2031,7 +2001,7 @@ function App() {
             messages: {
               show: hasMessageChats,
               onClick: handleMessageIconClick,
-              count: state.messageNotificationCount,
+              count: unreadMessageCount,
               minimized: state.minimizedMessageChats.length > 0
             }
           } : undefined}
@@ -2267,8 +2237,8 @@ function App() {
           {hasMessageChats && (!lobbyShowing || lobbyShopOpen) && !draftShowing && !revealShowing && (
             <MessageIcon 
               onClick={handleMessageIconClick}
-              hasNotifications={state.messageNotificationCount > 0}
-              notificationCount={state.messageNotificationCount}
+              hasNotifications={unreadMessageCount > 0}
+              notificationCount={unreadMessageCount}
               hasMinimizedChats={state.minimizedMessageChats.length > 0}
             />
           )}
@@ -2276,7 +2246,7 @@ function App() {
           <Suspense fallback={null}>
           {state.showFriendsOverlay && (
             <FriendsOverlay
-              onClose={handleToggleFriendsOverlay}
+              onClose={handleCloseFriendsOverlay}
               onOpenMessage={handleOpenMessageChat}
               onSpectatePlayer={handleSpectatePlayer}
               currentUserId={state.user!.id}

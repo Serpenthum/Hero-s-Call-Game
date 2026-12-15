@@ -33,10 +33,31 @@ const FriendsOverlay: React.FC<FriendsOverlayProps> = ({
   const [showAddFriendInput, setShowAddFriendInput] = useState(false);
   const [addFriendUsername, setAddFriendUsername] = useState('');
   const [loading, setLoading] = useState(true);
+  // error: what went wrong with the last action (shown under Add Friend); listError: the list itself could not load
   const [error, setError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
   const [_checkingSpectatable, setCheckingSpectatable] = useState<number | null>(null);
   const totalOnline = onlinePlayers.length + 1; // +1 for you
   const friendsOnline = onlinePlayers.filter(p => friendIds.includes(p.id)).length;
+
+  // A tap outside the panel or Escape closes it; the Friends buttons themselves toggle it, so they are left alone
+  useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (!target || !target.isConnected) return;
+      if (target.closest('.friends-overlay, .friends-icon, .lobby-friends')) return;
+      onClose();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [onClose]);
 
   // While the overlay is open, refresh presence every few seconds (skipped while the browser tab is hidden)
   useEffect(() => {
@@ -78,13 +99,13 @@ const FriendsOverlay: React.FC<FriendsOverlayProps> = ({
       if (data.success) {
         setOnlinePlayers(data.onlinePlayers || []);
         setFriendIds(data.friendIds || []);
-        setError(null);
+        setListError(null);
         
         if (!friendsDataCache) friendsDataCache = { onlinePlayers: [], friendIds: [], friendRequests: [] };
         friendsDataCache.onlinePlayers = data.onlinePlayers || [];
         friendsDataCache.friendIds = data.friendIds || [];
       } else {
-        setError(data.error || 'Failed to get online players');
+        setListError(data.error || 'Failed to get online players');
       }
       setLoading(false);
     };
@@ -115,12 +136,9 @@ const FriendsOverlay: React.FC<FriendsOverlayProps> = ({
     };
 
     const handleFriendRequestReceived = (_data: any) => {
-      // Just invalidate cache, don't auto-refresh while window is open
+      // A request that arrives while the list is open shows up in it straight away
       friendsDataCache = null;
-      // Only fetch if we're currently viewing (not loading means we have data displayed)
-      if (!loading) {
-        socketService.getFriendRequests();
-      }
+      socketService.getFriendRequests();
     };
 
     const handleFriendResponseResult = (data: any) => {
@@ -328,6 +346,8 @@ const FriendsOverlay: React.FC<FriendsOverlayProps> = ({
             )}
           </div>
 
+          {error && <div className="error friends-action-error" role="alert">{error}</div>}
+
           {/* Online Players List */}
           <div className="online-players-section">
             <div className="online-players-header">
@@ -336,8 +356,8 @@ const FriendsOverlay: React.FC<FriendsOverlayProps> = ({
             
             {loading ? (
               <div className="loading">Loading...</div>
-            ) : error ? (
-              <div className="error">{error}</div>
+            ) : listError ? (
+              <div className="error">{listError}</div>
             ) : (
               <>
                 <div className="players-list">
