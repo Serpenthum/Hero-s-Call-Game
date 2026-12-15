@@ -1663,6 +1663,148 @@ gameManager.onDisconnectTimeout = async (result, game) => {
   }
 };
 
+// ==================== PLAYER ACTIONS ====================
+// What a player's draft and battle messages do, shared by the socket handlers and the queue bot, so a player's
+// click and a bot's move are one code path. Each resolves to the engine's result; on success the room has been
+// told, as for any player. On failure nothing is sent (the socket handler tells its own socket).
+
+// After a successful attack, ability or special: tells the room, starts the auto end-turn, settles a finished game
+async function announceBattleAction(event, result) {
+  io.to(result.gameId).emit(event, result);
+  scheduleAutoEndTurn(result.gameId);
+  // Handle game completion for all game modes
+  if (result.gameState && result.gameState.mode === 'survival') {
+    await checkSurvivalGameCompletion(result);
+  } else if (result.gameState && result.gameState.mode === 'gauntlet') {
+    await checkGauntletGameCompletion(result);
+  } else {
+    await handleRegularGameCompletion(result);
+  }
+}
+
+const act = {
+  async ban(playerId, cardName) {
+    const result = gameManager.banCard(playerId, cardName);
+    if (result.success) emitToGame(result.gameId, 'ban-complete', result);
+    return result;
+  },
+
+  async pick(playerId, cardName) {
+    const result = gameManager.pickCard(playerId, cardName);
+    if (result.success) emitToGame(result.gameId, 'pick-complete', result);
+    return result;
+  },
+
+  async order(playerId, heroOrder) {
+    const result = gameManager.setAttackOrder(playerId, heroOrder);
+    if (result.success) io.to(result.gameId).emit('attack-order-set', result);
+    return result;
+  },
+
+  async goFirst(playerId, goFirst) {
+    const result = gameManager.chooseTurnOrder(playerId, goFirst);
+    if (result.success) {
+      io.to(result.gameId).emit('battle-start', result);
+      startTurnTimer(result.gameId);
+      scheduleAutoEndTurn(result.gameId);
+      tutorialBotLoop(result.gameId);
+    }
+    return result;
+  },
+
+  async focus(playerId, targetId) {
+    const result = gameManager.selectTarget(playerId, targetId);
+    if (result.success) io.to(result.gameId).emit('target-selected', result);
+    return result;
+  },
+
+  async attack(playerId, targetId) {
+    const result = withTutorialRig(playerId, () => withBattleEvent(playerId, 'attack', null, () => gameManager.basicAttack(playerId, targetId)));
+    if (result.success) await announceBattleAction('attack-result', result);
+    return result;
+  },
+
+  async ability(playerId, abilityIndex, targetId, allyTargetId) {
+    const result = withTutorialRig(playerId, () => withBattleEvent(playerId, 'ability', abilityIndex, () => gameManager.useAbility(playerId, abilityIndex, targetId, allyTargetId)));
+    if (result.success) await announceBattleAction('ability-result', result);
+    return result;
+  },
+
+  async chronoPick(playerId, timekeeperTargetId, allyTargetId, selectedAbilityIndex) {
+    const result = withBattleEvent(playerId, 'ability', null, () => gameManager.useTimekeeperSelectedAbility(playerId, timekeeperTargetId, allyTargetId, selectedAbilityIndex));
+    if (result.success) await announceBattleAction('ability-result', result);
+    return result;
+  },
+
+  async special(playerId) {
+    const result = withBattleEvent(playerId, 'ability', null, () => gameManager.activateSpecial(playerId), { special: true });
+    if (result.success) await announceBattleAction('special-activated', result);
+    return result;
+  },
+
+  // Hacker's Return control button: the stolen hero goes back to its team, Hacker's own actions come back with
+  // Hack used. It never ends the turn and schedules no automatic end of turn.
+  async returnControl(playerId) {
+    const result = withBattleEvent(playerId, 'tick', null, () => gameManager.returnControl(playerId));
+    if (result.success) io.to(result.gameId).emit('control-returned', result);
+    return result;
+  },
+
+  endTurn: processEndTurn,
+
+  // A queue search found a match (addPlayer returned gameReady): both players join the game room, each is told
+  // with their own playerId (the one who joined last first), then the game starts. playerId is the one who
+  // joined last.
+  async announceMatch(playerId, result) {
+    const mode = gameManager.games.get(result.gameId)?.mode || 'draft';
+    const opponentId = result.players.find(p => p.id !== playerId)?.id;
+    if (!opponentId) return;
+
+    // Have both players join the game room
+    io.sockets.sockets.get(playerId)?.join(result.gameId);
+    io.sockets.sockets.get(opponentId)?.join(result.gameId);
+
+    const joinerName = result.players.find(p => p.id === playerId)?.name;
+    console.log(`✅ Match found! ${joinerName} matched with opponent`);
+
+    // Notify each player individually with their own playerId
+    for (const id of [playerId, opponentId]) {
+      io.to(id).emit('join-result', {
+        success: true,
+        gameId: result.gameId,
+        playerId: id,
+        players: result.players,
+        gameReady: true,
+        mode
+      });
+    }
+
+    // Start appropriate phase
+    if (mode === 'random') {
+      // Start random mode - skip draft and go to initiative
+      const randomResult = await gameManager.startRandomMode(result.gameId);
+      if (randomResult.success) {
+        io.to(result.gameId).emit('game-start', {
+          players: randomResult.players,
+          gameState: randomResult.gameState
+        });
+      }
+    } else {
+      // Start draft mode - get full game state to include player draftCards
+      const fullGameState = gameManager.getGameState(result.gameId);
+      io.to(result.gameId).emit('game-start', {
+        players: fullGameState ? fullGameState.players : result.players,
+        draftCards: result.draftCards,
+        gameState: fullGameState
+      });
+    }
+  }
+};
+
+// Called by join-game after every addPlayer. The queue bot hooks in here (a lone Random or Draft search may get
+// a bot opponent); until then it does nothing.
+function afterQueue(result, mode, playerId) {}
+
 io.on('connection', (socket) => {
   console.log('Player connected:', socket.id);
 
@@ -1750,7 +1892,8 @@ io.on('connection', (socket) => {
     }
     
     const result = await gameManager.addPlayer(socket.id, playerData.name || 'Anonymous', mode, profileIcon, userId);
-    
+    afterQueue(result, mode, socket.id);
+
     if (result.success) {
       if (result.waiting) {
         // Player is in queue, waiting for opponent
@@ -1761,55 +1904,7 @@ io.on('connection', (socket) => {
         });
         console.log(`⏳ ${playerData.name} is waiting in queue for ${mode} match`);
       } else if (result.gameReady) {
-        // Match found! Both players join the game room
-        const opponentSocketId = result.players.find(p => p.id !== socket.id)?.id;
-        
-        if (opponentSocketId) {
-          // Have both players join the game room
-          socket.join(result.gameId);
-          io.sockets.sockets.get(opponentSocketId)?.join(result.gameId);
-          
-          console.log(`✅ Match found! ${playerData.name} matched with opponent`);
-          
-          // Notify each player individually with their own playerId
-          socket.emit('join-result', {
-            success: true,
-            gameId: result.gameId,
-            playerId: socket.id,
-            players: result.players,
-            gameReady: true,
-            mode
-          });
-          
-          io.to(opponentSocketId).emit('join-result', {
-            success: true,
-            gameId: result.gameId,
-            playerId: opponentSocketId,
-            players: result.players,
-            gameReady: true,
-            mode
-          });
-          
-          // Start appropriate phase
-          if (mode === 'random') {
-            // Start random mode - skip draft and go to initiative
-            const randomResult = await gameManager.startRandomMode(result.gameId);
-            if (randomResult.success) {
-              io.to(result.gameId).emit('game-start', {
-                players: randomResult.players,
-                gameState: randomResult.gameState
-              });
-            }
-          } else {
-            // Start draft mode - get full game state to include player draftCards
-            const fullGameState = gameManager.getGameState(result.gameId);
-            io.to(result.gameId).emit('game-start', {
-              players: fullGameState ? fullGameState.players : result.players,
-              draftCards: result.draftCards,
-              gameState: fullGameState
-            });
-          }
-        }
+        await act.announceMatch(socket.id, result);
       }
     } else {
       socket.emit('join-result', result);
@@ -2280,31 +2375,25 @@ io.on('connection', (socket) => {
   });
 
   // Handle draft actions
-  socket.on('ban-card', (data) => {
+  socket.on('ban-card', async (data) => {
     console.log('Received ban-card from:', socket.id, 'card:', data.cardName);
-    const result = gameManager.banCard(socket.id, data.cardName);
-    if (result.success) {
-      emitToGame(result.gameId, 'ban-complete', result);
-    } else {
+    const result = await act.ban(socket.id, data.cardName);
+    if (!result.success) {
       console.log('Ban card error:', result.error);
       socket.emit('error', { message: result.error });
     }
   });
 
-  socket.on('pick-card', (data) => {
-    const result = gameManager.pickCard(socket.id, data.cardName);
-    if (result.success) {
-      emitToGame(result.gameId, 'pick-complete', result);
-    } else {
+  socket.on('pick-card', async (data) => {
+    const result = await act.pick(socket.id, data.cardName);
+    if (!result.success) {
       socket.emit('error', { message: result.error });
     }
   });
 
-  socket.on('set-attack-order', (data) => {
-    const result = gameManager.setAttackOrder(socket.id, data.heroOrder);
-    if (result.success) {
-      io.to(result.gameId).emit('attack-order-set', result);
-    } else {
+  socket.on('set-attack-order', async (data) => {
+    const result = await act.order(socket.id, data.heroOrder);
+    if (!result.success) {
       socket.emit('error', { message: result.error });
     }
   });
@@ -2380,120 +2469,62 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('choose-turn-order', (data) => {
-    const result = gameManager.chooseTurnOrder(socket.id, data.goFirst);
-    if (result.success) {
-      io.to(result.gameId).emit('battle-start', result);
-      startTurnTimer(result.gameId);
-      scheduleAutoEndTurn(result.gameId);
-      tutorialBotLoop(result.gameId);
-    } else {
+  socket.on('choose-turn-order', async (data) => {
+    const result = await act.goFirst(socket.id, data.goFirst);
+    if (!result.success) {
       socket.emit('error', { message: result.error });
     }
   });
 
-  socket.on('select-target', (data) => {
+  socket.on('select-target', async (data) => {
     console.log('🎯 Server received select-target:', data, 'from socket:', socket.id);
-    const result = gameManager.selectTarget(socket.id, data.targetId);
+    const result = await act.focus(socket.id, data.targetId);
     console.log('🎯 selectTarget result:', result);
-    if (result.success) {
-      io.to(result.gameId).emit('target-selected', result);
-    } else {
+    if (!result.success) {
       console.error('❌ Target selection failed:', result.error);
       socket.emit('error', { message: result.error });
     }
   });
 
   socket.on('basic-attack', async (data) => {
-    const result = withTutorialRig(socket.id, () => withBattleEvent(socket.id, 'attack', null, () => gameManager.basicAttack(socket.id, data.targetId)));
-    if (result.success) {
-      io.to(result.gameId).emit('attack-result', result);
-      scheduleAutoEndTurn(result.gameId);
-      
-      // Handle game completion for all game modes
-      if (result.gameState && result.gameState.mode === 'survival') {
-        await checkSurvivalGameCompletion(result);
-      } else if (result.gameState && result.gameState.mode === 'gauntlet') {
-        await checkGauntletGameCompletion(result);
-      } else {
-        await handleRegularGameCompletion(result);
-      }
-    } else {
+    const result = await act.attack(socket.id, data.targetId);
+    if (!result.success) {
       socket.emit('error', { message: result.error });
     }
   });
 
   socket.on('use-ability', async (data) => {
-    const result = withTutorialRig(socket.id, () => withBattleEvent(socket.id, 'ability', data.abilityIndex, () => gameManager.useAbility(socket.id, data.abilityIndex, data.targetId, data.allyTargetId)));
-    if (result.success) {
-      io.to(result.gameId).emit('ability-result', result);
-      scheduleAutoEndTurn(result.gameId);
-      
-      // Handle game completion for all game modes
-      if (result.gameState && result.gameState.mode === 'survival') {
-        await checkSurvivalGameCompletion(result);
-      } else if (result.gameState && result.gameState.mode === 'gauntlet') {
-        await checkGauntletGameCompletion(result);
-      } else {
-        await handleRegularGameCompletion(result);
-      }
-    } else {
+    const result = await act.ability(socket.id, data.abilityIndex, data.targetId, data.allyTargetId);
+    if (!result.success) {
       socket.emit('error', { message: result.error });
     }
   });
 
   socket.on('use-timekeeper-selected-ability', async (data) => {
-    const result = withBattleEvent(socket.id, 'ability', null, () => gameManager.useTimekeeperSelectedAbility(socket.id, data.timekeeperTargetId, data.allyTargetId, data.selectedAbilityIndex));
-    if (result.success) {
-      io.to(result.gameId).emit('ability-result', result);
-      scheduleAutoEndTurn(result.gameId);
-      
-      // Handle game completion for all game modes
-      if (result.gameState && result.gameState.mode === 'survival') {
-        await checkSurvivalGameCompletion(result);
-      } else if (result.gameState && result.gameState.mode === 'gauntlet') {
-        await checkGauntletGameCompletion(result);
-      } else {
-        await handleRegularGameCompletion(result);
-      }
-    } else {
+    const result = await act.chronoPick(socket.id, data.timekeeperTargetId, data.allyTargetId, data.selectedAbilityIndex);
+    if (!result.success) {
       socket.emit('error', { message: result.error });
     }
   });
 
   socket.on('end-turn', async () => {
-    const result = await processEndTurn(socket.id);
+    const result = await act.endTurn(socket.id);
     if (!result.success) {
       socket.emit('error', { message: result.error });
     }
   });
 
   socket.on('activate-special', async (data) => {
-    const result = withBattleEvent(socket.id, 'ability', null, () => gameManager.activateSpecial(socket.id), { special: true });
-    if (result.success) {
-      io.to(result.gameId).emit('special-activated', result);
-      scheduleAutoEndTurn(result.gameId);
-      
-      // Handle game completion for all game modes
-      if (result.gameState && result.gameState.mode === 'survival') {
-        await checkSurvivalGameCompletion(result);
-      } else if (result.gameState && result.gameState.mode === 'gauntlet') {
-        await checkGauntletGameCompletion(result);
-      } else {
-        await handleRegularGameCompletion(result);
-      }
-    } else {
+    const result = await act.special(socket.id);
+    if (!result.success) {
       socket.emit('error', { message: result.error });
     }
   });
 
-  // Hacker's Return control button: the stolen hero goes back to its team, Hacker's own actions come back with
-  // Hack used. It never ends the turn and schedules no automatic end of turn.
-  socket.on('return-control', () => {
-    const result = withBattleEvent(socket.id, 'tick', null, () => gameManager.returnControl(socket.id));
-    if (result.success) {
-      io.to(result.gameId).emit('control-returned', result);
-    } else {
+  // Hacker's Return control button (see act.returnControl)
+  socket.on('return-control', async () => {
+    const result = await act.returnControl(socket.id);
+    if (!result.success) {
       socket.emit('error', { message: result.error });
     }
   });
@@ -3399,7 +3430,7 @@ function stop() {
   pendingChallenges.clear();
 }
 
-return { gameManager, stop };
+return { gameManager, act, stop };
 }
 
 module.exports = { createGameServer, DEFAULT_TURN_TIME_MS };
