@@ -29,29 +29,36 @@ function enabledHeroes() {
   return require('../heros.json').filter(hero => !hero.disabled).map(hero => hero.name);
 }
 
+// Runs on every server start, so it writes nothing when nothing changed, and one failing name never stops the rest
+// (a name that fails, taken by a player or otherwise, is reported in clashes).
 async function createBotAccounts(database, {
   names = require('../queueBot/names.json'),
   heroes = enabledHeroes(),
   rng = Math.random,
 } = {}) {
-  const botIds = new Set(await database.getBotUserIds());
+  const bots = new Map((await database.getBotAccounts()).map(bot => [bot.username.toLowerCase(), bot]));
+  const heroList = JSON.stringify(heroes);
   const created = [];
   const existing = [];
   const clashes = [];
   for (const name of names) {
-    const found = await database.findUserByName(name);
-    let userId;
-    if (found && botIds.has(found.id)) {
-      existing.push(found.username);
-      userId = found.id;
-    } else if (found) {
-      clashes.push(name);
-      continue;
-    } else {
-      userId = await database.createBotAccount({ username: name, ...seedProfile(rng, heroes) });
+    try {
+      const bot = bots.get(name.toLowerCase());
+      if (bot) {
+        existing.push(bot.username);
+        if (JSON.stringify(bot.availableHeroes) !== heroList) await database.setOwnedHeroes(bot.id, heroes);
+        continue;
+      }
+      if (await database.findUserByName(name)) {
+        clashes.push(name);
+        continue;
+      }
+      const userId = await database.createBotAccount({ username: name, ...seedProfile(rng, heroes) });
+      await database.setOwnedHeroes(userId, heroes);
       created.push(await database.getUsername(userId));
+    } catch (err) {
+      clashes.push(name);
     }
-    await database.setOwnedHeroes(userId, heroes);
   }
   return { created, existing, clashes };
 }

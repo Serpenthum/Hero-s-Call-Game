@@ -1890,22 +1890,35 @@ class Database {
     return rows.map(row => row.user_id);
   }
 
+  // Every bot with its name and owned heroes, in one read.
+  async getBotAccounts() {
+    const rows = await this._all(
+      'SELECT u.id, u.username, u.available_heroes FROM bot_accounts b JOIN users u ON u.id = b.user_id ORDER BY u.id', []);
+    return rows.map(row => ({ id: row.id, username: row.username, availableHeroes: parseJson(row.available_heroes, []) }));
+  }
+
   // A bot account looks like any player's: a user row (with a password nobody knows), seeded stats, and a
   // bot_accounts row that no client can see or set. A name taken in any capitals is refused.
+  // Made whole or not at all: the password is hashed first, then the three inserts are issued back to back with no
+  // await between them (statements run as they are issued, sql/compat.js). The stats and bot rows find the new user
+  // by its fresh random hash, so they can never attach to another account.
   async createBotAccount({ username, profileIcon, level, xp, wins, losses }) {
     username = capitalizeUsername(username);
-    if (await this._get('SELECT id FROM users WHERE username = ? COLLATE NOCASE', [username])) {
-      throw new Error('Username already exists');
-    }
-    const { lastID: userId } = await this._run(
-      'INSERT INTO users (username, password_hash, available_heroes, tutorial_completed, hero_news_seen) VALUES (?, ?, ?, 1, ?)',
-      [username, await randomPasswordHash(), JSON.stringify(GAUNTLET_STARTER_HEROES), latestReleaseId()]);
-    await this._run(
-      `INSERT INTO player_stats (user_id, level, xp, total_wins, total_losses, hero_usage_count, highest_survival_run, profile_icon)
-       VALUES (?, ?, ?, ?, ?, '{}', 0, ?)`,
-      [userId, level, xp, wins, losses, profileIcon]);
-    await this._run('INSERT INTO bot_accounts (user_id) VALUES (?)', [userId]);
-    return userId;
+    const hash = await randomPasswordHash();
+    const newUser = 'SELECT id FROM users WHERE username = ? AND password_hash = ?';
+    const [user] = await Promise.all([
+      this._run(
+        `INSERT INTO users (username, password_hash, available_heroes, tutorial_completed, hero_news_seen)
+         SELECT ?, ?, ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM users WHERE username = ? COLLATE NOCASE)`,
+        [username, hash, JSON.stringify(GAUNTLET_STARTER_HEROES), latestReleaseId(), username]),
+      this._run(
+        `INSERT INTO player_stats (user_id, level, xp, total_wins, total_losses, hero_usage_count, highest_survival_run, profile_icon)
+         SELECT id, ?, ?, ?, ?, '{}', 0, ? FROM (${newUser})`,
+        [level, xp, wins, losses, profileIcon, username, hash]),
+      this._run(`INSERT INTO bot_accounts (user_id) SELECT id FROM (${newUser})`, [username, hash]),
+    ]);
+    if (!user.changes) throw new Error('Username already exists');
+    return user.lastID;
   }
 
   async setOwnedHeroes(userId, names) {

@@ -3,6 +3,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { createTestDatabase, createUser } = require('./support/db');
 const { createBotAccounts } = require('../scripts/create-bot-accounts');
+const { xpForNextLevel } = require('../economy');
 
 let env;
 let database;
@@ -101,8 +102,56 @@ test('createBotAccounts makes each missing bot once, skips taken names, and give
   assert.ok(stats.level >= 8 && stats.level <= 20, `level ${stats.level}`);
   assert.ok(stats.total_wins >= 20 && stats.total_wins <= 120, `wins ${stats.total_wins}`);
   assert.ok(Math.abs(stats.total_losses - stats.total_wins) <= Math.ceil(stats.total_wins * 0.15), `losses ${stats.total_losses}`);
-  assert.ok(stats.xp >= 0 && stats.xp < Math.min(stats.level, 20) * 25, `xp ${stats.xp}`);
+  assert.ok(stats.xp >= 0 && stats.xp < xpForNextLevel(stats.level), `xp ${stats.xp}`);
   assert.ok(heroes.includes(stats.profile_icon));
+});
+
+test('a second run with nothing changed writes nothing', async () => {
+  const heroes = ['Monk', 'Paladin'];
+  await createBotAccounts(database, { names: ['Quietbot', 'Clashname'], heroes });
+  const realRun = database.db.run;
+  let writes = 0;
+  database.db.run = function (...args) { writes++; return realRun.apply(this, args); };
+  try {
+    const again = await createBotAccounts(database, { names: ['Quietbot', 'Clashname'], heroes });
+    assert.deepEqual(again.existing, ['Quietbot']);
+  } finally {
+    database.db.run = realRun;
+  }
+  assert.equal(writes, 0);
+
+  // A newly enabled hero is handed out on the next run
+  await createBotAccounts(database, { names: ['Quietbot'], heroes: [...heroes, 'Wizard'] });
+  const row = await get("SELECT id FROM users WHERE username = 'Quietbot'");
+  assert.deepEqual((await database.getUserById(row.id)).available_heroes, ['Monk', 'Paladin', 'Wizard']);
+});
+
+test('one name that fails does not stop the others', async () => {
+  const realCreate = database.createBotAccount;
+  database.createBotAccount = async function (profile) {
+    if (profile.username === 'Brokenbot') throw new Error('boom');
+    return realCreate.call(this, profile);
+  };
+  let result;
+  try {
+    result = await createBotAccounts(database, { names: ['Beforebot', 'Brokenbot', 'Afterbot'], heroes: ['Monk'] });
+  } finally {
+    database.createBotAccount = realCreate;
+  }
+  assert.deepEqual(result.created, ['Beforebot', 'Afterbot']);
+  assert.deepEqual(result.clashes, ['Brokenbot']);
+});
+
+test('a bot account is made whole or not at all', async () => {
+  await createUser(database, 'Halfname');
+  await assert.rejects(
+    database.createBotAccount({ username: 'halfname', profileIcon: 'Monk', level: 9, xp: 0, wins: 20, losses: 20 }),
+    /Username already exists/);
+  const counts = await get(`SELECT
+    (SELECT COUNT(*) FROM users WHERE username = 'Halfname' COLLATE NOCASE) AS users,
+    (SELECT COUNT(*) FROM bot_accounts b JOIN users u ON u.id = b.user_id WHERE u.username = 'Halfname') AS bots,
+    (SELECT COUNT(*) FROM player_stats s JOIN users u ON u.id = s.user_id WHERE u.username = 'Halfname') AS stats`);
+  assert.deepEqual({ ...counts }, { users: 1, bots: 0, stats: 1 });
 });
 
 test('names.json holds 50 different usernames the sign-up form would accept', () => {
