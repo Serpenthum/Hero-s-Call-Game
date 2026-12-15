@@ -249,12 +249,16 @@ test('with no answers from the PC a Random match runs to its end on backup moves
   const match = botMatchOf(ctx);
   ctx.drive(a);
   await until(() => game.winner, 60000, 'the end of the match');
-  await until(async () => (await ctx.rows('SELECT * FROM bot_matches')).length === 1, 3000, 'the match log');
 
   assert.ok(link.asked.length > 0, 'the PC was asked');
   assert.ok(link.asked.every(q => q.gameId === game.id && q.level === 6 && q.board && q.side === game.players.findIndex(p => p.id === match.botId)));
-  const [row] = await ctx.rows('SELECT * FROM bot_matches');
-  assert.ok(row.backup_moves > 0, 'backup moves were played');
+  // Random teams can knock each other out at once: a TIE is never logged (see the TIE test), so only a decided
+  // match has a row to check
+  if (game.winner !== 'TIE') {
+    await until(async () => (await ctx.rows('SELECT * FROM bot_matches')).length === 1, 3000, 'the match log');
+    const [row] = await ctx.rows('SELECT * FROM bot_matches');
+    assert.ok(row.backup_moves > 0, 'backup moves were played');
+  }
 
   // Every turn of the bot ended well before the turn clock (4 s) or the 3 s auto end-turn could end it
   const frames = a.frames.filter(f => f.t === 'turn-timer' || f.t === 'turn-ended');
