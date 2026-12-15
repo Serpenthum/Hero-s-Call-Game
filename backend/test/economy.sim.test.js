@@ -102,7 +102,12 @@ const percentile = (xs, p) => {
   return sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)];
 };
 
-test('average player reaches Survival in 15-30 battles and the full collection in 100-170', t => {
+// The full-collection bound was 100-170 battles for 41 heroes. David (2026-12-15): the pace is right and stays as it
+// is when heroes are added (players craft them, and each new hero brings its own achievement shards), so the bound
+// grows with the roster: 100-170 battles per 41 heroes.
+const fullBound = n => [Math.round((100 * n) / 41), Math.round((170 * n) / 41)];
+
+test('average player reaches Survival in 15-30 battles and the full collection in 100-170 per 41 heroes', t => {
   assert.equal(enabled.length, 43);
   const random = mulberry32(SEED);
   const runs = Array.from({ length: ACCOUNTS }, () => playAccount(random));
@@ -117,5 +122,6 @@ test('average player reaches Survival in 15-30 battles and the full collection i
   const survivalMean = mean(survival);
   const fullMean = mean(full);
   assert.ok(survivalMean >= 15 && survivalMean <= 30, `Survival mean ${survivalMean} outside 15-30`);
-  assert.ok(fullMean >= 100 && fullMean <= 170, `full collection mean ${fullMean} outside 100-170`);
+  const [low, high] = fullBound(enabled.length);
+  assert.ok(fullMean >= low && fullMean <= high, `full collection mean ${fullMean} outside ${low}-${high}`);
 });
