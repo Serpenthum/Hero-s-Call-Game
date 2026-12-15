@@ -285,8 +285,9 @@ GB-seconds is about 29 hours awake a day. Awake all day long would use about 10,
 
 Only with David's yes. Headless browser only, no visible browser window. From the `queue-bot` worktree:
 
-1. Packages: this worktree has no `node_modules`, so in every window first set
-   `$env:NODE_PATH = "C:\Users\David\Documents\David's Files\Businesses\Hero's Call\Game\backend\node_modules"`.
+1. Packages: this worktree has no `node_modules`. `NODE_PATH` is enough for `node`, but wrangler's bundler ignores
+   it, so link the main checkout's packages in for the trial (a folder link, removed in step 9), in `backend`:
+   `New-Item -ItemType Junction -Path node_modules -Target "C:\Users\David\Documents\David's Files\Businesses\Hero's Call\Game\backend\node_modules"`.
 2. Write `backend\.dev.vars` (git ignores it) with `BOT_QUEUE=on`, `BRAIN_KEY=local-trial-key`,
    `BOT_MATCH_LIMIT=12` and `DEPLOY_COMMIT=` the output of `git rev-parse HEAD`. Commit everything first, so HEAD
    is the code that runs.
@@ -303,4 +304,8 @@ Only with David's yes. Headless browser only, no visible browser window. From th
 7. Start it again: it should reconnect by itself (`connected`).
 8. Wrong commit: stop it, change `DEPLOY_COMMIT` in `.dev.vars` to any other commit, restart window 1, start window
    2 again: it must say `update needed`, and a new Draft search gets no bot.
-9. Clean up: delete `backend\.dev.vars` and `backend\bot\brain.local.json`.
+9. Clean up: delete `backend\.dev.vars` and `backend\bot\brain.local.json`, and remove the folder link with
+   `cmd /c rmdir node_modules` (this removes only the link, never the packages it points to).
+
+Run the trial player through the normal draft: the old `auto-draft` socket message (no screen sends it) drafts both
+seats and skips the automatic starting roll, which leaves a bot match waiting for a roll nobody makes.
