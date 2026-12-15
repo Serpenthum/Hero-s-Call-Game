@@ -29,6 +29,7 @@ import { isHeroAlive } from '../heroHealth';
 import { getBadges } from '../battle/badges';
 import { tieBreakEndText } from '../battle/log';
 import BadgeSprite from './badges/BadgeSprite';
+import OpponentFriendPopover from './social/OpponentFriendPopover';
 import useCardGrid from '../hooks/useCardGrid';
 import { boardControl, chronoBlockedLine, controlHeader, isHackAbility, sameSeat, type Seat } from '../battle/control';
 import {
@@ -132,6 +133,15 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
   // Quick dice: this device's switch at the bottom of the action bar (stored with the animation setting)
   const [quickDice, setQuickDiceShown] = useState<boolean>(getQuickDice);
   useEffect(() => onQuickDiceChange(setQuickDiceShown), []);
+  // A tap on the opponent's name or picture opens Add friend beside it. Not for spectators, and not in the
+  // tutorial, whose opponent is no real player.
+  const canAddOpponent = !isSpectating && !isTutorial && gameState.mode !== 'tutorial' && !!opponent?.name;
+  const [friendAnchor, setFriendAnchor] = useState<HTMLElement | null>(null);
+  const closeFriendPopover = useCallback(() => setFriendAnchor(null), []);
+  const toggleFriendPopover = (event: React.SyntheticEvent<HTMLElement>) => {
+    const anchor = event.currentTarget;
+    setFriendAnchor(current => (current ? null : anchor));
+  };
   // The card in the details panel over the left column (players and spectators)
   const [inspected, setInspected] = useState<InspectedCard | null>(null);
   const closeDetails = useCallback(() => setInspected(null), []);
@@ -641,10 +651,32 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
       <div className="battle-layout">
         <div className="game-board">
           <div className="opponent-area">
-            <div className="team-label-container">
-              <h3 className="team-label opponent-label" title={opponent?.name || 'Opponent Player'}>{opponent?.name || 'Opponent Player'}</h3>
-              {renderPlayerBadge(opponent, true)}
-            </div>
+            {canAddOpponent ? (
+              <div
+                className="team-label-container team-label-container--tappable"
+                role="button"
+                tabIndex={0}
+                aria-haspopup="dialog"
+                aria-expanded={!!friendAnchor}
+                onClick={toggleFriendPopover}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter' && event.key !== ' ') return;
+                  event.preventDefault();
+                  toggleFriendPopover(event);
+                }}
+              >
+                <h3 className="team-label opponent-label" title={opponent.name}>{opponent.name}</h3>
+                {renderPlayerBadge(opponent, true)}
+              </div>
+            ) : (
+              <div className="team-label-container">
+                <h3 className="team-label opponent-label" title={opponent?.name || 'Opponent Player'}>{opponent?.name || 'Opponent Player'}</h3>
+                {renderPlayerBadge(opponent, true)}
+              </div>
+            )}
+            {canAddOpponent && (
+              <OpponentFriendPopover key={opponent.name} name={opponent.name} anchor={friendAnchor} onClose={closeFriendPopover} />
+            )}
 
             <div className="team-display" ref={opponentGrid.ref} style={opponentGrid.style}>
               {opponent?.team.map((hero, heroIndex) => placeSlot(theirSide, heroIndex, hero, true,
