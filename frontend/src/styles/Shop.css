@@ -679,8 +679,8 @@
   .shop--b .shop-inside-arrow.next { left: calc(var(--safe-left) + var(--shop-pad-x) + var(--shop-show-w) - var(--shop-show-pad-x) - 41px); }
   .shop--b .shop-inside-pager { padding-right: 46px; padding-left: 46px; }
 
-  /* The friends and messages dock would sit over the counter and the page count */
-  body:has(.shop-overlay) :is(.friends-icon, .message-icon) { visibility: hidden; }
+  /* The pack's cards fill the top of the screen: the round Friends button and the message toast would sit over them */
+  body:has(.shop-inside) :is(.friends-icon, .friends-toast) { visibility: hidden; }
 }
 
 /* ---------------------------------------------------------------------------

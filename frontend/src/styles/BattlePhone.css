@@ -86,7 +86,7 @@
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    padding-bottom: 48px;
+    padding-bottom: 0;
     transition: none;
     font-size: var(--phone-sidebar-font);
   }
@@ -331,38 +331,6 @@
     transition-property: border-color, box-shadow, opacity;
   }
 
-  .App:has(.battle-layout) .friends-icon,
-  .App:has(.battle-layout) .message-icon {
-    width: 36px;
-    height: 36px;
-    bottom: max(6px, var(--safe-bottom));
-  }
-
-  .App:has(.battle-layout) .friends-icon { left: calc(8px + var(--safe-left)); }
-  .App:has(.battle-layout) .message-icon { left: calc(50px + var(--safe-left)); }
-
-  .App:has(.battle-layout) .friends-icon-svg,
-  .App:has(.battle-layout) .message-icon-svg {
-    width: 18px;
-    height: 18px;
-  }
-
-  .App:has(.battle-layout) .friends-icon .notification-badge,
-  .App:has(.battle-layout) .message-icon .notification-badge {
-    /* Text never below 12px (--text-xs shrinks with the root size); badge sized to fit it */
-    min-width: 18px;
-    height: 18px;
-    padding: 0 3px;
-    top: -6px;
-    right: -6px;
-    font-size: max(12px, var(--text-xs));
-  }
-
-  .App:has(.battle-layout) .friends-icon-tooltip,
-  .App:has(.battle-layout) .message-icon-tooltip {
-    bottom: 42px;
-  }
-
   .App:has(.battle-layout) .floating-surrender-button {
     bottom: max(6px, var(--safe-bottom)) !important;
     right: calc(6px + var(--safe-right)) !important;
@@ -492,29 +460,6 @@
 
   .App:has(.battle-layout) .spectator-list-modal li {
     font-size: 14px;
-  }
-
-  /* Friends and messages dock: a 40px tap target with a readable badge */
-  .App:has(.battle-layout) .friends-icon,
-  .App:has(.battle-layout) .message-icon {
-    width: 40px;
-    height: 40px;
-  }
-
-  .App:has(.battle-layout) .message-icon { left: calc(54px + var(--safe-left)); }
-
-  .App:has(.battle-layout) .friends-icon .notification-badge,
-  .App:has(.battle-layout) .message-icon .notification-badge {
-    min-width: 18px;
-    height: 18px;
-    top: -6px;
-    right: -6px;
-    font-size: 12px;
-  }
-
-  .App:has(.battle-layout) .friends-icon-tooltip,
-  .App:has(.battle-layout) .message-icon-tooltip {
-    bottom: 46px;
   }
 
   /* End Turn stays in view however many actions there are: it sticks to the bottom of the scrolling box */

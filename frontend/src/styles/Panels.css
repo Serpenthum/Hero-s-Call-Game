@@ -9,14 +9,14 @@
   justify-content: center;
   z-index: 1000;
 }
-.shop-overlay, .friends-overlay-backdrop, .requirement-modal-overlay,
+.shop-overlay, .requirement-modal-overlay,
 .quest-reward-overlay, .pack-opening-overlay, .modal-overlay {
   background: var(--scrim);
   backdrop-filter: none;
 }
 
 /* The frame: walnut, brass hairline, inset frame */
-.shop-container, .friends-overlay, .message-chat-window,
+.shop-container,
 .requirement-modal-container, .quest-reward-modal {
   background: var(--walnut);
   border: 1px solid var(--brass-dim);
@@ -27,7 +27,6 @@
 }
 
 /* Titles in the display face. Grenze Gotisch loads at 500 and 600 only, so ask for 500 (400 rendered as 500 anyway). */
-.friends-overlay-header h3, .chat-title,
 .requirement-title, .quest-reward-modal h3 {
   font-family: var(--font-display);
   font-weight: 500;
@@ -35,15 +34,9 @@
   text-shadow: none;
   letter-spacing: 0;
 }
-.online-players-header h3 { font-family: var(--font-display); font-weight: 500; color: var(--bone); text-shadow: none; }
-.friends-overlay-header, .chat-header {
-  background: var(--leather);
-  border-bottom: 1px solid var(--brass-dim);
-}
 
 /* Primary actions are brass */
-.send-request-button, .accept-button, .add-friend-button,
-.requirement-modal-button, .quest-reward-ok, .send-button {
+.requirement-modal-button, .quest-reward-ok {
   background: var(--brass);
   color: var(--felt-deep);
   border: 1px solid var(--brass-hi);
@@ -52,44 +45,15 @@
   box-shadow: none;
   text-shadow: none;
 }
-.send-request-button:hover:not(:disabled), .accept-button:hover:not(:disabled), .add-friend-button:hover:not(:disabled),
-.requirement-modal-button:hover:not(:disabled), .quest-reward-ok:hover:not(:disabled), .send-button:hover:not(:disabled) {
+.requirement-modal-button:hover:not(:disabled), .quest-reward-ok:hover:not(:disabled) {
   background: var(--brass-hi);
   transform: none;
   box-shadow: none;
 }
-/* Secondary actions are outlines */
-.cancel-button, .tooltip-action {
-  background: transparent;
-  color: var(--bone);
-  border: 1px solid var(--brass);
-  border-radius: var(--radius-control);
-  font-family: var(--font-ui);
-  box-shadow: none;
-  text-shadow: none;
-}
-.cancel-button:hover:not(:disabled),
-.tooltip-action:hover:not(:disabled) { background: var(--leather); transform: none; box-shadow: none; }
-/* Destructive actions are ember outlines */
-.reject-button, .remove-friend-action {
-  background: transparent;
-  color: var(--ember-hi);
-  border: 1px solid var(--ember);
-  border-radius: var(--radius-control);
-  box-shadow: none;
-}
-.reject-button:hover:not(:disabled), .remove-friend-action:hover:not(:disabled) { background: var(--ember); color: var(--bone); transform: none; }
-.tooltip-action { display: flex; align-items: center; gap: var(--space-2); }
-.tooltip-action:disabled, .tooltip-action.disabled { opacity: 0.5; cursor: not-allowed; }
-.accept-button, .reject-button { display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: var(--radius-control); }
-.accept-button svg, .reject-button svg { flex-shrink: 0; }
-.accept-button { background: var(--verdigris); border: 1px solid var(--verdigris); }
-.accept-button:hover:not(:disabled) { background: var(--verdigris); filter: brightness(1.15); transform: none; }
-.reject-button:hover:not(:disabled) { transform: none; }
 button:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
 
 /* Inputs */
-.add-friend-input, .message-input, .search-input, .filter-dropdown, .sort-dropdown {
+.search-input, .filter-dropdown, .sort-dropdown {
   background: var(--felt-deep);
   color: var(--bone);
   border: 1px solid var(--brass-dim);
@@ -97,7 +61,7 @@ button:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
   font-family: var(--font-ui);
   box-shadow: inset 0 2px 4px var(--shade);
 }
-.add-friend-input:focus-visible, .message-input:focus-visible, .search-input:focus-visible,
+.search-input:focus-visible,
 .filter-dropdown:focus-visible, .sort-dropdown:focus-visible { outline: var(--focus-outline); outline-offset: 1px; border-color: var(--brass-hi); }
 
 /* Shop messages */
@@ -119,11 +83,8 @@ button:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
    (the overlays' margin is set with the safe areas in index.css). */
 @media (max-height: 500px) {
   .requirement-modal-container, .quest-reward-modal { max-height: 100%; }
-  /* Close buttons: a 40px tap target */
-  .friends-overlay .game-close-btn,
-  .message-chat-window .game-close-btn { width: 40px; height: 40px; }
-  /* The friends and messages dock sits over the bottom-left corner of a modal; hide it while one is open */
-  body:has(.modal-overlay, .requirement-modal-overlay, .quest-reward-overlay) :is(.friends-icon, .message-icon) {
+  /* The round Friends button sits over the top-right corner of a modal; hide it while one is open */
+  body:has(.modal-overlay, .requirement-modal-overlay, .quest-reward-overlay) .friends-icon {
     visibility: hidden;
   }
 }

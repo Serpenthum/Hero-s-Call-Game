@@ -71,10 +71,10 @@ interface GameLobbyProps {
   // Called after REVEALS_WAIT_MS in the lobby with no answer (an old server), so App lets go of the hold.
   revealsHold?: Totals | null;
   onRevealsWaitOver?: () => void;
-  // Friends and Messages live in the top bar while the lobby shows (App hides its floating icons);
+  // Friends lives in the top bar while the lobby shows (App hides its round Friends button);
   // left out during the tutorial, when Friends is unavailable
   friends?: LobbyFriendsProps;
-  // The Shop covers the top bar, so App shows its floating Friends icons while it is open
+  // The Shop covers the top bar, so App shows its round Friends button while it is open
   onShopStateChange?: (isOpen: boolean) => void;
   // Special packs a Survival run won that the player has not opened yet: they open here (or on the Survival
   // screen, whichever the player reaches first). Called when the opening is done.
@@ -136,7 +136,7 @@ const GameLobby: React.FC<GameLobbyProps> = ({ onStartGame, onStartSurvival, onS
   useEffect(() => {
     shopStateRef.current?.(showShop);
   }, [showShop]);
-  // Leaving the lobby with the Shop open (a match found) must not leave the floating icons hidden
+  // Leaving the lobby with the Shop open (a match found) must not leave the round Friends button hidden
   useEffect(() => () => shopStateRef.current?.(false), []);
 
   // A quest reveal the quest box cannot play (left from an earlier day or week: not in today's box) is marked seen

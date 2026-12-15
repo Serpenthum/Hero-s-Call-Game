@@ -16,8 +16,8 @@ import { displayTotals, questsOf, type Totals } from './lobby/revealOrder';
 import InstallHint from './install/InstallHint';
 import { CardReaderProvider } from './cards/CardReader';
 import RegisterPage from './components/RegisterPage';
-import FriendsIcon from './components/FriendsIcon';
-import MessageIcon from './components/MessageIcon';
+import FriendsButton from './components/social/FriendsButton';
+import MessageToast from './components/social/MessageToast';
 import config from './config';
 import { saveSession, restoreSession, clearSession } from './authSession';
 import { battleEventBus, getQuickDice, hackOnlyEvent, onQuickDiceChange, type BattleEvent } from './battleAnimations';
@@ -60,8 +60,7 @@ const DraftPhase = lazyWithReload(() => import('./components/DraftPhase'));
 const BattlePhase = lazyWithReload(() => import('./components/BattlePhase'));
 const SurvivalMode = lazyWithReload(() => import('./components/SurvivalMode'));
 const GauntletMode = lazyWithReload(() => import('./components/GauntletMode'));
-const FriendsOverlay = lazyWithReload(() => import('./components/FriendsOverlay'));
-const MessageChat = lazyWithReload(() => import('./components/MessageChat'));
+const FriendsDrawer = lazyWithReload(() => import('./components/social/FriendsDrawer'));
 
 
 
@@ -84,6 +83,9 @@ interface User extends LooksAccount {
 }
 
 type TutorialState = { stage: 'battle' | 'lobby' | null };
+
+// How long a new message's pill stays at the top of the screen
+const MESSAGE_TOAST_MS = 5000;
 
 interface AppState {
   gameState: GameState | null;
@@ -127,14 +129,7 @@ interface AppState {
   showFriendsOverlay: boolean;
   friendsNotificationCount: number;
   unreadMessageChats: UnreadChats; // per friend: their name and how many messages are unread
-  openMessageChats: Array<{
-    targetUserId: number;
-    targetUsername: string;
-  }>;
-  minimizedMessageChats: Array<{
-    targetUserId: number;
-    targetUsername: string;
-  }>;
+  friendsChatWith: { id: number; username: string } | null; // the conversation the Friends drawer shows; null = its list
   showCollection: boolean;
   showDraftAbandonedModal: boolean;
   draftAbandonedMessage: string;
@@ -205,8 +200,7 @@ function App() {
     showFriendsOverlay: false,
     friendsNotificationCount: 0,
     unreadMessageChats: new Map(),
-    openMessageChats: [],
-    minimizedMessageChats: [],
+    friendsChatWith: null,
     showCollection: false,
     showDraftAbandonedModal: false,
     draftAbandonedMessage: '',
@@ -254,7 +248,7 @@ function App() {
   // A refresh of an account that has not done the tutorial starts it again, as signing in does (the server
   // ended the old tutorial game when this page's socket closed, so a fresh join-tutorial follows)
   const [tutorial, setTutorial] = useState<TutorialState>(() => ({ stage: tutorialStageOnRestore(restoredSession?.user ?? null) }));
-  // The Shop covers the lobby's top bar, so the floating Friends icons come back while it is open
+  // The Shop covers the lobby's top bar, so the round Friends button comes back while it is open
   const [lobbyShopOpen, setLobbyShopOpen] = useState(false);
   // How many of the six battle heroes are visible during the tutorial intro; null = all
   const [tutorialReveal, setTutorialReveal] = useState<number | null>(() => (tutorial.stage === 'battle' ? 0 : null));
@@ -268,6 +262,14 @@ function App() {
   const [incomingChallenge, setIncomingChallenge] = useState<{ fromId: number; from: string } | null>(null);
   const [challengeNotice, setChallengeNotice] = useState<{ text: string; cancellable: boolean } | null>(null);
   const challengeNoticeTimeoutRef = useRef<number | null>(null);
+  // A message that arrived while Friends was closed: shown as a pill at the top for a few seconds
+  const [messageToast, setMessageToast] = useState<{ id: number; username: string; text: string } | null>(null);
+  const messageToastTimeoutRef = useRef<number | null>(null);
+  // Socket listeners are registered once, so they read these through refs (not stale state)
+  const friendsOpenRef = useRef(false);
+  friendsOpenRef.current = state.showFriendsOverlay;
+  const tutorialStageRef = useRef<TutorialState['stage']>(null);
+  tutorialStageRef.current = tutorial.stage;
   // Socket listeners are registered once, so they read spectating through this ref (not stale state)
   const isSpectatingRef = useRef(false);
   isSpectatingRef.current = state.isSpectating;
@@ -1305,6 +1307,8 @@ function App() {
 
     socket.on('challenge-received', (data) => {
       setIncomingChallenge({ fromId: data.fromId, from: data.from });
+      // The challenge shows under the Friends drawer, so the drawer steps aside
+      setState(prev => (prev.showFriendsOverlay ? { ...prev, showFriendsOverlay: false, friendsChatWith: null } : prev));
     });
 
     socket.on('challenge-cancelled', (data) => {
@@ -1331,14 +1335,20 @@ function App() {
       console.log('Message received from:', message.sender_username);
       setState(prev => ({
         ...prev,
-        // An open chat shows the message straight away, so only other chats count it as unread
+        // The open conversation shows the message straight away, so only other friends' messages count as unread
         unreadMessageChats: addUnread(
           prev.unreadMessageChats,
           message.sender_id,
           message.sender_username,
-          prev.openMessageChats.map(chat => chat.targetUserId),
+          prev.showFriendsOverlay && prev.friendsChatWith ? [prev.friendsChatWith.id] : [],
         ),
       }));
+      // Friends is closed: the message shows as a pill for a few seconds (never during the tutorial)
+      if (!friendsOpenRef.current && tutorialStageRef.current === null) {
+        setMessageToast({ id: message.sender_id, username: message.sender_username, text: message.message });
+        if (messageToastTimeoutRef.current) window.clearTimeout(messageToastTimeoutRef.current);
+        messageToastTimeoutRef.current = window.setTimeout(() => setMessageToast(null), MESSAGE_TOAST_MS);
+      }
     });
 
     return () => {
@@ -1632,8 +1642,7 @@ function App() {
       showFriendsOverlay: false,
       friendsNotificationCount: 0,
       unreadMessageChats: new Map(),
-      openMessageChats: [],
-      minimizedMessageChats: []
+      friendsChatWith: null
     }));
     
     // A sign-out the player chose also ends the session on the server
@@ -1647,67 +1656,35 @@ function App() {
 
   // Friends system handlers
   const handleCloseFriendsOverlay = useCallback(() => {
-    setState(prev => (prev.showFriendsOverlay ? { ...prev, showFriendsOverlay: false } : prev));
+    setState(prev => (prev.showFriendsOverlay ? { ...prev, showFriendsOverlay: false, friendsChatWith: null } : prev));
   }, []);
 
+  // Opening shows the list; the requests badge is read once the drawer is open
   const handleToggleFriendsOverlay = () => {
+    setMessageToast(null);
     setState(prev => ({
       ...prev,
       showFriendsOverlay: !prev.showFriendsOverlay,
+      friendsChatWith: null,
       friendsNotificationCount: prev.showFriendsOverlay ? prev.friendsNotificationCount : 0
     }));
   };
 
-  const handleOpenMessageChat = (playerId: number, playerName: string) => {
-    setState(prev => {
-      if (prev.openMessageChats.some(chat => chat.targetUserId === playerId)) return prev;
-      // Opening a chat reads everything that friend sent; a minimised chat comes back as it was
-      const minimizedChat = prev.minimizedMessageChats.find(chat => chat.targetUserId === playerId);
-      return {
-        ...prev,
-        openMessageChats: [...prev.openMessageChats, minimizedChat ?? { targetUserId: playerId, targetUsername: playerName }],
-        minimizedMessageChats: prev.minimizedMessageChats.filter(chat => chat.targetUserId !== playerId),
-        showFriendsOverlay: false,
-        unreadMessageChats: clearUnread(prev.unreadMessageChats, playerId),
-      };
-    });
-  };
-
-  const handleCloseMessageChat = (playerId: number) => {
+  // The drawer turns into the conversation with this friend (opening it first if need be); that reads their messages
+  const handleOpenFriendsChat = useCallback((playerId: number, playerName: string) => {
+    setMessageToast(null);
     setState(prev => ({
       ...prev,
-      openMessageChats: prev.openMessageChats.filter(chat => chat.targetUserId !== playerId)
+      showFriendsOverlay: true,
+      friendsNotificationCount: prev.showFriendsOverlay ? prev.friendsNotificationCount : 0,
+      friendsChatWith: { id: playerId, username: playerName },
+      unreadMessageChats: clearUnread(prev.unreadMessageChats, playerId),
     }));
-  };
+  }, []);
 
-  const handleMinimizeMessageChat = (playerId: number, playerName: string) => {
-    setState(prev => {
-      const chatToMinimize = prev.openMessageChats.find(chat => chat.targetUserId === playerId);
-      if (!chatToMinimize) return prev;
-
-      return {
-        ...prev,
-        openMessageChats: prev.openMessageChats.filter(chat => chat.targetUserId !== playerId),
-        minimizedMessageChats: [...prev.minimizedMessageChats, {
-          targetUserId: playerId,
-          targetUsername: playerName
-        }]
-      };
-    });
-  };
-
-  const handleMessageIconClick = () => {
-    // If there are unread messages, open the first friend's chat
-    if (state.unreadMessageChats.size > 0) {
-      const [firstUnreadUserId, firstUnread] = Array.from(state.unreadMessageChats)[0];
-      handleOpenMessageChat(firstUnreadUserId, firstUnread.username);
-    }
-    // If there are minimized chats, restore the most recent one
-    else if (state.minimizedMessageChats.length > 0) {
-      const firstMinimized = state.minimizedMessageChats[0];
-      handleOpenMessageChat(firstMinimized.targetUserId, firstMinimized.targetUsername);
-    }
-  };
+  const handleCloseFriendsChat = useCallback(() => {
+    setState(prev => (prev.friendsChatWith ? { ...prev, friendsChatWith: null } : prev));
+  }, []);
 
   // Survival's special packs were opened on the Survival screen: what they gave (holographics, new heroes,
   // shards) is fetched, as the lobby does after a purchase
@@ -1759,12 +1736,6 @@ function App() {
   const handleSpectateGame = (gameId: string, spectatingPlayerId: string) => {
     console.log('👁️ Attempting to spectate game:', gameId, 'player:', spectatingPlayerId);
     socketService.spectateGame(gameId, spectatingPlayerId);
-  };
-
-  const handleSpectatePlayer = (_playerName: string) => {
-    // This is handled directly by FriendsOverlay calling socketService.spectateGame
-    // after receiving player-spectatable-result
-    // This function is kept for interface compatibility
   };
 
   // Stable (setters, refs and the socket only), so socket listeners and effects can use it
@@ -1859,15 +1830,14 @@ function App() {
     return opponent;
   };
 
-  // Messages shows only when there are unread or minimised chats
-  const unreadMessageCount = totalUnread(state.unreadMessageChats);
-  const hasMessageChats = unreadMessageCount > 0 || state.minimizedMessageChats.length > 0;
-  // Whether renderGameContent shows GameLobby: its branch and the floating-icon gate both use this.
-  // The lobby has Friends and Messages in its top bar, so the floating icons stay off while it shows.
+  // The Friends buttons count friend requests and unread messages together
+  const friendsBadgeCount = state.friendsNotificationCount + totalUnread(state.unreadMessageChats);
+  // Whether renderGameContent shows GameLobby: its branch and the round Friends button's gate both use this.
+  // The lobby has Friends in its top bar, so the round button stays off while it shows.
   const devScreenShowing = import.meta.env.DEV && (window.location.hash === '#ui-kit' || window.location.hash.startsWith('#screens'));
-  // The draft table (draft and setup) fills the screen: no sidebar and no floating Friends or Message button
+  // The draft table (draft and setup) fills the screen: no sidebar
   const draftShowing = !!state.gameState && (state.gameState.phase === 'draft' || state.gameState.phase === 'setup');
-  // The reveal covers the first moments of the roll screen; the floating buttons wait until it ends
+  // The reveal covers the first moments of the roll screen; the round Friends button waits until it ends
   const revealPlayers = revealing && !state.isSpectating && revealPhase(state.gameState?.phase)
     ? { me: getCurrentPlayer(), them: getOpponentPlayer() }
     : null;
@@ -1997,13 +1967,7 @@ function App() {
           friends={tutorial.stage === null ? {
             onToggle: handleToggleFriendsOverlay,
             isOpen: state.showFriendsOverlay,
-            notificationCount: state.friendsNotificationCount,
-            messages: {
-              show: hasMessageChats,
-              onClick: handleMessageIconClick,
-              count: unreadMessageCount,
-              minimized: state.minimizedMessageChats.length > 0
-            }
+            notificationCount: friendsBadgeCount
           } : undefined}
         />
       );
@@ -2220,50 +2184,38 @@ function App() {
       {/* Install hint: lobby only */}
       {state.user && (!state.gameState || state.gameState.phase === 'waiting') && !state.showSurvival && !state.showGauntlet && tutorial.stage === null && <InstallHint />}
 
-      {/* Friends System - show everywhere except in collection and during the tutorial */}
+      {/* Friends: everywhere except in the collection and during the tutorial */}
       {state.user && !state.showCollection && tutorial.stage === null && (
         <>
-          {/* Floating Friends icon: the lobby has its own in the top bar, unless the Shop covers it */}
-          {(!lobbyShowing || lobbyShopOpen) && !draftShowing && !revealShowing && (
-            <FriendsIcon
+          {/* The round Friends button: the lobby has its own in the top bar, unless the Shop covers it */}
+          {(!lobbyShowing || lobbyShopOpen) && !revealShowing && (
+            <FriendsButton
               onClick={handleToggleFriendsOverlay}
-              hasNotifications={state.friendsNotificationCount > 0}
-              notificationCount={state.friendsNotificationCount}
               isOpen={state.showFriendsOverlay}
+              count={friendsBadgeCount}
             />
           )}
 
-          {/* Message Icon: only shown when there are unread or minimized chats (in the lobby, in the top bar) */}
-          {hasMessageChats && (!lobbyShowing || lobbyShopOpen) && !draftShowing && !revealShowing && (
-            <MessageIcon 
-              onClick={handleMessageIconClick}
-              hasNotifications={unreadMessageCount > 0}
-              notificationCount={unreadMessageCount}
-              hasMinimizedChats={state.minimizedMessageChats.length > 0}
+          {messageToast && !state.showFriendsOverlay && !revealShowing && (
+            <MessageToast
+              key={messageToast.id}
+              username={messageToast.username}
+              text={messageToast.text}
+              onOpen={() => handleOpenFriendsChat(messageToast.id, messageToast.username)}
             />
           )}
-          {/* Friends Overlay */}
+
           <Suspense fallback={null}>
-          {state.showFriendsOverlay && (
-            <FriendsOverlay
-              onClose={handleCloseFriendsOverlay}
-              onOpenMessage={handleOpenMessageChat}
-              onSpectatePlayer={handleSpectatePlayer}
-              currentUserId={state.user!.id}
-            />
-          )}
-
-          {/* Message Chat Windows */}
-          {state.openMessageChats.map((chat) => (
-            <MessageChat
-              key={chat.targetUserId}
-              targetUserId={chat.targetUserId}
-              targetUsername={chat.targetUsername}
-              currentUserId={state.user!.id}
-              onClose={() => handleCloseMessageChat(chat.targetUserId)}
-              onMinimize={() => handleMinimizeMessageChat(chat.targetUserId, chat.targetUsername)}
-            />
-          ))}
+            {state.showFriendsOverlay && (
+              <FriendsDrawer
+                currentUserId={state.user.id}
+                unread={state.unreadMessageChats}
+                chatWith={state.friendsChatWith}
+                onOpenChat={handleOpenFriendsChat}
+                onCloseChat={handleCloseFriendsChat}
+                onClose={handleCloseFriendsOverlay}
+              />
+            )}
           </Suspense>
         </>
       )}

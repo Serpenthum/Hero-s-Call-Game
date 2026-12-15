@@ -1,854 +1,391 @@
-/* Friends overlay, friends icon and messages, carved from App.css. */
+/* Friends: the drawer (list and conversation), the small round Friends button and the message toast. */
 
-/* ============================================================================
-   FRIENDS SYSTEM STYLES
-   ============================================================================ */
-
-/* Friends Icon - positioned at bottom left */
+/* ---- The round Friends button: top-right corner of every screen but the lobby ---- */
 .friends-icon {
   position: fixed;
-  bottom: calc(20px + var(--safe-bottom));
-  left: calc(30px + var(--safe-left));
+  top: calc(var(--friends-icon-top, 10px) + var(--safe-top));
+  right: calc(10px + var(--safe-right));
   z-index: 1500;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--brass) 90%, transparent) 0%, color-mix(in srgb, var(--brass) 95%, transparent) 100%);
-  border: 2px solid color-mix(in srgb, var(--brass) 70%, transparent);
+  display: grid;
+  place-items: center;
+  width: var(--friends-icon-size, 40px);
+  height: var(--friends-icon-size, 40px);
+  padding: 0;
+  color: var(--brass-hi);
+  background: var(--draft-bar-bottom);
+  border: 1px solid var(--brass-dim);
   border-radius: 50%;
-  width: 60px;
-  height: 60px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   cursor: pointer;
-  transition: all 0.3s ease;
-  box-shadow: 0 4px 15px color-mix(in srgb, var(--felt-deep) 30%, transparent);
-  backdrop-filter: blur(10px);
 }
-
-.friends-icon:hover {
-  transform: scale(1.1);
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--felt-deep) 50%, transparent);
-  border-color: color-mix(in srgb, var(--brass) 90%, transparent);
-}
-
-.friends-icon-content {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.friends-icon-svg {
-  width: 28px;
-  height: 28px;
-  color: var(--bone);
-  filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--felt-deep) 30%, transparent));
-}
-
-/* Notification badge */
-.notification-badge {
+.friends-icon:hover { color: var(--bone); border-color: var(--brass); transform: none; box-shadow: none; }
+.friends-icon:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
+.friends-icon svg { display: block; width: 20px; height: 20px; }
+.friends-icon-badge {
   position: absolute;
-  top: -8px;
-  right: -8px;
-  background: var(--ember);
-  color: var(--bone);
-  border-radius: 50%;
-  min-width: 20px;
-  height: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.75rem;
-  font-weight: bold;
-  border: 2px solid var(--bone);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--felt-deep) 40%, transparent);
-  animation: pulse-notification 2s infinite;
-}
-
-/* Glow animation for notifications */
-.friends-icon.has-notifications {
-  animation: friends-glow 1.5s ease-in-out infinite alternate;
-}
-
-.friends-icon:hover .friends-icon-tooltip {
-  opacity: 1;
-  visibility: visible;
-}
-
-/* Message Icon */
-.message-icon {
-  position: fixed;
-  bottom: calc(20px + var(--safe-bottom));
-  left: calc(110px + var(--safe-left)); /* Position next to friends icon */
-  width: 60px;
-  height: 60px;
-  background: color-mix(in srgb, var(--walnut) 95%, transparent);
-  border: 2px solid color-mix(in srgb, var(--leather-hi) 30%, transparent);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  z-index: 1500;
-  backdrop-filter: blur(10px);
-}
-
-.message-icon:hover {
-  background: var(--walnut);
-  transform: scale(1.05);
-  border-color: color-mix(in srgb, var(--bone-dim) 50%, transparent);
-}
-
-.message-icon-content {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.message-icon-svg {
-  width: 24px;
-  height: 24px;
-  color: var(--bone);
-  transition: color 0.3s ease;
-}
-
-.message-icon:hover .message-icon-svg {
-  color: var(--verdigris); /* Green color for messages */
-}
-
-.message-icon .notification-badge {
-  position: absolute;
-  top: -8px;
-  right: -8px;
-  background: var(--ember);
-  color: var(--bone);
-  font-size: 0.7rem;
-  font-weight: bold;
-  padding: 2px 6px;
-  border-radius: 10px;
+  top: -5px;
+  right: -5px;
   min-width: 18px;
   height: 18px;
+  padding: 0 4px;
+  font: 700 12px / 18px var(--font-ui);
+  text-align: center;
+  color: var(--card-white);
+  background: var(--ember);
+  border-radius: 999px;
+}
+
+/* Screens with their own top bar (Survival, Draft, Gauntlet): the bar keeps its right end free for the button,
+   which sits centred in the bar's height (56px bars; 44px on phones, where the button is 36px) */
+.App:has(.friends-icon) :is(.sv-bar, .draft-bar, .gt-bar) { padding-right: 60px; }
+.App:has(.sv-bar, .draft-bar) { --friends-icon-top: 8px; }
+.App:has(.gt-bar) { --friends-icon-top: 12px; }
+.App:has(.sv--focus .sv-bar, .draft-table--focus .draft-bar) { --friends-icon-top: 4px; --friends-icon-size: 36px; }
+@media (max-height: 500px) {
+  .App:has(.gt-bar) { --friends-icon-top: 2px; --friends-icon-size: 36px; }
+}
+
+/* ---- Message toast: a pill at the top of the screen ---- */
+.friends-toast {
+  position: fixed;
+  top: calc(14px + var(--safe-top));
+  right: 0;
+  left: 0;
+  z-index: 1600;
+  width: fit-content;
+  margin: 0 auto;
   display: flex;
   align-items: center;
-  justify-content: center;
-  border: 2px solid color-mix(in srgb, var(--walnut) 95%, transparent);
+  gap: 10px;
+  max-width: min(420px, calc(100vw - 140px));
+  height: 48px;
+  padding: 0 18px 0 8px;
+  font: 400 17px / 1.2 var(--font-ui);
+  color: var(--bone);
+  background: var(--walnut);
+  border: 1px solid var(--brass);
+  border-radius: 999px;
+  box-shadow: 0 8px 20px var(--shade);
+  cursor: pointer;
+  animation: friends-toast-in 200ms var(--ease);
+}
+.friends-toast:hover { border-color: var(--brass-hi); transform: none; box-shadow: 0 8px 20px var(--shade); }
+.friends-toast:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
+.friends-toast-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes friends-toast-in {
+  from { opacity: 0; transform: translateY(-12px); }
 }
 
-.message-icon .minimized-chat-indicator {
-  position: absolute;
-  top: -8px;
-  right: -8px;
-  background: var(--verdigris);
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 2px solid color-mix(in srgb, var(--walnut) 95%, transparent);
+/* The lobby: the toast sits in the top bar's gap between the title and the coins */
+.App:has(.lobby-bar):not(:has(.shop-overlay)) .friends-toast { right: 480px; left: 200px; max-width: min(420px, calc(100vw - 680px)); }
+@media (max-height: 500px), (max-width: 700px) {
+  .App:has(.lobby-bar):not(:has(.shop-overlay)) .friends-toast { right: 305px; left: 150px; max-width: calc(100vw - 455px); }
+}
+/* The Shop on a phone: right of its leather column, left of the round Friends button */
+@media (max-height: 500px) {
+  .App:has(.shop-overlay) .friends-toast { right: 56px; left: 40%; max-width: calc(60vw - 64px); }
 }
 
-.message-icon.has-notifications {
-  animation: message-glow 1.5s ease-in-out infinite alternate;
+/* ---- The drawer ---- */
+.fd-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: var(--scrim);
+  animation: fd-fade 200ms var(--ease);
 }
-
-.message-icon.has-minimized {
-  border-color: color-mix(in srgb, var(--verdigris) 50%, transparent);
-}
-
-.message-icon:hover .message-icon-tooltip {
-  opacity: 1;
-  visibility: visible;
-}
-
-/* Friends Window */
-.friends-overlay-backdrop {
+.fd {
   position: fixed;
   top: 0;
-  left: 0;
   right: 0;
   bottom: 0;
-  z-index: 2000;
-  pointer-events: none;
-}
-
-.friends-overlay {
-  position: fixed;
-  bottom: calc(100px + var(--safe-bottom));
-  left: calc(30px + var(--safe-left));
-  background: linear-gradient(135deg, var(--walnut) 0%, var(--leather) 100%);
-  border: 2px solid color-mix(in srgb, var(--brass) 70%, transparent);
-  border-radius: 16px;
-  width: 300px;
-  overflow: visible;
-  box-shadow: 0 25px 50px color-mix(in srgb, var(--felt-deep) 70%, transparent);
-  backdrop-filter: blur(10px);
-  pointer-events: all;
+  z-index: 2001;
   display: flex;
   flex-direction: column;
+  width: calc(380px + var(--safe-right));
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) 0;
+  font: 400 15px / 1.25 var(--font-ui);
+  color: var(--bone);
+  text-align: left;
+  background: var(--walnut);
+  border-left: 1px solid var(--brass);
+  box-shadow: -18px 0 40px var(--shade);
+  animation: fd-in 200ms var(--ease);
 }
+.fd *, .friends-toast * { box-sizing: border-box; }
+@keyframes fd-in { from { transform: translateX(100%); } }
+@keyframes fd-fade { from { opacity: 0; } }
 
-.friends-overlay-content {
-  flex: 1;
-  overflow: visible;
-  padding: 20px;
+.fd-head {
   display: flex;
-  flex-direction: column;
-}
-
-.friends-overlay-header {
-  display: flex;
-  justify-content: space-between;
+  flex: none;
   align-items: center;
-  padding: 20px;
-  border-bottom: 1px solid color-mix(in srgb, var(--bone) 10%, transparent);
-  flex-shrink: 0;
-  background: color-mix(in srgb, var(--brass) 10%, transparent);
-}
-
-.friends-overlay-header h3 {
-  margin: 0;
-  color: var(--brass);
-  font-size: 1.3rem;
-  font-weight: bold;
-}
-
-.friends-overlay-content {
-  padding: 20px;
-  max-height: 60vh;
-  overflow-y: auto;
-}
-
-/* Friend Requests Section */
-.friend-requests-section {
-  margin-bottom: 20px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid color-mix(in srgb, var(--bone) 10%, transparent);
-}
-
-.friend-requests-section h4 {
-  margin: 0 0 15px 0;
-  color: var(--brass-hi);
-  font-size: 1rem;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.friend-requests-list {
-  display: flex;
-  flex-direction: column;
   gap: 10px;
+  min-height: 61px;
+  padding: 8px 10px 8px 18px;
+  background: linear-gradient(var(--draft-bar-top), var(--walnut));
+  border-bottom: 1px solid var(--brass-dim);
 }
-
-.friend-request-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: color-mix(in srgb, var(--brass-hi) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--brass-hi) 30%, transparent);
-  border-radius: 8px;
-  padding: 12px;
-}
-
-.request-username {
-  font-weight: bold;
-  color: var(--bone);
-}
-
-.request-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.accept-button, .reject-button {
-  width: 36px;
-  height: 36px;
-  border: 2px solid transparent;
-  border-radius: 50%;
-  cursor: pointer;
-  font-weight: bold;
-  font-size: 1.1rem;
-  transition: all 0.3s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--felt-deep) 30%, transparent);
-  backdrop-filter: blur(10px);
-}
-
-.accept-button {
-  background: linear-gradient(135deg, var(--verdigris) 0%, var(--verdigris) 50%, var(--brass) 100%);
-  color: var(--bone);
-  border-color: color-mix(in srgb, var(--verdigris) 50%, transparent);
-}
-
-.accept-button:hover {
-  background: linear-gradient(135deg, var(--verdigris) 0%, var(--verdigris) 50%, var(--brass) 100%);
-  transform: scale(1.15) translateY(-2px);
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--felt-deep) 40%, transparent);
-  border-color: color-mix(in srgb, var(--verdigris) 80%, transparent);
-}
-
-.reject-button {
-  background: linear-gradient(135deg, var(--ember) 0%, var(--ember) 50%, var(--ember) 100%);
-  color: var(--bone);
-  border-color: color-mix(in srgb, var(--ember) 50%, transparent);
-}
-
-.reject-button:hover {
-  background: linear-gradient(135deg, var(--ember) 0%, var(--ember) 50%, var(--ember) 100%);
-  transform: scale(1.15) translateY(-2px);
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--felt-deep) 40%, transparent);
-  border-color: color-mix(in srgb, var(--ember) 80%, transparent);
-}
-
-/* What went wrong with the last action: a short line, so the list below stays in view */
-.friends-action-error {
-  padding: 0 0 var(--space-3);
-  margin-top: calc(-1 * var(--space-3));
-}
-
-/* Add Friend Section */
-.add-friend-section {
-  margin-bottom: 20px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid color-mix(in srgb, var(--bone) 10%, transparent);
-}
-
-.add-friend-button {
-  background: linear-gradient(135deg, var(--verdigris) 0%, var(--verdigris) 100%);
-  color: var(--bone);
-  border: none;
-  border-radius: 8px;
-  padding: 10px 20px;
-  cursor: pointer;
-  font-weight: bold;
-  transition: all 0.3s ease;
-  width: 100%;
-}
-
-.add-friend-button:hover {
-  background: linear-gradient(135deg, var(--verdigris) 0%, var(--verdigris) 100%);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 15px color-mix(in srgb, var(--felt-deep) 30%, transparent);
-}
-
-.add-friend-input-section {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.add-friend-input {
-  flex: 1;
-  padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--bone) 30%, transparent);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--bone) 10%, transparent);
-  color: var(--bone);
-  font-size: 0.9rem;
-}
-
-.add-friend-input::placeholder {
-  color: color-mix(in srgb, var(--bone) 60%, transparent);
-}
-
-.add-friend-input:focus {
-  outline: none;
-  border-color: var(--brass);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--felt-deep) 30%, transparent);
-}
-
-.send-request-button {
-  background: var(--brass);
-  color: var(--bone);
-  border: none;
-  border-radius: 6px;
-  padding: 8px 12px;
-  cursor: pointer;
-  font-size: 0.9rem;
-  transition: all 0.2s ease;
-}
-
-.send-request-button:hover {
-  background: var(--brass);
-}
-
-.cancel-button {
-  background: var(--leather-hi);
-  color: var(--bone);
-  border: none;
-  border-radius: 6px;
-  padding: 8px 12px;
-  cursor: pointer;
-  font-size: 0.9rem;
-  transition: all 0.2s ease;
-}
-
-.cancel-button:hover {
-  background: var(--leather-hi);
-}
-
-/* Online Players Section */
-.online-players-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 15px;
-}
-
-.online-players-section h4 {
-  margin: 0;
-  color: var(--brass);
-  font-size: 1rem;
-}
-
-.online-players-section {
-  flex: 1;
-  overflow: visible;
-  display: flex;
-  flex-direction: column;
-}
-
-.players-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 15px;
-  overflow: visible;
-}
-
-.player-item {
-  border-radius: 8px;
-  overflow: visible;
-  transition: all 0.2s ease;
-  margin-bottom: 8px;
-}
-
-.player-info {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px;
-  background: color-mix(in srgb, var(--bone) 5%, transparent);
-  border: 1px solid color-mix(in srgb, var(--bone) 10%, transparent);
-  cursor: pointer;
-  transition: all 0.2s ease;
+.fd-title { flex: 1; min-width: 0; margin: 0; font: 500 28px / 1 var(--font-display); color: var(--bone); }
+.fd-title--name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fd-grow { flex: 1; min-width: 0; }
+.fd-ib {
   position: relative;
-  border-radius: 8px;
-}
-
-.player-info:hover {
-  background: color-mix(in srgb, var(--bone) 10%, transparent);
-  border-color: color-mix(in srgb, var(--brass) 50%, transparent);
-}
-
-.player-info.friend {
-  border-color: color-mix(in srgb, var(--brass) 30%, transparent);
-  background: color-mix(in srgb, var(--brass) 10%, transparent);
-}
-
-.player-username {
-  font-weight: bold;
-  color: var(--bone);
-}
-
-.friend-badge {
-  background: var(--brass);
-  color: var(--bone);
-  padding: 2px 8px;
-  border-radius: 12px;
-  font-size: 0.75rem;
-  font-weight: bold;
-  margin-left: 8px;
-}
-
-.in-game-badge {
-  background: var(--verdigris);
-  color: var(--bone);
-  padding: 2px 8px;
-  border-radius: 12px;
-  font-size: 0.75rem;
-  font-weight: bold;
-  margin-left: 8px;
-}
-
-.player-tooltip {
-  position: fixed;
-  left: 370px;
-  top: 200px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px;
-  background: color-mix(in srgb, var(--walnut) 95%, transparent);
-  border: 2px solid color-mix(in srgb, var(--brass) 60%, transparent);
-  border-radius: 12px;
-  box-shadow: 0 12px 30px color-mix(in srgb, var(--felt-deep) 70%, transparent);
-  backdrop-filter: blur(20px);
-  z-index: 9999;
-  min-width: 140px;
-  animation: tooltipFadeIn 0.2s ease-out;
-  white-space: nowrap;
-}
-
-.tooltip-action {
-  padding: 8px 12px;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 0.8rem;
-  font-weight: 600;
-  transition: all 0.2s ease;
-  background: color-mix(in srgb, var(--bone) 10%, transparent);
-  color: var(--bone);
-  border: 1px solid color-mix(in srgb, var(--bone) 20%, transparent);
-  white-space: nowrap;
-  white-space: nowrap;
-}
-
-.add-friend-action {
-  background: var(--verdigris);
-  color: var(--bone);
-}
-
-.add-friend-action:hover:not(:disabled) {
-  background: var(--verdigris);
-}
-
-.remove-friend-action {
-  background: var(--ember);
-  color: var(--bone);
-}
-
-.remove-friend-action:hover:not(:disabled) {
-  background: var(--ember);
-}
-
-.message-action {
-  background: var(--brass);
-  color: var(--bone);
-}
-
-.message-action:hover:not(:disabled) {
-  background: var(--brass);
-}
-
-.watch-action {
-  background: var(--leather-hi);
-  color: var(--bone);
-}
-
-.watch-action:hover:not(:disabled) {
-  background: var(--leather-hi);
-}
-
-.online-count {
-  text-align: center;
-  padding: 15px;
-  border-top: 1px solid color-mix(in srgb, var(--bone) 10%, transparent);
-  background: color-mix(in srgb, var(--felt-deep) 20%, transparent);
-  color: var(--bone);
-  margin: 0 -20px -20px -20px;
-}
-
-.online-count .count {
-  color: var(--verdigris);
-  font-weight: bold;
-  font-size: 1.1rem;
-}
-
-/* Message Chat Window */
-.message-chat-window {
-  position: fixed;
-  width: 350px;
-  height: 400px;
-  background: linear-gradient(135deg, var(--walnut) 0%, var(--leather) 100%);
-  border: 2px solid color-mix(in srgb, var(--brass) 70%, transparent);
-  border-radius: 12px;
-  box-shadow: 0 15px 35px color-mix(in srgb, var(--felt-deep) 60%, transparent);
-  backdrop-filter: blur(10px);
-  z-index: 2100;
-  display: flex;
-  flex-direction: column;
-  resize: both;
-  overflow: hidden;
-  min-width: 300px;
-  min-height: 250px;
-}
-
-.chat-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 12px 16px;
-  background: color-mix(in srgb, var(--brass) 20%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--bone) 10%, transparent);
-  user-select: none;
-}
-
-.chat-title {
-  font-weight: bold;
-  color: var(--bone);
-  font-size: 1rem;
-}
-
-.chat-controls {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-/* Matches the shared .game-close-btn: neon-outlined circle that fills on hover, in blue */
-.chat-minimize-button {
-  --minimize-blue: var(--brass);
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
   padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  border: 2px solid var(--minimize-blue);
-  background: color-mix(in srgb, var(--brass) 10%, transparent);
-  color: var(--minimize-blue);
-  cursor: pointer;
-  box-shadow: 0 0 8px color-mix(in srgb, var(--felt-deep) 35%, transparent), inset 0 0 6px color-mix(in srgb, var(--felt-deep) 15%, transparent);
-  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
-}
-
-.chat-minimize-button svg {
-  display: block;
-}
-
-.chat-minimize-button:hover {
-  background: var(--minimize-blue);
-  color: var(--bone);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--felt-deep) 75%, transparent);
-  transform: scale(1.08);
-}
-
-.chat-minimize-button:active {
-  transform: scale(0.94);
-}
-
-.chat-minimize-button:focus-visible {
-  outline: 2px solid var(--bone);
-  outline-offset: 2px;
-}
-
-.chat-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.messages-container {
-  flex: 1;
-  padding: 16px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.chat-loading, .no-messages {
-  text-align: center;
-  color: var(--bone);
-  font-style: italic;
-  padding: 20px;
-}
-
-.message {
-  display: flex;
-  flex-direction: column;
-  max-width: 80%;
-}
-
-.message.sent {
-  align-self: flex-end;
-  align-items: flex-end;
-}
-
-.message.received {
-  align-self: flex-start;
-  align-items: flex-start;
-}
-
-.message-content {
-  background: color-mix(in srgb, var(--bone) 10%, transparent);
-  padding: 8px 12px;
-  border-radius: 12px;
-  color: var(--bone);
-  word-wrap: break-word;
-  line-height: 1.4;
-}
-
-.message.sent .message-content {
-  background: linear-gradient(135deg, var(--brass) 0%, var(--brass) 100%);
-  border-bottom-right-radius: 4px;
-}
-
-.message.received .message-content {
-  background: color-mix(in srgb, var(--bone) 15%, transparent);
-  border-bottom-left-radius: 4px;
-}
-
-.message-time {
-  font-size: 0.75rem;
   color: var(--bone-dim);
-  margin-top: 4px;
-}
-
-.message-input-container {
-  display: flex;
-  gap: 8px;
-  padding: 16px;
-  border-top: 1px solid color-mix(in srgb, var(--bone) 10%, transparent);
-  background: color-mix(in srgb, var(--felt-deep) 20%, transparent);
-}
-
-.message-input {
-  flex: 1;
-  padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--bone) 30%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--bone) 10%, transparent);
-  color: var(--bone);
-  font-size: 0.9rem;
-  resize: none;
-  font-family: inherit;
-}
-
-.message-input::placeholder {
-  color: color-mix(in srgb, var(--bone) 60%, transparent);
-}
-
-.message-input:focus {
-  outline: none;
-  border-color: var(--brass);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--felt-deep) 30%, transparent);
-}
-
-.send-button {
-  background: var(--brass);
-  color: var(--bone);
-  border: none;
-  border-radius: 8px;
-  padding: 8px 16px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
   cursor: pointer;
-  font-weight: bold;
-  transition: all 0.2s ease;
 }
+.fd-ib:hover { color: var(--bone); border-color: var(--brass-dim); transform: none; box-shadow: none; }
+.fd-back { margin-left: -10px; }
+.fd :is(button, input):focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
 
-.send-button:hover:not(:disabled) {
-  background: var(--brass);
+/* The list: one scrolling column on a PC; two columns on a sideways phone */
+.fd-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--brass-dim) transparent;
 }
+.fd-col { flex: none; min-width: 0; }
+.fd-col--end { display: flex; flex: 1 0 auto; flex-direction: column; }
 
-.send-button:disabled {
+.fd-sec {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+  padding: 14px 18px 6px;
+  font: 400 16px / 1.2 var(--font-label);
+  color: var(--brass-hi);
+}
+.fd-sec span { font: 400 13px var(--font-ui); color: var(--bone-dim); }
+
+.fd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 4px 12px 4px 18px;
+  border-top: 1px solid color-mix(in srgb, var(--brass-dim) 40%, transparent);
+}
+.fd-rb {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.fd-rb:hover { transform: none; box-shadow: none; }
+.fd-av {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  font: 700 15px / 1 var(--font-ui);
+  color: var(--brass-hi);
   background: var(--leather-hi);
-  cursor: not-allowed;
+  border: 1px solid var(--brass-dim);
+  border-radius: 50%;
 }
-
-/* Scrollbar styling for chat */
-.messages-container::-webkit-scrollbar {
-  width: 6px;
+.fd-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 11px;
+  height: 11px;
+  background: var(--verdigris);
+  border: 2px solid var(--walnut);
+  border-radius: 50%;
 }
-
-.messages-container::-webkit-scrollbar-track {
-  background: color-mix(in srgb, var(--bone) 10%, transparent);
-  border-radius: 3px;
+.fd-nm { min-width: 0; overflow: hidden; font-size: 17px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.fd-chip {
+  flex: none;
+  padding: 2px 9px;
+  font-size: 13px;
+  color: color-mix(in srgb, var(--verdigris) 55%, var(--bone));
+  white-space: nowrap;
+  border: 1px solid var(--verdigris);
+  border-radius: 999px;
 }
-
-.messages-container::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--bone) 30%, transparent);
-  border-radius: 3px;
+.fd-chip--battle { color: color-mix(in srgb, var(--ember-hi) 55%, var(--bone)); border-color: var(--ember-hi); }
+.fd-chip--offline { color: var(--bone-dim); border-color: var(--brass-dim); }
+.fd-un {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  margin-left: auto;
+  padding: 0 6px;
+  font: 700 13px / 1 var(--font-ui);
+  color: var(--card-white);
+  background: var(--ember);
+  border-radius: 999px;
 }
+.fd-row--off .fd-nm { font-weight: 400; color: var(--bone-dim); }
+.fd-row--off .fd-av { opacity: 0.5; }
+.fd-row--open { background: var(--leather); border-top-color: var(--brass); }
 
-.messages-container::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--bone) 50%, transparent);
+.fd-btn {
+  flex: none;
+  min-height: 40px;
+  padding: 0 14px;
+  font: 700 15px / 1 var(--font-ui);
+  color: var(--bone);
+  white-space: nowrap;
+  background: var(--leather);
+  border: 1px solid var(--brass);
+  border-radius: var(--radius-control);
+  cursor: pointer;
 }
+.fd-btn:hover:not(:disabled) { background: var(--leather-hi); transform: none; box-shadow: none; }
+.fd-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.fd-btn--primary { min-height: 44px; color: var(--draft-ink-dark); background: var(--brass-hi); border-color: var(--brass-hi); }
+.fd-btn--primary:hover:not(:disabled) { background: var(--draft-act-top); }
+.fd-btn--danger { color: color-mix(in srgb, var(--ember-hi) 55%, var(--bone)); background: none; border-color: var(--ember-hi); }
+.fd-btn--ok { color: color-mix(in srgb, var(--verdigris) 55%, var(--bone)); border-color: var(--verdigris); }
+.fd-btn--sq { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; }
 
-/* Responsive adjustments */
-@media (max-width: 768px) {
-  .friends-overlay {
-        width: calc(95vw - var(--safe-left) - var(--safe-right));
-        max-height: 90vh;
-        left: calc(2.5vw + var(--safe-left));
-        bottom: calc(80px + var(--safe-bottom));
-      }
-
-  .message-chat-window {
-        width: 90vw;
-        max-width: 350px;
-        height: 50vh;
-        max-height: 400px;
-      }
-
-  .friends-icon {
-        width: 50px;
-        height: 50px;
-        bottom: calc(15px + var(--safe-bottom));
-        left: calc(25px + var(--safe-left));
-      }
-
-  .friends-icon-svg {
-        width: 24px;
-        height: 24px;
-      }
-
-  .message-icon {
-        width: 50px;
-        height: 50px;
-        bottom: calc(15px + var(--safe-bottom));
-        left: calc(85px + var(--safe-left));
-      }
+.fd-acts {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 6px;
+  padding: 2px 12px 12px 18px;
+  background: var(--leather);
+  border-bottom: 1px solid var(--brass);
 }
+.fd-acts .fd-btn { min-height: 44px; padding: 0 2px; font-size: 14px; background: var(--walnut); }
+.fd-acts .fd-btn:hover:not(:disabled) { background: var(--leather-hi); }
 
-/* Sideways phone (short screen) */
-@media (max-height: 500px) {
-  /* Friends: a panel in the bottom-left corner, never taller than the screen; the list scrolls inside it */
-  .friends-overlay {
-    bottom: max(var(--space-2), var(--safe-bottom));
-    left: max(var(--space-2), var(--safe-left));
-    width: min(320px, calc(100vw - 2 * var(--space-2) - var(--safe-left) - var(--safe-right)));
-    max-height: calc(var(--app-height) - 2 * var(--space-2));
-  }
-  .friends-overlay-header { padding: var(--space-1) var(--space-4); }
-  .friends-overlay-content {
-    flex: 1 1 auto;
-    min-height: 0;
-    max-height: none;
-    padding: var(--space-3) var(--space-4);
-    scrollbar-width: thin;
-    scrollbar-color: var(--brass-dim) transparent;
-  }
-  .online-count { margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-3)); padding: var(--space-2); }
-  .add-friend-button, .send-request-button, .cancel-button { min-height: 40px; }
-  .accept-button, .reject-button { width: 40px; height: 40px; }
-  .friend-badge, .in-game-badge { font-size: 12px; }
-  /* Player actions open beside the drawer, below its header (the drawer's backdrop-filter makes it the
-     tooltip's containing block) */
-  .player-tooltip {
-    left: calc(100% + var(--space-2));
-    top: 3.5rem;
-  }
-  .tooltip-action { min-height: 40px; font-size: 12px; }
-
-  /* Messages: the chat window runs the screen height, so the message box and Send stay on screen */
-  .message-chat-window {
-    top: max(var(--space-2), var(--safe-top)) !important;
-    bottom: max(var(--space-2), var(--safe-bottom));
-    height: auto;
-    max-height: none;
-    min-height: 0;
-    resize: none;
-  }
-  .chat-header { padding: var(--space-1) var(--space-3); }
-  .chat-minimize-button { width: 40px; height: 40px; }
-  .message-time { font-size: 12px; }
-  .send-button { min-height: 40px; }
+.fd-foot { position: sticky; bottom: 0; margin-top: auto; background: var(--draft-bar-bottom); border-top: 1px solid var(--brass-dim); }
+.fd-error { padding: 8px 18px 0; font-size: 15px; color: color-mix(in srgb, var(--ember-hi) 55%, var(--bone)); }
+.fd-add { padding: 10px 18px 16px; }
+.fd-add label { display: block; margin-bottom: 6px; font: 400 16px / 1.2 var(--font-label); color: var(--brass-hi); }
+.fd-form { display: flex; gap: 8px; }
+.fd-in {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
   /* 16px stops iOS Safari zooming the page when the field is focused */
-  .message-input, .add-friend-input { font-size: 16px; }
+  font: 400 16px var(--font-ui);
+  color: var(--bone);
+  background: var(--felt-deep);
+  border: 1px solid var(--brass-dim);
+  border-radius: var(--radius-control);
+}
+.fd-in::placeholder { color: var(--bone-dim); }
+.fd-in:focus { border-color: var(--brass); }
+
+/* The conversation */
+.fd-msgs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px 18px;
+  overflow-y: auto;
+  background: var(--draft-bar-bottom);
+  scrollbar-width: thin;
+  scrollbar-color: var(--brass-dim) transparent;
+}
+/* Few messages sit at the bottom, next to the message box */
+.fd-msgs > :first-child { margin-top: auto; }
+.fd-m {
+  align-self: flex-start;
+  max-width: 78%;
+  padding: 7px 12px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+  background: var(--leather);
+  border: 1px solid var(--brass-dim);
+  border-radius: 12px 12px 12px 3px;
+}
+.fd-m--me {
+  align-self: flex-end;
+  text-align: right;
+  background: var(--draft-felt-hi);
+  border-color: var(--verdigris);
+  border-radius: 12px 12px 3px 12px;
+}
+.fd-time { display: block; margin-top: 1px; font-size: 12px; color: var(--bone-dim); }
+.fd-day { align-self: center; font-size: 12px; color: var(--bone-dim); }
+.fd-quick { display: flex; flex: none; gap: 8px; padding: 8px 18px 0; overflow-x: auto; border-top: 1px solid var(--brass-dim); scrollbar-width: none; }
+.fd-q {
+  flex: none;
+  min-height: 40px;
+  padding: 0 14px;
+  font: 400 14px / 1 var(--font-ui);
+  color: var(--bone);
+  white-space: nowrap;
+  background: var(--draft-bar-top);
+  border: 1px solid var(--brass-dim);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.fd-q:hover { border-color: var(--brass); transform: none; box-shadow: none; }
+.fd-send { flex: none; padding: 8px 18px 14px; }
+
+/* Phones: the drawer covers the screen */
+@media (max-width: 700px), (max-height: 500px) {
+  .fd { width: 100%; padding-left: var(--safe-left); border-left: 0; }
+  .fd-head { min-height: 48px; padding: 2px 10px 2px 14px; }
+  .fd-title { font-size: 23px; }
+  .friends-toast { top: calc(4px + var(--safe-top)); height: 36px; padding: 0 14px 0 4px; font-size: 15px; }
+  .friends-toast .fd-av { width: 26px; height: 26px; font-size: 13px; }
+}
+
+/* Sideways phone: requests and online friends on the left; offline friends and Add friend on the right */
+@media (max-height: 500px) and (min-width: 560px) {
+  .fd-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden; }
+  .fd-col { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--brass-dim) transparent; }
+  .fd-col:first-child { border-right: 1px solid var(--brass-dim); }
+  .fd-add { padding-bottom: 12px; }
+}
+
+/* Battle on a phone (the same sizes as BattlePhone.css): the cards reach the top of the screen, so the toast
+   sits over the "Battle" heading of the left column, and the smaller Friends button shares the corner with the
+   right column's heading */
+@media (max-width: 600px), (max-width: 1000px) and (max-height: 600px), (max-width: 1400px) and (max-height: 720px) {
+  .App:has(.battle-layout) { --friends-icon-top: 2px; --friends-icon-size: 36px; }
+  .App:has(.battle-layout) .friends-icon { right: calc(2px + var(--safe-right)); }
+  .App:has(.friends-icon) .battle-layout .action-bar h3 { padding-right: 40px; padding-left: 4px; font-size: calc(var(--phone-actions-font) + 1px); text-align: left; }
+  .App:has(.battle-layout) .friends-toast {
+    top: calc(2px + var(--safe-top));
+    left: calc(4px + var(--safe-left));
+    gap: 6px;
+    max-width: calc(var(--phone-sidebar-width) - 8px);
+    height: 26px;
+    margin: 0;
+    padding: 0 10px 0 3px;
+    font-size: 13px;
+  }
+  .App:has(.battle-layout) .friends-toast .fd-av { width: 18px; height: 18px; font-size: 12px; }
+  .App:has(.battle-layout) .friends-toast .fd-dot { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fd, .fd-scrim, .friends-toast { animation: none; }
 }

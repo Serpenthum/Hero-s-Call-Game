@@ -267,6 +267,6 @@
   .gt-results { gap: var(--space-3); padding: var(--space-4) var(--space-5); }
   .gt-results-title { font-size: var(--text-xl); }
 
-  /* The friends and messages dock would sit over the offer and abandon panels */
-  body:has(.gt .ui-modal-overlay) :is(.friends-icon, .message-icon) { visibility: hidden; }
+  /* The round Friends button would sit over the offer and abandon panels */
+  body:has(.gt .ui-modal-overlay) .friends-icon { visibility: hidden; }
 }

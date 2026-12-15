@@ -200,8 +200,8 @@
     inset: -6px -8px;
   }
 
-  /* The friends and messages dock would sit over the window's corner */
-  body:has(.gw-backdrop) :is(.friends-icon, .message-icon) {
+  /* The round Friends button would sit over the window's corner */
+  body:has(.gw-backdrop) .friends-icon {
     visibility: hidden;
   }
 }

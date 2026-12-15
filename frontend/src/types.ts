@@ -618,7 +618,7 @@ export interface SocketEvents {
   'gauntlet-run-abandoned': (data: { success: boolean; finalTrial: number; rewards?: GauntletRewards }) => void;
   
   // Friends system server responses
-  'online-players-response': (data: { success: boolean; onlinePlayers?: OnlinePlayer[]; totalOnline?: number; friendIds?: number[]; error?: string; rateLimited?: boolean }) => void;
+  'online-players-response': (data: { success: boolean; onlinePlayers?: OnlinePlayer[]; totalOnline?: number; friendIds?: number[]; offlineFriends?: { id: number; username: string }[]; error?: string; rateLimited?: boolean }) => void;
   'friend-request-response': (data: { success: boolean; message?: string; error?: string }) => void;
   'friend-request-received': (data: { from: string; fromId: number }) => void;
   'friend-response-result': (data: { success: boolean; message?: string; error?: string }) => void;

@@ -1528,7 +1528,7 @@
   }
 }
 
-/* Sideways phone: the friends and messages dock would sit over the book, as in the shop */
+/* Sideways phone: the round Friends button would sit over the book, as in the shop */
 @media (max-height: 500px) {
-  body:has(.binder) :is(.friends-icon, .message-icon) { visibility: hidden; }
+  body:has(.binder) .friends-icon { visibility: hidden; }
 }

@@ -158,11 +158,11 @@ function auditInPage({ minCardPx, minTextPx }) {
     balance: overlay.querySelector('.vp-amount')?.textContent.trim() ?? null,
   };
 
-  // The floating Friends / Messages icons: hidden on sideways phones, and never over a shop control or text
+  // The round Friends button: hidden on sideways phones, and never over a shop control or text
   const phone = window.matchMedia('(max-height: 500px)').matches;
   const controls = [...root.querySelectorAll('button, .shop-dial, .shop-pager, .shop-pip')].filter(shown).map(el => ({ el, rects: [el.getBoundingClientRect()] }));
   facts.icons = [];
-  for (const icon of document.querySelectorAll('.friends-icon, .message-icon')) {
+  for (const icon of document.querySelectorAll('.friends-icon')) {
     const showing = shown(icon);
     facts.icons.push(`${icon.className.split(' ')[0]}:${showing ? 'shown' : 'hidden'}`);
     if (!showing) continue;
