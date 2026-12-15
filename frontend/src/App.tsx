@@ -53,7 +53,7 @@ import { REVEALS_WAIT_MS } from './lobby/revealTimings';
 import { useSurvivalRun } from './survival/useSurvivalRun';
 import { withCoinBalance } from './app/coinBalance';
 import { type LooksAccount, looksFrom } from './cards/looks';
-import { addUnread, clearUnread, totalUnread, type UnreadChats } from './social/unread';
+import { addUnread, clearUnread, totalUnread, unreadFromServer, type UnreadChats } from './social/unread';
 
 // Code-split screens reload the page once if their chunk is gone after a deploy (see lazyWithReload)
 const DraftPhase = lazyWithReload(() => import('./components/DraftPhase'));
@@ -268,6 +268,8 @@ function App() {
   // Socket listeners are registered once, so they read these through refs (not stale state)
   const friendsOpenRef = useRef(false);
   friendsOpenRef.current = state.showFriendsOverlay;
+  const friendsChatRef = useRef<number | null>(null);
+  friendsChatRef.current = state.friendsChatWith?.id ?? null;
   const tutorialStageRef = useRef<TutorialState['stage']>(null);
   tutorialStageRef.current = tutorial.stage;
   // Socket listeners are registered once, so they read spectating through this ref (not stale state)
@@ -1254,6 +1256,8 @@ function App() {
 
     socket.on('authentication-success', (data) => {
       console.log('Socket authentication successful for user:', data.userId);
+      // Messages that came while this player was away (or before a refresh) count on the Friends badge
+      socketService.getUnreadMessages();
       // Logged in again on a new connection. A spectate never survives that (the server dropped it).
       const wasSpectating = isSpectatingRef.current;
       if (wasSpectating) stopSpectatingWithNotice('Your connection dropped, so you stopped spectating.');
@@ -1331,6 +1335,14 @@ function App() {
       challengeNoticeTimeoutRef.current = window.setTimeout(() => setChallengeNotice(null), 4000);
     });
 
+    // Unread messages kept on the server (asked for at each sign-in): they become the Friends badge
+    socket.on('unread-messages-response', (data) => {
+      if (!data.success) return;
+      const openId = friendsOpenRef.current ? friendsChatRef.current : null;
+      setState(prev => ({ ...prev, unreadMessageChats: unreadFromServer(data.unread || [], openId) }));
+      if (openId !== null && (data.unread || []).some((u: { senderId: number }) => u.senderId === openId)) socketService.markMessagesRead(openId);
+    });
+
     socket.on('message-received', (message) => {
       console.log('Message received from:', message.sender_username);
       setState(prev => ({
@@ -1343,6 +1355,10 @@ function App() {
           prev.showFriendsOverlay && prev.friendsChatWith ? [prev.friendsChatWith.id] : [],
         ),
       }));
+      // Read straight away in the open conversation: the server is told, so it is not unread at the next sign-in
+      if (friendsOpenRef.current && friendsChatRef.current === message.sender_id) {
+        socketService.markMessagesRead(message.sender_id);
+      }
       // Friends is closed: the message shows as a pill for a few seconds (never during the tutorial)
       if (!friendsOpenRef.current && tutorialStageRef.current === null) {
         setMessageToast({ id: message.sender_id, username: message.sender_username, text: message.message });
@@ -1673,6 +1689,7 @@ function App() {
   // The drawer turns into the conversation with this friend (opening it first if need be); that reads their messages
   const handleOpenFriendsChat = useCallback((playerId: number, playerName: string) => {
     setMessageToast(null);
+    socketService.markMessagesRead(playerId);
     setState(prev => ({
       ...prev,
       showFriendsOverlay: true,

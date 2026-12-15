@@ -43,3 +43,15 @@ export function historyIsFor(
 export function sentMessageIsFor(targetUserId: number, message: Pick<Message, 'receiver_id'>): boolean {
   return message.receiver_id === targetUserId;
 }
+
+// The server's unread counts (asked for at sign-in) as the badge's map; the conversation already open is read.
+export function unreadFromServer(
+  list: { senderId: number; username: string; count: number }[],
+  openChatId: number | null,
+): UnreadChats {
+  const unread: UnreadChats = new Map();
+  for (const { senderId, username, count } of list) {
+    if (senderId !== openChatId && count > 0) unread.set(senderId, { username, count });
+  }
+  return unread;
+}

@@ -544,6 +544,8 @@ export interface SocketEvents {
   'respond-challenge': (data: { challengerId: number; accept: boolean }) => void;
   'send-message': (data: { targetUserId: number; message: string }) => void;
   'get-messages': (data: { targetUserId: number; limit?: number }) => void;
+  'get-unread-messages': () => void;
+  'mark-messages-read': (data: { fromUserId: number }) => void;
   'get-quests': () => void;
   'get-reveals': () => void;
   'reveals-seen': (data: { ids: number[] }) => void;
@@ -626,6 +628,7 @@ export interface SocketEvents {
   'friend-requests-response': (data: { success: boolean; requests?: FriendRequest[]; error?: string }) => void;
   'message-response': (data: { success: boolean; message?: Message; error?: string }) => void;
   'message-received': (data: Message) => void;
+  'unread-messages-response': (data: { success: boolean; unread?: { senderId: number; username: string; count: number }[]; error?: string }) => void;
   'messages-response': (data: { success: boolean; messages?: Message[]; targetUserId?: number; error?: string }) => void;
   'remove-friend-response': (data: { success: boolean; message?: string; error?: string }) => void;
   'friend-removed': (data: { from: string; fromId: number }) => void;

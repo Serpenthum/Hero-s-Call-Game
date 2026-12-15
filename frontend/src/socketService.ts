@@ -342,6 +342,16 @@ class SocketService {
     this.socket?.emit('get-messages', { targetUserId, limit });
   }
 
+  // Unread messages per sender (answered with unread-messages-response)
+  getUnreadMessages() {
+    this.socket?.emit('get-unread-messages');
+  }
+
+  // Everything this friend sent the player has been read
+  markMessagesRead(fromUserId: number) {
+    this.socket?.emit('mark-messages-read', { fromUserId });
+  }
+
   // Spectator methods
   getSpectatableGames() {
     this.socket?.emit('get-spectatable-games');

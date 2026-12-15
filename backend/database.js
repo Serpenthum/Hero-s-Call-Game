@@ -242,6 +242,8 @@ class Database {
     // Hero news (2026-12-15): the newest release this account has seen (heroNews.js). NULL = an account from before
     // hero news, which sees every release; a new account starts at the newest one.
     addColumn('users', 'hero_news_seen', 'TEXT');
+    // Friends revamp (2026-12-15): messages are kept for a week; read_at NULL = not read yet
+    addColumn('messages', 'read_at', 'DATETIME');
     // Hero looks (2026-11-29): Enchanted and Gilded heroes, and each hero's chosen border, rarity and legacy
     // ({ [hero]: { border, rarity, legacy } }, only for heroes the player changed).
     addColumn('users', 'enchanted_heroes', "TEXT DEFAULT '[]'");
@@ -1116,7 +1118,51 @@ class Database {
     });
   }
 
-  // Delete all messages for a user (when they logout/disconnect)
+  // True when the two players are friends (an accepted request, either way round)
+  areFriends(userId1, userId2) {
+    return new Promise((resolve, reject) => {
+      this.db.get(
+        `SELECT 1 AS yes FROM friends
+         WHERE ((user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)) AND status = 'accepted'`,
+        [userId1, userId2, userId2, userId1],
+        (err, row) => (err ? reject(err) : resolve(!!row)));
+    });
+  }
+
+  // Unread messages to this player, one entry per sender: [{ senderId, username, count }]
+  getUnreadMessageCounts(userId) {
+    return new Promise((resolve, reject) => {
+      this.db.all(
+        `SELECT m.sender_id AS senderId, u.username AS username, COUNT(*) AS count
+         FROM messages m JOIN users u ON u.id = m.sender_id
+         WHERE m.receiver_id = ? AND m.read_at IS NULL
+         GROUP BY m.sender_id, u.username`,
+        [userId],
+        (err, rows) => (err ? reject(err) : resolve((rows || []).map(r => ({ ...r, count: Number(r.count) })))));
+    });
+  }
+
+  // The player has read everything this friend sent them
+  markMessagesRead(userId, fromUserId) {
+    return new Promise((resolve, reject) => {
+      this.db.run(
+        'UPDATE messages SET read_at = CURRENT_TIMESTAMP WHERE receiver_id = ? AND sender_id = ? AND read_at IS NULL',
+        [userId, fromUserId],
+        err => (err ? reject(err) : resolve()));
+    });
+  }
+
+  // Messages are kept for a week, then deleted
+  pruneOldMessages(days = 7) {
+    return new Promise((resolve, reject) => {
+      this.db.run(
+        `DELETE FROM messages WHERE created_at < datetime('now', ?)`,
+        [`-${days} days`],
+        err => (err ? reject(err) : resolve()));
+    });
+  }
+
+  // Delete all messages for a user (no longer called: messages are kept for a week, see pruneOldMessages)
   deleteAllUserMessages(userId) {
     return new Promise((resolve, reject) => {
       const query = `

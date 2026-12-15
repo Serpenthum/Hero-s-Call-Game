@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addUnread, clearUnread, historyIsFor, sentMessageIsFor, totalUnread, UnreadChats } from './unread';
+import { addUnread, clearUnread, historyIsFor, sentMessageIsFor, totalUnread, unreadFromServer, UnreadChats } from './unread';
 
 describe('unread chats', () => {
   it('counts every message, and opening the chat clears them all', () => {
@@ -41,5 +41,16 @@ describe('which chat a server reply belongs to', () => {
   it('puts a sent message only in the chat with the friend it went to', () => {
     expect(sentMessageIsFor(7, { receiver_id: 7 })).toBe(true);
     expect(sentMessageIsFor(9, { receiver_id: 7 })).toBe(false);
+  });
+});
+
+describe('unread counts from the server', () => {
+  it('becomes the badge map, leaving out the open conversation', () => {
+    const unread = unreadFromServer([
+      { senderId: 7, username: 'Mira', count: 3 },
+      { senderId: 9, username: 'Thorn', count: 1 },
+    ], 9);
+    expect(totalUnread(unread)).toBe(3);
+    expect(unread.has(9)).toBe(false);
   });
 });

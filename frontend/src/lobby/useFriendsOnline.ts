@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { socketService } from '../socketService';
 
-// How often the lobby asks who is online (only while the browser tab is visible)
-const REFRESH_MS = 30000;
 // The server turns away requests that come too fast; ask again once its window has passed
 const RATE_LIMIT_RETRY_MS = 1100;
 
@@ -78,18 +76,23 @@ export function useFriendsOnline(): boolean {
     untyped.on('player-online-status-changed', handleStatusChange);
     // After a reconnect the server only knows who we are once we log in again: ask then
     untyped.on('authentication-success', ask);
+    // The server tells friends when someone comes online or leaves; the list of friends changes on these
+    untyped.on('friend-request-accepted', ask);
+    untyped.on('friend-removed', ask);
+    untyped.on('friend-response-result', ask);
 
     ask();
-    const interval = window.setInterval(ask, REFRESH_MS);
     document.addEventListener('visibilitychange', ask);
 
     return () => {
-      window.clearInterval(interval);
       window.clearTimeout(retryTimer);
       document.removeEventListener('visibilitychange', ask);
       untyped.off('online-players-response', handleResponse);
       untyped.off('player-online-status-changed', handleStatusChange);
       untyped.off('authentication-success', ask);
+      untyped.off('friend-request-accepted', ask);
+      untyped.off('friend-removed', ask);
+      untyped.off('friend-response-result', ask);
     };
   }, [socket]);
 

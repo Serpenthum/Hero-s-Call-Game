@@ -76,6 +76,30 @@ function isStaleSocket(socket) {
   return typeof socket.lastSeen === 'number' && Date.now() - socket.lastSeen > limit;
 }
 
+// The socket an account is signed in on, if any (ids may arrive as numbers or strings)
+function socketOfUser(userId) {
+  return loggedInUsers.get(Number(userId)) ?? loggedInUsers.get(String(userId));
+}
+
+// Tells each of the player's signed-in friends (and nobody else) about the player
+async function tellFriends(userId, event, payload) {
+  const friends = await database.getFriends(userId);
+  for (const friend of friends) {
+    const socketId = socketOfUser(friend.id);
+    if (socketId) io.to(socketId).emit(event, payload);
+  }
+}
+
+// Messages are kept for a week; old ones are cleared out at most once an hour
+const MESSAGE_PRUNE_EVERY_MS = 60 * 60 * 1000;
+let lastMessagePrune = 0;
+function pruneMessagesNow() {
+  const now = Date.now();
+  if (now - lastMessagePrune < MESSAGE_PRUNE_EVERY_MS) return;
+  lastMessagePrune = now;
+  database.pruneOldMessages().catch(err => console.error('Error clearing old messages:', err));
+}
+
 async function getCachedUsername(userId) {
   let name = usernameCache.get(userId);
   if (!name) {
@@ -452,11 +476,6 @@ router.post('/api/logout', auth.requireUser, (req, res) => {
         message: 'User ID is required' 
       });
     }
-
-    // Delete all chat history for this user
-    database.deleteAllUserMessages(parseInt(userId)).catch(err => {
-      console.error('Error deleting user messages on logout:', err);
-    });
 
     // Find and disconnect the user's socket
     const socketId = loggedInUsers.get(parseInt(userId));
@@ -1702,17 +1721,10 @@ io.on('connection', (socket) => {
       const rejoined = held ? rejoinSeat(socket, held.game.id) : false;
       socket.emit('authentication-success', { userId, activeGame, rejoined });
       
-      // Broadcast to all other online users that a new player came online
-      // This allows friends lists to update in real-time
+      // Only the player's friends hear that they came online
       getCachedUsername(userId).then(username => {
-        if (username) {
-          socket.broadcast.emit('player-online-status-changed', {
-            userId,
-            username,
-            online: true
-          });
-        }
-      }).catch(err => console.error('Error broadcasting player online:', err));
+        if (username) return tellFriends(userId, 'player-online-status-changed', { userId, username, online: true });
+      }).catch(err => console.error('Error telling friends player is online:', err));
     } else {
       socket.emit('authentication-failed', { message: 'Invalid user ID' });
     }
@@ -2916,20 +2928,16 @@ io.on('connection', (socket) => {
       }
       onlinePlayersCache.set(socket.id, now);
 
-      const others = Array.from(loggedInUsers.entries()).filter(([userId]) => userId !== currentUserId);
-      const [onlinePlayers, friends] = await Promise.all([
-        Promise.all(others.map(async ([userId, socketId]) => ({
-          id: userId,
-          username: await getCachedUsername(userId),
-          isInGame: gameManager.isPlayerInActiveGame(socketId)
-        }))),
-        database.getFriends(currentUserId)
-      ]);
+      // Only the player's friends: the Friends list shows nobody else
+      const friends = await database.getFriends(currentUserId);
+      const onlinePlayers = friends
+        .filter(f => loggedInUsers.has(f.id))
+        .map(f => ({ id: f.id, username: f.username, isInGame: gameManager.isPlayerInActiveGame(loggedInUsers.get(f.id)) }));
 
       socket.emit('online-players-response', {
         success: true,
-        onlinePlayers: onlinePlayers.filter(p => p.username),
-        totalOnline: onlinePlayers.length + 1, // +1 for current user
+        onlinePlayers,
+        totalOnline: loggedInUsers.size,
         friendIds: friends.map(f => f.id),
         // The Friends list also shows friends who are not signed in
         offlineFriends: friends.filter(f => !loggedInUsers.has(f.id)).map(f => ({ id: f.id, username: f.username }))
@@ -3053,13 +3061,26 @@ io.on('connection', (socket) => {
         return;
       }
 
-      const message = await database.sendMessage(senderId, data.targetUserId, data.message);
+      const targetUserId = Number(data && data.targetUserId);
+      const text = String((data && data.message) || '').trim().slice(0, 500);
+      if (!text) {
+        socket.emit('message-response', { success: false, error: 'Message is empty' });
+        return;
+      }
+      // Only friends can message each other
+      if (!(await database.areFriends(senderId, targetUserId))) {
+        socket.emit('message-response', { success: false, error: 'You can only message friends' });
+        return;
+      }
+
+      const message = await database.sendMessage(senderId, targetUserId, text);
       const sender = await database.getUserById(senderId);
-      
+      pruneMessagesNow();
+
       socket.emit('message-response', { success: true, message });
 
-      // Send message to target user if they're online
-      const targetSocketId = loggedInUsers.get(data.targetUserId);
+      // Send message to target user if they're online (offline friends see it as unread when they sign in)
+      const targetSocketId = socketOfUser(targetUserId);
       if (targetSocketId) {
         io.to(targetSocketId).emit('message-received', {
           ...message,
@@ -3086,6 +3107,35 @@ io.on('connection', (socket) => {
     } catch (error) {
       console.error('Error getting messages:', error);
       socket.emit('messages-response', { success: false, error: 'Failed to get messages' });
+    }
+  });
+
+  // Unread messages, one entry per sender: asked for at sign-in so the badge survives a refresh or a night offline
+  socket.on('get-unread-messages', async () => {
+    try {
+      const userId = userSessions.get(socket.id);
+      if (!userId) {
+        socket.emit('unread-messages-response', { success: false, error: 'Not authenticated' });
+        return;
+      }
+      pruneMessagesNow();
+      const unread = await database.getUnreadMessageCounts(userId);
+      socket.emit('unread-messages-response', { success: true, unread });
+    } catch (error) {
+      console.error('Error getting unread messages:', error);
+      socket.emit('unread-messages-response', { success: false, error: 'Failed to get unread messages' });
+    }
+  });
+
+  // The player opened (or is looking at) the chat with this friend: everything they sent is read
+  socket.on('mark-messages-read', async (data) => {
+    try {
+      const userId = userSessions.get(socket.id);
+      const fromUserId = Number(data && data.fromUserId);
+      if (!userId || !fromUserId) return;
+      await database.markMessagesRead(userId, fromUserId);
+    } catch (error) {
+      console.error('Error marking messages read:', error);
     }
   });
 
@@ -3277,11 +3327,7 @@ io.on('connection', (socket) => {
     // Clean up user session
     const userId = userSessions.get(socket.id);
     if (userId) {
-      // Delete all chat history for this user
-      database.deleteAllUserMessages(userId).catch(err => {
-        console.error('Error deleting user messages on disconnect:', err);
-      });
-      
+      // Chat history stays (kept for a week, see pruneMessagesNow)
       loggedInUsers.delete(userId);
       userSessions.delete(socket.id);
       console.log('User logged out:', userId);
@@ -3301,17 +3347,10 @@ io.on('connection', (socket) => {
         if (challengerSocketId) io.to(challengerSocketId).emit('challenge-result', { success: false, status: 'declined' });
       }
       
-      // Broadcast to all other online users that this player went offline
-      // This allows friends lists to update in real-time
+      // Only the player's friends hear that they went offline
       getCachedUsername(userId).then(username => {
-        if (username) {
-          socket.broadcast.emit('player-online-status-changed', {
-            userId,
-            username,
-            online: false
-          });
-        }
-      }).catch(err => console.error('Error broadcasting player offline:', err));
+        if (username) return tellFriends(userId, 'player-online-status-changed', { userId, username, online: false });
+      }).catch(err => console.error('Error telling friends player is offline:', err));
     }
     
     // Clean up rate limiting cache
