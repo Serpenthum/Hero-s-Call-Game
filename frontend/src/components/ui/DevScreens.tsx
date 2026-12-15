@@ -24,6 +24,11 @@ import '../../styles/HeroCard.css';
 import HeroNewsPopup from '../lobby/HeroNewsPopup';
 import { newsPages, type NewsRelease, type OldCard } from '../../lobby/heroNews';
 import { getAnimSpeed, setAnimSpeed, type AnimSpeed } from '../../battleAnimations';
+import FriendsDrawerView from '../social/FriendsDrawerView';
+import FriendsButton from '../social/FriendsButton';
+import MessageToast from '../social/MessageToast';
+import type { FriendRow } from '../../social/friendSections';
+import type { Message } from '../../types';
 
 // Loaded only when asked for, so the battle screen stays out of the main bundle
 const DevHack = React.lazy(() => import('./DevHack'));
@@ -824,6 +829,72 @@ const DevHeroNews: React.FC<{ query: string }> = ({ query }) => {
   return <HeroNewsPopup key={round} pages={newsPages(releases, list)} onClose={() => setRound(r => r + 1)} />;
 };
 
+// The Friends drawer with made-up friends (no server): /#screens/friends?case=list (default), open (Thorn's row
+// opened), chat (the conversation with Mira), empty (no friends yet), error (a failed action's line) or closed
+// (the round Friends button and a message toast; a tap on either opens the drawer). The buttons work on the sample.
+const DEV_ME = 1;
+const devFriend = (id: number, username: string, online: boolean, inBattle = false, unread = 0): FriendRow => ({ id, username, online, inBattle, unread });
+const devMessage = (id: number, mine: boolean, message: string, daysAgo: number, hour: number, minute: number): Message => {
+  const at = new Date();
+  at.setDate(at.getDate() - daysAgo);
+  at.setHours(hour, minute, 0, 0);
+  return { id, sender_id: mine ? DEV_ME : 2, receiver_id: mine ? 2 : DEV_ME, sender_username: mine ? 'Wren' : 'Mira', receiver_username: mine ? 'Mira' : 'Wren', message, created_at: at.toISOString() };
+};
+const DevFriends: React.FC<{ query: string }> = ({ query }) => {
+  const which = new URLSearchParams(query).get('case') ?? 'list';
+  const empty = which === 'empty';
+  const [open, setOpen] = useState(which !== 'closed');
+  const [chatting, setChatting] = useState<FriendRow | null>(which === 'chat' ? devFriend(2, 'Mira', true) : null);
+  const [requests, setRequests] = useState(empty ? [] : [{ id: 9, username: 'Juno', created_at: '' }]);
+  const [online, setOnline] = useState<FriendRow[]>(empty ? [] : [devFriend(2, 'Mira', true, false, 2), devFriend(3, 'Thorn', true, true), devFriend(4, 'Kael', true)]);
+  const [offline, setOffline] = useState<FriendRow[]>(empty ? [] : [devFriend(5, 'Bex', false), devFriend(6, 'Rook', false), devFriend(7, 'Pip', false)]);
+  const [messages, setMessages] = useState<Message[]>([
+    devMessage(1, false, 'That last roll was wild', 1, 19, 42),
+    devMessage(2, true, "Double sixes. I'll take it", 1, 19, 42),
+    devMessage(3, false, 'Rematch tomorrow?', 1, 19, 43),
+    devMessage(4, true, 'Ready when you are', 0, 0, 10),
+    devMessage(5, false, 'Just finished a Gauntlet run', 0, 0, 15),
+    devMessage(6, false, 'One more?', 0, 0, 15),
+  ]);
+  const [addSent, setAddSent] = useState(false);
+  const drop = (friend: FriendRow) => {
+    setOnline(list => list.filter(f => f.id !== friend.id));
+    setOffline(list => list.filter(f => f.id !== friend.id));
+  };
+  const openChat = (friend: FriendRow) => {
+    setOnline(list => list.map(f => (f.id === friend.id ? { ...f, unread: 0 } : f)));
+    setChatting(friend);
+    setOpen(true);
+  };
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'var(--felt-surface)' }}>
+      <FriendsButton onClick={() => setOpen(o => !o)} isOpen={open} count={which === 'closed' ? 1 : 0} />
+      {which === 'closed' && !open && <MessageToast username="Mira" text="gg!" onOpen={() => openChat(devFriend(2, 'Mira', true))} />}
+      {open && (
+        <FriendsDrawerView
+          currentUserId={DEV_ME}
+          requests={requests}
+          online={online}
+          offline={offline}
+          error={which === 'error' ? 'User not found' : null}
+          addSent={addSent}
+          initialOpenRow={which === 'open' ? 3 : null}
+          chat={chatting && { friend: chatting, status: !chatting.online ? 'offline' : chatting.inBattle ? 'battle' : 'lobby', messages: chatting.id === 2 ? messages : [] }}
+          onClose={() => { setOpen(false); setChatting(null); }}
+          onRespond={id => setRequests(list => list.filter(r => r.id !== id))}
+          onAddFriend={() => { setAddSent(true); window.setTimeout(() => setAddSent(false), 3000); }}
+          onChallenge={() => setOpen(false)}
+          onMessage={openChat}
+          onWatch={() => setOpen(false)}
+          onRemove={drop}
+          onBack={() => setChatting(null)}
+          onSend={text => setMessages(list => [...list, devMessage(list.length + 1, true, text, 0, new Date().getHours(), new Date().getMinutes())])}
+        />
+      )}
+    </div>
+  );
+};
+
 // Dev only: shows one rarely reached screen with sample data, e.g. /#screens/requirement
 const DevScreens: React.FC = () => {
   const [name, query = ''] = window.location.hash.replace('#screens/', '').split('?');
@@ -978,10 +1049,12 @@ const DevScreens: React.FC = () => {
       );
     case 'hero-news':
       return <DevHeroNews query={query} />;
+    case 'friends':
+      return <DevFriends query={query} />;
     case 'tutorial':
       return <TutorialOverlay step={{ key: 'dev', text: 'This is your Binder. Every hero you own lives here.', showNext: true, nextLabel: 'Got it', anchor: 'center' }} onNext={noop} />;
     default:
-      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, profile, picture, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, survival, hack, numbers, hero-news, tutorial</div>;
+      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, profile, picture, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, survival, hack, numbers, hero-news, friends, tutorial</div>;
   }
 };
 
