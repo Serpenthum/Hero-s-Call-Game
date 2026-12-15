@@ -1270,7 +1270,8 @@ class Database {
     });
   }
 
-  async updatePlayerXP(userId, xpGain) {
+  // levelUpCoins false: the levels are gained without their coins (queue-bot accounts)
+  async updatePlayerXP(userId, xpGain, { levelUpCoins = true } = {}) {
     return new Promise((resolve, reject) => {
       // First get current stats
       this.getPlayerStats(userId)
@@ -1292,7 +1293,7 @@ class Database {
             }
 
             // Every level gained pays LEVEL_UP_COINS
-            if (levelsGained > 0) {
+            if (levelsGained > 0 && levelUpCoins) {
               const vpGained = coinsGained;
               this.updateUserVictoryPoints(userId, vpGained)
                 .then(() => {
@@ -1313,8 +1314,8 @@ class Database {
                 xp: currentXP,
                 level: currentLevel,
                 xpGained: xpGain,
-                leveledUp: false,
-                levelsGained: 0,
+                leveledUp: levelsGained > 0,
+                levelsGained,
                 vpGained: 0
               });
             }

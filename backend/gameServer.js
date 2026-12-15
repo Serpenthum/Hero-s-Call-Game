@@ -1270,6 +1270,11 @@ async function handleRegularGameCompletion(result) {
 
   const players = (gs.players || []).filter(p => p && !gs.spectators?.some(s => s.socketId === p.id));
   for (const player of players) {
+    const botUserId = botUserIdOf(game, player.id);
+    if (botUserId) {
+      await settleBotAccount(botUserId, player, isTie, player.id === gs.winner);
+      continue;
+    }
     const userId = userIdOf(player.id);
     if (!userId) continue;
     const isWinner = !isTie && player.id === gs.winner;
@@ -1326,6 +1331,28 @@ async function handleRegularGameCompletion(result) {
     }
   }
   await emitQuestLists(progressSettled, players);
+}
+
+// The queue-bot account on this seat of a finished game, or null (a person, or no queue bot). A bot seat has no
+// socket session; its account is on the seat (queueBot/queueBot.js).
+function botUserIdOf(game, playerId) {
+  if (!queueBot || !game) return null;
+  const seat = game.players.find(p => p && p.id === playerId);
+  return seat && queueBot.isBotUser(seat.userId) ? seat.userId : null;
+}
+
+// A bot account keeps its win/loss, hero usage and battle XP like anyone's, without level-up coins; nothing is
+// sent (no socket). Coins, quests, achievements and legacy are never paid to it (gameManager.isBotUser).
+// Spec 2026-12-15-queue-bot-design.md section 6. Never throws.
+async function settleBotAccount(userId, player, isTie, isWinner) {
+  try {
+    if (!isTie) await database.updatePlayerStats(userId, isWinner);
+    for (const hero of player.team || []) await database.updateHeroUsage(userId, hero.name);
+    const xpGain = battleXP(isTie ? 'tie' : isWinner ? 'win' : 'loss');
+    if (xpGain > 0) await database.updatePlayerXP(userId, xpGain, { levelUpCoins: false });
+  } catch (error) {
+    console.error('❌ Error updating a bot account\'s record:', error);
+  }
 }
 
 // The quest list as the site reads it. `quests` (dailies then weekly) and an empty `completed` are only for pages
@@ -1814,6 +1841,7 @@ if (env.BOT_QUEUE === 'on' && brainLink) {
       gameManager, database, act, brainLink, env, timing: timing.queueBot
     });
     await queueBot.init();
+    gameManager.isBotUser = queueBot.isBotUser;
   } catch (err) {
     console.error('Queue bot failed to start:', err && err.message);
     queueBot = null;

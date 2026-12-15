@@ -122,6 +122,8 @@ function createQueueBot({
   const running = () => Array.from(matches.values()).filter(m => !m.done).length;
   const matchLimit = () => Number(env.BOT_MATCH_LIMIT) || DEFAULT_MATCH_LIMIT;
   const isBotSeat = id => botSeats.has(id);
+  // A bot account's user id (the accounts init() loaded; none before it or when it failed)
+  const isBotUser = userId => userId !== null && userId !== undefined && botIds.has(userId);
 
   function unqueueBots() {
     gameManager.draftQueue = gameManager.draftQueue.filter(entry => !isBotSeat(entry.playerId));
@@ -390,7 +392,7 @@ function createQueueBot({
     unqueueBots();
   }
 
-  return { init, afterQueue, cleanup, stop, matches, isBotSeat };
+  return { init, afterQueue, cleanup, stop, matches, isBotSeat, isBotUser };
 }
 
 module.exports = { createQueueBot };

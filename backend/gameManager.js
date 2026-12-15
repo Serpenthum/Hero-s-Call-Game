@@ -6274,6 +6274,12 @@ class GameManager {
     };
   }
 
+  // Whether an account is a queue-bot account (queueBot/queueBot.js). gameServer replaces this when the queue bot
+  // runs; bot accounts get no coins, quests, achievements or legacy (spec 2026-12-15-queue-bot-design.md section 6).
+  isBotUser() {
+    return false;
+  }
+
   // The account a seat belongs to. Seats are keyed by socket id, which changes on every reconnect.
   userIdForPlayer(player) {
     if (!player) return null;
@@ -9170,7 +9176,7 @@ class GameManager {
       for (let side = 0; side < 2; side++) {
         const player = players[side];
         const userId = accounts[side];
-        if (!player || !userId) continue;
+        if (!player || !userId || this.isBotUser(userId)) continue;
         try {
           const ownHeroesDown = (player.team || []).filter(h => h.currentHP <= 0).length;
           settled[player.id] = await this.progress.recordBattle({
@@ -9259,7 +9265,7 @@ class GameManager {
   // Pays one player and returns their coin balance afterwards (null if unknown). Never throws.
   async payBattleCoins(player, amount, reason) {
     const userId = this.userIdForPlayer(player);
-    if (!this.database || !userId) return null;
+    if (!this.database || !userId || this.isBotUser(userId)) return null;
     try {
       if (amount > 0) {
         console.log(`🏆 Awarding ${amount} coins to user ${userId} (player ${player.id}) for ${reason}`);
