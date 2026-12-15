@@ -1,27 +1,37 @@
 // The brain program on the owner's PC: `node bot/brain-live.js` from the backend folder of the brain-live worktree
-// (the one at the commit the server was deployed from). Reads bot/brain.local.json ({ "url", "key" }, git-ignored;
-// see brain.local.example.json), runs at below-normal priority with 4 thinking threads, keeps the link to the
-// server open and shows one status line. Ctrl+C stops it (the server then seats no new bots).
+// (the one at the commit the server was deployed from). Reads %APPDATA%\HerosCallBot\brain.local.json, or else
+// bot/brain.local.json ({ "url", "key" }, git-ignored; see brain.local.example.json), runs at below-normal priority
+// with 4 thinking threads, keeps the link to the server open and shows one status line. Ctrl+C stops it (the server
+// then seats no new bots).
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { createBrainPool, lowerPriority } = require('./brainPool');
 const { createBrainClient, formatStatus } = require('./brainClient');
 
-const CONFIG_FILE = path.join(__dirname, 'brain.local.json');
+// The stable place (outside any worktree, so moving brain-live never loses it) wins over the copy next to this file.
+const STABLE_CONFIG = process.env.APPDATA ? path.join(process.env.APPDATA, 'HerosCallBot', 'brain.local.json') : null;
+const LOCAL_CONFIG = path.join(__dirname, 'brain.local.json');
+
+function configFile() {
+  if (STABLE_CONFIG && fs.existsSync(STABLE_CONFIG)) return STABLE_CONFIG;
+  return LOCAL_CONFIG;
+}
 
 function readConfig() {
+  const CONFIG_FILE = configFile();
   let config;
   try {
     config = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
   } catch (err) {
-    throw new Error(`cannot read ${CONFIG_FILE} (copy brain.local.example.json and fill it in): ${err.message}`);
+    const where = STABLE_CONFIG || LOCAL_CONFIG;
+    throw new Error(`cannot read ${CONFIG_FILE} (copy brain.local.example.json to ${where}, fill it in): ${err.message}`);
   }
   if (!config || typeof config.url !== 'string' || !/^wss?:\/\//.test(config.url)) {
     throw new Error(`${CONFIG_FILE}: "url" must be the server's wss://.../brain address`);
   }
   if (typeof config.key !== 'string' || config.key.length === 0) throw new Error(`${CONFIG_FILE}: "key" is empty`);
-  return config;
+  return { ...config, file: CONFIG_FILE };
 }
 
 function currentCommit() {
@@ -29,7 +39,7 @@ function currentCommit() {
 }
 
 function main() {
-  const { url, key } = readConfig();
+  const { url, key, file } = readConfig();
   const commit = currentCommit();
   lowerPriority();
   const pool = createBrainPool({ size: 4 });
@@ -58,7 +68,7 @@ function main() {
   };
 
   const client = createBrainClient({ url, key, commit, pool, log, onChange: show });
-  log(`starting on commit ${commit.slice(0, 7)}`);
+  log(`starting on commit ${commit.slice(0, 7)} (key file ${file})`);
   client.start();
   const ticker = setInterval(show, 1000);
 

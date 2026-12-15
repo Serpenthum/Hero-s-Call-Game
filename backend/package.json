@@ -6,7 +6,7 @@
   "scripts": {
     "test": "node --test \"test/**/*.test.js\"",
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-server.ps1",
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {

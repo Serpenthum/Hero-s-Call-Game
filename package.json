@@ -4,7 +4,7 @@
   "description": "Hero's Call - Multiplayer Strategy Game",
   "scripts": {
     "install:all": "cd frontend && npm install && cd ../backend && npm install",
-    "deploy:server": "cd backend && npm run deploy",
+    "deploy:server": "powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/deploy-server.ps1",
     "deploy:site": "cd frontend && npm run deploy"
   },
   "keywords": [

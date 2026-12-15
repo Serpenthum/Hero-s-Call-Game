@@ -164,3 +164,135 @@ from games against itself, then thinks ahead with that judge. Its model is `back
 - **Sudden death (since 2026-12-02):** from turn 40 every hero loses health at the end of each turn, so every game
   now ends a few turns after turn 40. The bot looks ahead with the real rules, so it plays long games differently
   too: `--only` on games from a run made before this replays them as different games.
+
+## Queue bot (in the live game)
+
+When a player searches Random or Draft and nobody else is searching, a bot joins after 15 to 40 seconds and plays
+the match. The bot's moves are thought out on David's PC.
+
+### What runs where
+
+- **The server (Cloudflare)** seats the bot, plays its moves with short human-like pauses, and asks the PC what to
+  play. If the PC has not answered within 8 seconds, or is not connected, the server plays a simple backup move
+  itself. At most `BOT_MATCH_LIMIT` bot matches run at once (12).
+- **David's PC** runs `node bot/brain-live.js` from its own worktree, `Game\.worktrees\brain-live`, which always
+  holds the code the server was deployed from. It starts when David logs on (Task Scheduler task
+  "Hero's Call bot"), in a minimised window called "Hero's Call bot", at below-normal priority, using 4 threads.
+  If it stops with an error it starts again after 30 seconds.
+- **The key file** is `%APPDATA%\HerosCallBot\brain.local.json` (outside the worktree, so updates never touch it):
+
+  ```json
+  { "url": "wss://heroscall-server.heros-call-backend.workers.dev/brain", "key": "<the BRAIN_KEY secret>" }
+  ```
+
+  If that file is missing, the program reads `backend\bot\brain.local.json` instead (git ignores that file too).
+- **The server's key** is the Cloudflare secret `BRAIN_KEY`, set once from the `backend` folder with
+  `npx wrangler secret put BRAIN_KEY` (this restarts the server). It is never written in any file in the repo.
+  Without it the server refuses the PC link.
+
+### The status line
+
+The window shows one line, updated every second:
+
+| It says | Meaning |
+|---|---|
+| `connected \| 2 matches \| 1 thinking` | All good: 2 bot matches running, 1 move being worked out. |
+| `update needed` | The PC runs different code from the server. No new bots join; running matches finish on backup moves. Fix: `update-brain.ps1` with the deployed commit (below). |
+| `key refused` | The key in the key file is not the server's `BRAIN_KEY`. |
+| `not connected, retrying in 20 s` | The server cannot be reached (no internet, server restarting, or no `BRAIN_KEY` set). It keeps trying by itself. |
+| `connecting` | Trying right now. |
+
+Lines with a time in front are events (started, connected, link lost).
+
+### Switching it off
+
+- **For a while:** close the "Hero's Call bot" window (right-click it on the taskbar, Close window). No new bots
+  join; matches already running finish on backup moves. It starts again at the next logon, or with
+  `Start-ScheduledTask -TaskName "Hero's Call bot"`.
+- **Not at logon any more:** `Disable-ScheduledTask -TaskName "Hero's Call bot"` (`Enable-ScheduledTask` undoes it).
+- **On the server, for good:** in `backend\wrangler.toml` set `BOT_QUEUE = "off"`, commit, and deploy
+  (`npm run deploy:server`). `"on"` turns it back on the same way. A change made in the Cloudflare dashboard instead
+  is overwritten by the next deploy, so always change the file.
+- **The match limit:** change `BOT_MATCH_LIMIT` in `backend\wrangler.toml` (for example `"6"`), commit, and deploy.
+
+The bot accounts (names in `backend\queueBot\names.json`) are created by the server itself the first time it
+starts with `BOT_QUEUE = "on"`.
+
+### Deploying the server
+
+From the project folder: `npm run deploy:server`. It:
+
+1. refuses if anything in `backend` is not committed (the server must be told a commit that matches its code);
+2. refuses if that commit is not on `origin/main` (the PC only runs code from main). To deploy a test commit
+   anyway: `npm run deploy:server -- -SkipBotUpdate`; no new bots join until the next deploy from main;
+3. deploys with `DEPLOY_COMMIT` set to that commit;
+4. runs `update-brain.ps1` with the same commit, which moves the PC program to it and restarts it.
+
+Deploying restarts the server and ends live matches, as before.
+
+To move the PC program by hand (for example after a failed update), from the project folder:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File backend\bot\update-brain.ps1 <commit>
+```
+
+It refuses a commit that is not on `origin/main`, stops the bot, moves `Game\.worktrees\brain-live` to the commit
+(creating it the first time), runs `npm ci` there only when `package-lock.json` changed or the packages are missing,
+and starts the task again.
+
+### Setting it up the first time
+
+In this order:
+
+1. Make the key file `%APPDATA%\HerosCallBot\brain.local.json` (above) with a long random key.
+2. From `backend`: `npx wrangler secret put BRAIN_KEY` and paste the same key.
+3. Deploy the server from main with `BOT_QUEUE = "off"` (`npm run deploy:server`). This also creates the
+   `brain-live` worktree.
+4. Register the task: `powershell -NoProfile -ExecutionPolicy Bypass -File backend\bot\install-brain-task.ps1`
+   (if Windows says "Access is denied", run that PowerShell window as administrator), then
+   `Start-ScheduledTask -TaskName "Hero's Call bot"`. The window should say `connected`.
+5. Set `BOT_QUEUE = "on"`, commit, push to main, deploy. Watch the first matches in the `bot_matches` table.
+
+### Free plan check
+
+From the free plan's limits (`docs/DEPLOY_CLOUDFLARE.md`): 100,000 requests a day, and 13,000 GB-seconds of Durable
+Object running time a day. The game server is one Durable Object, counted at 128 MB while it is awake, so 13,000
+GB-seconds is about 29 hours awake a day. Awake all day long would use about 10,800 GB-seconds (83%).
+
+- **PC connected, no players: near zero.** The PC's link uses Cloudflare's "hibernation" kind of connection. With
+  only the PC connected and no players, the server can go to sleep while the link stays open. The PC sends a
+  `ping` every 30 seconds; Cloudflare answers each one with `pong` itself, without waking the server. That is 2,880
+  pings a day; even if each counted as a WebSocket message (1/20 of a request) that is 144 requests, 0.14% of the
+  daily allowance.
+- **With players:** the server is awake whenever someone is connected, as it was before the bot. The bot adds no
+  awake time of its own: a bot match always has a player in it. For example 4 hours of players a day is about
+  1,800 GB-seconds (14%). Each bot match adds about one PC answer per bot move, roughly 50 to 100 messages, so
+  about 3 to 5 requests a match; 100 bot matches a day is about 500 requests (0.5%).
+- **Check after going live:** the day after, look at the server's Durable Object duration in the Cloudflare
+  dashboard (Workers & Pages > heroscall-server > Metrics). On a quiet day it should be far below 10,800
+  GB-seconds. If it is near that, the server is not sleeping: stop the PC program and look into it (the server's
+  1-second clock in `gameServer.js` runs whenever it is awake; it was there before the bot).
+
+### Trying it on this PC first (local trial, about 10 minutes)
+
+Only with David's yes. Headless browser only, no visible browser window. From the `queue-bot` worktree:
+
+1. Packages: this worktree has no `node_modules`, so in every window first set
+   `$env:NODE_PATH = "C:\Users\David\Documents\David's Files\Businesses\Hero's Call\Game\backend\node_modules"`.
+2. Write `backend\.dev.vars` (git ignores it) with `BOT_QUEUE=on`, `BRAIN_KEY=local-trial-key`,
+   `BOT_MATCH_LIMIT=12` and `DEPLOY_COMMIT=` the output of `git rev-parse HEAD`. Commit everything first, so HEAD
+   is the code that runs.
+3. Window 1, in `backend`: `& "C:\Users\David\Documents\David's Files\Businesses\Hero's Call\Game\backend\node_modules\.bin\wrangler.cmd" dev`
+   (server on `http://127.0.0.1:8787`). The log should say `Queue bot is on: 50 bot accounts` (or the number of
+   names) on the first player request.
+4. Window 2, in `backend`: point the program at the local server without touching the real key file:
+   `$env:APPDATA = "$env:TEMP\hc-trial"` (so `%APPDATA%\HerosCallBot\brain.local.json` is not found), write
+   `backend\bot\brain.local.json` as `{ "url": "ws://127.0.0.1:8787/brain", "key": "local-trial-key" }`, then
+   `node bot/brain-live.js`. It should say `connected | 0 matches | 0 thinking`.
+5. Start the website locally (`frontend`: `npm run dev`; it talks to `localhost:8787` by default), sign up a local
+   player in a headless browser, search Draft. A bot should join after 15 to 40 seconds and play to the end.
+6. Stop the window 2 program mid-battle (Ctrl+C): the match must go on with backup moves to the end.
+7. Start it again: it should reconnect by itself (`connected`).
+8. Wrong commit: stop it, change `DEPLOY_COMMIT` in `.dev.vars` to any other commit, restart window 1, start window
+   2 again: it must say `update needed`, and a new Draft search gets no bot.
+9. Clean up: delete `backend\.dev.vars` and `backend\bot\brain.local.json`.
