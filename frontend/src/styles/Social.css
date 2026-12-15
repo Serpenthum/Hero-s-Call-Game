@@ -355,6 +355,9 @@
   .fd-title { font-size: 23px; }
   .friends-toast { top: calc(4px + var(--safe-top)); height: 36px; padding: 0 14px 0 4px; font-size: 15px; }
   .friends-toast .fd-av { width: 26px; height: 26px; font-size: 13px; }
+  /* The full-width drawer's header holds Back, the name and Close: the challenge notice sits just below it */
+  body:has(.fd) .challenge-notice { top: calc(48px + var(--space-2) + var(--safe-top)); }
+  body:has(.fd) .challenge-notice.challenge-notice--stacked { top: calc(48px + 60px + var(--space-2) + var(--safe-top)); }
 }
 
 /* Sideways phone: requests and online friends on the left; offline friends and Add friend on the right */
