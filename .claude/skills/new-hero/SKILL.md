@@ -124,6 +124,10 @@ Automatic (a), nothing to do but know it happens:
   are a fixed list (`GAUNTLET_STARTER_HEROES`, c).
 
 By hand for every hero (b):
+- [ ] Hero news (David, 2026-12-15): add a release at the END of `RELEASES` in `backend/heroNews.js` (a new id;
+      the new hero's name in `newHeroes`). Existing players then see the pop-up once at their next login. For a
+      changed hero (stats or wording), add a `changes` entry with the WHOLE old card in `before`, copied from
+      heros.json BEFORE editing it, and `text: 'buff'|'nerf'` when wording changed. Fails: `heroNews.test.js`.
 - [ ] Card text: section 2. Fails: `cardtext.test.js`.
 - [ ] Achievement: exactly one hero line in `backend/progressData.js` (David picks text and steps) and a rule in
       `HERO_RULES` in `backend/tallyHeroes.js`, with a test. Fails: `progressData.test.js` ("every enabled hero ...

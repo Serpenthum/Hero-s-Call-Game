@@ -1,5 +1,6 @@
 const { hashPassword, verifyPassword, randomPasswordHash } = require('./passwords');
 const { applyXP, xpForNextLevel } = require('./economy');
+const { latestReleaseId } = require('./heroNews');
 
 // Every username starts with a capital letter ("bob" is saved as "Bob"); the rest is kept as typed.
 function capitalizeUsername(name) {
@@ -238,6 +239,9 @@ class Database {
     // Which paid run this is: +1 each time a run is paid for (or an older run is marked paid)
     addColumn('users', 'survival_run', 'INTEGER DEFAULT 0');
     addColumn('users', 'survival_pack_reveal', "TEXT DEFAULT '[]'");
+    // Hero news (2026-12-15): the newest release this account has seen (heroNews.js). NULL = an account from before
+    // hero news, which sees every release; a new account starts at the newest one.
+    addColumn('users', 'hero_news_seen', 'TEXT');
     // Hero looks (2026-11-29): Enchanted and Gilded heroes, and each hero's chosen border, rarity and legacy
     // ({ [hero]: { border, rarity, legacy } }, only for heroes the player changed).
     addColumn('users', 'enchanted_heroes', "TEXT DEFAULT '[]'");
@@ -343,12 +347,13 @@ class Database {
             const heroesJson = JSON.stringify(starterHeroes);
 
             // Insert new user
+            // A new player has every hero as news already: the pop-up is for accounts from before a release
             const insertQuery = `
-              INSERT INTO users (username, password_hash, available_heroes, tutorial_completed)
-              VALUES (?, ?, ?, 0)
+              INSERT INTO users (username, password_hash, available_heroes, tutorial_completed, hero_news_seen)
+              VALUES (?, ?, ?, 0, ?)
             `;
 
-            this.db.run(insertQuery, [username, hash, heroesJson], function(insertErr) {
+            this.db.run(insertQuery, [username, hash, heroesJson, latestReleaseId()], function(insertErr) {
               if (insertErr) {
                 reject(insertErr);
                 return;
@@ -551,6 +556,25 @@ class Database {
         this.getHeroLegacy(row.id)
           .then(legacy => resolve({ ...user, hero_legacy: legacy }))
           .catch(() => resolve({ ...user, hero_legacy: {} }));
+      });
+    });
+  }
+
+  // Hero news: the newest release the account has seen (null: none yet)
+  async getHeroNewsSeen(userId) {
+    return new Promise((resolve, reject) => {
+      this.db.get('SELECT hero_news_seen FROM users WHERE id = ?', [userId], (err, row) => {
+        if (err) return reject(err);
+        resolve(row ? row.hero_news_seen ?? null : null);
+      });
+    });
+  }
+
+  async setHeroNewsSeen(userId, releaseId) {
+    return new Promise((resolve, reject) => {
+      this.db.run('UPDATE users SET hero_news_seen = ? WHERE id = ?', [releaseId, userId], function(err) {
+        if (err) return reject(err);
+        resolve(this.changes > 0);
       });
     });
   }

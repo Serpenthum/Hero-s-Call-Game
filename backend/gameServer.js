@@ -7,6 +7,7 @@ const { createShopRouter } = require('./shop');
 const { rollDice, shuffleArray, rig, specialsOf } = require('./utils');
 const { battleXP, TUTORIAL_REWARD_COINS, SURVIVAL_ENTRY } = require('./economy');
 const heroes = require('./heros.json');
+const heroNews = require('./heroNews');
 
 // A turn's clock: 40 s (it was 30 s until the dice rolls of 2026-11-30 took a few seconds of every turn)
 const DEFAULT_TURN_TIME_MS = 40000;
@@ -548,6 +549,33 @@ router.get('/api/achievements', auth.requireUser, async (req, res) => {
   } catch (error) {
     console.error('Get achievements error:', error);
     res.status(500).json({ success: false, message: 'Failed to load achievements' });
+  }
+});
+
+// Hero news: the releases this account has not seen (new and changed heroes), for the lobby's pop-up
+router.get('/api/hero-news', auth.requireUser, async (req, res) => {
+  try {
+    const seen = await database.getHeroNewsSeen(req.userId);
+    res.json({ success: true, releases: heroNews.newsFor(seen, heroes) });
+  } catch (error) {
+    console.error('Get hero news error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load hero news' });
+  }
+});
+
+// The pop-up was closed: the account has seen news up to this release (never moves back to an older one)
+router.post('/api/hero-news/seen', auth.requireUser, async (req, res) => {
+  try {
+    const { id } = req.body || {};
+    if (typeof id !== 'string' || !heroNews.RELEASES.some(r => r.id === id)) {
+      return res.status(400).json({ success: false, message: 'Unknown release' });
+    }
+    const seen = await database.getHeroNewsSeen(req.userId);
+    if (heroNews.isLaterThan(id, seen)) await database.setHeroNewsSeen(req.userId, id);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Hero news seen error:', error);
+    res.status(500).json({ success: false, message: 'Failed to save' });
   }
 });
 
