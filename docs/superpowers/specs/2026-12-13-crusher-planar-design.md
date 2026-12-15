@@ -27,6 +27,6 @@ The Accuracy on the card shows the gain; the log shows "Plane Walker: +1 Accurac
 ## Bot win rates (2026-12-14)
 Crusher 45.6% ±3.6 (783 games). Planar first had Defense 5, HP 14 and 1D4: 30.9% ±3.3 (792 games), too weak. About 300
 games each of four stronger versions: 1D6 42.7%, Accuracy +2 37.0%, 1D6 with Defense 6 and HP 16 48.7% (David's
-choice, and he then added Accuracy +1), 1D6 with Accuracy +2 47.3%.
+choice, and he then added Accuracy +1), 1D6 with Accuracy +2 47.3%. The final Planar (1D6, HP 16, Defense 6, Accuracy +1): 52.8% ±3.6 (797 games).
 
 Spare balance idea, not picked: Planar can't Silence the same hero two turns in a row.
