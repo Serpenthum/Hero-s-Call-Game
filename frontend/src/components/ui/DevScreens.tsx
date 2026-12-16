@@ -151,7 +151,7 @@ function devAchievementBook(): AchievementsView {
   const heroes = ([
     ['Ace', 'Turn a roll of 1 into a crit with Ace Up The Sleeve', [3, 10, 30]],
     ['Angel', 'Resurrect an ally that then defeats an enemy', 'hard'],
-    ['Arcane Archer', 'Hit with Far Shot at full HP', [5, 25, 100]],
+    ['Arcane Archer', 'Hit enemies with Volley', [10, 50, 200]],
     ['Assassin', 'Give Poison with Poison Strike', [15, 75, 300]],
     ['Barbarian', 'Defeat heroes with Reckless Swing', [3, 15, 60]],
     ['Beast Tamer', 'Deal damage with Command Attack', [40, 200, 800]],
@@ -171,7 +171,7 @@ function devAchievementBook(): AchievementsView {
     ['Fighter', 'Defeat 2 heroes with one Cleave', 'hard'],
     ['Hoarder', 'Collect Weapons', [10, 40, 150]],
     ['Mech', 'Defeat 2 enemies with Self Destruct', 'hard'],
-    ['Medic', 'Heal HP with Emergency Heal', [30, 150, 600]],
+    ['Medic', 'Heal HP with Triage', [30, 150, 600]],
     ['Monk', 'Deflect 2 attacks in one battle', 'hard'],
     ['Ninja', 'Vanish', [10, 40, 150]],
     ['Paladin', 'Taunt enemies with Shield of Faith', [5, 25, 100]],
@@ -358,7 +358,6 @@ const BADGE_CARDS: Badge[][] = [
   ],
   [
     b('totems', 'i-totem2', 'buff', 'Totems 2/3', '2 of 3 Totems. Elemental Strike adds a Totem, even on a miss. It deals 1D4 damage per Totem.'),
-    b('medBots', 'i-bot', 'buff', 'Med Bots 2/3', "2 of 3 Med Bots. At the end of Medic's turn, the lowest-HP ally heals for 2D4.", '2'),
     b('beast', 'i-paw', 'buff', 'Beast out', "The Beast is out. Beast Tamer's attacks have advantage."),
     b('bloodbath', 'i-blood', 'buff', 'Bloodbath +2', '+2 damage to attacks (max 3).', '+2'),
     b('frenzy', 'i-flame', 'buff', 'Frenzy', 'Below 10 HP: Berserker can attack twice per turn.'),
