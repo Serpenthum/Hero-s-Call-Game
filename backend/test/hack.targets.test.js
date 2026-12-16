@@ -326,7 +326,7 @@ describe('mirror (Review Focus 3)', () => {
     assert.equal(attacks.length, 2);
     assert.ok(theirPaladin.currentHP < 19);
     assert.equal(myPaladin.currentHP, 19);
-    assert.equal(heroAt(game, 1, 0).currentHP, 14, "p1's Hacker untouched");
+    assert.equal(heroAt(game, 1, 0).currentHP, 15, "p1's Hacker untouched");
     assert.equal(gm.sideOf(game, theirDiplomat), 0);
     assert.equal(gm.sideOf(game, heroAt(game, 0, 1)), 0);
     assert.equal(gm.getOwnerForRules(game, theirPaladin), game.players[1]);

@@ -136,7 +136,8 @@ describe('Triage (Medic) and Cleanse', () => {
     const game = startBattle(gm, ['Medic', 'Fighter', 'Cleric'], FOES);
     hero(game, 0, 'Fighter').currentHP = 0;
     assert.equal(triage('p0', 'Warden', 'Fighter').success, false);
-    assert.equal(triage('p0', 'Warden', 'Brawler').success, false);
+    // The Focus is locked after the first pick, so the second try only names another ally
+    assert.equal(gm.useAbility('p0', 0, 'Warden', 'Brawler').success, false);
     assert.equal(game.players[0].hasUsedAbility, false);
   });
 

@@ -154,7 +154,7 @@ describe('System Failure fires', () => {
     theirHacker.currentHP = 1;
     attack('p0', 'Hacker');
     assert.equal(theirHacker.currentHP, 0, 'precondition');
-    assert.equal(game.players[0].team[1].currentHP, 14, 'my own Hacker was not touched');
+    assert.equal(game.players[0].team[1].currentHP, 15, 'my own Hacker was not touched');
     assert.deepEqual(myCleric.specialLost, { by: theirHacker.id, special: 'Bless' });
     assert.equal(theirCleric.specialLost, undefined);
     assert.ok(buffFrom(game.players[1].team[2], 'Bless'), 'their Fighter keeps +1 Accuracy');

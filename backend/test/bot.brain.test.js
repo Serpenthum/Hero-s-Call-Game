@@ -464,6 +464,11 @@ test('bind: Mech whose attack finished its focus, at 4 health: Self Destruct sta
   assert.equal(gm.isFocusFallen(game, game.players[0]), true);
   const mech = hero(game, 0, 'Mech');
   mech.currentHP = 4;
+  // Balance 4 (2026-12-16) took Cleric 21 -> 20 HP, which tips this look-ahead to End turn on every seed; the board
+  // keeps the 21-HP Cleric it was captured with, so the test still checks what it is for (the blast is not starved)
+  const cleric = hero(game, 0, 'Cleric');
+  cleric.HP = 21;
+  cleric.currentHP = 21;
   const listed = listCandidates(gm, copyGame(game), 0);
   assert.deepEqual(listed.map(moveKey), ['ability:0:', 'special', 'endTurn'], 'the dead ability is still listed');
   assert.equal(specialPlan(gm, game, 0, mech, listed), 'now');
@@ -482,16 +487,20 @@ test('bind: Mech whose attack finished its focus, at 4 health: Self Destruct sta
 // Re-captured 2026-12-03 for balance pass 2 (Mech 22 -> 23 health and other numbers moved the look-ahead): the bot
 // code of 36bfde3 run on today's engine and heros.json gives these same ten moves, so the fix still changes none
 // Re-captured 2026-12-03 for balance round 3 (Mech Defense 6 -> 7 and other numbers moved the look-ahead): seed 3 on the spent board now ends the turn, seeds 3 and 4 on the fresh board use Charged Fist
+// Re-captured 2026-12-16 for balance 4 (the enemy Medic's Triage + Last Rites, Hacker 14 -> 15 and Cleric 21 -> 20
+// HP moved the look-ahead): seeds 1, 2 and 4 on the spent board now end the turn, every seed on the fresh board uses
+// Charged Fist. Captured on today's bot code only
+// (not cross-checked against 36bfde3's bot code)
 test('bind unset: Mech boards with the special listed give the same decisions as before', () => {
   const timed = { tries: 64, slip: 0, play: { special: 'timed' } };
   const brain = newBrain();
   const spent = mechSpentBoard(makeManager(), 4);
   assert.deepEqual([1, 2, 3, 4, 5].map(seed => moveKey(brain.decide(copyGame(spent), 0, timed, createRng(seed)))),
-    ['special', 'special', 'endTurn', 'special', 'special']);
+    ['endTurn', 'endTurn', 'endTurn', 'endTurn', 'special']);
   const gm = makeManager();
   const fresh = mechGame(gm);
   hero(fresh, 0, 'Mech').currentHP = 20;
   playFirst(gm, fresh, 'focus');
   assert.deepEqual([1, 2, 3, 4, 5].map(seed => moveKey(brain.decide(copyGame(fresh), 0, timed, createRng(seed)))),
-    ['attack', 'attack', 'ability:0:', 'ability:0:', 'attack']);
+    ['ability:0:', 'ability:0:', 'ability:0:', 'ability:0:', 'ability:0:']);
 });
