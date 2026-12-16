@@ -5,6 +5,7 @@ import {
   battleEventBus,
   SUDDEN_DEATH_AFTER_MS,
   getAnimSpeed,
+  onFxHurry,
   speedFactor,
   sfx
 } from '../battleAnimations';
@@ -101,6 +102,8 @@ const SHIELD_OUT_Y = 0.035;
 const SHIELD_HOLD_MAX_MS = 6000;
 // The status the server adds when the shield blocks a hit (statusEffects.arcaneShieldUsed)
 const SHIELD_USED = 'arcaneShieldUsed';
+// A press on Attack, an ability or End turn while an animation plays: the rest of it takes this share of its time
+const HURRY = 0.3;
 // The parts of a card that HeroCard.css greys when it is defeated
 const DEAD_LOOK_PARTS = '.card-art, .card-stats, .card-lower, .card-status';
 
@@ -118,11 +121,53 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   const particles = useRef<Particle[]>([]);
   const rafRef = useRef<number | null>(null);
   const lastTime = useRef(0);
-  const timers = useRef<number[]>([]);
+  // Every pending timer, with what it runs and when it is due, so a press can bring them all forward
+  const timers = useRef(new Map<number, { fn: () => void; due: number; notBefore: number }>());
+  // 1, or HURRY once the player pressed through: every time still to come is multiplied by it, until nothing is left
+  const pace = useRef(1);
   const [locked, setLocked] = useState(false);
 
-  const later = (fn: () => void, ms: number) => {
-    timers.current.push(window.setTimeout(fn, ms));
+  // The animations this component runs (everything in its layer, and what it started on the cards) at the hurried
+  // rate. The cards' own CSS animations (foil, shield bubble) and the dice are left alone.
+  const hurryAnimations = () => {
+    if (pace.current === 1 || typeof document.getAnimations !== 'function') return;
+    const layer = numbersRef.current;
+    document.getAnimations().forEach(animation => {
+      const target = (animation.effect as KeyframeEffect | null)?.target;
+      if (!target || animation.playState !== 'running') return;
+      if (animation.effect?.getComputedTiming().iterations === Infinity) return;
+      const inLayer = !!layer && layer.contains(target);
+      const onCard = !inLayer && !(animation instanceof CSSAnimation) && !(animation instanceof CSSTransition)
+        && !!target.closest('[data-anim-key]') && !target.closest('.dice-overlay');
+      if (inLayer || onCard) animation.playbackRate = 1 / HURRY;
+    });
+  };
+  const arm = (fn: () => void, ms: number, notBefore = 0) => {
+    const id = window.setTimeout(() => {
+      timers.current.delete(id);
+      fn();
+      // What it started plays hurried too; with nothing left to come, the next event plays at its own pace
+      hurryAnimations();
+      if (timers.current.size === 0) pace.current = 1;
+    }, ms);
+    timers.current.set(id, { fn, due: Date.now() + ms, notBefore });
+  };
+  // atLeast: a wait a press must not cut below this (ms from now), for a step that follows something the press
+  // does not hurry (the health counting down on the card)
+  const later = (fn: () => void, ms: number, atLeast = 0) =>
+    arm(fn, Math.max(ms * pace.current, atLeast), atLeast > 0 ? Date.now() + atLeast : 0);
+  // A press while an animation plays: all that is left of it finishes in a fraction of its time
+  const hurry = () => {
+    if (pace.current !== 1 || timers.current.size === 0) return;
+    pace.current = HURRY;
+    const now = Date.now();
+    const waiting = Array.from(timers.current.entries());
+    timers.current.clear();
+    waiting.forEach(([id, timer]) => {
+      window.clearTimeout(id);
+      arm(timer.fn, Math.max(Math.max(0, timer.due - now) * HURRY, timer.notBefore - now), timer.notBefore);
+    });
+    hurryAnimations();
   };
 
   // ---- Particles (single lightweight canvas, runs only while particles exist) ----
@@ -130,7 +175,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) { rafRef.current = null; return; }
-    const dt = Math.min(0.05, (time - lastTime.current) / 1000 || 0.016);
+    const dt = Math.min(0.05, (time - lastTime.current) / 1000 || 0.016) / pace.current;
     lastTime.current = time;
 
     ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
@@ -819,7 +864,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
         const el = liveCard(nodes.get(t.key), t.key);
         const bubble = bubbles.get(t.key);
         if (bubble) {
-          if (el && gen === numbersGen.current) breakBubble(bubble, el, f); else bubble.remove();
+          if (el && gen === numbersGen.current) breakBubble(bubble, el, numberF); else bubble.remove();
         }
         if (!el) {
           // The card left the page before its impact: its number lands without flying
@@ -866,12 +911,12 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
               const angel = liveCard(nodes.get(resurrect.key), resurrect.key);
               const ally = liveCard(card, t.key);
               if (angel && ally) angelAnswer(angel, ally, numberF);
-            }, beat);
+            }, beat, RES_ZERO_BEAT_MIN_MS);
             later(() => {
               if (gen !== numbersGen.current) return;
               const now = liveCard(card, t.key);
               if (now) pillarOfLight(now, t.key, numberF, heal); else heal(null);
-            }, beat + RES_ANSWER_MS * numberF);
+            }, beat + RES_ANSWER_MS * numberF, RES_ZERO_BEAT_MIN_MS + RES_ANSWER_MS * HURRY);
           }, false);
           return;
         }
@@ -957,6 +1002,8 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   }, [burst]);
 
   useEffect(() => battleEventBus.subscribe(play), [play]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => onFxHurry(hurry), []);
   // A reset (gate flush/clear, battle start/end) drops every flight: take the numbers off the screen too.
   useEffect(() => onFlightsReset(() => {
     numbersGen.current += 1;
@@ -990,7 +1037,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   }, [gameOverResult, burst]);
 
   useEffect(() => () => {
-    timers.current.forEach(t => window.clearTimeout(t));
+    timers.current.forEach((_, id) => window.clearTimeout(id));
     Array.from(falls.current).forEach(drop => drop());
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
   }, []);

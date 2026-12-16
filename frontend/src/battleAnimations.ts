@@ -123,6 +123,20 @@ export const battleEventBus = {
   }
 };
 
+// ---- Pressing through ----
+// A press on Attack, an ability or End turn while a battle animation still plays: what is left of it finishes in a
+// fraction of its time (BattleFX), the way the same press hurries the dice (battle/dice/press.ts).
+const hurryListeners = new Set<() => void>();
+export function hurryFx(): void {
+  hurryListeners.forEach(l => {
+    try { l(); } catch (err) { console.error('hurryFx listener failed', err); }
+  });
+}
+export function onFxHurry(listener: () => void): () => void {
+  hurryListeners.add(listener);
+  return () => { hurryListeners.delete(listener); };
+}
+
 // ---- Settings ----
 export type AnimSpeed = 'off' | 'fast' | 'normal';
 const SPEED_KEY = 'heroscall.animSpeed';

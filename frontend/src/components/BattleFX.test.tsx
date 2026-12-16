@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BattleFX from './BattleFX';
-import { battleEventBus, setAnimSpeed, sfx, type BattleEvent, type BattleEventTarget } from '../battleAnimations';
+import { battleEventBus, hurryFx, setAnimSpeed, sfx, type BattleEvent, type BattleEventTarget } from '../battleAnimations';
 import { cleanup, render, stubBrowserApis } from '../testing/dom';
 import { startBattleSound } from '../sound/battleSound';
 import { flightsPending, resetFlights, subscribeImpact, type ImpactEvent } from '../battle/hpImpact';
@@ -195,6 +195,35 @@ describe('BattleFX sends numbers to the cards', () => {
     targets: [target('p1:0', 3, { hpAfter: 8 })],
     triggers: [{ key: 'p1:1', name: 'Angel', special: 'Resurrect', targetKey: 'p1:0' }],
     ...extra
+  });
+
+  it('a press while an animation plays brings the rest of it forward; the next event plays at its own pace', () => {
+    heroNode('p1:1');
+    act(() => { battleEventBus.emit(resurrected()); });
+    // 100 ms in, the player presses: the 820 ms left to the landing take 0.3 of that
+    act(() => { vi.advanceTimersByTime(100); });
+    act(() => { hurryFx(); });
+    act(() => { vi.advanceTimersByTime(245); });
+    expect(lands).toEqual([]);
+    act(() => { vi.advanceTimersByTime(2); });
+    expect(lands).toEqual([{ type: 'land', hpAfter: 0, kind: 'hit' }]);
+    // The order holds. The card's own count down to 0 is not hurried, so Angel still waits 650 ms for it
+    act(() => { vi.advanceTimersByTime(645); });
+    expect(container.querySelector('.battle-fx-res-spark')).toBeNull();
+    act(() => { vi.advanceTimersByTime(5); });
+    expect(container.querySelector('.battle-fx-res-spark')).not.toBeNull();
+    expect(container.querySelector('.battle-fx-pillar')).toBeNull();
+    // Then the pillar and the healing number, hurried
+    act(() => { vi.advanceTimersByTime(0.3 * (420 + 900 + 460 + 300) + 5); });
+    expect(lands[1]).toEqual({ type: 'land', hpAfter: 8, kind: 'heal' });
+    // Once everything has run out, the next event is back at the normal pace
+    act(() => { vi.advanceTimersByTime(10000); });
+    lands.length = 0;
+    act(() => { battleEventBus.emit({ ...resurrected(), id: 'again' }); });
+    act(() => { vi.advanceTimersByTime(160 + 460 + 300 - 1); });
+    expect(lands).toEqual([]);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(lands).toHaveLength(1);
   });
 
   it("Angel's Resurrect lands two numbers: down to 0, then the health it came back with at the pillar's flash", () => {

@@ -6,6 +6,7 @@ vi.mock('../battleAnimations', () => ({
   getAnimSpeed: () => 'off',
   startClockSound: () => () => {},
   getQuickDice: () => false,
+  hurryFx: () => {},
   setQuickDice: () => {},
   onQuickDiceChange: () => () => {},
 }));

@@ -45,7 +45,7 @@ import {
   type Press,
 } from '../battle/actionButtons';
 import { diceBusy, dropPress, onDiceIdle, rememberPress, takePress } from '../battle/dice/press';
-import { getAnimSpeed, getQuickDice, onQuickDiceChange, setQuickDice } from '../battleAnimations';
+import { getAnimSpeed, getQuickDice, hurryFx, onQuickDiceChange, setQuickDice } from '../battleAnimations';
 import '../styles/Switch.css';
 import '../styles/BattlePhone.css';
 import '../styles/Hack.css';
@@ -401,6 +401,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
   // True when the press is handled here: kept for after the dice, or ignored as the second tap of a double tap
   // whose first tap was sent and whose reply's dice now play
   const heldForDice = (press: Press): boolean => {
+    // Any press hurries what is left of a battle animation still playing, as it hurries the dice
+    hurryFx();
     if (isSpectating || !diceBusy() || !isMyTurn()) return false;
     const actor = actorSeat();
     if (!actor) return false;
