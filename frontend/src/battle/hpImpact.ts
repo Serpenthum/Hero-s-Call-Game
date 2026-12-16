@@ -75,15 +75,15 @@ function snapCard(key: string): void {
   settleWaitersIfIdle();
 }
 
-/** Announces a flight to the card `key`; returns its id. Arms the 2500 ms snap. */
-export function expectFlight(key: string): number {
+/** Announces a flight to the card `key`; returns its id. Arms the snap (2500 ms unless a longer sequence asks for more). */
+export function expectFlight(key: string, snapMs: number = SNAP_MS): number {
   const id = nextId++;
   let flights = pending.get(key);
   if (!flights) {
     flights = new Map();
     pending.set(key, flights);
   }
-  flights.set(id, setTimeout(() => snapCard(key), SNAP_MS));
+  flights.set(id, setTimeout(() => snapCard(key), snapMs));
   return id;
 }
 

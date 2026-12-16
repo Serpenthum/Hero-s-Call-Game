@@ -205,14 +205,24 @@ describe('BattleFX sends numbers to the cards', () => {
     act(() => { vi.advanceTimersByTime(160 + 460 + 300); });
     expect(lands).toEqual([{ type: 'land', hpAfter: 0, kind: 'hit' }]);
     expect(flightsPending('p1:0')).toBe(1);
+    // Nothing of the resurrection shows before that landing or while the card counts down and stands at 0 (700 ms);
+    // then Angel answers for 420 ms, and only then the pillar falls
+    expect(container.querySelector('.battle-fx-pillar')).toBeNull();
+    act(() => { vi.advanceTimersByTime(699); });
+    expect(container.querySelector('.battle-fx-res-spark')).toBeNull();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(container.querySelector('.battle-fx-res-spark')).not.toBeNull();
+    act(() => { vi.advanceTimersByTime(419); });
+    expect(container.querySelector('.battle-fx-pillar')).toBeNull();
+    act(() => { vi.advanceTimersByTime(1); });
     expect(container.querySelector('.battle-fx-pillar')).not.toBeNull();
-    // The flash 900 ms after that landing, then the healing number's own hang and flight
+    // The flash 900 ms after the pillar starts, then the healing number's own hang and flight
     act(() => { vi.advanceTimersByTime(900 + 460 + 300 - 1); });
     expect(lands).toHaveLength(1);
     act(() => { vi.advanceTimersByTime(1); });
     expect(lands[1]).toEqual({ type: 'land', hpAfter: 8, kind: 'heal' });
     expect(flightsPending('p1:0')).toBe(0);
-    // Well inside the registry's 2500 ms snap, counted from the healing number's announcement
+    // The healing number has its own, longer snap time, counted from its announcement
     expect(lands.some(e => e.type === 'snap')).toBe(false);
   });
 

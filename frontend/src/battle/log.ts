@@ -28,6 +28,7 @@ export interface LogRow {
   dice: number[] | null;
   sides?: number[] | null; // each die's size, same order as dice (missing from servers before 2026-11-30)
   drainedFrom?: LogHero | null; // a lifesteal heal: the hero whose damage it was (its dice are that damage's)
+  crit?: boolean; // a blocked hit that was a critical (the outcome itself reads 'blocked')
   recoil?: boolean; // damage a hero's own ability rolled against it (Reckless Swing, Crimson Rite)
   parts: Array<{ label: string; value: number }> | null;
   chips: Array<{ text: string; tone: LogTone }>;
@@ -89,6 +90,8 @@ export function outcomeText(row: LogRow): string {
 // "(3+3 +1 Dark Pact)": shown only when the dice alone would not explain the number
 export function diceText(row: LogRow): string {
   if (!row.dice || row.dice.length === 0) return '';
+  // A stopped hit shows its word alone
+  if (row.outcome === 'blocked') return '';
   if (row.dice.length < 2 && !row.parts) return '';
   const bonus = (row.parts || []).map(p => ` +${p.value} ${p.label}`).join('');
   return `${row.dice.join('+')}${bonus}`;

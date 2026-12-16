@@ -300,6 +300,10 @@ function build(game, kind, before, result, meta) {
     } else if (row.roll && piece.hit !== false && piece.damage === 0) {
       row.outcome = 'blocked';
       row.amount = 0;
+      // The damage it rolled before it was stopped (Arcane Shield): the board rolls it, then the shield breaks
+      const rolled = diceOf(piece.damageRoll, piece.damageSides);
+      if (rolled) { row.dice = rolled.dice; row.sides = rolled.sides; }
+      if (piece.isCritical) row.crit = true;
     }
     attachChips(row, k);
     return row;

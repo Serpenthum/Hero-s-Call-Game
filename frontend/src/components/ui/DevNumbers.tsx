@@ -339,7 +339,8 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
       when: def.kind === 'tick' ? 'start' : null,
       note: null,
       rows,
-      reactions: [],
+      reactions: shieldUsed && !before.shieldUsed && def.shield
+        ? [{ actor: logHero(def.shield), action: 'Arcane Shield', text: 'damage blocked', rows: [] }] : [],
       falls: targets.filter(t => t.died).map(t => logHero(t.key)),
       revives: targets.filter(t => t.revived).map(t => logHero(t.key)),
     };

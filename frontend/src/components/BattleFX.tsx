@@ -73,11 +73,16 @@ const FALL_MS = 500;
 const FALL_SETTLE_MS = 300;
 // A fall never holds its card longer than this (the card's defeated look normally takes over well before).
 const FALL_HOLD_MAX_MS = 3000;
-// Angel's Resurrect, the pillar of light, at Normal (ms, times f). Angel answers RES_ANSWER_MS before the killing
-// number lands on the health; every other time counts from that landing: the pillar is down at RES_DROP_MS, the
+// Angel's Resurrect, the pillar of light, at Normal (ms, times f). Nothing of it shows until the killing number has
+// landed and the card has counted down to 0 and stood there a moment (RES_ZERO_BEAT_MS, never less than the count
+// itself takes): then Angel answers for RES_ANSWER_MS, and from there the pillar is down at RES_DROP_MS, the
 // card floats up and its colour comes back from RES_LIFT_AT to the flash at RES_FLASH_AT (where the healing number
 // slams), and all of it is gone at RES_END_MS.
 const RES_ANSWER_MS = 420;
+const RES_ZERO_BEAT_MS = 700;
+const RES_ZERO_BEAT_MIN_MS = 650; // the health's own count down takes up to 600 ms at any speed
+// The healing number is announced when the killing one lands and lands after all of the above
+const RES_HEAL_SNAP_MS = 5000;
 const RES_DROP_MS = 180;
 const RES_LIFT_AT = 240;
 const RES_FLASH_AT = 900;
@@ -839,17 +844,10 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
             const left = (flying.current.get(t.key) ?? 1) - 1;
             if (left > 0) flying.current.set(t.key, left); else flying.current.delete(t.key);
           };
-          // Angel answers while the number still hangs, so the light falls as the card goes grey
-          later(() => {
-            if (gen !== numbersGen.current) return;
-            const angel = liveCard(nodes.get(resurrect.key), resurrect.key);
-            const ally = liveCard(el, t.key);
-            if (angel && ally) angelAnswer(angel, ally, numberF);
-          }, Math.max(0, numberLandMs(kind) - RES_ANSWER_MS) * numberF);
           flyNumber(el, t.key, lost, kind, numberF, already === 0 ? 0 : already % 2 === 1 ? 1 : -1, card => {
             landed();
             // The healing number is announced before this one lands, so the card counts down to 0 and waits there
-            const healId = expectFlight(t.key);
+            const healId = expectFlight(t.key, RES_HEAL_SNAP_MS);
             landFlight(t.key, flightId, 0, kind);
             const heal = (now: HTMLElement | null) => {
               if (gen !== numbersGen.current) return;
@@ -860,7 +858,20 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
                 landFlight(t.key, healId, t.hpAfter, 'heal');
               });
             };
-            if (card) pillarOfLight(card, t.key, numberF, heal); else heal(null);
+            if (!card) { heal(null); return; }
+            // The damage is in. Once the card has counted down and stands grey at 0, Angel answers; then the light falls
+            const beat = Math.max(RES_ZERO_BEAT_MIN_MS, RES_ZERO_BEAT_MS * numberF);
+            later(() => {
+              if (gen !== numbersGen.current) return;
+              const angel = liveCard(nodes.get(resurrect.key), resurrect.key);
+              const ally = liveCard(card, t.key);
+              if (angel && ally) angelAnswer(angel, ally, numberF);
+            }, beat);
+            later(() => {
+              if (gen !== numbersGen.current) return;
+              const now = liveCard(card, t.key);
+              if (now) pillarOfLight(now, t.key, numberF, heal); else heal(null);
+            }, beat + RES_ANSWER_MS * numberF);
           }, false);
           return;
         }

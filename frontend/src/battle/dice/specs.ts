@@ -30,10 +30,13 @@ function guessSides(dice: number[]): DieSides[] {
   return dice.map(() => size);
 }
 
-function checkOf(row: LogRow): CheckSpec | null {
+// shielded: the hit landed and Arcane Shield stopped its damage. The dice show it as the hit it was (the check says
+// Hit, the damage rolls); the bubble breaking on the card (BattleFX) is what says it was blocked.
+function checkOf(row: LogRow, shielded = false): CheckSpec | null {
   const roll = row.roll;
   if (!roll) return null;
-  const outcome = row.outcome === 'heal' || row.outcome === 'effect' ? 'hit' : row.outcome;
+  const outcome = shielded ? (row.crit ? 'crit' : 'hit')
+    : row.outcome === 'heal' || row.outcome === 'effect' ? 'hit' : row.outcome;
   return {
     rolls: roll.adv && roll.rolls ? [roll.rolls[0], roll.rolls[1]] : [roll.d20],
     kept: roll.d20,
@@ -45,25 +48,32 @@ function checkOf(row: LogRow): CheckSpec | null {
   };
 }
 
-function amountOf(row: LogRow): AmountSpec | null {
+function amountOf(row: LogRow, shielded = false): AmountSpec | null {
   const dice = row.dice;
   if (!dice || dice.length === 0) return null;
   // A hit that was stopped or missed shows its stamp, not a damage roll
-  if (row.outcome === 'miss' || row.outcome === 'blocked' || row.outcome === 'deflected') return null;
+  if (!shielded && (row.outcome === 'miss' || row.outcome === 'blocked' || row.outcome === 'deflected')) return null;
   const sides = row.sides && row.sides.length === dice.length ? row.sides.map(drawable) : guessSides(dice);
   const amount = row.amount ?? 0;
+  // The shield took it all: the total is what was rolled
+  if (shielded) return { kind: 'damage', dice: [...dice], sides, total: dice.reduce((sum, d) => sum + d, 0) };
   return { kind: amount > 0 ? 'heal' : 'damage', dice: [...dice], sides, total: Math.abs(amount) };
 }
 
 // intro: what plays before each spec's dice ('deflect': Monk's turned-aside blow flies to the attacker)
-function groupOf(rows: LogRow[], actor: LogHero | null | undefined, players: DicePlayer[], intro: RollSpec['intro'] = null): RollGroup {
+// shields: the cards whose Arcane Shield stopped a hit in this entry
+function groupOf(
+  rows: LogRow[], actor: LogHero | null | undefined, players: DicePlayer[], intro: RollSpec['intro'] = null,
+  shields: Set<string> | null = null,
+): RollGroup {
   const from = keyOf(actor, players);
   const group: RollSpec[] = [];
   rows.forEach(row => {
-    const check = checkOf(row);
-    const amount = amountOf(row);
-    if (!check && !amount) return;
     const key = keyOf(row.target, players);
+    const shielded = !!key && row.outcome === 'blocked' && !!shields && shields.has(key);
+    const check = checkOf(row, shielded);
+    const amount = amountOf(row, shielded);
+    if (!check && !amount) return;
     if (!key) return;
     group.push(intro ? { key, from, check, amount, intro } : { key, from, check, amount });
   });
@@ -81,7 +91,12 @@ export function rollGroups(entries: LogEntry[], players: DicePlayer[]): RollGrou
     // Lifesteal (Vitality Drain, Sanguine Renewal): the heal is the damage drained, so it rolls after that hit,
     // thrown from the hero it was drained from
     const drains = rows.filter(r => r.drainedFrom);
-    groups.push(groupOf(rows.filter(r => !r.drainedFrom && !r.recoil), entry.actor, players));
+    const shields = new Set<string>();
+    (entry.reactions || []).forEach(reaction => {
+      const key = reaction.action === 'Arcane Shield' ? keyOf(reaction.actor, players) : null;
+      if (key) shields.add(key);
+    });
+    groups.push(groupOf(rows.filter(r => !r.drainedFrom && !r.recoil), entry.actor, players, null, shields));
     groups.push(drains.flatMap(r => groupOf([r], r.drainedFrom, players)));
     (entry.reactions || []).forEach(reaction => groups.push(
       groupOf(reaction.rows || [], reaction.actor, players, reaction.action === 'Deflect' ? 'deflect' : null),

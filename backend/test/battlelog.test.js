@@ -188,6 +188,9 @@ describe('reactions', () => {
     attack('p1', 'Wizard');
     assert.equal(last(game).rows[0].outcome, 'blocked');
     assert.ok(reaction(last(game), 'Arcane Shield'));
+    // The damage it rolled comes with it, so the board can roll it before the shield breaks
+    assert.deepEqual(last(game).rows[0].dice, [4, 4]);
+    assert.deepEqual(last(game).rows[0].sides, [4, 4]);
   });
 
   test('a deflected ability reads as deflected, with the counter', () => {

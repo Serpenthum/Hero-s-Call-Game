@@ -56,6 +56,20 @@ describe('rollGroups', () => {
     expect(groups[0].map(s => [s.check?.outcome, s.amount])).toEqual([['blocked', null], ['deflected', null]]);
   });
 
+  it("a hit Arcane Shield stopped rolls as the hit it was: the check says Hit, then its damage dice", () => {
+    const shield = { actor: { name: 'Wizard', side: 1, slot: 0 }, action: 'Arcane Shield', text: 'damage blocked', rows: [] };
+    const blocked = () => row(1, 0, { roll: roll(), outcome: 'blocked', amount: 0, dice: [4, 4], sides: [4, 4] });
+    const [spec] = rollGroups([entry([blocked()], { reactions: [shield] })], PLAYERS)[0];
+    expect(spec.check?.outcome).toBe('hit');
+    expect(spec.amount).toEqual({ kind: 'damage', dice: [4, 4], sides: [4, 4], total: 8 });
+    // A critical keeps its stamp
+    const [crit] = rollGroups([entry([{ ...blocked(), crit: true }], { reactions: [shield] })], PLAYERS)[0];
+    expect(crit.check?.outcome).toBe('crit');
+    // A server that sends no dice for it: still a hit, with nothing more to roll
+    const [old] = rollGroups([entry([{ ...blocked(), dice: null, sides: null }], { reactions: [shield] })], PLAYERS)[0];
+    expect([old.check?.outcome, old.amount]).toEqual(['hit', null]);
+  });
+
   it('rows with neither a roll nor dice make nothing, and empty groups are dropped', () => {
     const groups = rollGroups([
       entry([row(0, 0, { chips: [{ text: 'Stunned', tone: 'bad' }] }), row(1, 0, { outcome: 'hit', amount: -2 })]),
