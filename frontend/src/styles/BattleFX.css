@@ -176,6 +176,41 @@ body.battle-dice-busy .battle-layout .battle-quick-dice {
   will-change: transform, opacity;
 }
 
+/* Wizard's Arcane Shield breaking (BattleFX breakBubble). The bubble's copy takes its look from .shield-bubble
+   (HeroCard.css); here only its place in the layer. Then the ring it leaves and the pieces of its rim. */
+.battle-fx-bubble {
+  inset: auto;
+  z-index: 1;
+  animation: none;
+  will-change: transform, opacity, filter;
+}
+
+/* The copy stands for a moment and then breaks: no band of light frozen across it */
+.battle-fx-bubble::after {
+  display: none;
+}
+
+.battle-fx-bubble-ring {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 0.14em solid color-mix(in srgb, var(--holo-spark-cool) 90%, transparent);
+  border-radius: 16% / 11%;
+  box-shadow: 0 0 1.2em color-mix(in srgb, var(--holo-glow) 70%, transparent), inset 0 0 0.9em color-mix(in srgb, var(--holo-glow) 50%, transparent);
+  will-change: transform, opacity;
+}
+
+/* A piece of the rim: a curved sliver of glass, lit on one edge */
+.battle-fx-shard {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  clip-path: polygon(0 28%, 46% 0, 100% 22%, 82% 100%, 18% 84%);
+  background: linear-gradient(160deg, var(--card-white) 0, color-mix(in srgb, var(--holo-spark-cool) 85%, transparent) 30%, color-mix(in srgb, var(--holo-glow) 45%, transparent) 100%);
+  will-change: transform, opacity;
+}
+
 /* Victory / defeat title entrance */
 .game-over-modal {
   animation: gameOverPop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.8s both;

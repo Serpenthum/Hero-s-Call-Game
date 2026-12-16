@@ -1047,6 +1047,8 @@ const HeroCard: React.FC<HeroCardProps> = ({
       )}
       {legacy && !tiny && <div className="card-plaque">{plaqueText(legacy)}</div>}
       {glint && !still && <div className="card-glint" aria-hidden="true" />}
+      {/* Wizard's Arcane Shield while it is up: a bubble around the card. BattleFX breaks it when it blocks a hit. */}
+      {hero.statusEffects?.arcaneShieldAvailable === true && displayHP > 0 && <div className="shield-bubble" aria-hidden="true" />}
       {holo && (
         <>
           <div className="card-sheen" aria-hidden="true" />
