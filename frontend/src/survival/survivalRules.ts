@@ -20,15 +20,10 @@ export function lifeWord(n: number): 'life' | 'lives' {
   return n === 1 ? 'life' : 'lives';
 }
 
-export type HandSort = 'name' | 'hp' | 'defense' | 'accuracy' | 'damage';
-
 export interface HandOptions {
   usedHeroes: string[];
   showUsed: boolean;
-  sort: HandSort;
-  query: string;
   favourites: string[];
-  favouritesFirst: boolean;
 }
 
 export interface HandEntry {
@@ -36,53 +31,14 @@ export interface HandEntry {
   used: boolean;
 }
 
-// "2D4" -> 8: the most the basic attack can roll
-export function maxDamage(attack: string): number {
-  const match = /(\d+)\s*D\s*(\d+)/i.exec(attack || '');
-  return match ? Number(match[1]) * Number(match[2]) : 0;
-}
-
-// "+2" -> 2, "-1" -> -1
-export function accuracyValue(accuracy: string): number {
-  const match = /([+-]?)\s*(\d+)/.exec(accuracy || '');
-  if (!match) return 0;
-  return match[1] === '-' ? -Number(match[2]) : Number(match[2]);
-}
-
-const statOf: Record<Exclude<HandSort, 'name'>, (hero: Hero) => number> = {
-  hp: hero => hero.HP,
-  defense: hero => hero.Defense,
-  accuracy: hero => accuracyValue(hero.Accuracy),
-  damage: hero => maxDamage(hero.BasicAttack),
-};
-
-// The heroes to show in the hand: disabled heroes never, names matching the query only, favourites first when asked,
-// sorted by the key (stats highest first, then by name). Used heroes come last, marked used (they cannot be picked),
-// and only when showUsed.
+// The heroes to show in the grid: disabled heroes never, favourites first, then by name. Used heroes are marked used
+// (they cannot be picked) and shown only when showUsed, in their place among the others.
 export function handList(heroes: Hero[], options: HandOptions): HandEntry[] {
-  const { usedHeroes, showUsed, sort, query, favourites, favouritesFirst } = options;
+  const { usedHeroes, showUsed, favourites } = options;
   const used = new Set(usedHeroes);
   const favs = new Set(favourites);
-  const needle = query.trim().toLowerCase();
-
-  const byName = (a: Hero, b: Hero) => a.name.localeCompare(b.name);
-  const compare = (a: Hero, b: Hero) => {
-    if (favouritesFirst) {
-      const fav = Number(favs.has(b.name)) - Number(favs.has(a.name));
-      if (fav !== 0) return fav;
-    }
-    if (sort !== 'name') {
-      const diff = statOf[sort](b) - statOf[sort](a);
-      if (diff !== 0) return diff;
-    }
-    return byName(a, b);
-  };
-
-  const shown = heroes.filter(hero => !hero.disabled && (!needle || hero.name.toLowerCase().includes(needle)));
-  const free = shown.filter(hero => !used.has(hero.name)).sort(compare);
-  const spent = showUsed ? shown.filter(hero => used.has(hero.name)).sort(compare) : [];
-  return [
-    ...free.map(hero => ({ hero, used: false })),
-    ...spent.map(hero => ({ hero, used: true })),
-  ];
+  return heroes
+    .filter(hero => !hero.disabled && (showUsed || !used.has(hero.name)))
+    .sort((a, b) => Number(favs.has(b.name)) - Number(favs.has(a.name)) || a.name.localeCompare(b.name))
+    .map(hero => ({ hero, used: used.has(hero.name) }));
 }

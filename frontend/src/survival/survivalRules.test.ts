@@ -12,7 +12,7 @@ const HEROES = [
   hero('Cleric', 18, 14, '+2', '1D4'),
   hero('Hidden', 99, 99, '+9', '9D9', true),
 ];
-const OPTS: HandOptions = { usedHeroes: [], showUsed: false, sort: 'name', query: '', favourites: [], favouritesFirst: false };
+const OPTS: HandOptions = { usedHeroes: [], showUsed: false, favourites: [] };
 const names = (opts: Partial<HandOptions>) => handList(HEROES, { ...OPTS, ...opts }).map(e => e.hero.name);
 
 describe('survival numbers', () => {
@@ -33,30 +33,19 @@ describe('survival numbers', () => {
 });
 
 describe('handList', () => {
-  it('sorts by each key, never shows disabled heroes', () => {
-    expect(names({ sort: 'name' })).toEqual(['Archer', 'Berserker', 'Cleric', 'Monk']);
-    expect(names({ sort: 'hp' })).toEqual(['Berserker', 'Monk', 'Cleric', 'Archer']);
-    expect(names({ sort: 'defense' })).toEqual(['Cleric', 'Monk', 'Archer', 'Berserker']);
-    expect(names({ sort: 'accuracy' })).toEqual(['Archer', 'Monk', 'Cleric', 'Berserker']);
-    // max of the dice: 2D6 = 12, 1D8 = 8, 1D6 = 6, 1D4 = 4
-    expect(names({ sort: 'damage' })).toEqual(['Berserker', 'Archer', 'Monk', 'Cleric']);
+  it('lists by name, never shows disabled heroes', () => {
+    expect(names({})).toEqual(['Archer', 'Berserker', 'Cleric', 'Monk']);
   });
 
-  it('puts favourites first when asked', () => {
-    expect(names({ favourites: ['Monk', 'Cleric'], favouritesFirst: true })).toEqual(['Cleric', 'Monk', 'Archer', 'Berserker']);
-    expect(names({ favourites: ['Monk', 'Cleric'], favouritesFirst: false })).toEqual(['Archer', 'Berserker', 'Cleric', 'Monk']);
+  it('puts favourites first', () => {
+    expect(names({ favourites: ['Monk', 'Cleric'] })).toEqual(['Cleric', 'Monk', 'Archer', 'Berserker']);
   });
 
-  it('hides used heroes unless showUsed, then puts them last and unpickable', () => {
-    expect(names({ usedHeroes: ['Archer'] })).toEqual(['Berserker', 'Cleric', 'Monk']);
-    const list = handList(HEROES, { ...OPTS, usedHeroes: ['Archer'], showUsed: true, favourites: ['Archer'], favouritesFirst: true });
+  it('hides used heroes unless showUsed, then shows them in their place, marked used', () => {
+    expect(names({ usedHeroes: ['Berserker'] })).toEqual(['Archer', 'Cleric', 'Monk']);
+    const list = handList(HEROES, { ...OPTS, usedHeroes: ['Berserker'], showUsed: true, favourites: ['Monk'] });
     expect(list.map(e => [e.hero.name, e.used])).toEqual([
-      ['Berserker', false], ['Cleric', false], ['Monk', false], ['Archer', true],
+      ['Monk', false], ['Archer', false], ['Berserker', true], ['Cleric', false],
     ]);
-  });
-
-  it('filters by the query, ignoring case', () => {
-    expect(names({ query: 'ER' })).toEqual(['Archer', 'Berserker', 'Cleric']);
-    expect(names({ query: '  MONK ' })).toEqual(['Monk']);
   });
 });

@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { computeSurvivalLayout } from './useSurvivalLayout';
 
 describe('computeSurvivalLayout', () => {
-  it('a computer gets the table: five 212px cards and 92px team spots (the mockup)', () => {
-    expect(computeSurvivalLayout(1280, 720)).toEqual({ layout: 'table', per: 5, handCard: 212, slot: 92, bigCard: 0 });
+  it('a computer gets full cards in the grid: six across at 1280, and 92px team spots', () => {
+    const l = computeSurvivalLayout(1280, 720);
+    expect(l).toMatchObject({ layout: 'table', cols: 6, slot: 92, bigCard: 0 });
+    expect(l.gridCard).toBeGreaterThanOrEqual(190);
   });
 
-  it('phones: the big card runs the full height on the left (as on Draft), so the hand shows four, or three', () => {
-    expect(computeSurvivalLayout(844, 390)).toMatchObject({ layout: 'focus', per: 4, handCard: 118, bigCard: 248 });
-    expect(computeSurvivalLayout(640, 360)).toMatchObject({ layout: 'focus', per: 3, handCard: 102, bigCard: 228 });
+  it('phones: the big card runs the full height on the left, tiny cards fill the rest', () => {
+    expect(computeSurvivalLayout(844, 390)).toMatchObject({ layout: 'focus', gridCard: 86, bigCard: 248 });
+    expect(computeSurvivalLayout(640, 360)).toMatchObject({ layout: 'focus', gridCard: 79, bigCard: 228 });
   });
 
   it('the big card fills the height less its 8px top and bottom padding', () => {
@@ -19,10 +21,8 @@ describe('computeSurvivalLayout', () => {
     }
   });
 
-  it('a laptop window in the big-card layout fills the hand height with fewer, bigger cards', () => {
-    const l = computeSurvivalLayout(1256, 628);
-    expect(l.layout).toBe('focus');
-    // The hand area is about 401px high: three cards nearly at their full face size
-    expect(l).toMatchObject({ per: 3, handCard: 257 });
+  it('the grid columns fit the width beside the big card', () => {
+    const l = computeSurvivalLayout(844, 390);
+    expect(l.cols * l.gridCard + (l.cols - 1) * 8).toBeLessThanOrEqual(844 - l.bigCard - 16 - 20 - 6);
   });
 });
