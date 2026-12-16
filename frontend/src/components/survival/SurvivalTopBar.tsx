@@ -7,8 +7,8 @@ interface SurvivalTopBarProps {
   losses: number;
   /** A battle result is playing its mark (see SurvivalTrack) */
   fx?: 'pop' | 'crack' | null;
-  /** The Filter button and its panel, just left of the way out */
-  filter: React.ReactNode;
+  /** The Show used heroes button, just left of the way out */
+  usedToggle: React.ReactNode;
   onLeave(): void;
 }
 
@@ -68,14 +68,28 @@ export const SurvivalTrack: React.FC<SurvivalTrackProps> = ({ wins, losses, labe
   </div>
 );
 
-/** "Survival", the run track (7 win marks, 3 life marks), Filter and the way out. */
-const SurvivalTopBar: React.FC<SurvivalTopBarProps> = ({ layout, wins, losses, fx = null, filter, onLeave }) => {
+interface UsedToggleProps {
+  layout: 'table' | 'focus';
+  on: boolean;
+  count: number;
+  onToggle(): void;
+}
+
+/** Shows (or hides) the heroes used up this run among the others. */
+export const UsedToggle: React.FC<UsedToggleProps> = ({ layout, on, count, onToggle }) => (
+  <button type="button" className={`sv-bar-btn sv-used-btn${on ? ' sv-bar-btn--on' : ''}`} aria-pressed={on} onClick={onToggle}>
+    {layout === 'table' ? `${on ? 'Hide' : 'Show'} used heroes (${count})` : `Used (${count})`}
+  </button>
+);
+
+/** "Survival", the run track (7 win marks, 3 life marks), Show used heroes and the way out. */
+const SurvivalTopBar: React.FC<SurvivalTopBarProps> = ({ layout, wins, losses, fx = null, usedToggle, onLeave }) => {
   const labelled = layout === 'table';
   return (
     <header className="sv-bar">
       <h2 className="sv-title">Survival</h2>
       <SurvivalTrack wins={wins} losses={losses} labelled={labelled} fx={fx} />
-      {filter}
+      {usedToggle}
       <button type="button" className="sv-bar-btn sv-leave" title="Back to the lobby; your run is kept" onClick={onLeave}>
         {labelled ? 'Return to lobby' : 'Lobby'}
       </button>

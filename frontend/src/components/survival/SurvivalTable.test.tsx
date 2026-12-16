@@ -45,9 +45,25 @@ const show = async (props: Partial<SurvivalTableProps> = {}) => {
 const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const mainButton = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('.sv-act')!;
 const handNames = (root: HTMLElement) =>
-  Array.from(root.querySelectorAll('.sv-hcard')).map(c => c.getAttribute('data-name'));
+  Array.from(root.querySelectorAll('.sv-gcard')).map(c => c.getAttribute('data-name'));
 const tapHand = (root: HTMLElement, name: string) =>
-  click(root.querySelector(`.sv-hcard[data-name="${name}"] .hero-card`));
+  click(root.querySelector(`.sv-gcard[data-name="${name}"] .hero-card`));
+
+// A pointer event as the browser sends it (jsdom has no PointerEvent)
+const pointer = (type: string, x: number, y: number) => {
+  const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+  Object.defineProperties(ev, { pointerId: { value: 1 }, pointerType: { value: 'mouse' } });
+  return ev;
+};
+// Drags a card by the mouse and lets go over `target` (jsdom lays nothing out: elementFromPoint is told what is there)
+const dragOnto = (card: Element, target: Element) => {
+  Object.defineProperty(document, 'elementFromPoint', { value: () => target, configurable: true });
+  act(() => { card.dispatchEvent(pointer('pointerdown', 10, 10)); });
+  act(() => { window.dispatchEvent(pointer('pointermove', 40, 40)); });
+  act(() => { window.dispatchEvent(pointer('pointerup', 40, 40)); });
+};
+const slotNamesOf = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll('.sv-team .sv-tslot')).map(s => s.getAttribute('data-name') ?? '-');
 
 describe('SurvivalTable', () => {
   beforeEach(() => {
@@ -108,6 +124,34 @@ describe('SurvivalTable', () => {
     expect(mainButton(root).disabled).toBe(false);
     click(mainButton(root));
     expect(onFindBattle).toHaveBeenCalledWith([expect.objectContaining({ name: 'Bard' }), expect.objectContaining({ name: 'Ace' }), expect.objectContaining({ name: 'Monk' })]);
+  });
+
+  it('a card dragged onto a team spot goes there; spots dragged onto each other swap; a spot dragged to the grid comes off', async () => {
+    const root = await show();
+    tapHand(root, 'Ace');
+    tapHand(root, 'Bard');
+    // Onto a taken spot: Cleric takes spot 1, Ace goes back to the grid
+    dragOnto(root.querySelector('.sv-gcard[data-name="Cleric"]')!, root.querySelector('[data-slot="0"]')!);
+    expect(slotNamesOf(root)).toEqual(['Cleric', 'Bard', '-']);
+    // Onto an empty spot: the next free one
+    dragOnto(root.querySelector('.sv-gcard[data-name="Monk"]')!, root.querySelector('[data-slot="2"]')!);
+    expect(slotNamesOf(root)).toEqual(['Cleric', 'Bard', 'Monk']);
+    // Spot onto spot: they swap
+    dragOnto(root.querySelector('[data-slot="0"]')!, root.querySelector('[data-slot="2"]')!);
+    expect(slotNamesOf(root)).toEqual(['Monk', 'Bard', 'Cleric']);
+    // A spot back onto the grid: it comes off
+    dragOnto(root.querySelector('[data-slot="1"]')!, root.querySelector('.sv-grid')!);
+    expect(slotNamesOf(root)).toEqual(['Monk', 'Cleric', '-']);
+    // Dropped nowhere: nothing changes
+    dragOnto(root.querySelector('[data-slot="0"]')!, root.querySelector('.sv-bar')!);
+    expect(slotNamesOf(root)).toEqual(['Monk', 'Cleric', '-']);
+  });
+
+  it('a drag while searching cancels the search, as a tap does', async () => {
+    const onCancelSearch = vi.fn();
+    const root = await show({ searching: true, onCancelSearch });
+    dragOnto(root.querySelector('.sv-gcard[data-name="Ace"]')!, root.querySelector('[data-slot="0"]')!);
+    expect(onCancelSearch).toHaveBeenCalledTimes(1);
   });
 
   it('tapping a picked card, in the hand or on the team, takes it off', async () => {
@@ -182,39 +226,33 @@ describe('SurvivalTable', () => {
     expect(phone.querySelector('.sv')?.classList.contains('sv--focus')).toBe(true);
   });
 
-  it('hides used heroes until Show used heroes is on, then shows them last, stamped Used, not pickable', async () => {
-    const root = await show({ run: fakeRun(runState({ usedHeroes: ['Ace'] })) });
-    expect(handNames(root)).toEqual(['Bard', 'Cleric', 'Druid', 'Monk']);
-    click(root.querySelector('.sv-filter-btn'));
-    const toggle = Array.from(root.querySelectorAll('[role="switch"]')).find(s => text(s).startsWith('Show used heroes'))!;
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
+  it('hides used heroes until Show used heroes is on, then shows them in their place with a Used banner, not pickable', async () => {
+    const root = await show({ run: fakeRun(runState({ usedHeroes: ['Bard'] })) });
+    expect(handNames(root)).toEqual(['Ace', 'Cleric', 'Druid', 'Monk']);
+    const toggle = root.querySelector('.sv-used-btn')!;
+    expect(text(toggle)).toBe('Show used heroes (1)');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
     click(toggle);
-    expect(handNames(root)).toEqual(['Bard', 'Cleric', 'Druid', 'Monk', 'Ace']);
-    const ace = root.querySelector('.sv-hcard[data-name="Ace"]')!;
-    expect(ace.classList.contains('sv-hcard--used')).toBe(true);
-    expect(text(ace.querySelector('.sv-used-stamp'))).toBe('Used');
-    tapHand(root, 'Ace');
+    expect(text(toggle)).toBe('Hide used heroes (1)');
+    expect(handNames(root)).toEqual(['Ace', 'Bard', 'Cleric', 'Druid', 'Monk']);
+    const bard = root.querySelector('.sv-gcard[data-name="Bard"]')!;
+    expect(bard.classList.contains('sv-gcard--used')).toBe(true);
+    expect(text(bard.querySelector('.sv-used-band'))).toBe('Used');
+    tapHand(root, 'Bard');
     expect(text(mainButton(root))).toBe('Pick 3 more');
-    // Something is off the default: the Filter button carries a dot once the panel is closed
-    click(root.querySelector('.sv-filter-btn'));
-    expect(root.querySelector('.sv-filter-dot')).not.toBeNull();
   });
 
   it('shows heroes left and used this run in the band', async () => {
     const root = await show({ run: fakeRun(runState({ usedHeroes: ['Ace', 'Bard'] })) });
-    const lines = Array.from(root.querySelectorAll('.sv-band-side--right > span')).map(text);
+    const lines = Array.from(root.querySelectorAll('.sv-band-counts > span')).map(text);
     expect(lines).toEqual(['3 heroes left', '2 used this run']);
   });
 
-  it('pages the hand five at a time with the side arrows and dots', async () => {
+  it('shows every hero in one grid, with no pages', async () => {
     heroes = EIGHT;
     const root = await show();
-    expect(handNames(root)).toEqual(['Ace', 'Bard', 'Cleric', 'Druid', 'Monk']);
-    expect(root.querySelectorAll('.sv-pager i')).toHaveLength(2);
-    click(root.querySelector('[aria-label="Next page"]'));
-    expect(handNames(root)).toEqual(['Ninja', 'Rogue', 'Wizard']);
-    click(root.querySelector('[aria-label="Previous page"]'));
-    expect(handNames(root)[0]).toBe('Ace');
+    expect(handNames(root)).toEqual(['Ace', 'Bard', 'Cleric', 'Druid', 'Monk', 'Ninja', 'Rogue', 'Wizard']);
+    expect(root.querySelector('.sv-pager, .sv-side-arrow, .sv-filter-btn')).toBeNull();
   });
 
   it('with animations off (as here) a waiting result shows the run as it is now, under the still banner', async () => {
@@ -297,9 +335,11 @@ describe('SurvivalTable', () => {
     });
   });
 
-  it('Abandon run sits bottom left in a paid run and abandons once confirmed', async () => {
+  it('Abandon run sits in the band in a paid run (no foot) and abandons once confirmed', async () => {
     const run = fakeRun(runState({ wins: 2 }));
     const root = await show({ run });
+    expect(root.querySelector('.sv-band .sv-abandon')).not.toBeNull();
+    expect(root.querySelector('.sv-foot')).toBeNull();
     click(buttonByText(root, 'Abandon run'));
     // It asks first (SurvivalResult.test.tsx covers the pop-up)
     expect(run.abandon).not.toHaveBeenCalled();
@@ -309,7 +349,7 @@ describe('SurvivalTable', () => {
     const unpaid = await show({ run: fakeRun(runState({ paid: false })) });
     expect(buttonByText(unpaid, 'Abandon')).toBeUndefined();
   });
-  it('in the big-card layout the first card of the page shows big until a card is tapped', async () => {
+  it('in the big-card layout the first card of the grid shows big until a card is tapped, which also picks it', async () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       { width: 1256, height: 628, top: 0, left: 0, right: 1256, bottom: 628, x: 0, y: 0, toJSON: () => ({}) } as DOMRect,
     );
@@ -319,6 +359,7 @@ describe('SurvivalTable', () => {
     expect(root.querySelector('.sv-big-empty')).toBeNull();
     tapHand(root, 'Cleric');
     expect(root.querySelector('.sv-big-card')?.getAttribute('data-name')).toBe('Cleric');
+    expect(root.querySelector('.sv-tslot[data-name="Cleric"]')).not.toBeNull();
   });
 
   it('while the run is loading shows neither the ladder nor the team, and a blank disabled main button', async () => {

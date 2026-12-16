@@ -1,20 +1,22 @@
-// The Survival screen, on Draft's rows: top bar (title, run track, Filter, way out), band (team spots, or the prize
-// ladder before a run is paid for), one row of big cards, and the foot with the one main button.
+// The Survival screen: top bar (title, run track, Show used heroes, way out), band (counts + Abandon, the team spots,
+// the main button; or the prize ladder before a run is paid for, with the main button in the foot), and every hero in
+// a grid that scrolls. On a phone the big card runs the full height on the left.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Hero } from '../../types';
 import type { SurvivalResult as BattleResult, SurvivalRun } from '../../survival/useSurvivalRun';
 import { handList } from '../../survival/survivalRules';
 import { useSurvivalLayout } from '../../survival/useSurvivalLayout';
 import { useSurvivalHeroes } from '../../survival/useSurvivalHeroes';
-import { READABLE_CARD_MIN_WIDTH, READ_TEXT_MIN_PX } from '../../draft/draftRules';
+import { READ_TEXT_MIN_PX } from '../../draft/draftRules';
+import { moveHero, type DragFrom, type DropOn } from '../../survival/teamDrag';
+import { useTeamDrag } from '../../survival/useTeamDrag';
 import { NOT_ENOUGH_COINS, NOT_ENOUGH_MS } from '../shop/shopRules';
 import { cardMotionOff } from '../../cards/cardMotion';
 import HeroCard from '../HeroCard';
-import SurvivalTopBar from './SurvivalTopBar';
-import SurvivalFilter, { DEFAULT_VIEW, type HandView } from './SurvivalFilter';
+import SurvivalTopBar, { UsedToggle } from './SurvivalTopBar';
 import SurvivalBand from './SurvivalBand';
-import SurvivalHand from './SurvivalHand';
-import SurvivalFoot from './SurvivalFoot';
+import SurvivalGrid from './SurvivalGrid';
+import SurvivalFoot, { AbandonButton, SurvivalAct } from './SurvivalFoot';
 import SurvivalResult, { stepReached, type ResultStep } from './SurvivalResult';
 import { AbandonPopup, RunEndPopup, SurvivalPrizePacks } from './SurvivalPopups';
 import '../../styles/SurvivalTable.css';
@@ -76,10 +78,10 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({
   const heroes = useMemo(() => fetched.map(h => withLooks(user, h)), [fetched, user]);
   const favourites = useMemo(() => new Set(user.favorite_heroes ?? []), [user.favorite_heroes]);
 
-  const [view, setView] = useState<HandView>(DEFAULT_VIEW);
+  const [showUsed, setShowUsed] = useState(false);
   const entries = useMemo(
-    () => handList(heroes, { ...view, usedHeroes, favourites: [...favourites] }),
-    [heroes, view, usedHeroes, favourites],
+    () => handList(heroes, { showUsed, usedHeroes, favourites: [...favourites] }),
+    [heroes, showUsed, usedHeroes, favourites],
   );
 
   // The team, in pick order (names). It stays picked after a loss or a tie; a new or ended run starts it empty.
@@ -141,14 +143,6 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({
   // Big-card layout: the card tapped last shows big
   const [peek, setPeek] = useState<string | null>(null);
 
-  const [page, setPage] = useState(0);
-  const pages = Math.max(1, Math.ceil(entries.length / sizes.per));
-  const shownPage = Math.min(page, pages - 1);
-  const pageCards = entries.slice(shownPage * sizes.per, shownPage * sizes.per + sizes.per);
-  const changeView = (v: HandView) => {
-    setView(v);
-    setPage(0);
-  };
 
   const [short, setShort] = useState(false);
   useEffect(() => {
@@ -173,6 +167,23 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({
     if (peek === name) setPeek(null);
     changeTeam(t => t.filter(n => n !== name));
   };
+  // A drag onto, between or off the team spots (a used hero is never dragged: the grid does not offer it)
+  const dragMove = (name: string, from: DragFrom, to: DropOn) => {
+    if (usedHeroes.includes(name)) return;
+    const next = moveHero(team, name, from, to);
+    if (next.length === team.length && next.every((n, i) => n === team[i])) return;
+    if (layout === 'focus') setPeek(name);
+    changeTeam(() => next);
+  };
+  const drag = useTeamDrag({
+    root: rootRef,
+    enabled: paid && !pending,
+    onMove: dragMove,
+    ghostCard: name => {
+      const hero = heroes.find(h => h.name === name);
+      return hero ? <HeroCard hero={hero} holo={!!hero.holo} favorite={favourites.has(name)} tiny readable="none" disableHPAnimations /> : null;
+    },
+  });
 
   const find = () => {
     // While a win plays no team is sent: its heroes are used up, and the button already reads "Pick 3 more"
@@ -205,22 +216,37 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({
   const countedUsed = playing && counted ? playing.after.usedHeroes : usedHeroes;
   const used = countedUsed.length;
   const left = heroes.filter(h => !h.disabled && !countedUsed.includes(h.name)).length;
-  const tiny = layout === 'focus' && sizes.handCard < READABLE_CARD_MIN_WIDTH;
 
-  // Nothing tapped yet: the first card of the page shows big, so the left side is never an empty box
-  const bigName = peek ?? shownTeam[shownTeam.length - 1] ?? pageCards[0]?.hero.name ?? null;
+  // Nothing tapped yet: the last team pick, or the first card of the grid, shows big, so the left side is never empty
+  const bigName = peek ?? shownTeam[shownTeam.length - 1] ?? entries[0]?.hero.name ?? null;
   const bigHero = bigName ? heroes.find(h => h.name === bigName) ?? null : null;
 
   const endedRun = ended && !pending && !paid ? ended : null;
 
   const style = {
-    '--sv-card-w': `${sizes.handCard}px`,
-    '--sv-card-scale': sizes.handCard / 260,
+    '--sv-grid-w': `${sizes.gridCard}px`,
+    '--sv-grid-scale': sizes.gridCard / 260,
+    '--sv-cols': sizes.cols,
     '--sv-slot-w': `${sizes.slot}px`,
     '--sv-slot-scale': sizes.slot / 260,
     '--sv-big-w': `${sizes.bigCard}px`,
     '--sv-big-scale': sizes.bigCard / 260,
   } as React.CSSProperties;
+
+  const actProps = {
+    mode: (!shown ? 'loading' : paid ? 'run' : 'start') as 'loading' | 'run' | 'start',
+    coins: user.victory_points ?? 0,
+    // A win's team is spent: the button reads at once what it will read after the win
+    picked: pending?.type === 'win' ? 0 : teamHeroes.length,
+    searching,
+    note: short ? NOT_ENOUGH_COINS : run.startError,
+    onStart: run.start,
+    onShort: () => setShort(true),
+    onFind: find,
+    onCancel: onCancelSearch,
+  };
+  // In a run the main button and Abandon sit in the band; before one (and while loading) the foot holds the button
+  const foot = shown && paid ? null : <SurvivalFoot layout={layout} {...actProps} onAbandon={() => setAsking(true)} />;
 
   const bar = (
     <SurvivalTopBar
@@ -228,12 +254,15 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({
       wins={(playing && won && marked ? playing.after : shown)?.wins ?? 0}
       losses={(playing && lost && marked ? playing.after : shown)?.losses ?? 0}
       fx={marked ? (won ? 'pop' : lost ? 'crack' : null) : null}
-      filter={<SurvivalFilter view={view} onChange={changeView} labelled={layout === 'table'} />}
+      usedToggle={<UsedToggle layout={layout} on={showUsed} count={usedHeroes.length} onToggle={() => setShowUsed(s => !s)} />}
       onLeave={leave}
     />
   );
   const band = (
     <SurvivalBand layout={layout} loading={!shown} paid={paid} team={teamHeroes} favourites={favourites} left={left} used={used} onRemove={remove}
+      abandon={<AbandonButton layout={layout} onAbandon={() => setAsking(true)} />}
+      act={<SurvivalAct {...actProps} />}
+      drag={drag}
       fx={playing ? {
         spent: won && stepReached(step, 'stamp'),
         fly: flying ? fly : null,
@@ -242,38 +271,19 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({
       } : null} />
   );
   const hand = (
-    <SurvivalHand
+    <SurvivalGrid
       layout={layout}
-      cards={pageCards}
-      page={shownPage}
-      pages={pages}
+      cards={entries}
       team={shownTeam}
       peek={peek}
-      tiny={tiny}
       canPick={paid}
       error={heroesFailed ? 'Could not load your heroes.' : null}
       favourites={favourites}
       onTap={tap}
-      onPage={step => setPage((shownPage + step + pages) % pages)}
+      drag={drag}
     />
   );
 
-  const foot = (
-    <SurvivalFoot
-      layout={layout}
-      mode={!shown ? 'loading' : paid ? 'run' : 'start'}
-      coins={user.victory_points ?? 0}
-      // A win's team is spent: the button reads at once what it will read after the win
-      picked={pending?.type === 'win' ? 0 : teamHeroes.length}
-      searching={searching}
-      note={short ? NOT_ENOUGH_COINS : run.startError}
-      onStart={run.start}
-      onShort={() => setShort(true)}
-      onFind={find}
-      onCancel={onCancelSearch}
-      onAbandon={() => setAsking(true)}
-    />
-  );
 
   return (
     <>
@@ -309,6 +319,7 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({
           </div>
         </div>
       )}
+      {drag.ghost}
       {pending && (
         <SurvivalResult result={pending} onDone={finishResult} onStep={next => setPlay({ result: pending, step: next })} />
       )}

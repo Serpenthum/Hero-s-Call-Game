@@ -248,9 +248,9 @@ const show = async (first: Partial<SurvivalRun>) => {
 };
 const filled = (root: HTMLElement) =>
   Array.from(root.querySelectorAll('.sv-tslot:not(.sv-tslot--empty)')).map(s => s.getAttribute('data-name'));
-const handNames = (root: HTMLElement) => Array.from(root.querySelectorAll('.sv-hcard')).map(c => c.getAttribute('data-name'));
-const tapHand = (root: HTMLElement, name: string) => click(root.querySelector(`.sv-hcard[data-name="${name}"] .hero-card`));
-const mainButton = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('.sv-foot .sv-act')!;
+const handNames = (root: HTMLElement) => Array.from(root.querySelectorAll('.sv-gcard')).map(c => c.getAttribute('data-name'));
+const tapHand = (root: HTMLElement, name: string) => click(root.querySelector(`.sv-gcard[data-name="${name}"] .hero-card`));
+const mainButton = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('.sv-act')!;
 const dialog = (root: HTMLElement) => root.querySelector<HTMLElement>('[role="dialog"]');
 
 describe('SurvivalTable after a battle', () => {
@@ -345,16 +345,16 @@ describe('SurvivalTable after a battle', () => {
     expect(spies.ackResult).not.toHaveBeenCalled();
     // The team still shows in its spots, being stamped; Abandon and the way out stay live
     expect(filled(root)).toEqual(TEAM);
-    expect(buttonByText(root.querySelector('.sv-foot')!, 'Abandon run')!.disabled).toBe(false);
+    expect(buttonByText(root.querySelector('.sv-band')!, 'Abandon run')!.disabled).toBe(false);
   });
 
   it('the way out works while a result plays', async () => {
     const result = win();
     const root = await show({ state: result.after, pending: result });
     tick(RESULT_MS.mark);
-    // The veil sits inside the table, between the top bar and the foot
+    // The veil sits inside the table, over the grid only
     expect(root.querySelector('.sv > .sv-result-veil')).not.toBeNull();
-    expect(root.querySelector('.sv-bar .sv-result-veil, .sv-foot .sv-result-veil')).toBeNull();
+    expect(root.querySelector('.sv-bar .sv-result-veil, .sv-band .sv-result-veil')).toBeNull();
     click(root.querySelector('.sv-leave'));
     expect(spies.lobby).toHaveBeenCalledTimes(1);
   });
@@ -446,14 +446,14 @@ describe('SurvivalTable after a battle', () => {
 
   it('Abandon run asks first: Keep playing closes, Abandon run abandons', async () => {
     const root = await show({ state: runState({ wins: 2 }) });
-    click(buttonByText(root.querySelector('.sv-foot')!, 'Abandon run'));
+    click(buttonByText(root.querySelector('.sv-band')!, 'Abandon run'));
     expect(text(dialog(root)!.querySelector('h3'))).toBe('Abandon run?');
     expect(spies.abandon).not.toHaveBeenCalled();
     click(buttonByText(dialog(root)!, 'Keep playing'));
     expect(dialog(root)).toBeNull();
     expect(spies.abandon).not.toHaveBeenCalled();
 
-    click(buttonByText(root.querySelector('.sv-foot')!, 'Abandon run'));
+    click(buttonByText(root.querySelector('.sv-band')!, 'Abandon run'));
     click(buttonByText(dialog(root)!, 'Abandon run'));
     expect(spies.abandon).toHaveBeenCalledTimes(1);
     expect(dialog(root)).toBeNull();

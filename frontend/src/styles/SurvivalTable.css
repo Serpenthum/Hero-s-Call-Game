@@ -1,8 +1,8 @@
-/* The Survival table, on Draft's rows (Draft.css): bar | band | hand | foot. Two layouts, chosen as Draft chooses:
-   table (.sv--table): the column above, five big cards across.
-   focus (.sv--focus): the bar and foot across, between them the big card on the left and band + hand on the right.
-   Sizes come from useSurvivalLayout as inline variables (--sv-card-w/-scale, --sv-slot-w/-scale, --sv-big-w/-scale);
-   the chrome numbers here match SURVIVAL_CHROME there. Text is in px, as on Draft (12px or more). */
+/* The Survival table: bar | band | grid (| foot before a run). Two layouts, chosen as Draft chooses:
+   table (.sv--table): the column above; the grid shows full cards, as many across as fit.
+   focus (.sv--focus): the big card full height on the left; bar, band, grid (tiny cards) and foot on the right.
+   Sizes come from useSurvivalLayout as inline variables (--sv-grid-w/-scale, --sv-cols, --sv-slot-w/-scale,
+   --sv-big-w/-scale); the chrome numbers here match SURVIVAL_CHROME there. Text is in px (12px or more). */
 
 .sv {
   --sv-bar-h: 56px;
@@ -16,9 +16,8 @@
   --sv-band-fs: 15px;
   --sv-band-head: 22px;
   --sv-slot-gap: 12px;
-  --sv-hand-gap: 16px;
-  --sv-arrow: 52px;
-  --sv-arrow-in: 18px;
+  --sv-grid-gap: 14px;
+  --sv-grid-pad: 12px 14px 16px;
   --sv-foot-h: 76px;
   --sv-act-w: 220px;
   container: sv / inline-size;
@@ -48,9 +47,8 @@
   --sv-band-fs: 12px;
   --sv-band-head: 16px;
   --sv-slot-gap: 6px;
-  --sv-hand-gap: 10px;
-  --sv-arrow: 34px;
-  --sv-arrow-in: 4px;
+  --sv-grid-gap: 8px;
+  --sv-grid-pad: 8px 10px 10px;
   --sv-foot-h: 54px;
   --sv-act-w: 170px;
 }
@@ -163,108 +161,7 @@
 .sv-bar-btn--on { color: var(--felt-deep); background: var(--brass); border-color: var(--brass-hi); }
 .sv-bar-btn--on:hover { color: var(--felt-deep); }
 .sv-leave:hover { border-color: var(--ember); }
-.sv--focus .sv-filter-btn { padding: 0; }
-
-.sv-filter { position: relative; flex: none; }
-.sv-filter-dot {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  width: 10px;
-  height: 10px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  background: var(--ember-hi);
-  border: 2px solid var(--walnut);
-}
-
-/* The filter panel: the Binder's panel (BinderBook.css), dropping from the Filter button */
-.sv-filter-panel {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 6px);
-  right: 0;
-  width: 330px;
-  max-width: calc(100cqw - 20px);
-  box-sizing: border-box;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  border: 2px solid var(--brass);
-  border-radius: 8px;
-  background: radial-gradient(ellipse at 50% 0, var(--leather), var(--walnut) 80%);
-  box-shadow:
-    inset 0 0 0 3px var(--walnut),
-    inset 0 0 0 4px var(--brass-dim),
-    0 12px 30px color-mix(in srgb, var(--card-black) 70%, transparent);
-}
-.sv--focus .sv-filter-panel { width: 300px; padding: 10px; gap: 8px; }
-.sv-fp-row { display: flex; flex-direction: column; gap: 6px; }
-.sv-fp-head {
-  color: var(--brass-hi);
-  font: italic 400 15px / 1 var(--font-label);
-}
-.sv-fp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.sv-fp-chip {
-  min-height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--brass-dim);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--card-black) 40%, transparent);
-  color: var(--bone);
-  font: 700 14px / 1 var(--font-ui);
-}
-.sv-fp-chip:hover { border-color: var(--brass-hi); }
-.sv-fp-chip[aria-pressed='true'] { background: var(--brass); color: var(--mode-ink); border-color: var(--brass-hi); }
-.sv-fp-search {
-  height: 36px;
-  box-sizing: border-box;
-  padding: 0 10px;
-  border: 1px solid var(--brass-dim);
-  border-radius: 6px;
-  outline: 0;
-  background: var(--draft-step-well);
-  color: var(--bone);
-  font: 400 16px / 1 var(--font-ui); /* under 16px, phones zoom the page when the box is tapped */
-}
-.sv-fp-search:focus { border-color: var(--brass-hi); }
-.sv-fp-search::placeholder { color: var(--bone-dim); opacity: 0.8; }
-.sv-fp-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--bone);
-  font: 700 15px / 1 var(--font-ui);
-  text-align: left;
-}
-.sv-sw {
-  position: relative;
-  flex: none;
-  width: 40px;
-  height: 22px;
-  box-sizing: border-box;
-  border-radius: 999px;
-  background: var(--felt-deep);
-  border: 1px solid var(--brass-dim);
-}
-.sv-sw::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--bone-dim);
-  transition: left var(--dur) var(--ease);
-}
-.sv-sw--on { background: var(--brass); }
-.sv-sw--on::after { left: 20px; background: var(--felt-deep); }
+.sv-used-btn { white-space: nowrap; }
 
 /* ---- Band: your team, or the prize ladder ---- */
 .sv-band {
@@ -280,18 +177,19 @@
   border-bottom: 1px solid color-mix(in srgb, var(--brass-dim) 50%, transparent);
   background: color-mix(in srgb, var(--felt-deep) 45%, transparent);
 }
+/* In a run: counts and Abandon | the team spots, centred | the main button */
+.sv-band:not(.sv-band--ladder):not(.sv-band--loading) { display: grid; grid-template-columns: 1fr auto 1fr; }
 .sv-band-side {
-  flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 14px;
   color: var(--bone-dim);
   font: 700 var(--sv-band-fs) / 1.2 var(--font-ui);
 }
-.sv-band-side--right { align-items: flex-end; text-align: right; }
+.sv-band-side--right { justify-content: flex-end; }
+.sv-band-counts { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
 .sv-band-side b { color: var(--bone); font-weight: 800; }
-.sv-band-head { color: var(--draft-title); font: 500 var(--sv-band-head) / 1 var(--font-display); }
 
 .sv-team { display: flex; gap: var(--sv-slot-gap); }
 .sv-tslot {
@@ -378,32 +276,42 @@
 .sv--focus .sv-lad .coin-icon { width: 10px; height: 10px; }
 .sv--focus .sv-pack { height: 18px; }
 
-/* ---- Hand: one row of cards, side arrows, page dots ---- */
-.sv-hand {
+/* ---- Grid: every hero, scrolling. Full cards on a computer, tiny cards beside the big card on a phone ---- */
+.sv-grid {
   position: relative;
   z-index: 3;
   flex: 1 1 0;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  grid-template-columns: repeat(var(--sv-cols), var(--sv-grid-w));
   justify-content: center;
-  gap: 10px;
+  align-content: start;
+  gap: var(--sv-grid-gap);
+  padding: var(--sv-grid-pad);
+  scrollbar-color: var(--brass-dim) transparent;
+  transition: opacity var(--dur) var(--ease);
 }
-.sv-hand-row { display: flex; gap: var(--sv-hand-gap); align-items: flex-start; justify-content: center; transition: opacity var(--dur) var(--ease); }
-.sv--searching .sv-hand-row { opacity: 0.55; }
-.sv-hcard {
-  --hero-card-scale: var(--sv-card-scale);
+.sv--searching .sv-grid { opacity: 0.55; }
+.sv-gcard {
+  --hero-card-scale: var(--sv-grid-scale);
   position: relative;
-  flex: none;
-  width: var(--sv-card-w);
-  height: calc(var(--sv-card-w) * 391 / 260);
-  transition: transform var(--dur) var(--ease);
+  width: var(--sv-grid-w);
+  height: calc(var(--sv-grid-w) * 391 / 260);
+  transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
+  /* A finger scrolls the grid; a held card is dragged instead (useTeamDrag) */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
-.sv-hcard:not(.sv-hcard--used):hover { transform: translateY(-4px); }
-.sv-hcard .hero-card.selected {
-  --state-c: var(--brass-hi);
-}
+.sv-gcard img, .sv-tslot img, .sv-ghost img { -webkit-user-drag: none; }
+.sv--table .sv-gcard:not(.sv-gcard--used):hover { transform: translateY(-3px); }
+.sv-gcard .hero-card.selected { --state-c: var(--brass-hi); }
+.sv-gcard--holding { transform: scale(1.07); }
+.sv-gcard--dragging { opacity: 0.35; }
 .sv-pick-no {
   position: absolute;
   z-index: 9;
@@ -421,55 +329,41 @@
   box-shadow: 0 2px 6px color-mix(in srgb, var(--card-black) 50%, transparent);
   pointer-events: none;
 }
-.sv--focus .sv-pick-no { width: 22px; height: 22px; top: -7px; right: -7px; font-size: 13px; }
-.sv-hcard--used .hero-card { filter: grayscale(1) brightness(0.45); cursor: default; }
-.sv-used-stamp {
+.sv--focus .sv-pick-no { width: 20px; height: 20px; top: -6px; right: -6px; font-size: 12px; border-width: 1.5px; }
+.sv-gcard--used .hero-card { filter: grayscale(1) brightness(0.45); cursor: default; }
+/* Used this run: a red banner across the card */
+.sv-used-band {
   position: absolute;
   z-index: 9;
-  left: 50%;
-  top: 42%;
-  transform: translate(-50%, -50%) rotate(-12deg);
-  padding: 0.2em 0.6em;
-  border: 2px solid var(--ember-hi);
-  border-radius: 4px;
-  color: var(--ember-hi);
-  background: color-mix(in srgb, var(--card-black) 55%, transparent);
-  font: 800 max(12px, calc(var(--sv-card-w) * 0.1)) / 1 var(--font-ui);
+  left: -3%;
+  right: -3%;
+  top: 34%;
+  transform: rotate(-12deg);
+  padding: 0.3em 0;
+  border-block: 2px solid var(--ember-hi);
+  background: color-mix(in srgb, var(--ember) 88%, var(--card-black));
+  color: var(--card-white);
+  font: 800 max(12px, calc(var(--sv-grid-w) * 0.11)) / 1 var(--font-ui);
   letter-spacing: 0.08em;
+  text-align: center;
   text-transform: uppercase;
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--card-black) 60%, transparent);
   pointer-events: none;
 }
-.sv-hcard--peek .hero-card { box-shadow: 0 0 0 2px var(--bone), 0 0.6em 1.4em var(--shade); }
+.sv-gcard--peek .hero-card { box-shadow: 0 0 0 2px var(--bone), 0 0.6em 1.4em var(--shade); }
 
-/* The Binder's side arrows, round brass */
-.sv-side-arrow {
-  position: absolute;
-  top: 50%;
-  z-index: 5;
-  width: var(--sv-arrow);
-  height: var(--sv-arrow);
-  display: grid;
-  place-items: center;
-  padding: 0;
-  transform: translateY(-50%);
-  border-radius: 50%;
-  border: 1px solid var(--brass);
-  background: color-mix(in srgb, var(--walnut) 88%, transparent);
-  color: var(--brass-hi);
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--card-black) 45%, transparent);
+/* The card under the pointer while a hero is dragged (portalled to the page) */
+.sv-ghost {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  transform: translate(-50%, -55%) rotate(-4deg);
+  filter: drop-shadow(0 12px 18px color-mix(in srgb, var(--card-black) 70%, transparent));
 }
-.sv .sv-side-arrow:hover {
-  transform: translateY(-50%);
-  border-color: var(--brass-hi);
-  color: var(--bone);
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--card-black) 45%, transparent);
-}
-.sv-side-arrow .binder-icon { width: 46%; height: 46%; }
-.sv-side-arrow--prev { left: var(--sv-arrow-in); }
-.sv-side-arrow--next { right: var(--sv-arrow-in); }
-.sv-pager { display: flex; gap: 7px; }
-.sv-pager i { width: 8px; height: 8px; border-radius: 50%; background: var(--brass-dim); }
-.sv-pager i.sv-pager-on { background: var(--brass-hi); }
+.sv-ghost .hero-card { width: 100%; height: 100%; }
+.sv-tslot { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform 120ms var(--ease); }
+.sv-tslot--over { transform: scale(1.07); outline: 3px solid var(--brass-hi); outline-offset: 2px; border-radius: calc(var(--sv-slot-w) * 0.05 + 2px); }
+.sv-tslot--dragging .hero-card { opacity: 0.3; }
 
 /* ---- Foot: the main button, Searching…, Abandon ---- */
 .sv-foot {
@@ -562,10 +456,7 @@
 }
 
 .sv-abandon {
-  position: absolute;
-  left: 14px;
-  top: 50%;
-  transform: translateY(-50%);
+  flex: none;
   min-height: 40px;
   padding: 0 12px;
   border: 1px solid color-mix(in srgb, var(--ember) 55%, transparent);
@@ -574,8 +465,8 @@
   color: color-mix(in srgb, var(--ember-hi) 85%, var(--bone));
   font: 700 15px / 1 var(--font-ui);
 }
-.sv .sv-abandon:hover { transform: translateY(-50%); border-color: var(--ember-hi); color: var(--bone); }
-.sv--focus .sv-abandon { left: 10px; min-height: 36px; padding: 0 10px; font-size: 14px; }
+.sv .sv-abandon:hover { border-color: var(--ember-hi); color: var(--bone); }
+.sv--focus .sv-abandon { min-height: 34px; padding: 0 8px; font-size: 13px; }
 
 /* ---- Big-card layout: the big card on the left of the band and hand ---- */
 .sv-mid { flex: 1; min-height: 0; display: flex; }
@@ -617,11 +508,15 @@
   .sv--focus .sv-pips { --sv-pip: 17px; }
   .sv--focus .sv-track { gap: 8px; }
   .sv--focus .sv-foot { justify-content: flex-start; gap: 8px; padding: 0 10px; }
-  .sv--focus .sv-abandon,
-  .sv .sv-abandon:hover { position: static; transform: none; flex: none; }
   .sv--focus .sv-act-wrap { margin: 0 auto; align-items: center; gap: 8px; }
   .sv--focus .sv-act { min-width: 0; padding: 8px 14px; }
   .sv--focus :is(.sv-searching, .sv-wallet) { position: static; transform: none; }
+}
+/* Narrow: counts over Abandon, and the three parts spread out so the main button never reaches the spots */
+@container sv-right (max-width: 480px) {
+  .sv--focus .sv-band:not(.sv-band--ladder):not(.sv-band--loading) { grid-template-columns: auto auto auto; justify-content: space-between; }
+  .sv--focus .sv-band-side:not(.sv-band-side--right) { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .sv--focus .sv-band-side--right .sv-act { padding: 6px 10px; font-size: 14px; }
 }
 @container sv-right (max-width: 440px) {
   .sv--focus .sv-title { display: none; }
@@ -633,7 +528,14 @@
   .sv--focus .sv-pips { --sv-pip: 14px; --sv-pip-gap: 2px; }
   .sv--focus .sv-track { gap: 4px; }
 }
-.sv--focus .sv-band { justify-content: flex-start; padding: 8px 10px 2px; border-bottom: 0; background: none; }
+.sv--focus .sv-band { gap: 10px; padding: 8px 10px 4px; background: none; }
+.sv--focus .sv-band-side { gap: 8px; }
+.sv--focus .sv-band-side--right .sv-act { min-width: 0; min-height: 36px; padding: 6px 12px; font-size: 15px; }
+/* In the band the main button sits at the right edge: Searching… goes under it */
+.sv-band .sv-act-wrap { flex-direction: column; align-items: flex-end; gap: 6px; }
+.sv .sv-band :is(.sv-searching, .sv-note) { position: static; transform: none; }
+.sv--focus .sv-band .sv-searching { font-size: 13px; gap: 6px; }
+.sv--focus .sv-band .sv-spin { width: 14px; height: 14px; border-width: 2px; }
 .sv--focus .sv-band--ladder { justify-content: center; }
 
 /* Before the run is known: the band keeps a quiet height so nothing jumps when it arrives */
@@ -665,11 +567,15 @@
   --sv-cup: 36px;
 }
 
-/* A win only: the band and the hand cannot be tapped while the team is stamped and flies off. The top bar and
-   the foot stay free (the way out, Filter and the main button always answer). */
-.sv-result-veil { position: absolute; inset: var(--sv-bar-h) 0 var(--sv-foot-h); z-index: 5; }
-/* Big-card layout: the bar and the foot sit right of the full-height big card (16px: its side padding) */
-.sv--focus .sv-result-veil { left: calc(var(--sv-big-w) + 16px); }
+/* A win only: the hero grid cannot be tapped while the team is stamped and flies off. The top bar and the band stay
+   free (the way out, Show used heroes, Abandon and the main button always answer; the spent spots are not buttons). */
+.sv-result-veil {
+  position: absolute;
+  inset: calc(var(--sv-bar-h) + var(--sv-slot-w) * 391 / 260 + 2 * var(--sv-band-pad) + 1px) 0 0;
+  z-index: 5;
+}
+/* Big-card layout: the grid sits right of the full-height big card (16px: its side padding) */
+.sv--focus .sv-result-veil { top: calc(var(--sv-bar-h) + var(--sv-slot-w) * 391 / 260 + 12px); left: calc(var(--sv-big-w) + 16px); }
 
 .sv-result {
   position: absolute;

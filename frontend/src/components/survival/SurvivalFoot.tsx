@@ -19,12 +19,14 @@ interface SurvivalFootProps {
   onAbandon(): void;
 }
 
+export type SurvivalActProps = Omit<SurvivalFootProps, 'layout' | 'onAbandon'>;
+
 /**
- * The foot: the one main button bottom centre (always the same button, in the same place), Searching… or the
- * wallet to its right, and Abandon bottom left in a run.
+ * The one main button (Start run, Pick N more, Find battle, Cancel search), the note above it, and Searching… or the
+ * wallet beside it. In a run it sits on the right of the team band; before one, in the foot.
  */
-const SurvivalFoot: React.FC<SurvivalFootProps> = ({
-  layout, mode, coins, picked, searching, note, onStart, onShort, onFind, onCancel, onAbandon,
+export const SurvivalAct: React.FC<SurvivalActProps> = ({
+  mode, coins, picked, searching, note, onStart, onShort, onFind, onCancel,
 }) => {
   const short = mode === 'start' && coins < ENTRY;
   let label: React.ReactNode;
@@ -53,12 +55,6 @@ const SurvivalFoot: React.FC<SurvivalFootProps> = ({
   }
 
   return (
-    <footer className="sv-foot">
-      {mode === 'run' && (
-        <button type="button" className="sv-abandon" onClick={onAbandon}>
-          {layout === 'table' ? 'Abandon run' : 'Abandon'}
-        </button>
-      )}
       <div className="sv-act-wrap">
         {note && <p className="sv-note" role="status">{note}</p>}
         <button
@@ -78,8 +74,22 @@ const SurvivalFoot: React.FC<SurvivalFootProps> = ({
           <span className="sv-wallet">You have <Coin /> {coins}</span>
         )}
       </div>
-    </footer>
   );
 };
+
+/** Abandon, for the left of the team band in a run */
+export const AbandonButton: React.FC<{ layout: 'table' | 'focus'; onAbandon(): void }> = ({ layout, onAbandon }) => (
+  <button type="button" className="sv-abandon" onClick={onAbandon}>
+    {layout === 'table' ? 'Abandon run' : 'Abandon'}
+  </button>
+);
+
+/** The foot before a run is paid for (and while loading): the main button bottom centre, the wallet beside it. */
+const SurvivalFoot: React.FC<SurvivalFootProps> = ({ layout, onAbandon, ...act }) => (
+  <footer className="sv-foot">
+    {act.mode === 'run' && <AbandonButton layout={layout} onAbandon={onAbandon} />}
+    <SurvivalAct {...act} />
+  </footer>
+);
 
 export default SurvivalFoot;
