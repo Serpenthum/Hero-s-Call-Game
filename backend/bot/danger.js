@@ -16,8 +16,8 @@ const { classifyAbility, lostWithFallenFocus } = require('../abilityTargeting');
 
 // My calls (a measured run decides whether danger focus is kept):
 const CONTROL_HARM = 3; // a usable control ability (taunt, silence, disarm, take a turn) counts as this much harm
-// Each standing Turret (1D4 damage), Med Bot (1D4 heal) or Totem (+1D4 on the next ability), read from the engine's
-// own counters on the hero (statusEffects turret_count, med_bot_count, totem_count); a usable summon ability adds one
+// Each standing Turret (1D4 damage) or Totem (+1D4 on the next ability), read from the engine's own counters on the
+// hero (statusEffects turret_count, totem_count); a usable summon ability adds one
 const SUMMON_DIE = 2.5;
 // An activated special can be used once (isSpecialOn goes off after it, or it costs the hero itself): its effect is
 // spread over this many turns rather than counted every turn
@@ -114,7 +114,7 @@ function hitChance(bonus, defense) {
 const basicDice = hero => diceTotal(hero.modifiedBasicAttack !== undefined ? hero.modifiedBasicAttack : hero.BasicAttack);
 const summonsOf = hero => {
   const s = hero.statusEffects;
-  return s ? (s.turret_count || 0) + (s.med_bot_count || 0) : 0;
+  return s ? (s.turret_count || 0) : 0;
 };
 const totemsOf = hero => (hero.statusEffects && hero.statusEffects.totem_count) || 0;
 

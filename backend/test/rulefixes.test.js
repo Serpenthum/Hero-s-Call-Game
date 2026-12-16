@@ -498,11 +498,11 @@ describe('fixes j and l: healers heal the hurt ally with the fewest HP, and ever
     assert.equal(hero(game, 0, 'Warden').currentHP, 5);
   });
 
-  test('Emergency Heal: a 5/5 ally is never picked over a 6/20 ally', () => {
+  // Triage with no ally named (Chrono Shift's order, an old client) falls back to the same pick
+  test('Triage with no ally named: a 5/5 ally is never picked over a 6/20 ally', () => {
     const game = ownersExample('Medic');
-    hero(game, 0, 'Medic').statusEffects.med_bot_count = 1;
-    gm.endTurn('p0');
-    assert.equal(hero(game, 0, 'Cleric').currentHP, 9);
+    assert.equal(smite().success, true);
+    assert.equal(hero(game, 0, 'Cleric').currentHP, 12); // Triage 2D4 at 0.5 is 6
     assert.equal(hero(game, 0, 'Warden').currentHP, 5);
   });
 
@@ -522,14 +522,13 @@ describe('fixes j and l: healers heal the hurt ally with the fewest HP, and ever
     assert.equal(hero(game, 0, 'Warden').currentHP, 10);
   });
 
-  test('Emergency Heal heals Medic when it has the fewest HP', () => {
+  test('Triage with no ally named heals Medic when it has the fewest HP', () => {
     const game = startBattle(gm, ['Medic', 'Warden', 'Cleric'], FOES);
     const medic = hero(game, 0, 'Medic');
-    medic.statusEffects.med_bot_count = 1;
     medic.currentHP = 6;
     hero(game, 0, 'Warden').currentHP = 7;
-    gm.endTurn('p0');
-    assert.equal(medic.currentHP, 9);
+    assert.equal(smite().success, true);
+    assert.equal(medic.currentHP, 12);
     assert.equal(hero(game, 0, 'Warden').currentHP, 7);
   });
 
@@ -564,16 +563,20 @@ describe('fixes j and l: healers heal the hurt ally with the fewest HP, and ever
   });
 
   for (const healer of ['Druid', 'Medic']) {
-    const special = healer === 'Druid' ? 'Healing Word' : 'Emergency Heal';
-    test(`${special} to full clears Ride Down`, () => {
+    const heal = healer === 'Druid' ? 'Healing Word' : 'Triage';
+    test(`${heal} to full clears Ride Down`, () => {
       const game = startBattle(gm, [healer, 'Warden', 'Cleric'], FOES);
-      if (healer === 'Medic') hero(game, 0, 'Medic').statusEffects.med_bot_count = 1;
       const warden = hero(game, 0, 'Warden');
       warden.currentHP = warden.HP - 1;
       warden.statusEffects.rideDownDebuff = { source: 'Cavalier', maxHP: warden.HP };
-      gm.endTurn('p0');
+      if (healer === 'Medic') {
+        gm.selectTarget('p0', 'Fighter');
+        assert.equal(gm.useAbility('p0', 0, 'Fighter', 'Warden').success, true);
+      } else {
+        gm.endTurn('p0');
+      }
       assert.equal(warden.currentHP, warden.HP);
-      assert.equal(warden.statusEffects.rideDownDebuff, undefined);
+      assert.ok(!warden.statusEffects.rideDownDebuff);
     });
   }
 });

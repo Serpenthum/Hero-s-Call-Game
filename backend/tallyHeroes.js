@@ -83,8 +83,8 @@ const HERO_RULES = {
     });
   }),
 
-  'Arcane Archer': career((ctx, p) => entriesBy(ctx, p, 'Far Shot').filter(e =>
-    typeof e.actorHpBefore === 'number' && e.actorHpBefore === e.actorMaxHp && enemiesHit(rowsOf(e), p) > 0).length),
+  // Every enemy each Volley hit (a Volley at three enemies that hits two counts 2)
+  'Arcane Archer': career((ctx, p) => sum(entriesBy(ctx, p, 'Volley'), e => rowsOf(e).filter(row => onEnemy(row, p) && isHit(row)).length)),
 
   Assassin: career((ctx, p) => poisonGiven(ctx, p, 'Poison Strike')),
   Barbarian: career((ctx, p) => sum(entriesBy(ctx, p, 'Reckless Swing'), e => defeatedBy(rowsOf(e), p))),
@@ -169,7 +169,11 @@ const HERO_RULES = {
   })),
 
   Mech: feat((ctx, p) => entriesBy(ctx, p, 'Self Destruct').some(e => defeatedBy(rowsOf(e), p) >= 2)),
-  Medic: career((ctx, p) => sum(by(ctx, p, 'Emergency Heal'), ({ holder }) => healsOn(rowsOf(holder), row => onOwn(row, p)))),
+  // HP Triage really healed: the row shows the roll, so a heal past full HP counts only up to full
+  Medic: career((ctx, p) => sum(entriesBy(ctx, p, 'Triage'), e => sum(rowsOf(e).filter(row =>
+    onOwn(row, p) && row.outcome === 'heal' && typeof row.amount === 'number' && row.amount > 0), row =>
+    (typeof row.hpBefore === 'number' && typeof row.maxHpBefore === 'number'
+      ? Math.max(0, Math.min(row.amount, row.maxHpBefore - row.hpBefore)) : row.amount)))),
   Monk: feat((ctx, p) => countOf(ctx, p, 'Deflect') >= 2),
   Ninja: career((ctx, p) => countOf(ctx, p, 'Vanish')),
   Paladin: career((ctx, p) => countOf(ctx, p, 'Shield of Faith')),

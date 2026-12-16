@@ -11,7 +11,7 @@ describe("Dual Defender's Defend with Reaper's Aura of Dread", () => {
   test('the ally to the right takes the aura once, not twice', () => {
     const game = startBattle(gm, ['Ninja', 'Dual Defender', 'Berserker'], ['Cleric', 'Angel', 'Reaper']);
     gm.applyPassiveEffects(game);
-    assert.equal(hero(game, 0, 'Ninja').modifiedDefense, 6);
+    assert.equal(hero(game, 0, 'Ninja').modifiedDefense, 5); // Defense 6 (balance 4) - 1 aura
     assert.equal(hero(game, 0, 'Dual Defender').modifiedDefense, 9);
     assert.equal(hero(game, 0, 'Berserker').modifiedDefense, 9);
   });

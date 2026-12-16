@@ -144,17 +144,15 @@ describe('plain health loss', () => {
     assert.ok(shroom.currentHP < before[3]);
   });
 
-  test('summons are not hit: Turrets, Med Bots, Totems and the Beast stay', () => {
+  test('summons are not hit: Turrets, Totems and the Beast stay', () => {
     const game = startBattle(gm, ['Engineer', 'Medic', 'Shaman'], ['Beast Tamer', 'Fighter', 'Warden']);
     atTurn(game, 41);
     hero(game, 0, 'Engineer').statusEffects.turret_count = 2;
-    hero(game, 0, 'Medic').statusEffects.med_bot_count = 3;
     hero(game, 0, 'Shaman').statusEffects.totem_count = 2;
     hero(game, 1, 'Beast Tamer').statusEffects.beast_active = true;
     const r = endTurn(game);
     assert.equal(r.suddenDeath.hits.length, 6, 'one hit per hero, none for a summon');
     assert.equal(hero(game, 0, 'Engineer').statusEffects.turret_count, 2);
-    assert.equal(hero(game, 0, 'Medic').statusEffects.med_bot_count, 3);
     assert.equal(hero(game, 0, 'Shaman').statusEffects.totem_count, 2);
     assert.equal(hero(game, 1, 'Beast Tamer').statusEffects.beast_active, true);
   });

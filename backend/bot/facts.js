@@ -74,8 +74,10 @@ const YES_NO_KEYS = [
 ];
 const ROLE_NAMES = ['Tank', 'Support', 'Burst', 'AOE', 'Specialist', 'DPS']; // the six of bot/roles.json
 
-const AREA_TARGETS = new Set(['all_enemies', 'adjacent_enemy_left', 'adjacent_enemy_right', 'adjacent_enemies']);
-const ALLY_HEAL_TARGETS = new Set(['lowest_health_ally', 'all_allies', 'all_heroes', 'dying_ally']);
+// marked_enemies: Arcane Archer's Volley also hits every enemy it has marked
+const AREA_TARGETS = new Set(['all_enemies', 'adjacent_enemy_left', 'adjacent_enemy_right', 'adjacent_enemies', 'marked_enemies']);
+// selected_ally: the ally the player picks (Medic's Triage)
+const ALLY_HEAL_TARGETS = new Set(['lowest_health_ally', 'all_allies', 'all_heroes', 'dying_ally', 'selected_ally']);
 const NEIGHBOUR_TARGETS = new Set(['adjacent_allies', 'ally_right']);
 const OWN_TEAM_TARGETS = new Set(['all_heroes', 'all_others']); // targets that take in the hero's own allies
 const CONTROL_DEBUFFS = new Set(['taunt', 'silence', 'disable_attack', 'cannot_target_owner_with_ability']);

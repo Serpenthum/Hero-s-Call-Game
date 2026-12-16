@@ -420,14 +420,18 @@ describe('every hero in play: a lost special does nothing', () => {
     assert.deepEqual(allHeroes(game).map(h => h.currentHP), before);
   });
 
-  test('Medic: lost Emergency Heal does nothing; its Med Bots stay (David)', () => {
+  test('Medic: lost Last Rites does nothing; Triage still heals (it is the ability)', () => {
     const game = startBattle(gm, ['Medic', 'Fighter', 'Cleric'], ['Warden', 'Fighter', 'Cleric']);
     const medic = lose(hero(game, 0, 'Medic'));
-    medic.statusEffects.med_bot_count = 1;
+    medic.currentHP = 5;
     hero(game, 0, 'Fighter').currentHP = 5;
-    gm.endTurn('p0');
-    assert.equal(hero(game, 0, 'Fighter').currentHP, 5, 'no heal');
-    assert.equal(medic.statusEffects.med_bot_count, 1, 'the Med Bots stay');
+    kill(game, hero(game, 0, 'Cleric'), hero(game, 1, 'Warden'));
+    assert.equal(medic.currentHP, 5, 'no Last Rites heal on Medic');
+    assert.equal(hero(game, 0, 'Fighter').currentHP, 5, 'no Last Rites heal on the ally');
+    assert.ok(!(game.deathTriggerEffects || []).some(e => e.type === 'last_rites'));
+    select(gm, 'p0', 'Warden');
+    assert.equal(gm.useAbility('p0', 0, 'Warden', 'Fighter').success, true);
+    assert.equal(hero(game, 0, 'Fighter').currentHP, 11, 'Triage 2D4 at 0.5 is 6');
   });
 
   test('Hoarder: lost Collect Weapons does nothing', () => {

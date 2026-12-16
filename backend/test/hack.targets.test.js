@@ -242,7 +242,7 @@ describe('marks', () => {
     const game = startBattle(gm, HACKERS, ['Arcane Archer', 'Paladin', 'Warden']);
     const archer = hero(game, 1, 'Arcane Archer');
     const paladin = hero(game, 1, 'Paladin');
-    archer.currentHP -= 1; // no full-HP bonus on Far Shot
+    archer.currentHP -= 1; // (once kept Far Shot's full-HP bonus out; harmless for Volley)
     archer.damagedEnemies = ['Druid'];
     archer.damagedEnemyIds = [hero(game, 0, 'Druid').id]; // its own mark, from its own turn
     hackThenFocus('Arcane Archer', 'Paladin');
