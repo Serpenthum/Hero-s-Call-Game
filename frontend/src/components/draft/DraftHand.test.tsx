@@ -255,4 +255,23 @@ describe('a hand card can be tapped where it will land', () => {
     place({ onChoose, locked: true }, 'Bard').props.onClick({ target, currentTarget: target });
     expect(onChoose).not.toHaveBeenCalled();
   });
+
+  // Big-card layout (phones): after your ban or pick, while the other player chooses, a tap still shows a card big.
+  const card = (props: Partial<DraftHandProps>, name: string) => place(props, name).props.children[1];
+
+  it('a locked hand still shows a tapped card big when it can (onPeek)', () => {
+    const onPeek = vi.fn();
+    const onChoose = vi.fn();
+    card({ locked: true, onPeek, onChoose }, 'Bard').props.onInspect();
+    expect(onPeek).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bard' }));
+    const target = {};
+    place({ locked: true, onPeek, onChoose }, 'Bard').props.onClick({ target, currentTarget: target });
+    expect(onPeek).toHaveBeenCalledTimes(2);
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it('an open hand chooses on tap, never peeks', () => {
+    const onPeek = vi.fn();
+    expect(card({ locked: false, onPeek }, 'Bard').props.onInspect).toBeUndefined();
+  });
 });

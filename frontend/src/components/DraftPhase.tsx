@@ -262,6 +262,7 @@ const DraftPhase: React.FC<DraftPhaseProps> = ({
           step={step}
           locked={locked}
           onChoose={choose}
+          onPeek={layout === 'focus' ? setPeek : undefined}
           layout={layout}
           tiny={tinyHand}
           banner={banner}

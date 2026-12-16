@@ -9,6 +9,8 @@ export interface DraftHandProps {
   step: DraftStep;
   locked: boolean;
   onChoose(name: string): void;
+  /** Big-card layout: once locked (sent, waiting on the other player), a tap shows the card big instead. */
+  onPeek?(hero: Hero): void;
   /** The big-card layout: the hint tells the player a tap shows the card big. */
   layout?: 'table' | 'focus';
   /** The cards are drawn as tiny cards (name and stats only): there is no rules text to keep readable. */
@@ -33,7 +35,7 @@ const hint = (step: DraftStep, layout: 'table' | 'focus') => {
 };
 
 /** The hint line and the hand you hold. Each card is sized by the table's --draft-card-w. */
-const DraftHand: React.FC<DraftHandProps> = ({ cards, chosen, step, locked, onChoose, layout = 'table', tiny = false, banner }) => (
+const DraftHand: React.FC<DraftHandProps> = ({ cards, chosen, step, locked, onChoose, onPeek, layout = 'table', tiny = false, banner }) => (
   <>
     <p className={`draft-hint${step === 0 ? ' draft-hint--ban' : ''}`}>{hint(step, layout)}</p>
     <div className={`draft-hand${step === 0 ? ' draft-hand--ban' : ''}${locked ? ' draft-hand--locked' : ''}`}>
@@ -42,6 +44,7 @@ const DraftHand: React.FC<DraftHandProps> = ({ cards, chosen, step, locked, onCh
         const isChosen = chosen === hero.name;
         // Your ban, sent and waiting for the server: stamped and greyed.
         const banned = step === 0 && locked && isChosen;
+        const peek = locked && onPeek ? () => onPeek(hero) : undefined;
         return (
           <div
             key={hero.name}
@@ -50,7 +53,9 @@ const DraftHand: React.FC<DraftHandProps> = ({ cards, chosen, step, locked, onCh
             style={{ '--i': i } as React.CSSProperties}
             // The card slides into this place; a tap on the place itself (the card not there yet) chooses it too.
             onClick={e => {
-              if (!locked && e.target === e.currentTarget) onChoose(hero.name);
+              if (e.target !== e.currentTarget) return;
+              if (!locked) onChoose(hero.name);
+              else peek?.();
             }}
           >
             {banned && <span className="draft-stamp" aria-hidden="true">Banned</span>}
@@ -60,6 +65,7 @@ const DraftHand: React.FC<DraftHandProps> = ({ cards, chosen, step, locked, onCh
               isSelectable={!locked}
               isSelected={isChosen}
               onClick={() => onChoose(hero.name)}
+              onInspect={peek}
               readable="press"
               // Every card that shows its rules text keeps the 12px floor, in both layouts; only tiny cards
               // (name and stats, no rules text) go without.
