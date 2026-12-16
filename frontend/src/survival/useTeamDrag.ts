@@ -88,7 +88,8 @@ export function useTeamDrag({ root, enabled, onMove, ghostCard }: Options): Team
     unEat.current();
   }, [reset]);
 
-  // While a card is held or lifted, a finger's move drags it instead of scrolling; a long press opens no menu
+  // While a card is held or lifted, a finger's move drags it instead of scrolling; a long press opens no menu; and the
+  // browser's own picture drag (Firefox ignores -webkit-user-drag) never starts on the table
   useEffect(() => {
     const el = root.current;
     if (!el) return;
@@ -98,11 +99,14 @@ export function useTeamDrag({ root, enabled, onMove, ghostCard }: Options): Team
     const onMenu = (e: Event) => {
       if ((e.target as Element | null)?.closest?.('.sv-gcard, .sv-tslot')) e.preventDefault();
     };
+    const onDragStart = (e: Event) => e.preventDefault();
     el.addEventListener('touchmove', onTouchMove, { passive: false });
     el.addEventListener('contextmenu', onMenu);
+    el.addEventListener('dragstart', onDragStart);
     return () => {
       el.removeEventListener('touchmove', onTouchMove);
       el.removeEventListener('contextmenu', onMenu);
+      el.removeEventListener('dragstart', onDragStart);
     };
   }, [root]);
 
@@ -128,6 +132,8 @@ export function useTeamDrag({ root, enabled, onMove, ghostCard }: Options): Team
       const move = (ev: PointerEvent) => {
         const cur = press.current;
         if (!cur || ev.pointerId !== cur.id) return;
+        // The mouse button came up where we did not see it (outside the window): drop nothing
+        if (ev.pointerType === 'mouse' && ev.buttons === 0) return reset();
         if (!cur.live) {
           if (Math.hypot(ev.clientX - cur.x, ev.clientY - cur.y) < MOVE_PX) return;
           // A finger that moves before the hold is up is scrolling the grid
@@ -148,7 +154,10 @@ export function useTeamDrag({ root, enabled, onMove, ghostCard }: Options): Team
         const live = cur.live;
         reset();
         if (!live) return; // a tap: the card's own click handles it
-        // The drop is not also a tap on whatever is under it
+        moveRef.current(cur.name, cur.from, dropAt(ev.clientX, ev.clientY));
+        // A mouse drop is followed by a click: it is not also a tap on whatever is under it. (A finger drag sends
+        // no click, so nothing is swallowed after one.)
+        if (ev.pointerType === 'touch') return;
         unEat.current();
         const eat = (c: MouseEvent) => { c.stopPropagation(); c.preventDefault(); };
         const timer = setTimeout(() => unEat.current(), 60);
@@ -158,7 +167,6 @@ export function useTeamDrag({ root, enabled, onMove, ghostCard }: Options): Team
           unEat.current = () => {};
         };
         window.addEventListener('click', eat, { capture: true, once: true });
-        moveRef.current(cur.name, cur.from, dropAt(ev.clientX, ev.clientY));
       };
       const cancel = (ev: PointerEvent) => {
         if (press.current && ev.pointerId === press.current.id) reset();
@@ -166,11 +174,18 @@ export function useTeamDrag({ root, enabled, onMove, ghostCard }: Options): Team
       const key = (ev: KeyboardEvent) => {
         if (ev.key === 'Escape') reset();
       };
+      // The window lost focus mid-drag (alt-tab, a call): the release may never come, so drop nothing
+      const lost = () => reset();
+      const hidden = () => { if (document.hidden) reset(); };
       window.addEventListener('pointermove', move, { passive: false });
       window.addEventListener('pointerup', up);
       window.addEventListener('pointercancel', cancel);
       window.addEventListener('keydown', key);
+      window.addEventListener('blur', lost);
+      document.addEventListener('visibilitychange', hidden);
       detach.current = () => {
+        window.removeEventListener('blur', lost);
+        document.removeEventListener('visibilitychange', hidden);
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
         window.removeEventListener('pointercancel', cancel);

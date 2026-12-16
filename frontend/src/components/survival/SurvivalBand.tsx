@@ -78,7 +78,12 @@ const SurvivalBand: React.FC<SurvivalBandProps> = ({
   const table = layout === 'table';
   // While a result plays the spots belong to its animation: nothing drops on them or drags them
   const live = !fx && drag ? drag : null;
-  const overClass = (i: number) => (live?.over === i ? ' sv-tslot--over' : '');
+  // The spot that glows is the one the hero will land in: the team has no gaps, so a drop on an empty spot fills the
+  // next free one (a team hero dropped there goes last)
+  const fromTeam = !!live?.dragging && team.some(h => h.name === live.dragging);
+  const target = live?.over == null ? null
+    : live.over < team.length ? live.over : fromTeam ? team.length - 1 : team.length;
+  const overClass = (i: number) => (target === i && !(fromTeam && team[i]?.name === live?.dragging) ? ' sv-tslot--over' : '');
   return (
     <section className="sv-band" aria-label="Your team">
       <div className="sv-band-side">

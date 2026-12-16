@@ -181,7 +181,8 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({
     onMove: dragMove,
     ghostCard: name => {
       const hero = heroes.find(h => h.name === name);
-      return hero ? <HeroCard hero={hero} holo={!!hero.holo} favorite={favourites.has(name)} tiny readable="none" disableHPAnimations /> : null;
+      // The card picked up, as it looks in the grid: full on a computer, tiny on a phone
+      return hero ? <HeroCard hero={hero} holo={!!hero.holo} favorite={favourites.has(name)} tiny={layout === 'focus'} readable="none" disableHPAnimations /> : null;
     },
   });
 

@@ -50,17 +50,19 @@ const tapHand = (root: HTMLElement, name: string) =>
   click(root.querySelector(`.sv-gcard[data-name="${name}"] .hero-card`));
 
 // A pointer event as the browser sends it (jsdom has no PointerEvent)
-const pointer = (type: string, x: number, y: number) => {
-  const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
-  Object.defineProperties(ev, { pointerId: { value: 1 }, pointerType: { value: 'mouse' } });
+const pointer = (type: string, x: number, y: number, pointerType = 'mouse') => {
+  const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1 });
+  Object.defineProperties(ev, { pointerId: { value: 1 }, pointerType: { value: pointerType } });
   return ev;
 };
 // Drags a card by the mouse and lets go over `target` (jsdom lays nothing out: elementFromPoint is told what is there)
-const dragOnto = (card: Element, target: Element) => {
+const dragOnto = (card: Element, target: Element, pointerType = 'mouse') => {
   Object.defineProperty(document, 'elementFromPoint', { value: () => target, configurable: true });
-  act(() => { card.dispatchEvent(pointer('pointerdown', 10, 10)); });
-  act(() => { window.dispatchEvent(pointer('pointermove', 40, 40)); });
-  act(() => { window.dispatchEvent(pointer('pointerup', 40, 40)); });
+  act(() => { card.dispatchEvent(pointer('pointerdown', 10, 10, pointerType)); });
+  act(() => { window.dispatchEvent(pointer('pointermove', 40, 40, pointerType)); });
+  act(() => { window.dispatchEvent(pointer('pointerup', 40, 40, pointerType)); });
+  // A mouse drop is followed by a click, as in a browser (a finger drag sends none)
+  if (pointerType === 'mouse') click(card);
 };
 const slotNamesOf = (root: HTMLElement) =>
   Array.from(root.querySelectorAll('.sv-team .sv-tslot')).map(s => s.getAttribute('data-name') ?? '-');
@@ -145,6 +147,53 @@ describe('SurvivalTable', () => {
     // Dropped nowhere: nothing changes
     dragOnto(root.querySelector('[data-slot="0"]')!, root.querySelector('.sv-bar')!);
     expect(slotNamesOf(root)).toEqual(['Monk', 'Cleric', '-']);
+  });
+
+  it('the spot that glows under a dragged card is the one it will land in', async () => {
+    const root = await show();
+    tapHand(root, 'Ace');
+    Object.defineProperty(document, 'elementFromPoint', { value: () => root.querySelector('[data-slot="2"]'), configurable: true });
+    act(() => { root.querySelector('.sv-gcard[data-name="Bard"]')!.dispatchEvent(pointer('pointerdown', 10, 10)); });
+    act(() => { window.dispatchEvent(pointer('pointermove', 40, 40)); });
+    // Over empty spot 3 with one hero picked: spot 2 glows (no gaps)
+    expect(root.querySelector('[data-slot="1"]')!.classList.contains('sv-tslot--over')).toBe(true);
+    expect(root.querySelector('[data-slot="2"]')!.classList.contains('sv-tslot--over')).toBe(false);
+    // On a computer the card that follows the pointer is the full card, as in the grid
+    expect(document.querySelector('.sv-ghost .hero-card')?.classList.contains('card-tiny')).toBe(false);
+    act(() => { window.dispatchEvent(pointer('pointerup', 40, 40)); });
+    expect(document.querySelector('.sv-ghost')).toBeNull();
+  });
+
+  it('a drag drops nothing when the window loses focus mid-drag, and the next press works', async () => {
+    const root = await show();
+    Object.defineProperty(document, 'elementFromPoint', { value: () => root.querySelector('[data-slot="0"]'), configurable: true });
+    act(() => { root.querySelector('.sv-gcard[data-name="Bard"]')!.dispatchEvent(pointer('pointerdown', 10, 10)); });
+    act(() => { window.dispatchEvent(pointer('pointermove', 40, 40)); });
+    expect(document.querySelector('.sv-ghost')).not.toBeNull();
+    act(() => { window.dispatchEvent(new Event('blur')); });
+    expect(document.querySelector('.sv-ghost')).toBeNull();
+    act(() => { window.dispatchEvent(pointer('pointerup', 40, 40)); });
+    expect(slotNamesOf(root)).toEqual(['-', '-', '-']);
+    dragOnto(root.querySelector('.sv-gcard[data-name="Cleric"]')!, root.querySelector('[data-slot="0"]')!);
+    expect(slotNamesOf(root)).toEqual(['Cleric', '-', '-']);
+  });
+
+  it('the browser never starts its own picture drag on the table', async () => {
+    const root = await show();
+    const ev = new Event('dragstart', { bubbles: true, cancelable: true });
+    root.querySelector('.sv-gcard img')!.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+  });
+
+  it('after a finger drag the next tap is not swallowed', async () => {
+    const root = await show();
+    tapHand(root, 'Ace');
+    tapHand(root, 'Bard');
+    // A finger on a team spot drags at once (no hold); it sends no click after the drop
+    dragOnto(root.querySelector('[data-slot="0"]')!, root.querySelector('[data-slot="1"]')!, 'touch');
+    expect(slotNamesOf(root)).toEqual(['Bard', 'Ace', '-']);
+    tapHand(root, 'Cleric');
+    expect(slotNamesOf(root)).toEqual(['Bard', 'Ace', 'Cleric']);
   });
 
   it('a drag while searching cancels the search, as a tap does', async () => {
