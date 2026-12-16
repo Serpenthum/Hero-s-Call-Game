@@ -607,7 +607,32 @@
   color: var(--bone-dim);
   font: 700 13px / 1.3 var(--font-ui);
 }
-.sv-right { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sv-right { container: sv-right / inline-size; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* Smaller phones: the column right of the full-height big card is narrow, and the bar keeps 60px for the friends
+   button. The title and the marks shrink (the title goes on the narrowest), and the foot lays Abandon, the main
+   button and the wallet or Searching… in one row instead of placing them around a centred button. */
+@container sv-right (max-width: 540px) {
+  .sv--focus .sv-title { font-size: 17px; }
+  .sv--focus .sv-pips { --sv-pip: 17px; }
+  .sv--focus .sv-track { gap: 8px; }
+  .sv--focus .sv-foot { justify-content: flex-start; gap: 8px; padding: 0 10px; }
+  .sv--focus .sv-abandon,
+  .sv .sv-abandon:hover { position: static; transform: none; flex: none; }
+  .sv--focus .sv-act-wrap { margin: 0 auto; align-items: center; gap: 8px; }
+  .sv--focus .sv-act { min-width: 0; padding: 8px 14px; }
+  .sv--focus :is(.sv-searching, .sv-wallet) { position: static; transform: none; }
+}
+@container sv-right (max-width: 440px) {
+  .sv--focus .sv-title { display: none; }
+  .sv--focus .sv-pips { --sv-pip: 15px; }
+  .sv--focus .sv-track { gap: 6px; }
+}
+@container sv-right (max-width: 370px) {
+  .sv--focus .sv-bar { gap: 6px; }
+  .sv--focus .sv-pips { --sv-pip: 14px; --sv-pip-gap: 2px; }
+  .sv--focus .sv-track { gap: 4px; }
+}
 .sv--focus .sv-band { justify-content: flex-start; padding: 8px 10px 2px; border-bottom: 0; background: none; }
 .sv--focus .sv-band--ladder { justify-content: center; }
 
@@ -643,6 +668,8 @@
 /* A win only: the band and the hand cannot be tapped while the team is stamped and flies off. The top bar and
    the foot stay free (the way out, Filter and the main button always answer). */
 .sv-result-veil { position: absolute; inset: var(--sv-bar-h) 0 var(--sv-foot-h); z-index: 5; }
+/* Big-card layout: the bar and the foot sit right of the full-height big card (16px: its side padding) */
+.sv--focus .sv-result-veil { left: calc(var(--sv-big-w) + 16px); }
 
 .sv-result {
   position: absolute;

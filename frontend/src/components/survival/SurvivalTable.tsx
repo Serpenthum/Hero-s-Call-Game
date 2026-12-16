@@ -258,6 +258,23 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({
     />
   );
 
+  const foot = (
+    <SurvivalFoot
+      layout={layout}
+      mode={!shown ? 'loading' : paid ? 'run' : 'start'}
+      coins={user.victory_points ?? 0}
+      // A win's team is spent: the button reads at once what it will read after the win
+      picked={pending?.type === 'win' ? 0 : teamHeroes.length}
+      searching={searching}
+      note={short ? NOT_ENOUGH_COINS : run.startError}
+      onStart={run.start}
+      onShort={() => setShort(true)}
+      onFind={find}
+      onCancel={onCancelSearch}
+      onAbandon={() => setAsking(true)}
+    />
+  );
+
   return (
     <>
     <div
@@ -265,11 +282,12 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({
       className={`sv sv--${layout}${searching ? ' sv--searching' : ''}`}
       style={style}
     >
-      {bar}
       {layout === 'table' ? (
         <>
+          {bar}
           {band}
           {hand}
+          {foot}
         </>
       ) : (
         <div className="sv-mid">
@@ -284,25 +302,13 @@ const SurvivalTable: React.FC<SurvivalTableProps> = ({
             )}
           </aside>
           <div className="sv-right">
+            {bar}
             {band}
             {hand}
+            {foot}
           </div>
         </div>
       )}
-      <SurvivalFoot
-        layout={layout}
-        mode={!shown ? 'loading' : paid ? 'run' : 'start'}
-        coins={user.victory_points ?? 0}
-        // A win's team is spent: the button reads at once what it will read after the win
-        picked={pending?.type === 'win' ? 0 : teamHeroes.length}
-        searching={searching}
-        note={short ? NOT_ENOUGH_COINS : run.startError}
-        onStart={run.start}
-        onShort={() => setShort(true)}
-        onFind={find}
-        onCancel={onCancelSearch}
-        onAbandon={() => setAsking(true)}
-      />
       {pending && (
         <SurvivalResult result={pending} onDone={finishResult} onStep={next => setPlay({ result: pending, step: next })} />
       )}

@@ -36,7 +36,8 @@ export function computeSurvivalLayout(w: number, h: number): SurvivalLayout {
     return { layout, per: 5, handCard, slot: c.slot, bigCard: 0 };
   }
   const c = SURVIVAL_CHROME.focus;
-  const bigCard = Math.max(120, Math.floor(Math.min((h - c.bar - c.foot - c.bigPad) / FACE, w * 0.4)));
+  // As on Draft: the big card runs the full height on the left; the bar and the foot sit on the right only
+  const bigCard = Math.max(120, Math.floor(Math.min((h - c.bigPad) / FACE, w * 0.4)));
   const right = w - bigCard - c.bigPad;
   // Team spots: about an eighth of the height (42px at 360 high, 46px at 390)
   const slot = Math.max(30, Math.min(56, Math.round(h * 0.118)));

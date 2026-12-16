@@ -4,7 +4,7 @@
 
 /*
  * The battle sidebar fills the window's height at every size, so the panel over it does too (the phone layout in
- * BattlePhone.css already does this and wins on phones). The bottom is kept clear of the fixed friends button.
+ * BattlePhone.css already does this and wins on phones). The Friends button sits top right, so the bottom is free.
  */
 :where(.App:has(.battle-layout)) .game-sidebar:has(.battle-combined-info) {
   display: flex;
@@ -12,7 +12,7 @@
   height: var(--app-height);
   max-height: none;
   box-sizing: border-box;
-  padding-bottom: calc(88px + var(--safe-bottom));
+  padding-bottom: 0;
 }
 
 :where(.App:has(.battle-layout)) .game-sidebar > .game-info:has(.battle-combined-info) {
@@ -89,13 +89,13 @@
 
 /* With badges: the list (Badges.css draws it) sits under the card, as wide as the card. The card is as wide as
    the column here, so the rest of the column's height is free for the list; if a hero ever has more badges than
-   fit above the friends button (the sidebar keeps 88px for it), the list scrolls. */
+   fit, the list scrolls. */
 .battle-details:has(.badge-list) {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-  max-height: calc(var(--app-height) - var(--details-top, 0px) - 88px - var(--safe-bottom));
+  max-height: calc(var(--app-height) - var(--details-top, 0px));
 }
 
 .battle-details .hero-card.hero-layout-card {
