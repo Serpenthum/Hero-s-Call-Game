@@ -13,6 +13,38 @@
 // test/heroNews.test.js checks every entry against heros.json.
 const RELEASES = [
   { id: '2026-12-crusher-planar', newHeroes: ['Crusher', 'Planar'], changes: [] },
+  { id: '2026-12-balance-4', newHeroes: [], changes: [
+    { hero: 'Hacker', before: { HP: 14, Defense: 4, Accuracy: '+3', BasicAttack: '1D8',
+      Ability: [{ name: 'Hack', description: 'Take control of the enemy hero. It can\'t attack itself.' }],
+      Special: { name: 'System Failure', description: 'When Hacker dies, its killer loses its special.' } } },
+    { hero: 'Beast Tamer', before: { HP: 18, Defense: 6, Accuracy: '+2', BasicAttack: '1D6',
+      Ability: [{ name: 'Call Beast / Command Attack', description: 'Summon the Beast. If the Beast is already summoned, it deals 2D8 damage to the target instead.' }],
+      Special: { name: 'Pack Tactics', description: 'While the Beast is summoned, Beast Tamer\'s attacks have advantage.' } } },
+    { hero: 'Elementalist', before: { HP: 18, Defense: 7, Accuracy: '+3', BasicAttack: '1D6',
+      Ability: [{ name: 'Thunderclap', description: 'Deal 1D4 damage to the target and 1D4 damage to the enemy on its right.' }],
+      Special: { name: 'Wind Wall', description: 'Each time Elementalist hits with an attack or ability, it gains +1 Defense until its next turn.' } } },
+    { hero: 'Shaman', before: { HP: 18, Defense: 6, Accuracy: '+2', BasicAttack: '1D6',
+      Ability: [{ name: 'Elemental Strike', description: 'Summon a Totem (max 3), even on a miss. Deal 1D4 damage per Totem.' }],
+      Special: { name: 'Totemic Bond', description: 'While Shaman is alive, all allies gain +1 Defense.' } } },
+    { hero: 'Ninja', before: { HP: 16, Defense: 7, Accuracy: '+3', BasicAttack: '1D4',
+      Ability: [{ name: 'Sharpened Shuriken', description: 'Deal 2D6 damage.' }],
+      Special: { name: 'Vanish', description: 'Once per round, after an enemy damages Ninja, it can\'t be Focused until its next turn.' } } },
+    { hero: 'Pyromancer', before: { HP: 16, Defense: 6, Accuracy: '+1', BasicAttack: '1D6',
+      Ability: [{ name: 'Incinerate', description: 'Deal 1D6 damage. If this defeats the target, deal 1D6 damage to enemies adjacent to it.' }],
+      Special: { name: 'Endless Burn', description: 'At the end of Pyromancer\'s turn, it and all enemies take 1D4 damage.' } } },
+    { hero: 'Cleric', before: { HP: 21, Defense: 10, Accuracy: '+2', BasicAttack: '1D4',
+      Ability: [{ name: 'Guiding Bolt', description: 'Deal 1D6 damage. The next attack or ability against the target has advantage.' }],
+      Special: { name: 'Bless', description: 'While Cleric is alive, all allies gain +1 Accuracy.' } } },
+    { hero: 'Wizard', before: { HP: 15, Defense: 5, Accuracy: '+3', BasicAttack: '2D4',
+      Ability: [{ name: 'Fireball', description: 'Deal 1D4 damage to all enemies.' }],
+      Special: { name: 'Arcane Shield', description: 'Once per game, when Wizard would take more than 7 damage, block it.' } } },
+    { hero: 'Ace', before: { HP: 18, Defense: 7, Accuracy: '+2', BasicAttack: '1D6',
+      Ability: [{ name: 'Stacked Deck', description: 'Deal 2D4 damage. On a crit, deal an extra 1D4 damage.' }],
+      Special: { name: 'Ace Up The Sleeve', description: 'When Ace rolls a 1 on an attack or ability, it automatically hits and crits.' } } },
+    { hero: 'Shroomguard', before: { HP: 19, Defense: 6, Accuracy: '+2', BasicAttack: '1D8',
+      Ability: [{ name: 'Cleansing Spores', description: 'Deal 1D4 damage and remove all Poison from a random Poisoned ally.' }],
+      Special: { name: 'Poison Aura', description: 'When Shroomguard takes damage, give all heroes 1 Poison stack.' } } },
+  ] },
 ];
 
 const indexOf = id => RELEASES.findIndex(r => r.id === id);
