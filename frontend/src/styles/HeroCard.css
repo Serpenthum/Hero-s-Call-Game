@@ -887,6 +887,60 @@
   animation: none;
 }
 
+/* Arcane Shield (Wizard) while it is up: a bubble a little larger than the card, clear in the middle so the card
+   reads through it, with a lit rim, a highlight and a slow sheen. BattleFX lays a copy over it when the shield
+   blocks a hit and breaks that copy (.battle-fx-bubble); the two must look the same, so the look lives here and
+   the copy's box is this one's: 5% of the card's width and 3.5% of its height out on every side. */
+.shield-bubble {
+  position: absolute;
+  inset: -3.5% -5%;
+  z-index: 4;
+  overflow: hidden;
+  border-radius: 16% / 11%;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 27% 13%, color-mix(in srgb, var(--card-white) 60%, transparent) 0, transparent 20%),
+    radial-gradient(ellipse at 76% 90%, color-mix(in srgb, var(--holo-spark-cool) 30%, transparent) 0, transparent 26%),
+    radial-gradient(ellipse at 50% 50%, transparent 56%, color-mix(in srgb, var(--holo-glow) 22%, transparent) 84%, color-mix(in srgb, var(--holo-glow) 52%, transparent) 100%);
+  box-shadow:
+    inset 0 0 0 0.1em color-mix(in srgb, var(--holo-spark-cool) 85%, transparent),
+    inset 0 0 1.5em color-mix(in srgb, var(--holo-glow) 50%, transparent),
+    0 0 1.2em color-mix(in srgb, var(--holo-glow) 45%, transparent);
+  animation: shield-bubble-in 0.45s cubic-bezier(.2, 1.3, .4, 1) both, shield-bubble 3.6s ease-in-out 0.45s infinite;
+}
+
+/* The sheen: a soft band of light that crosses the bubble now and then */
+.shield-bubble::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 40%, color-mix(in srgb, var(--card-white) 34%, transparent) 50%, transparent 60%);
+  background-size: 300% 100%;
+  animation: shield-bubble-sheen 5.2s ease-in-out infinite;
+}
+
+@keyframes shield-bubble-in {
+  from { opacity: 0; transform: scale(0.86); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes shield-bubble {
+  0%, 100% { transform: scale(1); filter: brightness(1); }
+  50% { transform: scale(1.014); filter: brightness(1.18); }
+}
+
+@keyframes shield-bubble-sheen {
+  0%, 55% { background-position: 120% 0; }
+  100% { background-position: -60% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shield-bubble,
+  .shield-bubble::after {
+    animation: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hero-card .card-sheen,
   .hero-card .card-spark {

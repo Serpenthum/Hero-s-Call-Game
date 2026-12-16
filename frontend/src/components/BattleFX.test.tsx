@@ -216,6 +216,35 @@ describe('BattleFX sends numbers to the cards', () => {
     expect(lands.some(e => e.type === 'snap')).toBe(false);
   });
 
+  // Wizard's Arcane Shield: the blocked hero's row has no health change, only the used-shield status
+  const blocked = () => ev({ targets: [target('p1:0', 0, { statusesAdded: ['arcaneShieldUsed'] })] });
+
+  it("Arcane Shield's bubble is held over the card at once and breaks at the impact", () => {
+    const card = document.querySelector<HTMLElement>('[data-anim-key="p1:0"]')!;
+    card.appendChild(Object.assign(document.createElement('div'), { className: 'shield-bubble' }));
+    act(() => { battleEventBus.emit(blocked()); });
+    // The copy is there before the state without the shield can render; no number flies for a blocked hit
+    expect(container.querySelector('.battle-fx-bubble')).not.toBeNull();
+    expect(flightsPending('p1:0')).toBe(0);
+    act(() => { vi.advanceTimersByTime(159); });
+    expect(container.querySelector('.battle-fx-shard')).toBeNull();
+    // The impact at 160 ms: "Blocked", then the pieces when the bubble bursts and the copy goes
+    act(() => { vi.advanceTimersByTime(1 + 240); });
+    expect(document.querySelector('.battle-fx-float')?.textContent).toBe('Blocked');
+    expect(container.querySelectorAll('.battle-fx-shard').length).toBe(16);
+    act(() => { vi.advanceTimersByTime(60); });
+    expect(container.querySelector('.battle-fx-bubble')).toBeNull();
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(container.querySelector('.battle-fx-shard')).toBeNull();
+  });
+
+  it('a card that shows no bubble gets none to break', () => {
+    act(() => { battleEventBus.emit(blocked()); });
+    expect(container.querySelector('.battle-fx-bubble')).toBeNull();
+    act(() => { vi.runAllTimers(); });
+    expect(container.querySelector('.battle-fx-shard')).toBeNull();
+  });
+
   it('without the revived ally in the event (an older server) the row plays as one number', () => {
     heroNode('p1:1');
     act(() => { battleEventBus.emit(resurrected({ triggers: [{ key: 'p1:1', name: 'Angel', special: 'Resurrect' }] })); });

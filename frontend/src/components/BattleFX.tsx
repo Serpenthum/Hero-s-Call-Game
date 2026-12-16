@@ -85,6 +85,17 @@ const RES_FLASH_MS = 420;
 const RES_END_MS = 1500;
 // The revived card's colour is held until its own look is alive again, never longer than this
 const RES_COLOUR_HOLD_MAX_MS = 3000;
+// Wizard's Arcane Shield breaking, at Normal (ms, times f): the bubble swells white and is gone at SHIELD_POP_MS,
+// its pieces fly for SHIELD_SHARD_MS. SHIELD_OUT_X / _Y: how far the bubble stands out from the card, in the card's
+// width and height (HeroCard.css .shield-bubble). The copy waits at most SHIELD_HOLD_MAX_MS for its impact.
+const SHIELD_POP_MS = 240;
+const SHIELD_SHARD_MS = 720;
+const SHIELD_SHARDS = 16;
+const SHIELD_OUT_X = 0.05;
+const SHIELD_OUT_Y = 0.035;
+const SHIELD_HOLD_MAX_MS = 6000;
+// The status the server adds when the shield blocks a hit (statusEffects.arcaneShieldUsed)
+const SHIELD_USED = 'arcaneShieldUsed';
 // The parts of a card that HeroCard.css greys when it is defeated
 const DEAD_LOOK_PARTS = '.card-art, .card-stats, .card-lower, .card-status';
 
@@ -463,6 +474,87 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     }, RES_FLASH_AT * f);
   };
 
+  // ---- Wizard's Arcane Shield: the bubble breaks ----
+  // A copy of the card's bubble in the fixed layer, laid over it before the state without the shield renders (the
+  // card's own bubble goes with that state), so the bubble stays whole until the blocked hit arrives. null when
+  // the card shows no bubble.
+  const holdBubble = (card: HTMLElement): HTMLElement | null => {
+    const layer = numbersRef.current;
+    if (!layer || !card.querySelector('.shield-bubble')) return null;
+    const r = card.getBoundingClientRect();
+    const div = document.createElement('div');
+    div.className = 'shield-bubble battle-fx-bubble';
+    div.style.left = `${r.left - r.width * SHIELD_OUT_X}px`;
+    div.style.top = `${r.top - r.height * SHIELD_OUT_Y}px`;
+    div.style.width = `${r.width * (1 + SHIELD_OUT_X * 2)}px`;
+    div.style.height = `${r.height * (1 + SHIELD_OUT_Y * 2)}px`;
+    div.style.fontSize = getComputedStyle(card).fontSize; // the rim and glow are in em, as on the card
+    layer.appendChild(div);
+    later(() => div.remove(), SHIELD_HOLD_MAX_MS);
+    return div;
+  };
+
+  // The break: the bubble swells and flares white, then bursts into pieces of its rim that fly out, turn and fall,
+  // with a ring and sparks, and "Blocked" over the card. Under reduced motion it only fades.
+  const breakBubble = (bubble: HTMLElement, card: HTMLElement, f: number) => {
+    const cool = token('--holo-glow');
+    floatText(card, 'Blocked', cool, f);
+    if (reducedMotion()) {
+      bubble.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SHIELD_POP_MS * f, fill: 'forwards' });
+      later(() => bubble.remove(), SHIELD_POP_MS * f + 50);
+      return;
+    }
+    const b = bubble.getBoundingClientRect();
+    const cx = b.left + b.width / 2;
+    const cy = b.top + b.height / 2;
+    glow(card, hexToRgb(cool), f);
+    bubble.animate(
+      [
+        { transform: 'scale(1)', filter: 'brightness(1)', opacity: 1, offset: 0 },
+        { transform: 'scale(0.975)', filter: 'brightness(1.6)', opacity: 1, offset: 0.25 },
+        { transform: 'scale(1.07)', filter: 'brightness(3)', opacity: 1, offset: 0.7 },
+        { transform: 'scale(1.12)', filter: 'brightness(3)', opacity: 0, offset: 1 }
+      ],
+      { duration: SHIELD_POP_MS * f, easing: 'ease-out', fill: 'forwards' }
+    );
+    later(() => bubble.remove(), SHIELD_POP_MS * f + 50);
+
+    // The pieces start on the rim when the bubble bursts
+    later(() => {
+      const ring = effect('battle-fx-bubble-ring', b.left, b.top, b.width, b.height, RING_MS * f + 50);
+      if (ring) {
+        ring.style.fontSize = bubble.style.fontSize;
+        ring.animate(
+          [{ transform: 'scale(1.02)', opacity: 1 }, { transform: 'scale(1.32)', opacity: 0 }],
+          { duration: RING_MS * f, easing: 'ease-out', fill: 'both' }
+        );
+      }
+      for (let i = 0; i < SHIELD_SHARDS; i++) {
+        const angle = (i / SHIELD_SHARDS) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+        const size = b.width * (0.09 + Math.random() * 0.1);
+        // On the rim: the bubble's box, a little inside it
+        const x = cx + Math.cos(angle) * b.width * 0.47;
+        const y = cy + Math.sin(angle) * b.height * 0.47;
+        const shard = effect('battle-fx-shard', x - size / 2, y - size / 2, size, size * (0.5 + Math.random() * 0.6), SHIELD_SHARD_MS * f + 50);
+        if (!shard) continue;
+        const reach = b.width * (0.3 + Math.random() * 0.4);
+        const dx = Math.cos(angle) * reach;
+        const dy = Math.sin(angle) * reach;
+        const turn = (Math.random() - 0.5) * 520;
+        const face = (angle * 180) / Math.PI + 90;
+        shard.animate(
+          [
+            { transform: `translate(0, 0) rotate(${face}deg) scale(1)`, opacity: 1, offset: 0, easing: 'cubic-bezier(.1,.7,.3,1)' },
+            { transform: `translate(${dx * 0.8}px, ${dy * 0.8}px) rotate(${face + turn * 0.6}deg) scale(0.9)`, opacity: 1, offset: 0.45, easing: 'ease-in' },
+            { transform: `translate(${dx}px, ${dy + b.height * 0.16}px) rotate(${face + turn}deg) scale(0.4)`, opacity: 0, offset: 1 }
+          ],
+          { duration: SHIELD_SHARD_MS * f * (0.75 + Math.random() * 0.25), fill: 'both' }
+        );
+      }
+      burst(cx, cy, [cool, token('--holo-spark-cool'), '#ffffff'], 26, { speed: 240, gravity: 220, life: 0.8 });
+    }, SHIELD_POP_MS * 0.7 * f);
+  };
+
   // One of a number's effects in the fixed layer: a box at viewport px, removed after `ms`.
   const effect = (cls: string, left: number, top: number, width: number, height: number, ms: number) => {
     const layer = numbersRef.current;
@@ -617,6 +709,13 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     const lostBeforeRevive = (t: BattleEvent['targets'][number]) =>
       resurrect && t.key === resurrect.targetKey && t.hpAfter > 0 ? Math.max(0, t.hpAfter - t.delta) : 0;
     const flights = ev.targets.map(t => ((t.delta !== 0 || lostBeforeRevive(t) > 0) && nodes.has(t.key) ? expectFlight(t.key) : null));
+    // Arcane Shield blocked a hit on these cards: their bubbles are held now and break at the impact
+    const bubbles = new Map<string, HTMLElement>();
+    ev.targets.forEach(t => {
+      const card = t.statusesAdded.includes(SHIELD_USED) ? nodes.get(t.key) : undefined;
+      const bubble = card ? holdBubble(card) : null;
+      if (bubble) bubbles.set(t.key, bubble);
+    });
     const actorEl = ev.actor ? nodes.get(ev.actor.key) : undefined;
     const cast: CastType = ev.cast || 'generic';
     const color = CAST_COLORS[cast];
@@ -713,6 +812,10 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       ev.targets.forEach((t, i) => {
         const flightId = flights[i];
         const el = liveCard(nodes.get(t.key), t.key);
+        const bubble = bubbles.get(t.key);
+        if (bubble) {
+          if (el && gen === numbersGen.current) breakBubble(bubble, el, f); else bubble.remove();
+        }
         if (!el) {
           // The card left the page before its impact: its number lands without flying
           if (flightId !== null && gen === numbersGen.current) {

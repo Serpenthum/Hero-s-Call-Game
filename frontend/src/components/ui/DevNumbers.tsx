@@ -10,7 +10,8 @@ import type { GameState, Hero, Player } from '../../types';
 // Dev only: the battle numbers on a real board with made-up replies, no server or sign-in needed.
 //   /#screens/numbers?case=hit&speed=normal&vp=pc
 // case:  hit | crit | miss | heal | poison | two | final | revive | resurrect | rush (default hit). resurrect: Angel
-//        sits in the first seat, Ranger is defeated and Angel's Resurrect brings it back (the pillar of light). Played once, 600 ms after the
+//        sits in the first seat, Ranger is defeated and Angel's Resurrect brings it back (the pillar of light).
+//        shield: Wizard sits in the middle seat inside its Arcane Shield bubble; a big hit is blocked and it breaks. Played once, 600 ms after the
 //        board is drawn. rush: the hit, then 800 ms later a press on the acting hero's first ability (rememberPress),
 //        which rushes the dice; the reply's number then flies at the Fast factor.
 // rush:  <ms>. Any case: the same press, that long after the reply is sent (rush=800 on case=crit is a rushed crit).
@@ -29,13 +30,14 @@ import type { GameState, Hero, Player } from '../../types';
 // event (the battle event was emitted: the numbers are slamming), landed (every number has landed), settled (the gate
 // is idle and 1400 ms more have passed: the health count and its colour are done). <body data-numbers-event-at>: the
 // performance.now() of that emit. window.__numbers = { play(case), rush() } for scripts.
-type CaseName = 'hit' | 'crit' | 'miss' | 'heal' | 'poison' | 'two' | 'final' | 'revive' | 'resurrect' | 'rush';
-const CASES: CaseName[] = ['hit', 'crit', 'miss', 'heal', 'poison', 'two', 'final', 'revive', 'resurrect', 'rush'];
+type CaseName = 'hit' | 'crit' | 'miss' | 'heal' | 'poison' | 'two' | 'final' | 'revive' | 'resurrect' | 'shield' | 'rush';
+const CASES: CaseName[] = ['hit', 'crit', 'miss', 'heal', 'poison', 'two', 'final', 'revive', 'resurrect', 'shield', 'rush'];
 interface NumbersApi { play: (name: string) => void; rush: () => void }
 
 const MINE = ['Cleric', 'Ranger', 'Barbarian'];
 // The resurrect case's team: Angel in the first seat. `mine` is the team of the case being played.
 const MINE_RESURRECT = ['Angel', 'Ranger', 'Barbarian'];
+const MINE_SHIELD = ['Cleric', 'Wizard', 'Barbarian'];
 let mine = MINE;
 const THEIRS = ['Paladin', 'Mech', 'Warlock'];
 const IDS = ['me', 'them'];
@@ -65,6 +67,8 @@ interface CaseDef {
   hits: Hit[];
   // Angel's Resurrect answers a defeat in this reply: `key` comes back at `to` health, brought back by `by`
   resurrect?: { by: string; key: string; to: number };
+  // This hero starts inside its Arcane Shield; a hit on it with outcome 'blocked' uses the shield up
+  shield?: string;
 }
 
 const HIT = { key: 'them:0', amount: -6, dice: [4, 2], sides: [6, 6], d20: 14 };
@@ -100,6 +104,10 @@ const DEFS: Record<CaseName, CaseDef> = {
     hits: [{ key: 'me:1', amount: -7, dice: [4, 3], sides: [6, 6], d20: 16 }],
     resurrect: { by: 'me:0', key: 'me:1', to: 8 },
   },
+  shield: {
+    kind: 'attack', cast: null, actor: 'them:1', action: 'Attack', shield: 'me:1',
+    hits: [{ key: 'me:1', amount: 0, dice: [5, 4], sides: [6, 6], d20: 17, outcome: 'blocked' }],
+  },
   rush: { kind: 'attack', cast: null, actor: 'me:1', action: 'Attack', hits: [HIT] },
 };
 
@@ -107,6 +115,8 @@ const DEFS: Record<CaseName, CaseDef> = {
 interface Board {
   hp: Record<string, number>;
   revived: string | null;
+  shield: string | null; // the hero inside an Arcane Shield
+  shieldUsed: boolean;
   over: boolean;
   active: string;
 }
@@ -231,7 +241,10 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
       const team = (side === 0 ? mine : THEIRS).map((name, slot) => {
         const key = `${IDS[side]}:${slot}`;
         const hero = pick(name);
-        return { ...hero, currentHP: board.hp[key] ?? hero.HP, ...(board.revived === key ? { resurrected: true } : {}) };
+        const shield = board.shield === key
+          ? { statusEffects: board.shieldUsed ? { arcaneShieldUsed: true } : { arcaneShieldAvailable: true } }
+          : {};
+        return { ...hero, currentHP: board.hp[key] ?? hero.HP, ...(board.revived === key ? { resurrected: true } : {}), ...shield };
       });
       return {
         id: IDS[side], name: side === 0 ? 'Admin1' : 'Admin2', connected: true, team,
@@ -250,7 +263,7 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
   const startBoard = (def: CaseDef): Board => {
     const hp: Record<string, number> = {};
     IDS.forEach(id => [0, 1, 2].forEach(slot => { hp[`${id}:${slot}`] = fullHp(`${id}:${slot}`); }));
-    return { hp: { ...hp, ...(def.start ?? {}) }, revived: null, over: false, active: def.actor ?? 'me:1' };
+    return { hp: { ...hp, ...(def.start ?? {}) }, revived: null, shield: def.shield ?? null, shieldUsed: false, over: false, active: def.actor ?? 'me:1' };
   };
 
   const later = (ms: number, what: () => void) => {
@@ -279,6 +292,7 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
     const targets: BattleEvent['targets'] = [];
     const rows: LogRow[] = [];
     let revived: string | null = null;
+    let shieldUsed = before.shieldUsed;
     def.hits.forEach(hit => {
       const old = before.hp[hit.key];
       const fell = Math.max(0, Math.min(fullHp(hit.key), old + hit.amount));
@@ -295,6 +309,13 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
         amount: outcome === 'miss' ? null : now - old, dice: hit.dice ?? null, sides: hit.sides ?? null,
         parts: null, chips: [], killed: died,
       });
+      if (def.shield === hit.key && outcome === 'blocked') {
+        // As the server: the blocked hero's row has no health change, only the used-shield status
+        const { playerId, slot } = seat(hit.key);
+        shieldUsed = true;
+        targets.push({ key: hit.key, playerId, heroIndex: slot, name: nameAt(hit.key), delta: 0, hpAfter: now, died: false, revived: false, statusesAdded: ['arcaneShieldUsed'] });
+        return;
+      }
       if (now === old) return;
       const { playerId, slot } = seat(hit.key);
       targets.push({
@@ -303,7 +324,7 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
       });
     });
     const over = IDS.slice(1).every(id => [0, 1, 2].every(slot => hp[`${id}:${slot}`] <= 0));
-    const after: Board = { hp, revived, over, active: before.active };
+    const after: Board = { hp, revived, shield: before.shield, shieldUsed, over, active: before.active };
     run.current.logId += 1;
     run.current.eventId += 1;
     const actorKey = def.actor;
@@ -368,7 +389,7 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
     gate.clear();
     document.querySelectorAll('[data-numbers-frozen-copy]').forEach(node => node.remove());
     ['numbersEventAt', 'numbersFrozen', 'numbersRushAt'].forEach(key => setBody(key, null));
-    mine = name === 'resurrect' ? MINE_RESURRECT : MINE;
+    mine = name === 'resurrect' ? MINE_RESURRECT : name === 'shield' ? MINE_SHIELD : MINE;
     const board = startBoard(DEFS[name]);
     gate.run(buildState(board, []), { state: next => setGameState(next) });
     setBody('numbersPhase', 'ready');
