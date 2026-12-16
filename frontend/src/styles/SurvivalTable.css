@@ -214,7 +214,8 @@
 .sv-tslot--next b { color: var(--brass-dim); }
 .sv-x {
   position: absolute;
-  z-index: 8;
+  /* Over the card even while it is hovered (a hovered card rises to 15) */
+  z-index: 16;
   top: -7px;
   right: -7px;
   width: 22px;
@@ -314,7 +315,8 @@
 .sv-gcard--dragging { opacity: 0.35; }
 .sv-pick-no {
   position: absolute;
-  z-index: 9;
+  /* Over the card even while it is hovered (a hovered card rises to 15) */
+  z-index: 16;
   top: -9px;
   right: -9px;
   width: 30px;
@@ -334,7 +336,7 @@
 /* Used this run: a red banner across the card */
 .sv-used-band {
   position: absolute;
-  z-index: 9;
+  z-index: 16;
   left: -3%;
   right: -3%;
   top: 34%;
@@ -698,7 +700,7 @@
 .sv-x--gone { visibility: hidden; transition: visibility 0s calc(var(--sv-i, 0) * 170ms); }
 .sv-tslot-stamp {
   position: absolute;
-  z-index: 9;
+  z-index: 16;
   left: 50%;
   top: 44%;
   padding: 0.15em 0.45em;
