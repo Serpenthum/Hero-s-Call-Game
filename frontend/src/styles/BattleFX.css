@@ -131,6 +131,51 @@ body.battle-dice-busy .battle-layout .battle-quick-dice {
 .battle-fx-spark.heal { --spark-c: color-mix(in srgb, var(--num-heal) 90%, transparent); }
 .battle-fx-spark.poison { --spark-c: color-mix(in srgb, var(--num-poison) 90%, transparent); }
 
+/* Angel's Resurrect (BattleFX pillarOfLight): a pillar of gold light from the top of the screen onto the fallen
+   card, a bloom where it lands, a flash over the card when it comes back, and the spark that leaves Angel's card.
+   All live in the numbers layer, under the numbers, and are moved by script. */
+.battle-fx-pillar {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  mix-blend-mode: screen;
+  background:
+    linear-gradient(90deg, transparent 0, color-mix(in srgb, var(--gild-1) 70%, transparent) 50%, transparent 100%) center / 34% 100% no-repeat,
+    linear-gradient(180deg, transparent 0, color-mix(in srgb, var(--gild-2) 30%, transparent) 30%, color-mix(in srgb, var(--gild-1) 62%, transparent) 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 22%, #000 78%, transparent 100%);
+  will-change: transform, opacity, clip-path;
+}
+
+.battle-fx-res-bloom {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--gild-1) 85%, transparent) 0, color-mix(in srgb, var(--gild-2) 45%, transparent) 40%, transparent 70%);
+  will-change: transform, opacity;
+}
+
+.battle-fx-res-flash {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 42%, var(--card-white) 0, var(--gild-1) 45%, color-mix(in srgb, var(--gild-2) 70%, transparent) 100%);
+  box-shadow: 0 0 2.4em 0.6em color-mix(in srgb, var(--gild-2) 70%, transparent);
+  will-change: opacity;
+}
+
+.battle-fx-res-spark {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--card-white) 0, var(--gild-1) 30%, color-mix(in srgb, var(--gild-2) 60%, transparent) 55%, transparent 72%);
+  will-change: transform, opacity;
+}
+
 /* Victory / defeat title entrance */
 .game-over-modal {
   animation: gameOverPop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.8s both;

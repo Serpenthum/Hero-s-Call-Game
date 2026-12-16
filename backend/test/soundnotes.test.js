@@ -85,7 +85,10 @@ test('Angel resurrection is a trigger', () => {
   setD20(18);
   select(gm, 'p0', 'Fighter');
   const event = act(game, 'attack', () => gm.basicAttack('p0', 'Fighter'));
-  assert.deepEqual(event.triggers, [{ key: 'p1:1', name: 'Angel', special: 'Resurrect' }]);
+  assert.deepEqual(event.triggers, [{ key: 'p1:1', name: 'Angel', special: 'Resurrect', targetKey: 'p1:0' }]);
+  // The revived hero's row: back at half health, so the site can work out what it lost
+  const row = event.targets.find(t => t.key === 'p1:0');
+  assert.equal(row.hpAfter, Math.ceil(hero(game, 1, 'Fighter').HP / 2));
 });
 
 test('Twin Spell recast is a trigger', () => {

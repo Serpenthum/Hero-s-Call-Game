@@ -73,6 +73,20 @@ const FALL_MS = 500;
 const FALL_SETTLE_MS = 300;
 // A fall never holds its card longer than this (the card's defeated look normally takes over well before).
 const FALL_HOLD_MAX_MS = 3000;
+// Angel's Resurrect, the pillar of light, at Normal (ms, times f). Angel answers RES_ANSWER_MS before the killing
+// number lands on the health; every other time counts from that landing: the pillar is down at RES_DROP_MS, the
+// card floats up and its colour comes back from RES_LIFT_AT to the flash at RES_FLASH_AT (where the healing number
+// slams), and all of it is gone at RES_END_MS.
+const RES_ANSWER_MS = 420;
+const RES_DROP_MS = 180;
+const RES_LIFT_AT = 240;
+const RES_FLASH_AT = 900;
+const RES_FLASH_MS = 420;
+const RES_END_MS = 1500;
+// The revived card's colour is held until its own look is alive again, never longer than this
+const RES_COLOUR_HOLD_MAX_MS = 3000;
+// The parts of a card that HeroCard.css greys when it is defeated
+const DEAD_LOOK_PARTS = '.card-art, .card-stats, .card-lower, .card-status';
 
 const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -284,6 +298,171 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     later(drop, FALL_HOLD_MAX_MS);
   };
 
+  // ---- Angel's Resurrect: the pillar of light ----
+  // Angel answers: its card lifts in gold light and a spark leaves it for the sky above the fallen ally.
+  const angelAnswer = (angel: HTMLElement, target: HTMLElement, f: number) => {
+    const gold = token('--gild-2');
+    const rgb = hexToRgb(gold);
+    if (reducedMotion()) { glow(angel, rgb, f); return; }
+    const total = (RES_ANSWER_MS + RES_FLASH_AT) * f;
+    const a = angel.getBoundingClientRect();
+    liftAndRestore(angel, total);
+    angel.animate(
+      [
+        { transform: 'translateY(0) scale(1)', boxShadow: `0 0 0 0 rgba(${rgb}, 0)`, offset: 0 },
+        { transform: `translateY(${a.height * 0.012}px) scale(0.99)`, boxShadow: `0 0 0 0 rgba(${rgb}, 0)`, offset: 0.08 },
+        { transform: `translateY(${-a.height * 0.035}px) scale(1.03)`, boxShadow: `0 0 34px 10px rgba(${rgb}, 0.85)`, offset: 0.3 },
+        { transform: `translateY(${-a.height * 0.03}px) scale(1.03)`, boxShadow: `0 0 26px 8px rgba(${rgb}, 0.7)`, offset: 0.8 },
+        { transform: 'translateY(0) scale(1)', boxShadow: `0 0 0 0 rgba(${rgb}, 0)`, offset: 1 }
+      ],
+      { duration: total, easing: 'ease-in-out' }
+    );
+    const from = center(angel);
+    burst(from.x, from.y, [gold, token('--gild-1'), '#ffffff'], 16, { speed: 90, gravity: -90, up: true, life: 1 });
+    // The spark: from the top of Angel's card, up in an arc, out of the screen above the ally
+    const to = center(target);
+    const size = a.width * 0.16;
+    const spark = effect('battle-fx-res-spark', -size / 2, -size / 2, size, size, RES_ANSWER_MS * f + 50);
+    spark?.animate(
+      [
+        { transform: `translate(${from.x}px, ${a.top}px) scale(0.3)`, opacity: 0, offset: 0 },
+        { transform: `translate(${from.x}px, ${a.top}px) scale(1)`, opacity: 1, offset: 0.25 },
+        { transform: `translate(${(from.x + to.x) / 2}px, ${a.top * 0.35}px) scale(0.9)`, opacity: 1, offset: 0.7 },
+        { transform: `translate(${to.x}px, ${-size}px) scale(0.6)`, opacity: 0.9, offset: 1 }
+      ],
+      { duration: RES_ANSWER_MS * f, easing: 'ease-in', fill: 'both' }
+    );
+  };
+
+  // The defeated look lifted from a card while the light is on it: colour comes back over `ms`, and stays until
+  // the card's own look is alive again (its health counts up when the healing number lands).
+  const liftDeadLook = (card: HTMLElement, ms: number) => {
+    const held = Array.from(card.querySelectorAll<HTMLElement>(DEAD_LOOK_PARTS)).map(part =>
+      part.animate(
+        [{ filter: getComputedStyle(part).filter || 'none' }, { filter: 'grayscale(0) brightness(1)' }],
+        { duration: ms, easing: 'ease-in', fill: 'forwards' }
+      )
+    );
+    let over = false;
+    let observer: MutationObserver | null = null;
+    const drop = () => {
+      if (over) return;
+      over = true;
+      observer?.disconnect();
+      falls.current.delete(drop);
+      held.forEach(anim => anim.cancel?.());
+    };
+    let coloured = false;
+    const check = () => { if (coloured && !card.classList.contains('dead')) drop(); };
+    if (typeof MutationObserver === 'function') {
+      observer = new MutationObserver(check);
+      observer.observe(card, { attributes: true, attributeFilter: ['class'] });
+    }
+    falls.current.add(drop);
+    later(() => { coloured = true; check(); }, ms);
+    later(drop, RES_COLOUR_HOLD_MAX_MS);
+  };
+
+  // The pillar: light falls on the fallen card, lifts it as its colour returns, then a flash and two rings; the
+  // light pinches shut and the card comes down. onFlash runs at the flash with the card as it is then (null when
+  // it left the page): the healing number slams there. Under reduced motion only a gold glow, and the flash at once.
+  const pillarOfLight = (card: HTMLElement, key: string, f: number, onFlash: (card: HTMLElement | null) => void) => {
+    const gen = numbersGen.current;
+    const gold = token('--gild-2');
+    const colours = [gold, token('--gild-1'), '#ffffff'];
+    if (reducedMotion()) {
+      glow(card, hexToRgb(gold), f);
+      onFlash(card);
+      return;
+    }
+    const r = card.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const total = RES_END_MS * f;
+    const flashAt = RES_FLASH_AT / RES_END_MS;
+    const w = r.width * 1.25;
+    const foot = r.bottom + r.width * 0.05;
+
+    const pillar = effect('battle-fx-pillar', cx - w / 2, 0, w, foot, total + 50);
+    pillar?.animate(
+      [
+        { clipPath: 'inset(0 0 100% 0)', transform: 'scaleX(0.7)', opacity: 1, offset: 0, easing: 'cubic-bezier(.6,0,.85,.35)' },
+        { clipPath: 'inset(0 0 0% 0)', transform: 'scaleX(1.06)', opacity: 1, offset: RES_DROP_MS / RES_END_MS },
+        { clipPath: 'inset(0 0 0% 0)', transform: 'scaleX(1)', opacity: 0.9, offset: flashAt * 0.5 },
+        { clipPath: 'inset(0 0 0% 0)', transform: 'scaleX(1.12)', opacity: 1, offset: flashAt, easing: 'ease-in' },
+        { clipPath: 'inset(0 0 0% 0)', transform: 'scaleX(0.04)', opacity: 0, offset: 1 }
+      ],
+      { duration: total, fill: 'both' }
+    );
+    const bw = r.width * 1.7;
+    const bh = r.width * 0.36;
+    const bloom = effect('battle-fx-res-bloom', cx - bw / 2, foot - bh * 0.6, bw, bh, total + 50);
+    bloom?.animate(
+      [
+        { transform: 'scale(0.2)', opacity: 0, offset: 0 },
+        { transform: 'scale(0.2)', opacity: 0, offset: (RES_DROP_MS * 0.8) / RES_END_MS },
+        { transform: 'scale(1.1)', opacity: 1, offset: (RES_DROP_MS * 1.6) / RES_END_MS },
+        { transform: 'scale(1)', opacity: 0.8, offset: flashAt },
+        { transform: 'scale(1.5)', opacity: 0, offset: 1 }
+      ],
+      { duration: total, easing: 'ease-out', fill: 'both' }
+    );
+    // Motes climb the light while it stands
+    [RES_DROP_MS, RES_DROP_MS + 200, RES_DROP_MS + 420].forEach((at, i) => {
+      later(() => {
+        if (gen !== numbersGen.current) return;
+        burst(cx + (i - 1) * w * 0.26, r.bottom - r.height * 0.08, colours, 7, { speed: 170, gravity: -220, up: true, life: 1.1, spread: 0.5, angle: -Math.PI / 2 });
+      }, at * f);
+    });
+
+    // The card: pressed by the light, then it floats up, hangs to the flash and comes down softly
+    liftAndRestore(card, total);
+    card.animate(
+      [
+        { transform: 'translateY(0) scale(1)', offset: 0 },
+        { transform: `translateY(${r.height * 0.012}px) scale(0.985)`, offset: RES_DROP_MS / RES_END_MS, easing: 'ease-in-out' },
+        { transform: `translateY(${-r.height * 0.06}px) scale(1.03)`, offset: flashAt * 0.85, easing: 'ease-in-out' },
+        { transform: `translateY(${-r.height * 0.065}px) scale(1.04)`, offset: flashAt, easing: 'cubic-bezier(.3,0,.4,1)' },
+        { transform: `translateY(${r.height * 0.008}px) scale(0.995)`, offset: flashAt + (1 - flashAt) * 0.55 },
+        { transform: 'translateY(0) scale(1)', offset: 1 }
+      ],
+      { duration: total }
+    );
+    later(() => {
+      if (gen !== numbersGen.current) return;
+      const now = liveCard(card, key);
+      if (now) liftDeadLook(now, (RES_FLASH_AT - RES_LIFT_AT) * f);
+    }, RES_LIFT_AT * f);
+
+    later(() => {
+      if (gen !== numbersGen.current) return;
+      const now = liveCard(card, key);
+      if (now) {
+        const box = now.getBoundingClientRect();
+        const flash = effect('battle-fx-res-flash', box.left, box.top, box.width, box.height, RES_FLASH_MS * f + 50);
+        if (flash) {
+          flash.style.borderRadius = getComputedStyle(now).borderRadius;
+          flash.animate(
+            [{ opacity: 0 }, { opacity: 0.95, offset: 0.18 }, { opacity: 0 }],
+            { duration: RES_FLASH_MS * f, easing: 'ease-out', fill: 'both' }
+          );
+        }
+        const c = center(now);
+        const d = box.width * 0.9;
+        [0, 130].forEach((wait, i) => {
+          const ring = effect('battle-fx-ring', c.x - d / 2, c.y - d / 2, d, d, (RING_MS + wait) * f + 50);
+          if (!ring) return;
+          ring.style.setProperty('--ring-w', `${box.width * (i === 0 ? 0.03 : 0.018)}px`);
+          ring.animate(
+            [{ transform: 'scale(0.35)', opacity: 0 }, { transform: 'scale(0.5)', opacity: 1, offset: 0.1 }, { transform: `scale(${i === 0 ? 2.3 : 2.9})`, opacity: 0 }],
+            { duration: RING_MS * f, delay: wait * f, easing: 'ease-out', fill: 'both' }
+          );
+        });
+        burst(c.x, c.y, colours, 30, { speed: 280, gravity: 60, life: 0.9 });
+      }
+      onFlash(now);
+    }, RES_FLASH_AT * f);
+  };
+
   // One of a number's effects in the fixed layer: a box at viewport px, removed after `ms`.
   const effect = (cls: string, left: number, top: number, width: number, height: number, ms: number) => {
     const layer = numbersRef.current;
@@ -430,7 +609,14 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     // Announce every number now, before the state with the new health renders (the gate emits the event, then
     // applies the state), so each card waits for its number. Only for cards on screen: a flight nobody can fly
     // would leave its card waiting until the registry's snap.
-    const flights = ev.targets.map(t => (t.delta !== 0 && nodes.has(t.key) ? expectFlight(t.key) : null));
+    // Angel's Resurrect in this event: `key` is Angel, `targetKey` the ally brought back. The server never shows
+    // that ally at 0: its row goes from the health it had straight to the health it came back with. The site plays
+    // it in two numbers: what it lost (down to 0, the card falls grey), then, at the pillar's flash, what it came
+    // back with. Only when the event says which ally (targetKey) and both cards are on screen.
+    const resurrect = (ev.triggers ?? []).find(t => t.special === 'Resurrect' && !!t.targetKey && nodes.has(t.key) && nodes.has(t.targetKey));
+    const lostBeforeRevive = (t: BattleEvent['targets'][number]) =>
+      resurrect && t.key === resurrect.targetKey && t.hpAfter > 0 ? Math.max(0, t.hpAfter - t.delta) : 0;
+    const flights = ev.targets.map(t => ((t.delta !== 0 || lostBeforeRevive(t) > 0) && nodes.has(t.key) ? expectFlight(t.key) : null));
     const actorEl = ev.actor ? nodes.get(ev.actor.key) : undefined;
     const cast: CastType = ev.cast || 'generic';
     const color = CAST_COLORS[cast];
@@ -536,6 +722,46 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
         }
         const { x, y } = center(el);
 
+        // The ally Angel brings back: the number it lost, then the pillar of light and the number it came back with
+        const lost = lostBeforeRevive(t);
+        if (resurrect && lost > 0) {
+          anyDamage = true;
+          shake(el, f, ev.crit);
+          burst(x, y, ev.kind === 'attack' ? ['#ffffff', '#fde68a'] : [color, '#ffffff'], sparkCount, { speed: 220 });
+          if (flightId === null || gen !== numbersGen.current) return;
+          const kind: ImpactKind = ev.crit ? 'crit' : 'hit';
+          const already = flying.current.get(t.key) ?? 0;
+          flying.current.set(t.key, already + 1);
+          const landed = () => {
+            const left = (flying.current.get(t.key) ?? 1) - 1;
+            if (left > 0) flying.current.set(t.key, left); else flying.current.delete(t.key);
+          };
+          // Angel answers while the number still hangs, so the light falls as the card goes grey
+          later(() => {
+            if (gen !== numbersGen.current) return;
+            const angel = liveCard(nodes.get(resurrect.key), resurrect.key);
+            const ally = liveCard(el, t.key);
+            if (angel && ally) angelAnswer(angel, ally, numberF);
+          }, Math.max(0, numberLandMs(kind) - RES_ANSWER_MS) * numberF);
+          flyNumber(el, t.key, lost, kind, numberF, already === 0 ? 0 : already % 2 === 1 ? 1 : -1, card => {
+            landed();
+            // The healing number is announced before this one lands, so the card counts down to 0 and waits there
+            const healId = expectFlight(t.key);
+            landFlight(t.key, flightId, 0, kind);
+            const heal = (now: HTMLElement | null) => {
+              if (gen !== numbersGen.current) return;
+              if (!now) { landFlight(t.key, healId, t.hpAfter, 'heal'); return; }
+              flying.current.set(t.key, (flying.current.get(t.key) ?? 0) + 1);
+              flyNumber(now, t.key, t.hpAfter, 'heal', numberF, 0, () => {
+                landed();
+                landFlight(t.key, healId, t.hpAfter, 'heal');
+              });
+            };
+            if (card) pillarOfLight(card, t.key, numberF, heal); else heal(null);
+          }, false);
+          return;
+        }
+
         if (t.delta < 0 && t.poisoned) {
           anyDamage = true;
           // Poison is purple, like its number
@@ -580,6 +806,22 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
           burst(x, y, ['#fde047', '#ffffff'], 24, { speed: 150, gravity: -100, up: true, life: 1 });
         }
       });
+
+      // Resurrect on an ally with no row of its own in this event (it came back with the health it had): the light
+      // alone, the card's health plays its own revive
+      if (resurrect && resurrect.targetKey && !ev.targets.some(t => t.key === resurrect.targetKey)) {
+        const angel = liveCard(nodes.get(resurrect.key), resurrect.key);
+        const ally = liveCard(nodes.get(resurrect.targetKey), resurrect.targetKey);
+        if (angel && ally) {
+          angelAnswer(angel, ally, numberF);
+          const allyKey = resurrect.targetKey;
+          later(() => {
+            if (gen !== numbersGen.current) return;
+            const now = liveCard(ally, allyKey);
+            if (now) pillarOfLight(now, allyKey, numberF, () => {});
+          }, RES_ANSWER_MS * numberF);
+        }
+      }
 
       if (anyDamage) {
         if (ev.crit && !reducedMotion()) {
