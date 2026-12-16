@@ -185,8 +185,9 @@ body.battle-dice-busy .battle-layout .battle-quick-dice {
   will-change: transform, opacity, filter;
 }
 
+/* The copy stands for a moment and then breaks: no band of light frozen across it */
 .battle-fx-bubble::after {
-  animation: none;
+  display: none;
 }
 
 .battle-fx-bubble-ring {

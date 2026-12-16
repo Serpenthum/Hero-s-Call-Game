@@ -919,6 +919,20 @@
   animation: shield-bubble-sheen 5.2s ease-in-out infinite;
 }
 
+/* A holographic or gilded card already has a band of light crossing it (the foil's sheen, the gild's sweep). A
+   second band from the bubble, at its own pace, reads as a glitch: on those cards the bubble keeps its rim and
+   highlight and leaves the moving light to the card. The corner highlight is fainter too, so the foil's colours
+   under it stay true. */
+.hero-card:is(.card-holo, .card-gilded) .shield-bubble::after {
+  display: none;
+}
+
+.hero-card.card-holo .shield-bubble {
+  background:
+    radial-gradient(ellipse at 27% 13%, color-mix(in srgb, var(--card-white) 32%, transparent) 0, transparent 18%),
+    radial-gradient(ellipse at 50% 50%, transparent 60%, color-mix(in srgb, var(--holo-glow) 20%, transparent) 86%, color-mix(in srgb, var(--holo-glow) 48%, transparent) 100%);
+}
+
 @keyframes shield-bubble-in {
   from { opacity: 0; transform: scale(0.86); }
   to { opacity: 1; transform: scale(1); }

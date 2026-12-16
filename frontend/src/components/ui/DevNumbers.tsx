@@ -11,7 +11,8 @@ import type { GameState, Hero, Player } from '../../types';
 //   /#screens/numbers?case=hit&speed=normal&vp=pc
 // case:  hit | crit | miss | heal | poison | two | final | revive | resurrect | rush (default hit). resurrect: Angel
 //        sits in the first seat, Ranger is defeated and Angel's Resurrect brings it back (the pillar of light).
-//        shield: Wizard sits in the middle seat inside its Arcane Shield bubble; a big hit is blocked and it breaks. Played once, 600 ms after the
+//        shield: Wizard sits in the middle seat inside its Arcane Shield bubble; a big hit is blocked and it breaks.
+//        With holo=1 Wizard's card is holographic (the bubble then leaves the moving light to the foil). Played once, 600 ms after the
 //        board is drawn. rush: the hit, then 800 ms later a press on the acting hero's first ability (rememberPress),
 //        which rushes the dice; the reply's number then flies at the Fast factor.
 // rush:  <ms>. Any case: the same press, that long after the reply is sent (rush=800 on case=crit is a rushed crit).
@@ -171,6 +172,7 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
   const first = (CASES as string[]).includes(params.get('case') ?? '') ? (params.get('case') as CaseName) : 'hit';
   const speedParam = params.get('speed') as AnimSpeed | null;
   const quickParam = params.get('quick');
+  const holoParam = params.get('holo') === '1'; // shield case: the shielded hero's card is holographic
   const tParam = params.get('t');
   const freezeAt = tParam !== null && tParam !== '' && Number.isFinite(Number(tParam)) ? Math.max(0, Number(tParam)) : null;
   const showButtons = params.get('buttons') !== '0';
@@ -242,7 +244,7 @@ const DevNumbers: React.FC<{ query: string }> = ({ query }) => {
         const key = `${IDS[side]}:${slot}`;
         const hero = pick(name);
         const shield = board.shield === key
-          ? { statusEffects: board.shieldUsed ? { arcaneShieldUsed: true } : { arcaneShieldAvailable: true } }
+          ? { statusEffects: board.shieldUsed ? { arcaneShieldUsed: true } : { arcaneShieldAvailable: true }, ...(holoParam ? { holo: true } : {}) }
           : {};
         return { ...hero, currentHP: board.hp[key] ?? hero.HP, ...(board.revived === key ? { resurrected: true } : {}), ...shield };
       });
