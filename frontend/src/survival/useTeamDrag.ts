@@ -64,6 +64,8 @@ export function useTeamDrag({ root, enabled, onMove, ghostCard }: Options): Team
   const moveRef = useRef(onMove);
   moveRef.current = onMove;
   const detach = useRef<() => void>(() => {});
+  // After a drop, the click that may follow it is not a tap: swallowed once, for a moment (removed on unmount too)
+  const unEat = useRef<() => void>(() => {});
 
   const reset = useCallback(() => {
     const p = press.current;
@@ -81,7 +83,10 @@ export function useTeamDrag({ root, enabled, onMove, ghostCard }: Options): Team
   useEffect(() => {
     if (!enabled && press.current) reset();
   }, [enabled, reset]);
-  useEffect(() => reset, [reset]);
+  useEffect(() => () => {
+    reset();
+    unEat.current();
+  }, [reset]);
 
   // While a card is held or lifted, a finger's move drags it instead of scrolling; a long press opens no menu
   useEffect(() => {
@@ -144,9 +149,15 @@ export function useTeamDrag({ root, enabled, onMove, ghostCard }: Options): Team
         reset();
         if (!live) return; // a tap: the card's own click handles it
         // The drop is not also a tap on whatever is under it
+        unEat.current();
         const eat = (c: MouseEvent) => { c.stopPropagation(); c.preventDefault(); };
+        const timer = setTimeout(() => unEat.current(), 60);
+        unEat.current = () => {
+          clearTimeout(timer);
+          window.removeEventListener('click', eat, { capture: true });
+          unEat.current = () => {};
+        };
         window.addEventListener('click', eat, { capture: true, once: true });
-        setTimeout(() => window.removeEventListener('click', eat, { capture: true }), 60);
         moveRef.current(cur.name, cur.from, dropAt(ev.clientX, ev.clientY));
       };
       const cancel = (ev: PointerEvent) => {
