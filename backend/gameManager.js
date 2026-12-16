@@ -7857,7 +7857,8 @@ class GameManager {
 
     debugLog(` Angel found! Resurrecting ${dyingHero.name}...`);
 
-    noteSound(game, { type: 'trigger', hero: angelHero, playerId: angelOwner.id, special: specialsOf(angelHero)[0]?.name || 'Resurrect' });
+    // target: the hero brought back, so the site can play Resurrect's light on that card
+    noteSound(game, { type: 'trigger', hero: angelHero, playerId: angelOwner.id, special: specialsOf(angelHero)[0]?.name || 'Resurrect', target: dyingHero });
 
     // Mark Angel's resurrect as used
     if (!angelHero.statusEffects) angelHero.statusEffects = {};

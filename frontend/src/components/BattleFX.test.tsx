@@ -189,4 +189,38 @@ describe('BattleFX sends numbers to the cards', () => {
     act(() => { vi.advanceTimersByTime(2); });
     expect(lands).toEqual([{ type: 'land', hpAfter: 4, kind: 'hit' }]);
   });
+
+  // Angel's Resurrect: the ally's row goes from 5 straight to 8 (the server never shows it at 0)
+  const resurrected = (extra: Partial<BattleEvent> = {}) => ev({
+    targets: [target('p1:0', 3, { hpAfter: 8 })],
+    triggers: [{ key: 'p1:1', name: 'Angel', special: 'Resurrect', targetKey: 'p1:0' }],
+    ...extra
+  });
+
+  it("Angel's Resurrect lands two numbers: down to 0, then the health it came back with at the pillar's flash", () => {
+    heroNode('p1:1');
+    act(() => { battleEventBus.emit(resurrected()); });
+    expect(flightsPending('p1:0')).toBe(1);
+    // What it lost (5) lands as a hit to 0; the healing number is already announced, so the card waits at 0
+    act(() => { vi.advanceTimersByTime(160 + 460 + 300); });
+    expect(lands).toEqual([{ type: 'land', hpAfter: 0, kind: 'hit' }]);
+    expect(flightsPending('p1:0')).toBe(1);
+    expect(container.querySelector('.battle-fx-pillar')).not.toBeNull();
+    // The flash 900 ms after that landing, then the healing number's own hang and flight
+    act(() => { vi.advanceTimersByTime(900 + 460 + 300 - 1); });
+    expect(lands).toHaveLength(1);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(lands[1]).toEqual({ type: 'land', hpAfter: 8, kind: 'heal' });
+    expect(flightsPending('p1:0')).toBe(0);
+    // Well inside the registry's 2500 ms snap, counted from the healing number's announcement
+    expect(lands.some(e => e.type === 'snap')).toBe(false);
+  });
+
+  it('without the revived ally in the event (an older server) the row plays as one number', () => {
+    heroNode('p1:1');
+    act(() => { battleEventBus.emit(resurrected({ triggers: [{ key: 'p1:1', name: 'Angel', special: 'Resurrect' }] })); });
+    act(() => { vi.advanceTimersByTime(160 + 460 + 300); });
+    expect(lands).toEqual([{ type: 'land', hpAfter: 8, kind: 'heal' }]);
+    expect(container.querySelector('.battle-fx-pillar')).toBeNull();
+  });
 });

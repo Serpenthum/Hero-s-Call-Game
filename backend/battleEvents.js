@@ -85,7 +85,12 @@ function soundFields(game) {
       commands.push(command);
     } else if (note.type === 'trigger') {
       const key = noteKey(game, note.playerId, note.hero);
-      if (key) triggers.push({ key, name: note.hero.name, special: note.special });
+      if (!key) return;
+      const trigger = { key, name: note.hero.name, special: note.special };
+      // targetKey: the hero the special acted on (Resurrect: the revived ally, always on the same side)
+      const targetKey = note.target ? noteKey(game, note.playerId, note.target) : null;
+      if (targetKey) trigger.targetKey = targetKey;
+      triggers.push(trigger);
     } else if (note.type === 'turret') {
       const key = noteKey(game, note.targetPlayerId, note.targetHero);
       if (key && !turretKeys.includes(key)) turretKeys.push(key);

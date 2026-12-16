@@ -96,6 +96,8 @@ export interface BattleEventTrigger {
   key: string;
   name: string;
   special: string;
+  // The hero the special acted on, when it has one (Resurrect: the ally brought back). Absent on older servers.
+  targetKey?: string;
 }
 
 // How long a sudden-death event waits before its numbers fly (the action it follows plays first)
