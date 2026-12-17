@@ -44,6 +44,11 @@ export interface BattleEvent {
   // Heroes whose last taunt ended in this event (it ran out, the taunter fell, a cleanse): their card keys. The
   // Taunted badge cracks off the card. Absent when none ended (and on older servers). Played by BattleFX.
   tauntsEnded?: string[];
+  // Poison that landed in this event: each hero whose stacks rose, how many were added and its total now. Absent
+  // when none landed (and on older servers). Played by BattleFX.
+  poisons?: BattleEventPoison[];
+  // Heroes that were given Poison in this event and are immune to it (Mech): their card keys. Played by BattleFX.
+  poisonImmune?: string[];
   // Sudden death's loss at a turn's end, as its own step (the server's suddenDeathEvent): the HP every hero lost.
   // It plays SUDDEN_DEATH_AFTER_MS after it arrives, so the action or end-of-turn event before it lands first.
   suddenDeath?: number;
@@ -68,6 +73,13 @@ export interface BattleEventTaunt {
   key: string;
   byKey: string;
   ignored?: boolean;
+}
+
+// Poison landing on one hero: its card key, the stacks added and its stacks now
+export interface BattleEventPoison {
+  key: string;
+  added: number;
+  total: number;
 }
 
 // A hero that lost its special to System Failure: its card key and the special's name

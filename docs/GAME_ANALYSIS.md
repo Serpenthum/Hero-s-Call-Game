@@ -84,7 +84,7 @@ Team order (left→right = index 0→2) is chosen in the setup phase and matters
 
 | Effect | Applied by | How it actually expires / works |
 |---|---|---|
-| **Poison** (stacks) | Assassin, Plague Spreader, Shroomguard | Deals `stacks` damage at the **end of the poisoned hero's own turn**. **Stacks never decay** — only Shroomguard's Cleansing Spores (one random ally) or Angel's resurrection clear them. Poison kills skip the Bomber explosion (no killer). Mech is immune (`Immunities`). |
+| **Poison** (stacks) | Assassin, Plague Spreader, Shroomguard | Deals `stacks` damage at the **end of the poisoned hero's own turn**. **Stacks never decay** — only Shroomguard's Cleansing Spores (one random ally) or Angel's resurrection clear them. Poison kills skip the Bomber explosion (no killer). Mech is immune (`Immunities`) to every source of poison: `applyStatusEffect` blocks it. |
 | **Taunt** | Warden, Mech (ability), Paladin (Shield of Faith, queued until end of the attacker's turn) | Forces target selection. Taunts from different heroes stand together: with two or more, the taunted hero may Focus any one of its taunters. Each taunt's duration ticks down at the end of the taunted hero's turn, and a taunt is removed if its taunter dies. |
 | **Silence** | Silencer, First Pick Disadvantage | Blocks abilities. Ticks down at the end of the silenced hero's turn. |
 | **Disarm / disableAttack** | Dual Defender (Shield Bash) | Blocks basic attacks for the next turn. |

@@ -7068,6 +7068,7 @@ class GameManager {
           // Skip if hero is immune to poison
           if (hero.Immunities && hero.Immunities.includes('poison')) {
             debugLog(` ${hero.name} is immune to poison - skipping`);
+            hero.poisonBlocked = (hero.poisonBlocked || 0) + 1; // shown by the battle event (battleEvents.js)
             return;
           }
           

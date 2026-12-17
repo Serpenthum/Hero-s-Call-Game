@@ -319,7 +319,7 @@ describe('BattleFX: a taunt lands', () => {
     localStorage.clear();
   });
 
-  it('each taunted card gets a line and a "Taunted by" banner; the taunter shouts once', () => {
+  it('each taunted card gets a line and the taunt mark, no words; the taunter shouts once', () => {
     render(<BattleFX gameOverResult={null} />);
     act(() => {
       battleEventBus.emit(ev({
@@ -332,11 +332,12 @@ describe('BattleFX: a taunt lands', () => {
     const count = (cls: string) => made.filter(m => m.cls === cls).length;
     expect(count('battle-fx-taunt-shout')).toBe(1);
     expect(count('battle-fx-taunt-line')).toBe(2);
-    const banners = made.filter(m => m.cls === 'battle-fx-taunt-banner');
-    expect(banners.map(b => b.text)).toEqual(['Tauntedby Warden', 'Tauntedby Warden']);
+    expect(count('battle-fx-mark-box')).toBeGreaterThanOrEqual(2);
+    expect(document.querySelectorAll('.battle-fx-mark--debuff use[href="#i-taunt"]').length).toBe(0); // gone when done
+    expect(made.some(m => /taunted/i.test(m.text))).toBe(false);
   });
 
-  it('a taunt on a hero that ignores Taunt lands, then its banner breaks in two', () => {
+  it('a taunt on a hero that ignores Taunt lands, then its mark breaks in two', () => {
     render(<BattleFX gameOverResult={null} />);
     act(() => {
       battleEventBus.emit(ev({
@@ -345,11 +346,9 @@ describe('BattleFX: a taunt lands', () => {
       }));
       vi.runAllTimers();
     });
-    expect(made.filter(m => m.cls === 'battle-fx-taunt-banner')).toHaveLength(2);
-    const pieces = made.filter(m => m.cls === 'battle-fx-taunt-piece');
-    expect(pieces.map(p => p.text)).toEqual(['Tauntedby Warden', 'Tauntedby Warden']);
+    expect(made.filter(m => m.cls === 'battle-fx-taunt-piece')).toHaveLength(2);
     expect(made.filter(m => m.cls === 'battle-fx-taunt-rage')).toHaveLength(1);
-    expect(made.some(m => m.text === 'Ignores Taunt')).toBe(true);
+    expect(made.some(m => m.text === 'Ignores Taunt')).toBe(false);
   });
 
   it('every taunt on a hero that ignores Taunt breaks, however many taunters there are', () => {
@@ -363,8 +362,8 @@ describe('BattleFX: a taunt lands', () => {
       }));
       vi.runAllTimers();
     });
-    expect(made.filter(m => m.cls === 'battle-fx-taunt-banner')).toHaveLength(3);
     expect(made.filter(m => m.cls === 'battle-fx-taunt-piece')).toHaveLength(6);
+    expect(made.filter(m => m.cls === 'battle-fx-taunt-rage')).toHaveLength(3);
   });
 
   it('a taunt that ended cracks the Taunted badge off its card; a card without the badge plays nothing', () => {
@@ -378,6 +377,37 @@ describe('BattleFX: a taunt lands', () => {
     });
     // The whole badge shivers, then its two halves fall
     expect(made.filter(m => m.cls === 'battle-fx-taunt-piece')).toHaveLength(3);
+  });
+
+  it('poison landing: a cloud and a counting mark on the card; an immune hero breaks the mark', () => {
+    render(<BattleFX gameOverResult={null} />);
+    act(() => {
+      battleEventBus.emit(ev({
+        kind: 'ability', cast: 'damage', targets: [target('p1:0', -3)],
+        poisons: [{ key: 'p1:0', added: 3, total: 3 }], poisonImmune: ['p1:1'],
+      }));
+      vi.runAllTimers();
+    });
+    expect(made.filter(m => m.cls === 'battle-fx-poison-puff')).toHaveLength(10);
+    expect(made.filter(m => m.cls === 'battle-fx-mark-count').map(m => m.text)).toEqual(['1', '2', '3']);
+    expect(made.filter(m => m.cls === 'battle-fx-taunt-piece')).toHaveLength(2);
+  });
+
+  it("poison's damage: the badge lets a drop go to the health gem; no flying number", () => {
+    const card = document.querySelector('[data-anim-key="p1:0"]')!;
+    const badge = document.createElement('span');
+    badge.dataset.badge = 'poison';
+    const gem = document.createElement('span');
+    gem.className = 'card-gem-hp';
+    card.append(badge, gem);
+    render(<BattleFX gameOverResult={null} />);
+    act(() => {
+      battleEventBus.emit(ev({ kind: 'tick', targets: [{ ...target('p1:0', -3), poisoned: true }] }));
+      vi.runAllTimers();
+    });
+    expect(made.filter(m => m.cls === 'battle-fx-poison-drop')).toHaveLength(1);
+    expect(made.filter(m => m.cls === 'battle-fx-poison-loss').map(m => m.text)).toEqual(['\u22123']);
+    expect(made.some(m => m.cls.startsWith('battle-fx-number'))).toBe(false);
   });
 
   it('an event without taunts, or with animations off, plays none of it', () => {
