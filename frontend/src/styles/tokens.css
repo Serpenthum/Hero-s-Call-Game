@@ -213,6 +213,10 @@
   --wax-deep: #6a140c;
   --treaty-olive: #4d6b22;
   --scorch: #140804;
+  /* Chrono Shift (styles/Chrono.css): the clock's face and the light it gives the ally it orders */
+  --chrono-face: #23304f;
+  --chrono-face-deep: #111a30;
+  --chrono-glow: #8fe3ff;
   --scorch-warm: #3c1408;
   --blast-smoke: #cdcdcd;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);

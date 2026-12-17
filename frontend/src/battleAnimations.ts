@@ -64,6 +64,8 @@ export interface BattleEvent {
   // Client only (never from the server): 'rushed' when the dice gate rushed the drain this event played in.
   // BattleFX then plays its numbers at the Fast factor and skips its input shield.
   pace?: 'rushed';
+  // Client only: this is an ally's ability ordered by Chrono Shift, as the ally's own event (battle/chronoFx.ts).
+  ordered?: true;
 }
 
 // One Hack moment. heroKey: the hero Hack took (or missed); hackerKey: the Hacker. Both are real seats
@@ -168,6 +170,13 @@ export interface BattleEventCommand {
   crit: boolean;
   /** HP its target lost to this one attack (Declare War). Absent from an older server. */
   lost?: number;
+  /**
+   * An ordered ability (Chrono Shift): its cast style, its variant and the card it was aimed at, so it can be played
+   * as the ally's own (battle/chronoFx.ts). Absent from an older server.
+   */
+  cast?: CastType;
+  variant?: 'beast_attack' | null;
+  targetKey?: string;
 }
 
 // A special that fired as a side effect of the event (Bomber's Explosion, Angel's Resurrect, Twin Spell).

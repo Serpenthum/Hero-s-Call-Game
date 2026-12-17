@@ -1,0 +1,31 @@
+/* Timekeeper's Chrono Shift, as drawn in the battle (battle/chronoFx.ts). Throwaway boxes in BattleFX's fixed
+   layer (.battle-fx-numbers). */
+
+/* The clock that winds up on Timekeeper and flies to the ally it orders */
+.battle-fx-chrono-clock {
+  position: absolute;
+  box-sizing: border-box;
+  border: 3px solid var(--fav-gold);
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, var(--chrono-face), var(--chrono-face-deep));
+  box-shadow: 0 2px 8px var(--shade), 0 0 16px 3px color-mix(in srgb, var(--chrono-glow) 70%, transparent);
+  will-change: transform, opacity;
+}
+.battle-fx-chrono-clock svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: var(--fav-gold);
+  stroke: var(--fav-gold);
+  stroke-linecap: round;
+}
+
+/* The rings it sends out as it rings on the ally */
+.battle-fx-chrono-ring {
+  position: absolute;
+  box-sizing: border-box;
+  border: 3px solid var(--chrono-glow);
+  border-radius: 50%;
+  box-shadow: 0 0 12px 2px color-mix(in srgb, var(--chrono-glow) 60%, transparent), inset 0 0 8px 1px color-mix(in srgb, var(--chrono-glow) 40%, transparent);
+  will-change: transform, opacity;
+}

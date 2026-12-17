@@ -55,6 +55,7 @@ import {
   warPlan,
   type WarHit
 } from '../battle/decreeFx';
+import { CHRONO_LEAD_MS, chronoPlan, playChronoShift } from '../battle/chronoFx';
 import {
   NUMBER_FLIGHT_MS,
   NUMBER_HANG_CRIT_MS,
@@ -70,6 +71,7 @@ import '../styles/BattleFX.css';
 import '../styles/Taunt.css';
 import '../styles/Summons.css';
 import '../styles/Decree.css';
+import '../styles/Chrono.css';
 
 interface BattleFXProps {
   gameOverResult: 'victory' | 'defeat' | 'neutral' | null;
@@ -1402,15 +1404,21 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   };
 
   // ---- Event playback ----
-  const play = useCallback((ev: BattleEvent) => {
+  const play = useCallback((arrived: BattleEvent) => {
     const currentSpeed = getAnimSpeed();
     // Off or a hidden tab: nothing plays and no number is announced, so the cards count at once.
     if (currentSpeed === 'off' || document.hidden) return;
     const f = speedFactor(currentSpeed);
-    const rushed = ev.pace === 'rushed';
+    const rushed = arrived.pace === 'rushed';
     // After a rush the numbers play at the Fast factor, whatever the setting.
     const numberF = rushed ? speedFactor('fast') : f;
     const nodes = collectNodes();
+    // Chrono Shift (battle/chronoFx.ts): the clock goes from Timekeeper to the ally it orders, and `lead` later the
+    // ally's ability plays as the ally's own event (`ev` from here on), with its own picture when it has one.
+    const chronoFound = reducedMotion() ? null : chronoPlan(arrived);
+    const chrono = chronoFound && arrived.actor && nodes.has(arrived.actor.key) && nodes.has(chronoFound.allyKey) ? chronoFound : null;
+    const ev = chrono ? chrono.act : arrived;
+    const lead = chrono ? CHRONO_LEAD_MS * f : 0;
     const gen = numbersGen.current;
 
     // Announce every number now, before the state with the new health renders (the gate emits the event, then
@@ -1437,9 +1445,9 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     const areaCtx: SummonCtx = summonCtx(f);
     const warFlights = new Map<WarHit, number>();
     war?.hits.forEach(hit => {
-      if (war.split && hit.lost > 0) warFlights.set(hit, expectFlight(war.targetKey, AREA_SNAP_MS + hit.atMs));
+      if (war.split && hit.lost > 0) warFlights.set(hit, expectFlight(war.targetKey, AREA_SNAP_MS + hit.atMs + (chrono ? CHRONO_LEAD_MS : 0)));
     });
-    const flights = rows.map(t => ((t.delta !== 0 || lostBeforeRevive(t) > 0) && nodes.has(t.key) ? expectFlight(t.key) : null));
+    const flights = rows.map(t => ((t.delta !== 0 || lostBeforeRevive(t) > 0) && nodes.has(t.key) ? expectFlight(t.key, chrono ? AREA_SNAP_MS : undefined) : null));
     // The area numbers are announced now too, so each card holds its health until its own number lands
     const areaFlights = new Map<AreaHit, number>();
     plan?.steps.forEach(step => step.hits.forEach(hit => {
@@ -1472,7 +1480,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     // The input shield; a rushed event skips it (the player is pressing through). The numbers never extend it.
     if (!rushed) {
       setLocked(true);
-      later(() => setLocked(false), LOCK_MS[ev.kind] * f);
+      later(() => setLocked(false), LOCK_MS[ev.kind] * f + lead);
     }
 
     // Wizard's own Fireball: the cards it is thrown at are every enemy card still standing, hit or missed
@@ -1493,6 +1501,8 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     let blastAt: { x: number; y: number } | null = null;
 
     let impactDelay: number;
+    // What the acting card does from the event's start (after Chrono Shift's clock: `lead` later)
+    let begin: () => void = () => {};
     // Elemental Strike and the Beast's attack have their own pictures and their own impact time (battle/summonFx.ts)
     const ownImpact = summonImpactMs(ev);
     const strike = ownImpact !== null ? shamanStrike(ev) : null;
@@ -1500,72 +1510,93 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
 
     if (ownImpact !== null && strike && actorEl) {
       impactDelay = ownImpact * f;
-      liftAndRestore(actorEl, impactDelay);
-      playShamanStrike(areaCtx, actorEl, primaryEl ?? null, primaryKey, strike, ev.totemDice ?? [], ev.hit, ev.crit);
+      begin = () => {
+        liftAndRestore(actorEl, ownImpact * f);
+        playShamanStrike(areaCtx, actorEl, primaryEl ?? null, primaryKey, strike, ev.totemDice ?? [], ev.hit, ev.crit);
+      };
     } else if (ownImpact !== null && ev.variant === 'beast_attack' && actorEl && primaryEl && primaryKey && actorEl !== primaryEl) {
       impactDelay = ownImpact * f;
-      liftAndRestore(actorEl, 450 * f);
-      playBeastAttack(areaCtx, actorEl, primaryEl, primaryKey, ev.hit, ev.crit);
+      const target = primaryEl;
+      begin = () => {
+        liftAndRestore(actorEl, 450 * f);
+        playBeastAttack(areaCtx, actorEl, target, primaryKey, ev.hit, ev.crit);
+      };
     } else if (war && actorEl) {
       // The decree, the seal, then each ally's charge: the first one is the impact for every other row
       impactDelay = WAR_FIRST_HIT_MS * f;
       const target = nodes.get(war.targetKey) as HTMLElement;
-      playDeclareWar(areaCtx, actorEl, target, () => liveCard(target, war.targetKey), war.hits.map(hit => ({
+      begin = () => playDeclareWar(areaCtx, actorEl, target, () => liveCard(target, war.targetKey), war.hits.map(hit => ({
         find: () => liveCard(nodes.get(hit.key), hit.key), hit: hit.hit, crit: hit.crit, atMs: hit.atMs
       })));
     } else if (own === 'peace' && actorEl) {
       impactDelay = PEACE_HEAL_MS * f;
-      playPeaceTreaty(areaCtx, actorEl, Array.from(nodes.values()));
+      begin = () => playPeaceTreaty(areaCtx, actorEl, Array.from(nodes.values()));
     } else if (own === 'blast' && actorEl) {
       impactDelay = BLAST_HIT_MS * f;
       const struck = ev.targets.filter(t => t.delta < 0 && t.key !== ev.actor?.key).map(t => nodes.get(t.key));
-      playSelfDestruct(areaCtx, actorEl, struck.filter((el): el is HTMLElement => !!el));
+      begin = () => playSelfDestruct(areaCtx, actorEl, struck.filter((el): el is HTMLElement => !!el));
     // Without its own picture (reduced motion) the Beast's attack plays like a basic attack lunge toward the target.
     } else if (ev.kind === 'attack' || ev.variant === 'beast_attack') {
       impactDelay = (ev.kind === 'attack' ? 160 : 200) * f;
       if (actorEl && primaryEl && actorEl !== primaryEl) {
-        const a = center(actorEl);
-        const b = center(primaryEl);
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        liftAndRestore(actorEl, (ev.hit ? 450 : 520) * f);
-        const lunge = ev.hit
-          ? [
-              { transform: 'translate(0, 0) scale(1)' },
-              { transform: `translate(${-dx * 0.05}px, ${-dy * 0.05}px) scale(1.02)`, offset: 0.2 },
-              { transform: `translate(${dx * 0.55}px, ${dy * 0.55}px) scale(1.1)`, offset: 0.5 },
-              { transform: 'translate(0, 0) scale(1)' }
-            ]
-          // Whiff: swings through empty air, overshoots, then stumbles back.
-          : [
-              { transform: 'translate(0, 0) scale(1) rotate(0deg)' },
-              { transform: `translate(${-dx * 0.05}px, ${-dy * 0.05}px) scale(1.02) rotate(0deg)`, offset: 0.2 },
-              { transform: `translate(${dx * 0.45}px, ${dy * 0.45}px) scale(1.08) rotate(${dodgeDir * 9}deg)`, offset: 0.5 },
-              { transform: `translate(${dx * 0.2}px, ${dy * 0.2}px) scale(1) rotate(${-dodgeDir * 4}deg)`, offset: 0.75 },
-              { transform: 'translate(0, 0) scale(1) rotate(0deg)' }
-            ];
-        actorEl.animate(lunge, { duration: (ev.hit ? 420 : 500) * f, easing: 'ease-in-out' });
+        const target = primaryEl;
+        begin = () => {
+          const a = center(actorEl);
+          const b = center(target);
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          liftAndRestore(actorEl, (ev.hit ? 450 : 520) * f);
+          const lunge = ev.hit
+            ? [
+                { transform: 'translate(0, 0) scale(1)' },
+                { transform: `translate(${-dx * 0.05}px, ${-dy * 0.05}px) scale(1.02)`, offset: 0.2 },
+                { transform: `translate(${dx * 0.55}px, ${dy * 0.55}px) scale(1.1)`, offset: 0.5 },
+                { transform: 'translate(0, 0) scale(1)' }
+              ]
+            // Whiff: swings through empty air, overshoots, then stumbles back.
+            : [
+                { transform: 'translate(0, 0) scale(1) rotate(0deg)' },
+                { transform: `translate(${-dx * 0.05}px, ${-dy * 0.05}px) scale(1.02) rotate(0deg)`, offset: 0.2 },
+                { transform: `translate(${dx * 0.45}px, ${dy * 0.45}px) scale(1.08) rotate(${dodgeDir * 9}deg)`, offset: 0.5 },
+                { transform: `translate(${dx * 0.2}px, ${dy * 0.2}px) scale(1) rotate(${-dodgeDir * 4}deg)`, offset: 0.75 },
+                { transform: 'translate(0, 0) scale(1) rotate(0deg)' }
+              ];
+          actorEl.animate(lunge, { duration: (ev.hit ? 420 : 500) * f, easing: 'ease-in-out' });
+        };
       }
     } else if (ev.kind === 'tick') {
       impactDelay = (80 + (ev.suddenDeath ? SUDDEN_DEATH_AFTER_MS : 0)) * f;
     } else if (fireball && actorEl) {
       // The wind-up and the throw; the numbers wait for the orb
       impactDelay = FIREBALL_HIT_MS * f;
-      liftAndRestore(actorEl, FIREBALL_HIT_MS * f);
-      blastAt = playFireball(areaCtx, actorEl, fireRow.map(c => c.el));
+      begin = () => {
+        liftAndRestore(actorEl, FIREBALL_HIT_MS * f);
+        blastAt = playFireball(areaCtx, actorEl, fireRow.map(c => c.el));
+      };
     } else {
       impactDelay = 300 * f;
       if (actorEl) {
-        glow(actorEl, hexToRgb(color), f);
-        const { x, y } = center(actorEl);
-        burst(x, y, [color, '#ffffff'], 14, { speed: 90, gravity: -60, up: true, life: 0.8 });
-        if (cast === 'summon') {
-          actorEl.animate(
-            [{ transform: 'scale(1)' }, { transform: 'scale(1.12)', offset: 0.4 }, { transform: 'scale(1)' }],
-            { duration: 450 * f }
-          );
-        }
+        begin = () => {
+          glow(actorEl, hexToRgb(color), f);
+          const { x, y } = center(actorEl);
+          burst(x, y, [color, '#ffffff'], 14, { speed: 90, gravity: -60, up: true, life: 0.8 });
+          if (cast === 'summon') {
+            actorEl.animate(
+              [{ transform: 'scale(1)' }, { transform: 'scale(1.12)', offset: 0.4 }, { transform: 'scale(1)' }],
+              { duration: 450 * f }
+            );
+          }
+        };
       }
+    }
+    if (chrono && actorEl && arrived.actor) {
+      const keeper = nodes.get(arrived.actor.key) as HTMLElement;
+      liftAndRestore(keeper, 320 * f);
+      playChronoShift(areaCtx, keeper, actorEl, () => liveCard(actorEl, chrono.allyKey));
+      impactDelay += lead;
+      later(begin, lead);
+    } else {
+      begin();
     }
 
     // Declare War: each commanded attack lands on the target at its own time, with its own number or its own miss
@@ -1611,7 +1642,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
           landFlight(key, flightId, hit.hpAfter, kind);
           if (landed && hit.died) fall(landed, key, f);
         }, false);
-      }, hit.atMs * f);
+      }, hit.atMs * f + lead);
     });
 
     later(() => {
