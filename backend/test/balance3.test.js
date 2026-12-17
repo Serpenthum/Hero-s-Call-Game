@@ -38,7 +38,7 @@ describe('the new numbers on a fresh hero', () => {
     assert.equal(rite.primary_effects[0].value, '3D4', 'Crimson Rite still deals 3D4');
     assert.equal(rite.secondary_effects[0].value, '1D4', 'and costs 1D4');
     assert.equal(cardOf('Cleric').Ability[0].primary_effects[0].value, '1D6', 'Guiding Bolt 1D6');
-    assert.ok(cardOf('Mech').Ability[0].primary_effects.every(e => e.value === '1D4'), 'Charged Fist stays 1D4');
+    assert.ok(cardOf('Mech').Ability[0].primary_effects.every(e => e.value === '1D6'), 'Charged Fist 1D6 since balance 5');
     assert.equal(cardOf('Dragon Rider').Special.condition, 'self_hp_lt_11');
     assert.deepEqual(cardOf('Diplomat').Special.effects, [{ type: 'heal', value: '2D6', enemy_value: '1D6', target: 'all_heroes' }]);
   });

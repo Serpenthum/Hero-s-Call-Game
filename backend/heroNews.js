@@ -60,6 +60,20 @@ const RELEASES = [
       Ability: [{ name: 'Med Bots', description: 'Summon a Med Bot (max 3).' }],
       Special: { name: 'Emergency Heal', description: 'At the end of Medic\'s turn, heal the lowest-HP ally for 1D4 per Med Bot.' } } },
   ] },
+  { id: '2026-12-balance-5', newHeroes: [], changes: [
+    { hero: 'Dragon Rider', before: { HP: 22, Defense: 10, Accuracy: '+2', BasicAttack: '1D6',
+      Ability: [{ name: 'Fire Breath', description: 'Deal 3D4 damage.' }],
+      Special: { name: 'Dismount', description: 'When Dragon Rider drops below 11 HP, it permanently loses 3 Defense and can\'t use its ability.' } } },
+    { hero: 'Shaman', before: { HP: 19, Defense: 6, Accuracy: '+2', BasicAttack: '1D6',
+      Ability: [{ name: 'Elemental Strike', description: 'Summon a Totem (max 3), even on a miss. Deal 1D4 damage per Totem.' }],
+      Special: { name: 'Totemic Bond', description: 'While Shaman is alive, all allies gain +1 Defense.' } } },
+    { hero: 'Sorcerer', before: { HP: 15, Defense: 5, Accuracy: '+2', BasicAttack: '1D6',
+      Ability: [{ name: 'Chromatic Orb', description: 'Deal 1D8 damage.' }],
+      Special: { name: 'Twin Spell', description: 'Once per round, when Sorcerer\'s ability hits, it can use its ability again.' } } },
+    { hero: 'Mech', text: 'buff', before: { HP: 23, Defense: 7, Accuracy: '+2', BasicAttack: '1D6',
+      Ability: [{ name: 'Charged Fist', description: 'Deal 1D4 damage to the target and 1D4 damage to the enemy on its left. Each enemy hit is Taunted: it must Focus Mech on its next turn.' }],
+      Special: { name: 'Self Destruct', description: 'Mech can destroy itself to deal 2D6 damage to all heroes, including allies.' } } },
+  ] },
 ];
 
 const indexOf = id => RELEASES.findIndex(r => r.id === id);

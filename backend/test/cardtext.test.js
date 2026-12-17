@@ -62,7 +62,7 @@ const IN_PLAY = [
   ["Ace", "Ace Up The Sleeve", "When Ace rolls a 1 on an attack or ability, it automatically hits and crits."],
   ["Elementalist", "Thunderclap", "Deal 1D4 damage to the target and 1D4 damage to the enemy on its right."],
   ["Elementalist", "Wind Wall", "Each time Elementalist hits with an attack or ability, it gains +1 Defense until its next turn."],
-  ["Mech", "Charged Fist", "Deal 1D4 damage to the target and 1D4 damage to the enemy on its left. Each enemy hit is Taunted: it must Focus Mech on its next turn."],
+  ["Mech", "Charged Fist", "Deal 1D6 damage to the target and 1D6 damage to the enemy on its left. Each enemy hit is Taunted: it must Focus Mech on its next turn."],
   ["Mech", "Self Destruct", "Mech can destroy itself to deal 2D6 damage to all heroes, including allies."],
   ["Diplomat", "Declare War", "Adjacent allies make a basic attack on the target. With only one adjacent ally, it attacks twice."],
   ["Diplomat", "Peace Treaty", "Once per game: Diplomat can heal allies for 2D6 and enemies for 1D6."],

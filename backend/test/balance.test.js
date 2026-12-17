@@ -8,7 +8,7 @@ describe('balance 2026-11-29', () => {
   beforeEach(() => { gm = makeManager(); setD20(15); });
   afterEach(() => resetDice());
 
-  test('Charged Fist rolls against the target and the enemy on its left: each one hit takes 1D4 and is taunted', () => {
+  test('Charged Fist rolls against the target and the enemy on its left: each one hit takes 1D6 (balance 5) and is taunted', () => {
     const game = startBattle(gm, ['Mech', 'Fighter', 'Swordsman'], ['Brawler', 'Fighter', 'Swordsman']);
     gm.selectTarget('p0', 'Fighter');
     gm.useAbility('p0', 0, 'Fighter');
@@ -16,7 +16,7 @@ describe('balance 2026-11-29', () => {
       const h = hero(game, 1, name);
       assert.equal(h.statusEffects.taunt.target, 'Mech', name + ' is taunted');
       const lost = h.HP - h.currentHP;
-      assert.ok(lost >= 1 && lost <= 4, name + ' takes 1D4, got ' + lost);
+      assert.ok(lost >= 1 && lost <= 6, name + ' takes 1D6, got ' + lost);
     }
     const right = hero(game, 1, 'Swordsman');
     assert.ok(!right.statusEffects.taunt, 'the enemy on the right is not taunted');
@@ -27,7 +27,7 @@ describe('balance 2026-11-29', () => {
   });
 
   test('Charged Fist: an enemy the roll misses takes nothing and is not taunted, the other still is', () => {
-    // 5 + Mech's 2 Accuracy = 7: hits the Bomber (Defense 5) on the left, misses the Dragon Rider (Defense 10)
+    // 5 + Mech's 2 Accuracy = 7: hits the Bomber (Defense 5) on the left, misses the Dragon Rider (Defense 9)
     setD20(5);
     const game = startBattle(gm, ['Mech', 'Fighter', 'Swordsman'], ['Bomber', 'Dragon Rider', 'Swordsman']);
     gm.selectTarget('p0', 'Dragon Rider');
