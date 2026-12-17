@@ -252,7 +252,7 @@ Notes:
 |---|---|---|---|
 | Ace | Turn a roll of 1 into a crit with Ace Up The Sleeve | Career | 3 / 10 / 30 |
 | Angel | Resurrect an ally that then defeats an enemy | Hard feat | 60 |
-| Arcane Archer | Hit with Far Shot at full HP | Career | 5 / 25 / 100 |
+| Arcane Archer | Hit enemies with Volley | Career | 10 / 50 / 200 |
 | Assassin | Give Poison with Poison Strike | Career | 15 / 75 / 300 |
 | Barbarian | Defeat heroes with Reckless Swing | Career | 3 / 15 / 60 |
 | Beast Tamer | Deal damage with Command Attack | Career | 40 / 200 / 800 |
@@ -272,7 +272,7 @@ Notes:
 | Fighter | Defeat 2 heroes with one Cleave | Hard feat | 60 |
 | Hoarder | Collect Weapons | Career | 10 / 40 / 150 |
 | Mech | Defeat 2 enemies with Self Destruct | Hard feat | 60 |
-| Medic | Heal HP with Emergency Heal | Career | 30 / 150 / 600 |
+| Medic | Heal HP with Triage | Career | 30 / 150 / 600 |
 | Monk | Deflect 2 attacks in one battle | Hard feat | 60 |
 | Ninja | Vanish | Career | 10 / 40 / 150 |
 | Paladin | Taunt enemies with Shield of Faith | Career | 5 / 25 / 100 |
@@ -367,7 +367,7 @@ None of these changes what players see in the log. Hero by hero:
 |---|---|---|
 | Ace | row `roll.auto = 'Ace Up The Sleeve'` | Ready |
 | Angel | `Resurrect` reaction, then a later `killed` row by that ally | Ready |
-| Arcane Archer | Far Shot entry, actor HP before = max | Needs L2 |
+| Arcane Archer | Volley entry: enemy rows that hit (balance 4, 2026-12-16) | |
 | Assassin | Poison Strike entry, Poison gained | Needs L1 |
 | Barbarian | Reckless Swing entry, `killed` enemy rows | Ready |
 | Beast Tamer | `Command Attack` entry, damage rows | Ready |
@@ -387,7 +387,7 @@ None of these changes what players see in the log. Hero by hero:
 | Fighter | Cleave entry with 2 `killed` enemy rows | Ready |
 | Hoarder | `Collect Weapons` reactions | Needs L10 |
 | Mech | Self Destruct entry with 2 `killed` enemy rows | Ready |
-| Medic | `Emergency Heal` reaction rows | Needs L6 |
+| Medic | `Triage` entry heal rows on its side, capped at the HP the hero was missing (balance 4, 2026-12-16) | Needs L2 |
 | Monk | `Deflect` reactions and `deflected` rows | Needs L6 |
 | Ninja | `Vanish` reactions | Ready |
 | Paladin | `Shield of Faith` reactions | Needs L6 |

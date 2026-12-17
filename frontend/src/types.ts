@@ -100,7 +100,6 @@ export interface StatusEffects {
   beast_active?: boolean;
   totem_count?: number;
   turret_count?: number;
-  med_bot_count?: number;
   windWallAC?: { bonus: number }; // Elementalist's Wind Wall: Defense until its next turn
   taunt: {
     target: string;

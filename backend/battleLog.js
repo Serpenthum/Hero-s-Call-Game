@@ -47,8 +47,7 @@ const { isSpecialOn } = require('./utils');
 
 const SUMMONS = {
   totem_count: { label: 'Totems', max: 3 },
-  turret_count: { label: 'Turrets', max: 3 },
-  med_bot_count: { label: 'Med Bots', max: 3 }
+  turret_count: { label: 'Turrets', max: 3 }
 };
 const LOG_TAIL = 40; // entries sent with every game state; clients keep what they have already received
 
@@ -208,7 +207,7 @@ function diceOf(roll, sides) {
 
 // Why a basic attack or ability did more than its dice show
 const BONUS_LABEL = {
-  'Piercing Strike': 'high Defense', 'Far Shot': 'full HP', 'Stacked Deck': 'crit', 'Iron Will': 'last one standing',
+  'Piercing Strike': 'high Defense', 'Stacked Deck': 'crit', 'Iron Will': 'last one standing',
   'Surprise Attack': 'surprise', 'Revenge': 'revenge'
 };
 
@@ -426,6 +425,11 @@ function build(game, kind, before, result, meta) {
         if (hack.controlled) row.chips.push({ text: 'Hacked', tone: 'bad' });
       }
     }
+    // Medic's Triage cleansed its ally: a chip on that ally's heal row
+    results.filter(r => r.type === 'cleanse' && r.target && (r.removed || []).length > 0).forEach(r => {
+      const row = [].concat(...entries.map(e => e.rows)).find(x => x.target.name === r.target && x.outcome === 'heal');
+      if (row) row.chips.push({ text: 'Cleansed', tone: 'good' });
+    });
     // The Totems Elemental Strike struck with, after its own summon (the note shows them only when the count rose)
     entries.forEach(entry => {
       if (entry.action !== 'Elemental Strike' || !entry.actor) return;
@@ -462,7 +466,7 @@ function build(game, kind, before, result, meta) {
   // The hero a Paladin's Shield of Faith taunted in this action (the Paladin is on the other side)
   const sofTaunted = Object.keys(A).find(k => B[k] && A[k].se.taunt && A[k].se.taunt.source === 'Shield of Faith' && !(B[k].se.taunt && B[k].se.taunt.source === 'Shield of Faith'));
   // Both teams can field the named hero: the side whose copy of it reacted (null: no preference)
-  const TURN_EFFECTS = new Set(['Turret', 'Emergency Heal', 'Healing Word', 'Aura of Death', 'Endless Burn']);
+  const TURN_EFFECTS = new Set(['Turret', 'Healing Word', 'Aura of Death', 'Endless Burn']);
   // 'Shield Bash' is Warden's Retaliation under its old name (a game started before 2026-11-29)
   const DEFENDS = new Set(['Deflect', 'Retaliation', 'Shield Bash', 'Shield of Faith', 'Protective Gear', 'Arcane Shield', 'Vanish', 'Poison Aura', 'Anti-Magic Field']);
   const OWN = new Set(['Twin Spell', 'Ace Up The Sleeve']);
@@ -518,12 +522,29 @@ function build(game, kind, before, result, meta) {
       else entries.push(makeEntry(reaction.actor, 'System Failure', 'special', { note: text, rows: reaction.rows }));
       return;
     }
+    if (p.type === 'last_rites') {
+      // Medic's Last Rites: an ally fell, Medic and each other living ally healed with its own 1D6
+      const medicKey = keyOfHero(p.medic);
+      const reaction = { actor: medicKey ? ref(A[medicKey]) : null, action: p.specialName || 'Last Rites', text: null, rows: [] };
+      (p.heals || []).forEach(h => {
+        const k = keyOfHero(h.hero);
+        if (!k) return;
+        const taken = ledger.take(k, h.healing) || 0;
+        const row = makeRow(k, { outcome: 'heal', amount: taken || h.healing, taken });
+        const rolled = diceOf(h.healRoll, h.healSides);
+        if (rolled) { row.dice = rolled.dice; row.sides = rolled.sides; }
+        attachChips(row, k);
+        reaction.rows.push(row);
+      });
+      if (main) main.reactions.push(reaction);
+      else entries.push(makeEntry(reaction.actor, reaction.action, 'special', { rows: reaction.rows }));
+      return;
+    }
     let casterName = p.caster || p.source || p.defender || null;
     let action = p.specialName || null;
     if (p.type === 'poison_damage') { casterName = null; action = 'Poison'; }
     if (p.type === 'turret_attack') action = 'Turret';
     if (p.type === 'healing_word' || p.type === 'druid_healing') action = 'Healing Word';
-    if (p.type === 'emergency_heal') action = 'Emergency Heal';
     if (p.type === 'counter_attack') action = 'Retaliation';
     if (p.type === 'protective_gear') action = 'Protective Gear';
     if (p.type === 'monk_deflect' || p.type === 'monk_deflect_counter') action = 'Deflect';
@@ -569,7 +590,7 @@ function build(game, kind, before, result, meta) {
         const row = makeRow(k, { outcome: amount > 0 ? 'heal' : 'hit', amount: taken || amount, taken });
         // Damage that moved no HP on a standing hero was stopped (Protective Gear): it reads as blocked, like a main row
         if (amount < 0 && taken === 0 && B[k].hp > 0 && A[k].hp === B[k].hp) { row.outcome = 'blocked'; row.amount = 0; }
-        // The dice it rolled (a Turret's shot, Healing Word, Emergency Heal, Explosion)
+        // The dice it rolled (a Turret's shot, Healing Word, Explosion)
         const rolled = amount < 0 ? diceOf(p.damageRoll, p.damageSides) : diceOf(p.healRoll, p.healSides);
         if (rolled) { row.dice = rolled.dice; row.sides = rolled.sides; }
         attachChips(row, k);
@@ -770,7 +791,8 @@ function build(game, kind, before, result, meta) {
         const rows = entries.flatMap(e => [...e.rows, ...e.reactions.flatMap(r => r.rows)])
           .filter(row => row.target.side === A[k].side && row.target.slot === A[k].slot);
         if (rows.length === 0 || rows.some(row => row.killed)) return;
-        if (!rows[0].chips.some(c => c.text === 'Poison cleansed')) rows[0].chips.push({ text: 'Poison cleansed', tone: 'good' });
+        // (Triage's "Cleansed" already says it)
+        if (!rows[0].chips.some(c => c.text === 'Poison cleansed' || c.text === 'Cleansed')) rows[0].chips.push({ text: 'Poison cleansed', tone: 'good' });
         return;
       }
       const chips = statusChips(B[k], A[k]);

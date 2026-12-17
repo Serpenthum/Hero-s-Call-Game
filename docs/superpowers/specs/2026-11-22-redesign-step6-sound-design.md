@@ -184,7 +184,7 @@ not chosen yet: no hero uses it as a crit in this step.
 | Warlock, Reaper | Weapon | Dark (L2) | heal parts: L14 |
 | Angel | Weapon | Health Link: Arcane (L3) | Resurrect: L11 |
 | Druid | Weapon | Wildshape: L14 | Healing Word (end of turn): L14 |
-| Medic | Weapon | Med Bots: L7 | Emergency Heal: L14 |
+| Medic | Weapon | Triage: L14 | Last Rites: L14 (balance 4, 2026-12-16; Med Bots and Emergency Heal removed) |
 | Diplomat | Weapon | Declare War: each commanded ally's own attack sound | Peace Treaty: L14 |
 | Timekeeper | Weapon | Chrono Shift: the commanded ally's own ability sound | |
 | Beast Tamer | Weapon | Call Beast: L7; beast's command attack: Weapon | |

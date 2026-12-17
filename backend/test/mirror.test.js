@@ -244,16 +244,26 @@ describe('the battle log credits the side that reacted', () => {
     assert.equal(lastOf(game, 'Turret').actor.side, 1);
   });
 
-  test("in a Medic mirror, Emergency Heal at the end of side 0's turn belongs to side 0", () => {
+  test("in a Medic mirror, Last Rites belongs to the Medic whose ally fell, and heals only its side", () => {
     const game = startBattle(gm, ['Medic', 'Fighter', 'Cleric'], ['Medic', 'Fighter', 'Cleric']);
-    hero(game, 0, 'Medic').statusEffects.med_bot_count = 1;
-    hero(game, 0, 'Fighter').currentHP = 5;
+    [0, 1].forEach(side => { hero(game, side, 'Fighter').currentHP = 5; });
+    hero(game, 1, 'Cleric').currentHP = 1;
+    select(gm, 'p0', 'Cleric');
+    gm.basicAttack('p0', 'Cleric');
+    const rites = reaction(last(game), 'Last Rites');
+    assert.ok(rites, 'precondition: the enemy Cleric fell');
+    assert.equal(rites.actor.side, 1);
+    assert.ok(rites.rows.every(r => r.target.side === 1), 'every heal row is on side 1');
+    assert.equal(hero(game, 1, 'Fighter').currentHP, 9, '1D6 at 0.5 is 4');
+    assert.equal(hero(game, 0, 'Fighter').currentHP, 5, 'the other side is not healed');
     gm.endTurn('p0');
-    assert.equal(lastOf(game, 'Emergency Heal').actor.side, 0);
-    hero(game, 1, 'Medic').statusEffects.med_bot_count = 1;
-    hero(game, 1, 'Fighter').currentHP = 5;
-    gm.endTurn('p1');
-    assert.equal(lastOf(game, 'Emergency Heal').actor.side, 1);
+    hero(game, 0, 'Cleric').currentHP = 1;
+    select(gm, 'p1', 'Cleric');
+    gm.basicAttack('p1', 'Cleric');
+    const back = reaction(last(game), 'Last Rites');
+    assert.ok(back, 'precondition: side 0 Cleric fell');
+    assert.equal(back.actor.side, 0);
+    assert.equal(hero(game, 0, 'Fighter').currentHP, 9);
   });
 
   test("in a Druid mirror, Healing Word at the end of side 0's turn belongs to side 0", () => {

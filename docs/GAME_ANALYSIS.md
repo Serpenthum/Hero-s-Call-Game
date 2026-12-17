@@ -165,11 +165,11 @@ Stats are HP / AC / Accuracy / Basic attack. "Impl" notes how the code actually 
 | Elementalist | 17 | 6 | +2 | 1D6 | Thunderclap 1D4 target + 1D4 right neighbour | +1 AC per landed hit until next turn | |
 | Mech | 22 | 5 | +2 | 1D6 | Charged Fist 1D6 + taunt | Manual, once: 2D6 to **all** heroes (each rolls to hit), Mech dies | Poison immune. |
 | Diplomat | 17 | 7 | +1 | 1D4 | Declare War: adjacent allies basic-attack the target | Manual, once: heal **all** heroes 2D6 (one roll) | Stunned or attack-disabled allies are not commanded to attack (fixed 2026-10-15). |
-| Arcane Archer | 16 | 6 | +2 | 1D4 | Far Shot 1D4 (+1D8 at full HP) | +1D4 vs enemies it already damaged | |
+| Arcane Archer | 16 | 6 | +2 | 1D4 | Volley 1D4 to the target and each enemy it already damaged (1D6 to the target when none) | +1D4 vs enemies it already damaged | Balance 4 (2026-12-16) |
 | Shroomguard | 19 | 6 | +2 | 1D8 | 1D4 + cleanse poison from a random poisoned ally | When damaged: **every** hero gets 1 poison | Poison Aura fires on every damage instance, including its own poison ticks. Very swingy: a team of Shroomguard + Mech + high HP turns it into a stall engine. |
 | Angel | 16 | 6 | +2 | 1D4 | Health Link 1D4 + link | Once: resurrect the first ally that dies at half HP | Resurrection wipes **all** of the ally's `statusEffects`: poison, but also totem/turret/med-bot counts and Arcane Shield state. |
 | Pyromancer | 22 | 6 | +1 | 1D6 | Incinerate 1D6; on kill, 1D6 splash to neighbours (chains) | End of turn: itself + all enemies take one shared 1D4 | The self-burn can kill it. |
-| Medic | 16 | 6 | +1 | 1D4 | Summon med bot (max 3) | End of turn: heal lowest-HP damaged ally 1D4 per bot | Uses raw HP, not %, unlike Druid. |
+| Medic | 16 | 6 | +1 | 1D4 | Triage: heal a picked ally 2D4; below half HP also Cleanse all debuffs | Last Rites: when an ally dies, Medic and every other ally heal 1D6 each | Balance 4 (2026-12-16); Med Bots removed. |
 | Hoarder | 16 | 6 | +1 | 1D4 | Offer Bribe 1D4 + bribe | Gains the basic attack dice of **any** hero that dies, either side | Late-game scaler. |
 | Hacker | 14 | 4 | +3 | 1D4 | Hack: rolls Accuracy against the Focus's Defense; on a hit Hacker's player controls that enemy hero for the rest of Hacker's action (`game.control`) | System Failure: the hero that kills Hacker loses its special for the rest of the battle (`loseSpecial`) | Enabled 29 November 2026. Design: `docs/superpowers/specs/2026-11-29-hacker-design.md`. Fragile (HP 14, Defense 4): watch it in real matches. |
 

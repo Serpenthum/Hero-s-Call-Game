@@ -144,17 +144,15 @@ describe('plain health loss', () => {
     assert.ok(shroom.currentHP < before[3]);
   });
 
-  test('summons are not hit: Turrets, Med Bots, Totems and the Beast stay', () => {
+  test('summons are not hit: Turrets, Totems and the Beast stay', () => {
     const game = startBattle(gm, ['Engineer', 'Medic', 'Shaman'], ['Beast Tamer', 'Fighter', 'Warden']);
     atTurn(game, 41);
     hero(game, 0, 'Engineer').statusEffects.turret_count = 2;
-    hero(game, 0, 'Medic').statusEffects.med_bot_count = 3;
     hero(game, 0, 'Shaman').statusEffects.totem_count = 2;
     hero(game, 1, 'Beast Tamer').statusEffects.beast_active = true;
     const r = endTurn(game);
     assert.equal(r.suddenDeath.hits.length, 6, 'one hit per hero, none for a summon');
     assert.equal(hero(game, 0, 'Engineer').statusEffects.turret_count, 2);
-    assert.equal(hero(game, 0, 'Medic').statusEffects.med_bot_count, 3);
     assert.equal(hero(game, 0, 'Shaman').statusEffects.totem_count, 2);
     assert.equal(hero(game, 1, 'Beast Tamer').statusEffects.beast_active, true);
   });
@@ -323,8 +321,9 @@ describe('matches that end before turn 40 are untouched', () => {
 
   // Seeds picked for games that end late, just before turn 40 (re-picked 2026-12-03 for balance pass 2: seed 9
   // now runs to turn 42; 95 ends at 39; the one-off check against the code before the rule was made on 4, 9, 13;
-  // re-picked 2026-12-14 for Crusher and Planar, which change the deals: 82 ends at 37, 249 at 36, 257 at 38)
-  for (const seed of [82, 249, 257]) {
+  // re-picked 2026-12-14 for Crusher and Planar, which change the deals: 82 ends at 37, 249 at 36, 257 at 38;
+  // re-picked 2026-12-16 for balance 4: 82 now runs to 47, 249 to 70, 257 ends at 25; 55 ends at 38, 131 at 36, 37 at 34)
+  for (const seed of [55, 131, 37]) {
     test(`seeded game ${seed} ends before turn 40 and plays out exactly as without the rule`, async () => {
       resetDice();
       const on = await play(seed, true);
@@ -339,10 +338,11 @@ describe('matches that end before turn 40 are untouched', () => {
 
   test('a seeded game that goes past turn 40 is the same game up to turn 39, then ends soon after', async () => {
     resetDice();
-    // Seed 7 runs to turn 79 without the rule (re-picked 2026-12-03 for balance pass 2: seed 36 now ends at 43;
-    // re-picked 2026-12-14 for Crusher and Planar: seed 31 now ends at 22)
-    const on = await play(7, true);
-    const off = await play(7, false);
+    // Seed 249 runs to turn 70 without the rule (re-picked 2026-12-03 for balance pass 2: seed 36 now ends at 43;
+    // re-picked 2026-12-14 for Crusher and Planar: seed 31 now ends at 22; re-picked 2026-12-16 for balance 4: seed 7
+    // now ends at 23, seed 249 runs to 70)
+    const on = await play(249, true);
+    const off = await play(249, false);
     assert.ok(off.record.turns > 50, `precondition: without the rule it ran to turn ${off.record.turns}`);
     assert.deepEqual(on.log.filter(e => e.turn.n <= 38), off.log.filter(e => e.turn.n <= 38));
     assert.equal(on.record.status, 'done');

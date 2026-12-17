@@ -896,7 +896,9 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
               
               return (
                 <div className="action-prompt">
-                  <div>Select an ally who's ability you want to trigger with {abilityName}!</div>
+                  <div>{isTimekeeperChronoShift()
+                    ? `Select an ally who's ability you want to trigger with ${abilityName}!`
+                    : `Pick an ally for ${abilityName}`}</div>
                   {isTimekeeperChronoShift() && currentPlayer.team
                     .filter(h => (h.currentHP ?? 0) > 0 && chronoShiftBlock(h)?.label)
                     .map(h => (

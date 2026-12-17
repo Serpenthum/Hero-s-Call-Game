@@ -242,7 +242,7 @@ describe('marks', () => {
     const game = startBattle(gm, HACKERS, ['Arcane Archer', 'Paladin', 'Warden']);
     const archer = hero(game, 1, 'Arcane Archer');
     const paladin = hero(game, 1, 'Paladin');
-    archer.currentHP -= 1; // no full-HP bonus on Far Shot
+    archer.currentHP -= 1; // (once kept Far Shot's full-HP bonus out; harmless for Volley)
     archer.damagedEnemies = ['Druid'];
     archer.damagedEnemyIds = [hero(game, 0, 'Druid').id]; // its own mark, from its own turn
     hackThenFocus('Arcane Archer', 'Paladin');
@@ -326,7 +326,7 @@ describe('mirror (Review Focus 3)', () => {
     assert.equal(attacks.length, 2);
     assert.ok(theirPaladin.currentHP < 19);
     assert.equal(myPaladin.currentHP, 19);
-    assert.equal(heroAt(game, 1, 0).currentHP, 14, "p1's Hacker untouched");
+    assert.equal(heroAt(game, 1, 0).currentHP, 15, "p1's Hacker untouched");
     assert.equal(gm.sideOf(game, theirDiplomat), 0);
     assert.equal(gm.sideOf(game, heroAt(game, 0, 1)), 0);
     assert.equal(gm.getOwnerForRules(game, theirPaladin), game.players[1]);

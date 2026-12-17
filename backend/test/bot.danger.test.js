@@ -155,9 +155,10 @@ test('quickRoutine with play { focus: "danger" } focuses the pickFocus row and d
 // first, quickRoutine in both seats; each entry is '<seat> <moveKey>' of an accepted move. Re-captured 2026-12-03
 // for balance pass 2 (Hoarder 16 -> 17 and Ranger 17 -> 16 health change the fewest-HP focus): the bot code of
 // 39fe9f5 (before the play options) on today's engine and heros.json plays these same moves
+// Balance 4 (2026-12-16): Medic's Triage names the ally it heals, so Medic's ability move is now 'ability:0:Medic'
 const V1_TEAMS = [['Dragon Rider', 'Medic', 'Warden'], ['Hoarder', 'Ranger', 'Cleric']];
 const V1_MOVES = [
-  '0 focus:Ranger', '0 attack', '1 focus:Medic', '1 ability:0:', '1 attack', '0 focus:Ranger', '0 ability:0:',
+  '0 focus:Ranger', '0 attack', '1 focus:Medic', '1 ability:0:', '1 attack', '0 focus:Ranger', '0 ability:0:Medic',
   '0 attack', '1 focus:Medic', '1 ability:0:', '1 attack', '0 focus:Ranger', '0 ability:0:', '0 attack',
   '1 focus:Medic', '1 ability:0:', '1 attack', '0 focus:Ranger', '0 ability:0:', '0 attack', '1 focus:Medic',
   '1 ability:0:', '1 attack', '0 focus:Hoarder', '0 ability:0:', '0 attack', '1 focus:Warden', '1 ability:0:',

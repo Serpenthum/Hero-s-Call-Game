@@ -207,7 +207,7 @@ describe('soundsForEvent', () => {
       Silencer: { attack: 'weapon', ability: 'emp' }, Bomber: { attack: 'explosion', ability: 'explosion' },
       Cleric: { attack: 'weapon', ability: 'holy' }, Warlock: { attack: 'weapon', ability: 'dark' },
       Reaper: { attack: 'weapon', ability: 'dark' }, Angel: { attack: 'weapon', ability: 'arcane' },
-      Druid: { attack: 'weapon', ability: 'heal' }, Medic: { attack: 'weapon', ability: 'summon' },
+      Druid: { attack: 'weapon', ability: 'heal' }, Medic: { attack: 'weapon', ability: 'heal' },
       Diplomat: { attack: 'weapon', ability: 'command' }, Timekeeper: { attack: 'weapon', ability: 'command' },
       'Beast Tamer': { attack: 'weapon', ability: 'summon' }, Berserker: { attack: 'weapon', ability: 'buff.self' },
       Hacker: { attack: 'weapon', ability: 'emp' }, Planar: { attack: 'weapon', ability: 'arcane' }

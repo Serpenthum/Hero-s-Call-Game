@@ -81,7 +81,7 @@ const feat = (hero, text, kind) => ({ id: heroId(hero), tab: 'heroes', text, kin
 const HEROES = [
   career('Ace', 'Turn a roll of 1 into a crit with Ace Up The Sleeve', [3, 10, 30]),
   feat('Angel', 'Resurrect an ally that then defeats an enemy', 'hard'),
-  career('Arcane Archer', 'Hit with Far Shot at full HP', [5, 25, 100]),
+  career('Arcane Archer', 'Hit enemies with Volley', [10, 50, 200]),
   career('Assassin', 'Give Poison with Poison Strike', [15, 75, 300]),
   career('Barbarian', 'Defeat heroes with Reckless Swing', [3, 15, 60]),
   career('Beast Tamer', 'Deal damage with Command Attack', [40, 200, 800]),
@@ -103,7 +103,7 @@ const HEROES = [
   career('Hacker', 'Defeat heroes with hacked heroes', [3, 15, 60]),
   career('Hoarder', 'Collect Weapons', [10, 40, 150]),
   feat('Mech', 'Defeat 2 enemies with Self Destruct', 'hard'),
-  career('Medic', 'Heal HP with Emergency Heal', [30, 150, 600]),
+  career('Medic', 'Heal HP with Triage', [30, 150, 600]),
   feat('Monk', 'Deflect 2 attacks in one battle', 'hard'),
   career('Ninja', 'Vanish', [10, 40, 150]),
   career('Paladin', 'Taunt enemies with Shield of Faith', [5, 25, 100]),

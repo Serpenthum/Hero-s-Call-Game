@@ -70,10 +70,10 @@ test('level groups: equal cuts split below / equal / above, distinct cuts keep t
   assert.deepEqual([17, 18, 19].map(v => levelIndex(v, [17, 18])), [0, 1, 2]);
   const { facts } = buildFacts(heroList, roles);
   const sizes = k => ['Low', 'Mid', 'High'].map(l => Object.values(facts).filter(f => f.includes(k + l)).length);
-  // the real roster after balance pass 3 plus Crusher and Planar (2026-12-14): Accuracy +1 x11, +2 x23, +3 x9
-  assert.deepEqual(sizes('accuracy'), [11, 23, 9]);
-  assert.deepEqual(sizes('health'), [20, 10, 13]);
-  assert.deepEqual(sizes('defense'), [21, 9, 13]);
+  // the real roster after balance 4 (2026-12-16): Accuracy +1 x11, +2 x25, +3 x7 (Wizard and Ranger went +3 -> +2)
+  assert.deepEqual(sizes('accuracy'), [11, 25, 7]);
+  assert.deepEqual(sizes('health'), [21, 14, 8]);
+  assert.deepEqual(sizes('defense'), [23, 7, 13]);
   assert.deepEqual(sizes('basic'), [13, 22, 8]);
   assert.deepEqual(sizes('ability'), [18, 12, 13]);
 });
