@@ -8604,7 +8604,8 @@ class GameManager {
         };
         
         results.push(allyAttackLog);
-        noteSound(game, { type: 'command', hero: ally, playerId: (this.getOwner(game, ally) || casterPlayer).id, kind: 'attack', hit: true, crit: !!attackRoll.isCritical });
+        noteSound(game, { type: 'command', hero: ally, playerId: (this.getOwner(game, ally) || casterPlayer).id, kind: 'attack', hit: true, crit: !!attackRoll.isCritical,
+          lost: Math.max(0, oldHP - Math.max(0, primaryTarget.currentHP)) });
         
         // Also add to battle log for immediate visibility
         if (game.battleLog) {
@@ -8635,7 +8636,7 @@ class GameManager {
         };
         
         results.push(allyMissLog);
-        noteSound(game, { type: 'command', hero: ally, playerId: (this.getOwner(game, ally) || casterPlayer).id, kind: 'attack', hit: false, crit: false });
+        noteSound(game, { type: 'command', hero: ally, playerId: (this.getOwner(game, ally) || casterPlayer).id, kind: 'attack', hit: false, crit: false, lost: 0 });
         
         // Also add to battle log for immediate visibility
         if (game.battleLog) {

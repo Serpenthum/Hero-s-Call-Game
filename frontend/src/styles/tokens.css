@@ -203,6 +203,18 @@
   --beast-claw: #7be08a;
   --beast-claw-hi: #eafff0;
   --opener-debuff: #b45cf0;
+  /* Declare War, Peace Treaty and Self Destruct (styles/Decree.css): parchment and its ink, the wax seal, the olive
+     sprig on the treaty's seal, a blast's scorch mark and smoke */
+  --parchment: #f1e5c2;
+  --parchment-shade: #d9c894;
+  --parchment-edge: #8a6f3a;
+  --parchment-ink: #3a2a14;
+  --wax: #8f1d12;
+  --wax-deep: #6a140c;
+  --treaty-olive: #4d6b22;
+  --scorch: #140804;
+  --scorch-warm: #3c1408;
+  --blast-smoke: #cdcdcd;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --dur: 160ms;
 }

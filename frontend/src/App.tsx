@@ -33,6 +33,7 @@ import { mergeLog, tutorialEntry } from './battle/log';
 import { createDiceGate } from './battle/dice/gate';
 import { bindDiceGate } from './battle/dice/press';
 import { resetFlights, whenAllLanded } from './battle/hpImpact';
+import { ownPicture } from './battle/decreeFx';
 import type { LogEntry } from './battle/log';
 import LobbyTutorial from './components/tutorial/LobbyTutorial';
 import './App.css';
@@ -843,10 +844,15 @@ function App() {
 
     socket.on('special-activated', (data) => diceGate.run(data.gameState, {
       event: pace => {
+        // Peace Treaty and Self Destruct play as their own event (battle/decreeFx.ts), sound included
+        if (ownPicture(data.battleEvent)) {
+          emitEvents(data, pace);
+          return;
+        }
+        // A reply without such an event (an older server): the sound alone, and only the event's Hack parts (a
+        // stolen Mech's Self Destruct or Peace Treaty handing it back, or a kill that sets off System Failure)
         const heroName = data.results?.[0]?.source || data.results?.[0]?.caster;
         if (heroName) playSound(soundForSpecial(heroName));
-        // The special's own event is not played (as before); only its Hack parts are: a stolen Mech's Self Destruct
-        // or Peace Treaty handing it back, or a kill that sets off System Failure
         battleEventBus.emit(paced(hackOnlyEvent(data.battleEvent), pace));
         // A Mech whose Self Destruct ended the turn at turn 40 or later: sudden death's loss
         battleEventBus.emit(paced(data.suddenDeathEvent, pace));

@@ -1,0 +1,200 @@
+/* Diplomat's Declare War and Peace Treaty, and Mech's Self Destruct, as drawn in the battle (battle/decreeFx.ts;
+   mock-up picks 2026-12-17). Everything here is a throwaway box in BattleFX's fixed layer (.battle-fx-numbers).
+   Boxes with parts inside take the card's width as their font size, so 1em = one card width. */
+
+/* A ring that grows out of a point: the seal's stamp, the treaty's two waves, the blast's shockwaves */
+.battle-fx-decree-ring {
+  --ring-c: var(--card-white);
+  position: absolute;
+  box-sizing: border-box;
+  border: 3px solid var(--ring-c);
+  border-radius: 50%;
+  box-shadow: 0 0 14px 3px color-mix(in srgb, var(--ring-c) 60%, transparent), inset 0 0 10px 1px color-mix(in srgb, var(--ring-c) 40%, transparent);
+  will-change: transform, opacity;
+}
+.battle-fx-decree-ring--thick { border-width: 5px; }
+.battle-fx-decree-ring--blast { border-width: 10px; }
+.battle-fx-decree-ring--war { --ring-c: var(--ember-hi); border-width: 4px; }
+.battle-fx-decree-ring--gold { --ring-c: var(--fav-gold); }
+.battle-fx-decree-ring--heal { --ring-c: var(--num-heal); }
+.battle-fx-decree-ring--white { --ring-c: var(--card-white); }
+.battle-fx-decree-ring--flame { --ring-c: var(--fx-flame); }
+
+/* ---- Declare War: the decree, the wax seal, each attack's streak ---- */
+.battle-fx-decree {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 0.05em 0.04em 0;
+  border: 1px solid var(--parchment-edge);
+  border-radius: 2px;
+  background: linear-gradient(var(--parchment), var(--parchment-shade));
+  box-shadow: 0 0 14px 3px color-mix(in srgb, var(--ember-hi) 70%, transparent);
+  will-change: transform, opacity;
+}
+.battle-fx-decree i {
+  display: block;
+  height: 0.012em;
+  min-height: 1px;
+  margin-top: 0.03em;
+  background: var(--parchment-ink);
+}
+.battle-fx-decree i:nth-child(3) { margin-right: 0.04em; }
+.battle-fx-decree b {
+  display: block;
+  width: 0.07em;
+  height: 0.07em;
+  margin: 0.035em auto 0;
+  border-radius: 50%;
+  background: var(--wax);
+}
+.battle-fx-war-seal {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid var(--wax-deep);
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, var(--ember-hi), var(--wax));
+  box-shadow: 0 3px 10px var(--shade), 0 0 16px 2px color-mix(in srgb, var(--ember-hi) 60%, transparent);
+  will-change: transform, opacity;
+}
+.battle-fx-war-seal svg {
+  width: 64%;
+  height: 64%;
+  fill: none;
+  stroke: var(--badge-blood-shine);
+  stroke-linecap: round;
+}
+.battle-fx-war-slash {
+  position: absolute;
+  border-radius: 50%;
+  background: linear-gradient(90deg, transparent, var(--card-white) 30%, var(--ember-hi) 70%, transparent);
+  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--focus-c) 85%, transparent);
+  will-change: transform, opacity, clip-path;
+}
+.battle-fx-war-slash.crit {
+  background: linear-gradient(90deg, transparent, var(--card-white) 30%, var(--num-crit) 70%, transparent);
+  box-shadow: 0 0 14px 4px color-mix(in srgb, var(--num-crit) 85%, transparent);
+}
+
+/* ---- Peace Treaty: the parchment between the teams, and the light it turns into ---- */
+.battle-fx-treaty {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--parchment-edge);
+  border-radius: 3px;
+  background: linear-gradient(var(--parchment), var(--parchment-shade));
+  box-shadow: 0 10px 26px var(--shade), 0 0 0 1px color-mix(in srgb, var(--card-black) 30%, transparent);
+  will-change: transform, opacity;
+}
+/* The two rollers */
+.battle-fx-treaty::before,
+.battle-fx-treaty::after {
+  content: '';
+  position: absolute;
+  top: -0.025em;
+  bottom: -0.025em;
+  width: 0.06em;
+  border-radius: 0.03em;
+  background: linear-gradient(90deg, var(--brass-dim), var(--brass-hi), var(--brass-dim));
+}
+.battle-fx-treaty::before { left: 0; }
+.battle-fx-treaty::after { right: 0; }
+.battle-fx-treaty-title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0.07em;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 0.18em;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--parchment-ink);
+}
+.battle-fx-treaty-pen {
+  position: absolute;
+  left: 0.26em;
+  top: 0.28em;
+  width: 1em;
+  height: 0.235em;
+  overflow: visible;
+  fill: none;
+  stroke: var(--parchment-ink);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+.battle-fx-treaty i {
+  position: absolute;
+  left: 0.26em;
+  top: 0.5em;
+  width: 1em;
+  height: 1px;
+  background: var(--parchment-edge);
+}
+.battle-fx-treaty b {
+  position: absolute;
+  right: 0.14em;
+  top: 0.3em;
+  box-sizing: border-box;
+  width: 0.26em;
+  height: 0.26em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--fav-gold-edge);
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, var(--gild-1), var(--brass));
+  box-shadow: 0 2px 6px var(--shade);
+}
+.battle-fx-treaty b svg {
+  width: 70%;
+  height: 70%;
+  fill: var(--treaty-olive);
+  stroke: var(--treaty-olive);
+}
+.battle-fx-treaty-light {
+  position: absolute;
+  background: radial-gradient(ellipse 60% 70% at var(--at-x, 50%) var(--at-y, 50%),
+    color-mix(in srgb, var(--gild-1) 95%, transparent),
+    color-mix(in srgb, var(--num-heal) 45%, transparent) 45%,
+    transparent 75%);
+  mix-blend-mode: screen;
+  will-change: opacity;
+}
+
+/* ---- Self Destruct: the card's white heat, the flash over the board, scorch marks, smoke ---- */
+.battle-fx-blast-core {
+  position: absolute;
+  border-radius: 10px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--card-white) 75%, transparent), color-mix(in srgb, var(--ember-glow) 50%, transparent) 70%);
+  mix-blend-mode: screen;
+  will-change: opacity;
+}
+.battle-fx-blast-flash {
+  position: absolute;
+  background: radial-gradient(circle at var(--at-x, 50%) var(--at-y, 50%),
+    var(--card-white) 0,
+    var(--mode-flame-core) 14%,
+    var(--fx-flame) 34%,
+    transparent 70%);
+  mix-blend-mode: screen;
+  will-change: opacity;
+}
+.battle-fx-scorch {
+  position: absolute;
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 100%,
+    color-mix(in srgb, var(--scorch) 95%, transparent),
+    color-mix(in srgb, var(--scorch-warm) 60%, transparent) 40%,
+    color-mix(in srgb, var(--fx-flame) 35%, transparent) 62%,
+    transparent 78%);
+  will-change: opacity;
+}
+.battle-fx-blast-smoke {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--blast-smoke) 90%, transparent), transparent 70%);
+  will-change: transform, opacity;
+}

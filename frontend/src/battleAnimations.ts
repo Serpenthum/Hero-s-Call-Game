@@ -166,6 +166,8 @@ export interface BattleEventCommand {
   abilityName?: string;
   hit: boolean;
   crit: boolean;
+  /** HP its target lost to this one attack (Declare War). Absent from an older server. */
+  lost?: number;
 }
 
 // A special that fired as a side effect of the event (Bomber's Explosion, Angel's Resurrect, Twin Spell).
