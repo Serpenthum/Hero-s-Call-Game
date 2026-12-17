@@ -61,7 +61,7 @@ function classifyCast(ability, hero) {
 
 // Records something the client should hear (a commanded ally, a turret shot, a triggered special).
 // Only collects while withBattleEvent has set game.soundNotes, so other callers cost nothing.
-// note: { type: 'command', hero, playerId, kind, abilityName?, hit, crit, lost? }
+// note: { type: 'command', hero, playerId, kind, abilityName?, hit, crit, lost?, cast?, variant?, target? }
 //     | { type: 'trigger', hero, playerId, special, target?, hits?: [{ hero, playerId, lost }] }
 //     | { type: 'turret', targetHero, targetPlayerId }
 //     | { type: 'sacrifice', hero, playerId }  (Protective Gear: the Engineer gave up a Turret to block a hit)
@@ -77,6 +77,15 @@ function noteKey(game, playerId, hero) {
   const player = game.players.find(p => p.id === playerId);
   const index = player ? (player.team || []).indexOf(hero) : -1;
   return index === -1 ? null : heroKey(playerId, index);
+}
+
+// A hero's card key, whichever team it is on
+function anyKey(game, hero) {
+  for (const player of game.players) {
+    const index = (player.team || []).indexOf(hero);
+    if (index !== -1) return heroKey(player.id, index);
+  }
+  return null;
 }
 
 // Turns the notes into the optional event fields; empty lists are left out.
@@ -100,6 +109,12 @@ function soundFields(game) {
       command.crit = !!note.crit;
       // lost: the HP its target lost to this one attack (Declare War), so each attack shows its own number
       if (typeof note.lost === 'number') command.lost = note.lost;
+      // Chrono Shift: the ordered ability's cast style, its variant and the hero it was aimed at, so the client can
+      // play the ally's own ability animation
+      if (note.cast) command.cast = note.cast;
+      if (note.variant) command.variant = note.variant;
+      const targetKey = note.target ? anyKey(game, note.target) : null;
+      if (targetKey) command.targetKey = targetKey;
       commands.push(command);
     } else if (note.type === 'trigger') {
       const key = noteKey(game, note.playerId, note.hero);
