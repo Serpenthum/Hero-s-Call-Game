@@ -298,7 +298,7 @@
   },
   {
     "name": "Cleric",
-    "HP": 21,
+    "HP": 20,
     "Defense": 10,
     "Accuracy": "+2",
     "BasicAttack": "1D4",
@@ -460,7 +460,7 @@
   },
   {
     "name": "Silencer",
-    "HP": 18,
+    "HP": 17,
     "Defense": 6,
     "Accuracy": "+2",
     "BasicAttack": "1D6",
@@ -542,7 +542,7 @@
     "name": "Wizard",
     "HP": 15,
     "Defense": 5,
-    "Accuracy": "+3",
+    "Accuracy": "+2",
     "BasicAttack": "2D4",
     "Ability": [
       {
@@ -784,7 +784,7 @@
     "name": "Ranger",
     "HP": 16,
     "Defense": 7,
-    "Accuracy": "+3",
+    "Accuracy": "+2",
     "BasicAttack": "1D8",
     "Ability": [
       {
@@ -883,7 +883,7 @@
   },
   {
     "name": "Shaman",
-    "HP": 18,
+    "HP": 19,
     "Defense": 6,
     "Accuracy": "+2",
     "BasicAttack": "1D6",
@@ -962,7 +962,7 @@
   {
     "name": "Ninja",
     "HP": 16,
-    "Defense": 7,
+    "Defense": 6,
     "Accuracy": "+3",
     "BasicAttack": "1D4",
     "Ability": [
@@ -1073,7 +1073,7 @@
   },
   {
     "name": "Beast Tamer",
-    "HP": 18,
+    "HP": 19,
     "Defense": 6,
     "Accuracy": "+2",
     "BasicAttack": "1D6",
@@ -1225,7 +1225,7 @@
   },
   {
     "name": "Dual Defender",
-    "HP": 20,
+    "HP": 19,
     "Defense": 10,
     "Accuracy": "+1",
     "BasicAttack": "1D4",
@@ -1304,7 +1304,7 @@
   {
     "name": "Ace",
     "HP": 18,
-    "Defense": 7,
+    "Defense": 6,
     "Accuracy": "+2",
     "BasicAttack": "1D6",
     "Ability": [
@@ -1344,7 +1344,7 @@
   },
   {
     "name": "Elementalist",
-    "HP": 18,
+    "HP": 19,
     "Defense": 7,
     "Accuracy": "+3",
     "BasicAttack": "1D6",
@@ -1677,7 +1677,7 @@
   },
   {
     "name": "Hacker",
-    "HP": 14,
+    "HP": 15,
     "Defense": 4,
     "Accuracy": "+3",
     "BasicAttack": "1D8",
@@ -1895,23 +1895,21 @@
     "BasicAttack": "1D4",
     "Ability": [
       {
-        "category": "single_target_damage",
-        "name": "Far Shot",
-        "description": "Deal 1D4 damage. If Arcane Archer is at full HP, deal an extra 1D8 damage.",
-        "target_type": "single_target",
+        "category": "multi_target_damage",
+        "name": "Volley",
+        "description": "Deal 1D4 damage to the target and to each enemy Arcane Archer has already damaged. If there are none, deal 1D6 damage to the target instead.",
+        "target_type": "multi_target",
         "primary_effects": [
           {
             "type": "damage",
             "value": "1D4",
+            "value_no_marks": "1D6",
             "target": "target"
-          }
-        ],
-        "secondary_effects": [
+          },
           {
-            "type": "conditional_damage",
-            "value": "1D8",
-            "target": "target",
-            "condition": "owner_at_full_hp"
+            "type": "damage",
+            "value": "1D4",
+            "target": "marked_enemies"
           }
         ]
       }
@@ -1968,7 +1966,7 @@
   },
   {
     "name": "Shroomguard",
-    "HP": 19,
+    "HP": 18,
     "Defense": 6,
     "Accuracy": "+2",
     "BasicAttack": "1D8",
@@ -2153,7 +2151,7 @@
   {
     "name": "Pyromancer",
     "HP": 16,
-    "Defense": 6,
+    "Defense": 5,
     "Accuracy": "+1",
     "BasicAttack": "1D6",
     "Ability": [
@@ -2205,31 +2203,33 @@
     "BasicAttack": "1D4",
     "Ability": [
       {
-        "category": "summon",
-        "name": "Med Bots",
-        "description": "Summon a Med Bot (max 3).",
-        "target_type": "self_only",
+        "category": "heal",
+        "name": "Triage",
+        "description": "Heal an ally for 2D4. If it is below half HP, also Cleanse all its debuffs.",
+        "target_type": "single_ally",
+        "requires_ally_target": true,
         "primary_effects": [
           {
-            "type": "summon",
-            "unit": "Med Bot",
-            "max": 3
+            "type": "heal",
+            "value": "2D4",
+            "target": "selected_ally",
+            "fallback_target": "lowest_health_ally",
+            "cleanse_below_half_hp": true
           }
         ]
       }
     ],
     "Special": {
-      "category": "turn_based",
-      "name": "Emergency Heal",
-      "description": "At the end of Medic's turn, heal the lowest-HP ally for 1D4 per Med Bot.",
-      "trigger": "owner_turn_end",
+      "category": "reaction",
+      "name": "Last Rites",
+      "description": "When an ally dies, Medic and every other ally heal for 1D6.",
+      "trigger": "on_ally_death",
       "effects": [
         {
           "type": "heal",
-          "value": "1D4_per_bot",
-          "target": "lowest_health_ally",
-          "scaling": "summon_count",
-          "unit": "Med Bot"
+          "value": "1D6",
+          "target": "all_allies",
+          "roll": "per_hero"
         }
       ]
     }

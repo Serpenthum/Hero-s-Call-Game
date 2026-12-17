@@ -123,8 +123,7 @@ class GameManager {
       rideDownDebuff: null,
       beast_active: false,
       totem_count: 0,
-      turret_count: 0,
-      med_bot_count: 0
+      turret_count: 0
     };
     
     // Clear all passive buffs and modified display stats
@@ -1446,24 +1445,6 @@ class GameManager {
           }
         }
         
-        // Add Med Bot buff for Medic (backward compatibility)
-        if (hero.name === 'Medic' && hero.statusEffects && hero.statusEffects.med_bot_count > 0) {
-          if (!hero.passiveBuffs) hero.passiveBuffs = [];
-          
-          // Check if med bot buff already exists (added by processMedicAbility)
-          const existingMedBotBuff = hero.passiveBuffs.find(buff => buff.name && buff.name.startsWith('Med Bots'));
-          if (!existingMedBotBuff) {
-            const medBotCount = hero.statusEffects.med_bot_count;
-            hero.passiveBuffs.push({
-              name: `Med Bots (${medBotCount})`,
-              sourceName: 'Medic',
-              description: `${medBotCount} med bot${medBotCount > 1 ? 's' : ''} active - heal${medBotCount === 1 ? 's' : ''} lowest HP ally ${medBotCount}D4 at end of turn`,
-              type: 'status',
-              value: medBotCount
-            });
-          }
-        }
-        
         // Add Arcane Shield available status for Wizard
         if (hero.name === 'Wizard' && hero.currentHP > 0 && isSpecialOn(hero)) {
           // Initialize Arcane Shield status if not already set
@@ -2149,12 +2130,6 @@ class GameManager {
       deadHero.statusEffects.turret_count = 0;
     }
     
-    // Reset med bot count if Medic dies
-    if (deadHero.name === 'Medic' && deadHero.statusEffects && deadHero.statusEffects.med_bot_count > 0) {
-      console.log(`💉 ${deadHero.name} died - all ${deadHero.statusEffects.med_bot_count} med bots are destroyed`);
-      deadHero.statusEffects.med_bot_count = 0;
-    }
-    
     // Check for death trigger effects (like Bomber's Self Destruct, Hacker's System Failure).
     // They run before the Last Stand and Hoarder loops below: a Hoarder that kills Hacker loses Collect Weapons
     // before it would collect Hacker's dice.
@@ -2242,6 +2217,9 @@ class GameManager {
     });
 
     if (deadHeroTeam) {
+      // Medic's Last Rites: an ally fell, so Medic and every other living ally heal
+      this.processLastRites(game, deadHero, deadHeroTeam);
+
       // Check for Champion's Last Stand scaling
       deadHeroTeam.forEach(hero => {
         if (hero.currentHP > 0 && isSpecialOn(hero) && hero.name !== deadHero.name) {
@@ -2601,7 +2579,7 @@ class GameManager {
         default:
           // Nothing to take back, or the recount below does it (Bless, Totemic Bond, Aura of Dread, Haste).
           // Kept on purpose (David): Ride Down and Arcane Arrows marks; Dragon Rider stays as it is (rule 12);
-          // Turrets, Totems, Med Bots, the Beast and Health Link belong to abilities.
+          // Turrets, Totems, the Beast and Health Link belong to abilities. Last Rites simply stops firing.
           break;
       }
       // HP-based specials (Frenzy, Desperate Blows, Pack Tactics) stop showing as active. Dragon Rider's
@@ -3042,6 +3020,17 @@ class GameManager {
       if (refusal) return { success: false, error: refusal.error };
     }
 
+    // An ability aimed at a picked ally (Medic's Triage): the ally must stand on the caster's side, alive
+    let pickedAlly = null;
+    if (ability.requires_ally_target && !(currentHero.name === 'Timekeeper' && ability.name === 'Chrono Shift')) {
+      if (allyTargetId) {
+        pickedAlly = this.findAllyHeroByName(game, currentHero, allyTargetId);
+        if (!pickedAlly || pickedAlly.currentHP <= 0) {
+          return { success: false, error: 'Pick a living ally' };
+        }
+      }
+    }
+
     const opponent = game.players[1 - currentTurnInfo.playerIndex];
     // The focus is always an enemy; self abilities land on the caster and skip the target checks
     const selectedTargetHero = this.focusedHero(game, player);
@@ -3076,9 +3065,11 @@ class GameManager {
     let targetName;
 
     if (isSelfAbility) {
-      // Self abilities (Wildshape, Bloodbath, summons) are cast on the caster, focus or no living focus
-      targetName = currentHero.name;
-      results = this.processAbilityEffects(ability, currentHero, currentHero, player, opponent, game, null, allyTargetId, null, null);
+      // Self abilities (Wildshape, Bloodbath, summons) are cast on the caster, focus or no living focus. An ability
+      // aimed at an ally (Triage) lands on the picked ally, or its fallback when none was named.
+      const onHero = pickedAlly || this.abilityAllyFallback(ability, currentHero, player, opponent, game) || currentHero;
+      targetName = onHero.name;
+      results = this.processAbilityEffects(ability, currentHero, onHero, player, opponent, game, null, allyTargetId, null, null);
     } else if (isAOEAbility) {
       // For AOE abilities, process all enemy targets (never a Hoarder whose Bribe the caster is under)
       const allEnemyTargets = this.withoutControlled(game, opponent.team).filter(h => h.currentHP > 0 && !this.isBribeProtected(currentHero, h));
@@ -3104,23 +3095,8 @@ class GameManager {
 
       targetName = `${primaryTarget.name} + Adjacent`;
       
-      // Collect all targets for this multi-target ability
-      const allTargets = [primaryTarget];
-      
-      debugLog(` Multi-target ability ${ability.name}: Primary target is ${primaryTarget.name}`);
-      
-      // Check for adjacent targets based on the ability effects
-      for (const effect of ability.primary_effects || []) {
-        debugLog(` Checking effect target: ${effect.target}`);
-        if (effect.target === 'adjacent_enemy' || effect.target === 'adjacent_enemy_left' || effect.target === 'adjacent_enemy_right') {
-          const adjacentTarget = this.resolveEffectTarget(effect, primaryTarget, currentHero, player, opponent, game, allyTargetId);
-          debugLog(` Adjacent target resolved: ${adjacentTarget ? adjacentTarget.name : 'null'}`);
-          if (adjacentTarget && !allTargets.includes(adjacentTarget)) {
-            allTargets.push(adjacentTarget);
-            console.log(`✅ Added ${adjacentTarget.name} to targets list`);
-          }
-        }
-      }
+      // The focus, then its neighbour (Cleave, Thunderclap, Charged Fist) or the Archer's marked enemies (Volley)
+      const allTargets = this.multiTargets(game, currentHero, ability, primaryTarget, player, opponent);
       
       debugLog(` Final targets for ${ability.name}:`, allTargets.map(t => t.name));
       
@@ -3591,11 +3567,6 @@ class GameManager {
       return this.processEngineerAbility(ability, caster, primaryTarget, casterPlayer, opponent, game);
     }
 
-    // Special handling for Medic's Med Bots (summon med bots)
-    if (caster.name === 'Medic' && ability.name === 'Med Bots') {
-      return this.processMedicAbility(ability, caster, primaryTarget, casterPlayer, opponent, game);
-    }
-
     // Special handling for Shaman's Elemental Strike (summon totems and deal damage per totem)
     if (caster.name === 'Shaman' && ability.name === 'Elemental Strike') {
       return this.processShamanAbility(ability, caster, primaryTarget, casterPlayer, opponent, game);
@@ -3733,7 +3704,10 @@ class GameManager {
       switch (effect.type) {
         case 'damage':
           if (abilityHit && target && target.currentHP > 0) {
-            const damageRoll = calculateDamage(effect.value, attackRoll?.isCritical || false, false, caster);
+            // Volley: the bigger die when no living enemy carries the caster's Arcane mark (checked before this hit
+            // can make one)
+            const damageValue = effect.value_no_marks && !this.hasLivingArcaneMark(game, caster, opponent) ? effect.value_no_marks : effect.value;
+            const damageRoll = calculateDamage(damageValue, attackRoll?.isCritical || false, false, caster);
             let damage = damageRoll.total;
             
             // Check for conditional additional damage (like Piercer's +1D6 vs AC > 8)
@@ -3766,18 +3740,6 @@ class GameManager {
               damageRoll.rolls.push(...critBonusDamageRoll.rolls);
               damageRoll.sides.push(...critBonusDamageRoll.sides);
               debugLog(` Crit bonus damage: +${critBonusDamageRoll.total} [CRIT]`);
-            }
-            
-            // Bonus damage while the caster is at full HP (Arcane Archer's Far Shot)
-            for (const bonusEffect of allEffects) {
-              if (bonusEffect.type === 'conditional_damage' && bonusEffect.condition === 'owner_at_full_hp' &&
-                  caster.currentHP >= caster.HP) {
-                const fullHpBonus = calculateDamage(bonusEffect.value, attackRoll?.isCritical || false, false, caster);
-                damage += fullHpBonus.total;
-                damageRoll.rolls.push(...fullHpBonus.rolls);
-                damageRoll.sides.push(...fullHpBonus.sides);
-                debugLog(` Full HP bonus damage: +${fullHpBonus.total}${attackRoll?.isCritical ? ' [CRIT]' : ''}`);
-              }
             }
             
             // Arcane Arrows: bonus damage against enemies the caster has already damaged
@@ -3898,6 +3860,8 @@ class GameManager {
           // For abilities with attack rolls, healing only happens if the ability hit
           // For pure healing abilities (self-healing, etc.), they always work
           if ((abilityHit || !needsAttackRoll) && target && target.currentHP > 0) {
+            // Medic's Triage: below half HP is read before the heal
+            const belowHalf = target.currentHP * 2 < target.HP;
             const healRoll = rollDiceString(effect.value);
             const healing = healRoll.total;
             const oldHP = target.currentHP;
@@ -3918,6 +3882,11 @@ class GameManager {
               healRoll: healRoll.rolls,
               healSides: healRoll.sides
             });
+
+            if (effect.cleanse_below_half_hp && belowHalf) {
+              const removed = this.cleanseDebuffs(game, target);
+              results.push({ type: 'cleanse', caster: caster.name, target: target.name, removed, hit: true });
+            }
           } else if (needsAttackRoll && !abilityHit && target) {
             // Healing missed because the ability missed
             console.log(`❌ Healing missed on ${target.name} (ability missed)`);
@@ -4328,7 +4297,6 @@ class GameManager {
     
     // Skip general comprehensive logging for heroes that handle their own logging
     const skipGeneralLogging = (caster.name === 'Engineer' && ability.name === 'Call Turret') ||
-                              (caster.name === 'Medic' && ability.name === 'Med Bots') ||
                               (caster.name === 'Beast Tamer' && ability.name === 'Call Beast / Command Attack') ||
                               (caster.name === 'Shaman' && ability.name === 'Elemental Strike');
     
@@ -4363,6 +4331,7 @@ class GameManager {
         result.type === 'summon' ||
         result.type === 'damage' ||
         result.type === 'heal' ||
+        result.type === 'cleanse' ||
         result.type === 'lifesteal_healing' ||
         result.type === 'status_applied' ||
         result.type === 'attack_roll'
@@ -4514,12 +4483,20 @@ class GameManager {
         return allyToHeal;
       
       case 'selected_ally':
-        // For player-selected ally healing (Paladin, Druid)
+        // The ally the player picked (Medic's Triage), by name on the caster's side
         if (allyTarget) {
           return casterPlayer.team.find(hero => hero.name === allyTarget);
         }
-        // Fallback to caster if no ally selected
+        // No pick (Chrono Shift ordered it): the effect's fallback, Triage's is the hurt ally with the fewest HP
+        if (effect.fallback_target) {
+          return this.resolveEffectTarget({ ...effect, target: effect.fallback_target }, primaryTarget, caster, casterPlayer, opponent, game, null);
+        }
         return caster;
+
+      // Volley's extra targets: useAbility / runCommandedAbility / abilityEnemyTargets list them (multiTargets),
+      // and each is hit through its own 'target' effect, so this effect never lands on anyone by itself
+      case 'marked_enemies':
+        return null;
       
       case 'random_ally_with_poison':
         // For Shroomguard's poison cleanse - select random ally that has poison stacks
@@ -5042,7 +5019,7 @@ class GameManager {
 
   // Sudden death, at the end of a turn from turn 40 on, after the turn's own end-of-turn work. Every standing
   // hero on both teams loses (turn - 39) HP at once: plain HP loss, so no Defense, shield, negation, Health Link
-  // or "when damaged" special answers it, and summons (Beast, Turrets, Totems, Med Bots) are not hit. HP-based
+  // or "when damaged" special answers it, and summons (Beast, Turrets, Totems) are not hit. HP-based
   // conditions (Frenzy, Dismount...) follow the new HP. Then each hero at 0 goes through the normal death path
   // (credited to nobody); an Angel that fell in the same loss can't raise anyone. Applied once per turn, whichever
   // way the turn ends. A battle the turn's own end already decided is left alone (a win is never turned into a tie).
@@ -5897,61 +5874,6 @@ class GameManager {
           }
         } else {
           console.log(`🔧 No alive enemies found for turret damage`);
-        }
-      }
-
-      // Medic Emergency Heal: Heal lowest health ally for 1D4 per med bot at end of turn
-      if (currentTurnInfo.hero.name === 'Medic' && currentTurnInfo.hero.currentHP > 0 && isSpecialOn(currentTurnInfo.hero) &&
-          currentTurnInfo.hero.statusEffects && currentTurnInfo.hero.statusEffects.med_bot_count > 0) {
-        
-        const medBotCount = currentTurnInfo.hero.statusEffects.med_bot_count;
-        console.log(`💉 ${currentTurnInfo.hero.name}'s ${medBotCount} med bot(s) activate Emergency Heal at end of turn`);
-        
-        // The hurt ally with the fewest HP (Medic included)
-        const lowestHealthAlly = this.pickHurtAllyWithFewestHP(currentTurnInfo.player.team);
-        
-        if (lowestHealthAlly) {
-          // Heal 1D4 for each med bot
-          const { rollDiceString } = require('./utils');
-          let totalHealing = 0;
-          const healRolls = [];
-          const healDice = []; // every die and its size, for the battle log
-          const healSides = [];
-          
-          for (let i = 0; i < medBotCount; i++) {
-            const healRoll = rollDiceString('1D4');
-            totalHealing += healRoll.total;
-            healRolls.push(healRoll.total);
-            healDice.push(...healRoll.rolls);
-            healSides.push(...healRoll.sides);
-          }
-          
-          const oldHP = lowestHealthAlly.currentHP;
-          lowestHealthAlly.currentHP = Math.min(lowestHealthAlly.currentHP + totalHealing, lowestHealthAlly.HP);
-          const actualHealing = lowestHealthAlly.currentHP - oldHP;
-          this.afterHeal(game, lowestHealthAlly);
-          
-          console.log(`💉 ${currentTurnInfo.hero.name} used Emergency Heal: Healed ${lowestHealthAlly.name} for ${actualHealing} HP (rolled ${healRolls.join(' + ')} = ${totalHealing})`);
-          
-          // Create heal log entry
-          const emergencyHealLogEntry = {
-            type: 'emergency_heal',
-            caster: currentTurnInfo.hero.name,
-            target: lowestHealthAlly.name,
-            healing: actualHealing,
-            totalRolled: totalHealing,
-            healRoll: healDice,
-            healSides,
-            medBotCount: medBotCount,
-            newHP: lowestHealthAlly.currentHP,
-            maxHP: lowestHealthAlly.HP,
-            message: `${currentTurnInfo.hero.name} used Emergency Heal and healed ${lowestHealthAlly.name} for ${actualHealing}`,
-            timestamp: Date.now()
-          };
-          
-          endTurnEffects.push(emergencyHealLogEntry);
-        } else {
-          console.log(`💉 No damaged allies found for Emergency Heal`);
         }
       }
 
@@ -7623,6 +7545,119 @@ class GameManager {
     return null;
   }
 
+  // Who a multi-target ability hits, in this order: the focus, then the enemy beside it (Cleave, Thunderclap,
+  // Charged Fist) or every living enemy the caster has marked (Arcane Archer's Volley), each once. Used by
+  // useAbility, runCommandedAbility and abilityEnemyTargets so the three lists never differ. Marks are read by
+  // hero id (hasArcaneMark): mirror-safe. A controlled hero is never among them.
+  multiTargets(game, caster, ability, primaryTarget, casterPlayer, opponent) {
+    const targets = [primaryTarget];
+    for (const effect of ability.primary_effects || []) {
+      if (effect.target === 'adjacent_enemy' || effect.target === 'adjacent_enemy_left' || effect.target === 'adjacent_enemy_right') {
+        const adjacent = this.resolveEffectTarget(effect, primaryTarget, caster, casterPlayer, opponent, game, null);
+        if (adjacent && !targets.includes(adjacent)) targets.push(adjacent);
+      } else if (effect.target === 'marked_enemies') {
+        for (const enemy of this.withoutControlled(game, opponent.team)) {
+          if (enemy && enemy !== caster && enemy.currentHP > 0 && this.hasArcaneMark(caster, enemy) && !targets.includes(enemy)) targets.push(enemy);
+        }
+      }
+    }
+    return targets;
+  }
+
+  // Volley: whether any living enemy of `caster` (on `opponent`'s side) carries its Arcane mark
+  hasLivingArcaneMark(game, caster, opponent) {
+    if (!caster || !opponent) return false;
+    return this.withoutControlled(game, opponent.team).some(h => h && h !== caster && h.currentHP > 0 && this.hasArcaneMark(caster, h));
+  }
+
+  // The hero an ally-aimed ability (Medic's Triage) lands on when no ally was named: its effect's fallback (the hurt
+  // ally with the fewest HP). Null for any other ability, or when the fallback finds no one.
+  abilityAllyFallback(ability, caster, casterPlayer, opponent, game) {
+    if (!ability || !ability.requires_ally_target) return null;
+    const effect = [...(ability.primary_effects || []), ...(ability.secondary_effects || [])]
+      .find(e => e && e.target === 'selected_ally' && e.fallback_target);
+    if (!effect) return null;
+    return this.resolveEffectTarget({ ...effect, target: effect.fallback_target }, caster, caster, casterPlayer, opponent, game, null) || null;
+  }
+
+  // Cleanse (Medic's Triage): takes every debuff off `hero`. Returns the names of what was removed.
+  // Poison, Taunt, Silence (First Pick Disadvantage too), Stun, Disarm, a lowered stat (Ranger's Piercing Shot),
+  // Guiding Bolt's advantage mark, Ride Down, Health Link, Bribe, and every enemy Arcane Archer's mark on it.
+  // Not removable (they are not statuses on the hero): auras such as Reaper's Aura of Dread, Hack control.
+  cleanseDebuffs(game, hero) {
+    const removed = [];
+    if (!hero) return removed;
+    if (!hero.statusEffects) hero.statusEffects = {};
+    const se = hero.statusEffects;
+    if (se.poison > 0) { se.poison = 0; removed.push('poison'); }
+    if (se.taunt) { se.taunt = null; removed.push('taunt'); }
+    if (se.silenced === true || (se.silenced && typeof se.silenced === 'object')) { se.silenced = false; removed.push('silence'); }
+    if (se.stun) { delete se.stun; removed.push('stun'); }
+    if (se.disableAttack) { delete se.disableAttack; removed.push('disarm'); }
+    if (se.grantAdvantage) { se.grantAdvantage = null; removed.push('grant_advantage'); }
+    if (se.rideDownDebuff) { se.rideDownDebuff = null; removed.push('ride_down'); }
+    if (se.health_link) { delete se.health_link; removed.push('health_link'); }
+    if (se.cannotTargetWithAbility) { delete se.cannotTargetWithAbility; removed.push('bribe'); }
+    // Lowered stats: the whole lowered stat goes, with its tracking (as when it expires)
+    const mods = se.statModifiers || {};
+    Object.keys(mods).forEach(stat => {
+      if (!(mods[stat] < 0)) return;
+      delete mods[stat];
+      ['statModifierDurations', 'statModifierCasters', 'statModifierCasterIds', 'statModifierUnits', 'statModifierAbilities'].forEach(field => {
+        if (!se[field]) return;
+        Object.keys(se[field]).forEach(k => { if (k.split('_')[0] === stat) delete se[field][k]; });
+      });
+      removed.push(`stat_modifier:${stat}`);
+    });
+    // Arcane marks are kept on the Archer: take this hero off every Archer's list (by id; the name list only
+    // when no other hero of that name stands on the hero's side)
+    if (game && Array.isArray(game.players)) {
+      game.players.forEach(player => (player.team || []).forEach(archer => {
+        if (!archer || archer === hero || !this.hasArcaneMark(archer, hero)) return;
+        if (Array.isArray(archer.damagedEnemyIds) && hero.id) archer.damagedEnemyIds = archer.damagedEnemyIds.filter(id => id !== hero.id);
+        if (Array.isArray(archer.damagedEnemies)) {
+          const side = this.getTeamIndex(game, hero);
+          const sameName = side === -1 ? [] : game.players[side].team.filter(h => h !== hero && h.name === hero.name);
+          if (sameName.length === 0 || !Array.isArray(archer.damagedEnemyIds)) {
+            archer.damagedEnemies = archer.damagedEnemies.filter(name => name !== hero.name);
+          }
+        }
+        if (!removed.includes('arcane_mark')) removed.push('arcane_mark');
+      }));
+    }
+    if (removed.length) this.updateHeroDisplayStats(hero);
+    return removed;
+  }
+
+  // Medic's Last Rites: when a hero dies, each living Medic on its team (not the dead hero, not under Hack control,
+  // special on) heals itself and every other living ally for 1D6, a separate roll each. The dead hero's team is its
+  // real team; a teammate Hacker controls stands on the other side and is not healed. Summons never die as heroes,
+  // so they never set it off. One log piece per Medic: { type: 'last_rites', medic, specialName, heals }.
+  processLastRites(game, deadHero, team) {
+    for (const medic of team) {
+      if (!medic || medic === deadHero || medic.currentHP <= 0 || !isSpecialOn(medic)) continue;
+      if (this.isControlled(game, medic)) continue;
+      const special = specialsOf(medic).find(s => s && s.trigger === 'on_ally_death');
+      const effect = special && (special.effects || []).find(e => e && e.type === 'heal');
+      if (!effect) continue;
+      const heals = [];
+      for (const ally of this.withoutControlled(game, team)) {
+        if (!ally || ally.currentHP <= 0) continue;
+        const roll = rollDiceString(effect.value);
+        const before = ally.currentHP;
+        ally.currentHP = Math.min(ally.HP, ally.currentHP + roll.total);
+        this.afterHeal(game, ally);
+        heals.push({ hero: ally, healing: ally.currentHP - before, rolled: roll.total, healRoll: roll.rolls, healSides: roll.sides });
+      }
+      if (heals.length === 0) continue;
+      debugLog(` ${medic.name}'s ${special.name}: ${heals.map(h => `${h.hero.name} +${h.healing}`).join(', ')}`);
+      const owner = this.getOwner(game, medic);
+      if (owner) noteSound(game, { type: 'trigger', hero: medic, playerId: owner.id, special: special.name });
+      if (!game.deathTriggerEffects) game.deathTriggerEffects = [];
+      game.deathTriggerEffects.push({ type: 'last_rites', medic, specialName: special.name, heals });
+    }
+  }
+
   // Hoarder's Bribe: true when `enemy` is the Hoarder whose Bribe `caster` is under (only while it lasts).
   // A bribed hero's abilities never touch that Hoarder: no roll, no damage, no status. Basic attacks still do.
   isBribeProtected(caster, enemy) {
@@ -7645,15 +7680,9 @@ class GameManager {
     if (targeting.kind === 'all') {
       targets = this.withoutControlled(game, opponent.team).filter(h => h.currentHP > 0);
     } else if (focus) {
-      targets = [focus];
-      if (ability.target_type === 'multi_target' || ability.category === 'multi_target_damage') {
-        for (const effect of ability.primary_effects || []) {
-          if (effect.target === 'adjacent_enemy' || effect.target === 'adjacent_enemy_left' || effect.target === 'adjacent_enemy_right') {
-            const adjacent = this.resolveEffectTarget(effect, focus, caster, owner, opponent, game, null);
-            if (adjacent && !targets.includes(adjacent)) targets.push(adjacent);
-          }
-        }
-      }
+      targets = (ability.target_type === 'multi_target' || ability.category === 'multi_target_damage')
+        ? this.multiTargets(game, caster, ability, focus, owner, opponent)
+        : [focus];
     }
     return targets.filter(t => !this.isBribeProtected(caster, t));
   }
@@ -8152,16 +8181,14 @@ class GameManager {
         commandResults.push(...this.processAbilityEffects(allyAbility, ally, target, casterPlayer, opponent, game, null, null, null, commandContext));
       }
     } else if (isMultiTargetAbility) {
-      const allTargets = [primaryTarget];
-      for (const effect of allyAbility.primary_effects || []) {
-        if (effect.target === 'adjacent_enemy' || effect.target === 'adjacent_enemy_left' || effect.target === 'adjacent_enemy_right') {
-          const adjacentTarget = this.resolveEffectTarget(effect, primaryTarget, ally, casterPlayer, opponent, game, null);
-          if (adjacentTarget && !allTargets.includes(adjacentTarget)) allTargets.push(adjacentTarget);
-        }
-      }
+      const allTargets = this.multiTargets(game, ally, allyAbility, primaryTarget, casterPlayer, opponent);
       for (const target of allTargets.filter(t => !this.isBribeProtected(ally, t))) {
         commandResults.push(...this.processAbilityEffects(allyAbility, ally, target, casterPlayer, opponent, game, target, null, null, commandContext));
       }
+    } else if (classifyAbility(allyAbility, ally).kind === 'self') {
+      // A self or ally ability (Triage) lands on the ally itself, or its fallback: no second pick on an order
+      const onHero = this.abilityAllyFallback(allyAbility, ally, casterPlayer, opponent, game) || ally;
+      commandResults.push(...this.processAbilityEffects(allyAbility, ally, onHero, casterPlayer, opponent, game, null, null, null, commandContext));
     } else {
       commandResults.push(...this.processAbilityEffects(allyAbility, ally, primaryTarget, casterPlayer, opponent, game, null, null, null, commandContext));
     }
@@ -8287,92 +8314,6 @@ class GameManager {
     console.log(`🔧 Engineer ability used - forcing immediate socket update for turret buff visibility`);
     
     console.log(`🔧 processEngineerAbility returning ${results.length} results:`, results);
-    return results;
-  }
-
-  processMedicAbility(ability, caster, primaryTarget, casterPlayer, opponent, game) {
-    console.log(`💉 processMedicAbility called: ${caster.name} uses ${ability.name}`);
-    const results = [];
-    
-    // Initialize med bot count if needed
-    if (!caster.statusEffects) caster.statusEffects = {};
-    if (!caster.statusEffects.med_bot_count) caster.statusEffects.med_bot_count = 0;
-
-    // Initialize passiveBuffs for immediate visual display
-    if (!caster.passiveBuffs) caster.passiveBuffs = [];
-
-    // Determine if med bot can be summoned (max 3)
-    const canSummonMedBot = caster.statusEffects.med_bot_count < 3;
-    let effects = [];
-    let summaryMessage = '';
-
-    if (canSummonMedBot) {
-      caster.statusEffects.med_bot_count++;
-      
-      // Add/update immediate visual buff for med bot count
-      const existingMedBotBuff = caster.passiveBuffs.find(buff => buff.name && buff.name.startsWith('Med Bots'));
-      if (existingMedBotBuff) {
-        // Update existing buff
-        existingMedBotBuff.name = `Med Bots (${caster.statusEffects.med_bot_count})`;
-        existingMedBotBuff.description = `${caster.statusEffects.med_bot_count} med bot${caster.statusEffects.med_bot_count > 1 ? 's' : ''} active - heal${caster.statusEffects.med_bot_count === 1 ? 's' : ''} lowest HP ally ${caster.statusEffects.med_bot_count}D4 at end of turn`;
-        existingMedBotBuff.value = caster.statusEffects.med_bot_count;
-      } else {
-        // Add new visual buff
-        caster.passiveBuffs.push({
-          name: `Med Bots (${caster.statusEffects.med_bot_count})`,
-          sourceName: 'Medic',
-          description: `${caster.statusEffects.med_bot_count} med bot${caster.statusEffects.med_bot_count > 1 ? 's' : ''} active - heal${caster.statusEffects.med_bot_count === 1 ? 's' : ''} lowest HP ally ${caster.statusEffects.med_bot_count}D4 at end of turn`,
-          type: 'status',
-          value: caster.statusEffects.med_bot_count
-        });
-      }
-      
-      // Create comprehensive log entry
-      summaryMessage = `Summoned med bot (${caster.statusEffects.med_bot_count}/3)`;
-      
-      effects.push({
-        type: 'summon',
-        description: `Summoned med bot ${caster.statusEffects.med_bot_count}`,
-        details: `${caster.statusEffects.med_bot_count} med bot${caster.statusEffects.med_bot_count > 1 ? 's' : ''} active`
-      });
-      
-      // Add med bot effect result for other systems
-      results.push({
-        type: 'summon',
-        caster: caster.name,
-        medBotSummoned: true,
-        medBotCount: caster.statusEffects.med_bot_count
-      });
-    } else {
-      summaryMessage = 'Maximum med bots already deployed (3/3)';
-      
-      effects.push({
-        type: 'limit_reached',
-        description: 'Cannot summon more med bots',
-        details: 'Maximum of 3 med bots already active'
-      });
-    }
-
-    // Create comprehensive log entry
-    const comprehensiveLogEntry = {
-      type: 'ability_comprehensive',
-      caster: caster.name,
-      ability: ability.name,
-      target: null, // Self-targeting ability
-      message: `${caster.name} used ${ability.name}`,
-      summary: summaryMessage,
-      effects: effects,
-      hitStatus: null, // Auto-success ability
-      rollInfo: null,
-      timestamp: Date.now()
-    };
-    
-    results.unshift(comprehensiveLogEntry);
-    
-    // Force immediate game state update via socket
-    console.log(`💉 Medic ability used - forcing immediate socket update for med bot buff visibility`);
-    
-    console.log(`💉 processMedicAbility returning ${results.length} results:`, results);
     return results;
   }
 

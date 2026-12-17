@@ -74,6 +74,7 @@ export const RULE_BOXES: RuleBox[] = [
       { term: 'Poison', text: 'Damage at the end of its turn.' },
       { term: 'Silence', text: 'No abilities.' },
       { term: 'Disarm', text: 'No attacks.' },
+      { term: 'Cleanse', text: 'Removes every debuff.' },
     ],
   },
   {

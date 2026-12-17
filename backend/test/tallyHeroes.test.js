@@ -53,13 +53,15 @@ describe('hero achievements', () => {
     assert.ok(!did(run([blow, raise])[0]));
   });
 
-  test('Arcane Archer: Hit with Far Shot at full HP', () => {
-    const { M, F1, run, count } = cast('Arcane Archer');
-    const shot = hp => ability(M, 'Far Shot', [row(F1, 'hit', -4)], { actionId: 1, actorHpBefore: hp, actorMaxHp: 20 });
-    const [mine, theirs] = run([shot(20)]);
-    assert.equal(count(mine), 1);
+  test('Arcane Archer: Hit enemies with Volley', () => {
+    const { M, F1, F2, E, run, count } = cast('Arcane Archer');
+    // Three enemies aimed at, two hit (one a crit), one missed
+    const volley = ability(M, 'Volley', [row(F1, 'hit', -4), row(F2, 'crit', -7), row(E, 'miss', null)], { actionId: 1 });
+    const [mine, theirs] = run([volley]);
+    assert.equal(count(mine), 2);
     assert.equal(count(theirs), 0);
-    assert.equal(count(run([shot(19)])[0]), 0);
+    // A basic attack counts nothing
+    assert.equal(count(run([attack(M, [row(F1, 'hit', -2)], { actionId: 2 })])[0]), 0);
   });
 
   test('Assassin: Give Poison with Poison Strike', () => {
@@ -277,12 +279,16 @@ describe('hero achievements', () => {
     assert.ok(!did(run([blast([row(M, 'hit', -9, killed), row(F1, 'hit', -9, killed), row(F2, 'hit', -9)])])[0]), 'its own fall is not an enemy');
   });
 
-  test('Medic: Heal HP with Emergency Heal', () => {
+  test('Medic: Heal HP with Triage', () => {
     const { M, A1, A2, run, count } = cast('Medic');
-    const heal = (target, amount) => entry({ actor: M, action: 'Emergency Heal', kind: 'special', when: 'end', rows: [row(target, 'heal', amount)] });
-    const [mine, theirs] = run([heal(A1, 2), heal(A2, 4)]);
-    assert.equal(count(mine), 6);
+    const triage = (target, amount, hpBefore, id) => ability(M, 'Triage', [row(target, 'heal', amount, { hpBefore, maxHpBefore: 20 })], { actionId: id });
+    // 6 on a hero at 10/20 counts 6; 6 on a hero at 18/20 counts only the 2 it could take
+    const [mine, theirs] = run([triage(A1, 6, 10, 1), triage(A2, 6, 18, 2)]);
+    assert.equal(count(mine), 8);
     assert.equal(count(theirs), 0);
+    // Last Rites heals are not Triage
+    const rites = attack(hero(1, 1, 'Foe'), [row(A1, 'hit', -5, killed)], { actionId: 3, reactions: [reaction(M, 'Last Rites', [row(A2, 'heal', 4)])] });
+    assert.equal(count(run([rites])[0]), 0);
   });
 
   test('Monk: Deflect 2 attacks in one battle', () => {

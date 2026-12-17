@@ -132,10 +132,14 @@ the mockup. Where the mockup and the earlier audit differ, the mockup wins.
   includes the hero itself unless the card says otherwise (that is how the game treats Bless, Totemic Bond and Deflect).
 - **Attack:** "attack" means a basic attack; "attacks and abilities" means both. This is how the game works.
 - **Focus:** cards say "Focus", never "target" or "untargetable". Taunt reads "it must Focus Warden on its next turn".
-- **Key words get a capital:** Focus, Taunt, Poison, Silence, Disarm, Stun, Defense, Accuracy, HP, Turret, Totem, Beast,
-  Med Bot.
+- **Key words get a capital:** Focus, Taunt, Poison, Silence, Disarm, Stun, Cleanse, Defense, Accuracy, HP, Turret,
+  Totem, Beast. (Med Bot until 16 December 2026, when Medic's Med Bots were removed.)
 - **Status keywords (owner, 29 November):** Silence / Silenced: can't use abilities. Disarm / Disarmed: can't
   make basic attacks. Stun / Stunned: both, can't attack or use abilities (no hero gives it yet).
+- **Cleanse (owner, 16 December 2026, Medic's Triage):** removes every debuff from the hero: Poison, Taunt, Silence,
+  Stun, Disarm, a lowered stat, Guiding Bolt's mark, Ride Down, Health Link, Bribe and Arcane marks. Cards never list
+  them; they say "Cleanse all its debuffs". (Healer's switched-off special is also named "Cleanse": a name, not this
+  keyword; rename it before Healer is switched on.)
 - **Hacker's words (29 November):** Hack is the ability's name, so it has a capital. "Hacked" (badge) and "hacked
   by Hacker" (log, action bar) mean controlled by Hacker for part of Hacker's turn. "No special" (badge) and "Lost
   to System Failure" (card) mean the hero lost its special for the rest of the battle. The action bar says "Return
@@ -231,15 +235,15 @@ Strike, Swordsman Critical Strikes, Pyromancer Endless Burn.
 | Mech | Self Destruct | Mech can destroy itself to deal 2D6 damage to all heroes, including allies. |
 | Diplomat | Declare War | Adjacent allies make a basic attack on the target. With only one adjacent ally, it attacks twice. |
 | Diplomat | Peace Treaty | Once per game: Diplomat can heal allies for 2D6 and enemies for 1D6. |
-| Arcane Archer | Far Shot | Deal 1D4 damage. If Arcane Archer is at full HP, deal an extra 1D8 damage. |
+| Arcane Archer | Volley | Deal 1D4 damage to the target and to each enemy Arcane Archer has already damaged. If there are none, deal 1D6 damage to the target instead. |
 | Arcane Archer | Arcane Arrows | Arcane Archer's attacks and abilities deal an extra 1D4 damage to enemies it has already damaged. |
 | Shroomguard | Cleansing Spores | Deal 1D4 damage and remove all Poison from a random Poisoned ally. |
 | Shroomguard | Poison Aura | When Shroomguard takes damage, give all heroes 1 Poison stack. |
 | Angel | Health Link | Deal 1D4 damage and link the target to Angel. The next time Angel takes damage, the target takes the same damage. |
 | Angel | Resurrect | Once per game: when an ally is defeated, revive it at half HP. |
 | Pyromancer | Incinerate | Deal 1D6 damage. If this defeats the target, deal 1D6 damage to enemies adjacent to it. |
-| Medic | Med Bots | Summon a Med Bot (max 3). |
-| Medic | Emergency Heal | At the end of Medic's turn, heal the lowest-HP ally for 1D4 per Med Bot. |
+| Medic | Triage | Heal an ally for 2D4. If it is below half HP, also Cleanse all its debuffs. |
+| Medic | Last Rites | When an ally dies, Medic and every other ally heal for 1D6. |
 | Hoarder | Offer Bribe | Deal 1D6 damage. The target can't use its ability on Hoarder until Hoarder's next turn. |
 | Hoarder | Collect Weapons | When any hero is defeated, Hoarder adds its basic attack dice to its own. |
 | Hacker | Hack | Take control of the enemy hero. It can't attack itself. |
@@ -315,7 +319,6 @@ brackets are filled in by the game (the taunting hero, a count).
 |---|---|---|---|---|---|
 | Turrets (Engineer) | `i-golem` | buff, count | Turrets 2/3 | 2 of 3 Turrets. At the end of Engineer's turn each deals 1D4 damage to a random enemy. One is given up to block damage. | While Engineer has Turrets. Goes when none are left or Engineer dies. Once Engineer has lost Protective Gear to System Failure, the full text drops "One is given up to block damage." (Hacker, 29 November). |
 | Totems (Shaman) | `i-totem1`, `i-totem2`, `i-totem3` (one head per Totem) | buff, no number | Totems 2/3 | 2 of 3 Totems. Elemental Strike adds a Totem, even on a miss. It deals 1D4 damage per Totem. | While Shaman has Totems. Goes when Shaman dies. |
-| Med Bots (Medic) | `i-bot` | buff, count | Med Bots 2/3 | 2 of 3 Med Bots. At the end of Medic's turn, the lowest-HP ally heals for 2D4. | While Medic has Med Bots. Goes when Medic dies. |
 | Beast (Beast Tamer) | `i-paw` | buff | Beast out | The Beast is out. Beast Tamer's attacks have advantage. | While the Beast is summoned. Goes when Beast Tamer dies (fix k). |
 | Bloodbath (Berserker) | `i-blood` | buff, stacks | Bloodbath +2 | +2 damage to attacks (max 3). | From the first stack. Stays all battle. |
 | Frenzy (Berserker), new | `i-flame` | buff | Frenzy | Below 10 HP: Berserker can attack twice per turn. | While Berserker is below 10 HP. Goes if healed to 10 or more. |

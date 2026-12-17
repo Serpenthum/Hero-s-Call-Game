@@ -144,12 +144,20 @@ describe('battle log rows', () => {
     });
   });
 
-  test('bonus dice show beside the base dice (Far Shot at full HP, Piercing Strike on high Defense)', () => {
+  test('bonus dice show beside the base dice (Volley on a marked enemy, Piercing Strike on high Defense)', () => {
+    // Volley with no enemy marked: its 1D6 alone
     let game = startBattle(gm, ['Arcane Archer', 'Fighter', 'Swordsman'], FOES);
     ability('p0', 'Swordsman');
-    let row = game.log.find(e => e.action === 'Far Shot').rows[0];
-    assert.deepEqual(row.sides, [4, 8]);
-    assert.deepEqual(row.dice, [3, 5]);
+    let row = game.log.find(e => e.action === 'Volley').rows[0];
+    assert.deepEqual(row.sides, [6]);
+    assert.deepEqual(row.dice, [4]);
+    // On a marked enemy: its 1D4 and the Arcane Arrows 1D4
+    game = startBattle(gm, ['Arcane Archer', 'Fighter', 'Swordsman'], FOES);
+    hero(game, 0, 'Arcane Archer').damagedEnemyIds = [hero(game, 1, 'Swordsman').id];
+    ability('p0', 'Swordsman');
+    row = game.log.find(e => e.action === 'Volley').rows[0];
+    assert.deepEqual(row.sides, [4, 4]);
+    assert.deepEqual(row.dice, [3, 3]);
 
     game = startBattle(gm, ['Piercer', 'Fighter', 'Swordsman'], FOES);
     hero(game, 1, 'Swordsman').Defense = 12;
@@ -282,13 +290,13 @@ describe('round two: Deflect, Retaliation, Command Beast, who a heal lands on', 
     heals = last(game).rows.filter(r => r.outcome === 'heal');
     assert.deepEqual(heals.map(r => [r.target.name, r.dice, r.sides]), [['Champion', [4], [6]]]);
 
-    // Emergency Heal: two med bots, two D4 on the hurt ally
+    // Triage: its 2D4 on the picked ally
     game = startBattle(gm, ['Medic', 'Fighter', 'Swordsman'], FOES);
-    hero(game, 0, 'Medic').statusEffects.med_bot_count = 2;
     hero(game, 0, 'Fighter').currentHP = 3;
-    gm.endTurn('p0');
-    const emergency = game.log.find(e => e.action === 'Emergency Heal');
-    assert.deepEqual(emergency.rows.map(r => [r.target.name, r.target.side, r.dice, r.sides]), [['Fighter', 0, [3, 3], [4, 4]]]);
+    gm.selectTarget('p0', 'Swordsman');
+    gm.useAbility('p0', 0, 'Swordsman', 'Fighter');
+    const triage = game.log.find(e => e.action === 'Triage');
+    assert.deepEqual(triage.rows.map(r => [r.target.name, r.target.side, r.dice, r.sides]), [['Fighter', 0, [3, 3], [4, 4]]]);
 
     // Healing Word: the hurt ally
     game = startBattle(gm, ['Druid', 'Fighter', 'Swordsman'], FOES);

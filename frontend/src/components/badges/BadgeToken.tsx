@@ -6,7 +6,6 @@ import '../../styles/Badges.css';
 const BADGE_NAMES: Record<BadgeKey, string> = {
   turrets: 'Turrets',
   totems: 'Totems',
-  medBots: 'Med Bots',
   beast: 'Beast',
   bloodbath: 'Bloodbath',
   frenzy: 'Frenzy',

@@ -56,10 +56,9 @@ describe('getBadges', () => {
     });
   });
 
-  it('Med Bots full text uses the bot count', () => {
-    const b = only(getBadges(hero('Medic', { med_bot_count: 2 })), 'medBots');
-    expect(b).toMatchObject({ symbol: 'i-bot', rim: 'buff', count: '2', short: 'Med Bots 2/3' });
-    expect(b.full).toBe('2 of 3 Med Bots. At the end of Medic\'s turn, the lowest-HP ally heals for 2D4.');
+  // Medic's Med Bots are gone (balance 4: Triage and Last Rites leave nothing on the card)
+  it('Medic shows no summon badge', () => {
+    expect(getBadges(hero('Medic', {}))).toEqual([]);
   });
 
   it('Poison 3: poison rim, count 3, "Takes 3 damage at the end of its turn."', () => {

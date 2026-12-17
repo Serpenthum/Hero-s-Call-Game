@@ -65,7 +65,7 @@ describe('Beast Tamer command', () => {
     setD20(1);
     hero(game, 0, 'Beast Tamer').modifiedAccuracy = '+10';
     command('Silencer');
-    assert.ok(hero(game, 1, 'Silencer').currentHP < 18, 'a 1 + 10 should beat Silencer AC 6');
+    assert.ok(hero(game, 1, 'Silencer').currentHP < 17, 'a 1 + 10 should beat Silencer AC 6');
   });
 
   test('the damage that is logged is the damage that is applied', () => {
@@ -73,7 +73,7 @@ describe('Beast Tamer command', () => {
     let n = 0;
     setRandom(() => (++n * 0.43) % 1); // never repeats, so separate 2D8 rolls differ (11, 9, 7, ...)
     const result = command('Silencer');
-    const lost = 18 - hero(game, 1, 'Silencer').currentHP;
+    const lost = 17 - hero(game, 1, 'Silencer').currentHP;
     assert.ok(lost > 0);
     assert.deepEqual(damageValues(result.results), [lost]);
   });
@@ -121,7 +121,7 @@ describe('Shaman Elemental Strike', () => {
     setD20(1);
     hero(game, 0, 'Shaman').modifiedAccuracy = '+10';
     strike('Silencer');
-    assert.ok(hero(game, 1, 'Silencer').currentHP < 18);
+    assert.ok(hero(game, 1, 'Silencer').currentHP < 17);
   });
 });
 

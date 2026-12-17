@@ -106,12 +106,15 @@ describe('over the wire', () => {
     assert.deepEqual(res.json.releases, []);
   });
 
-  test('an account from before sees Crusher and Planar once, then never again', async () => {
+  test('an account from before sees every release once (Crusher and Planar, then balance 4), then never again', async () => {
     const acct = await account('newsOld1');
     await setSeen(acct.id, null); // made before hero news
     const res = await call('GET', '/api/hero-news', acct.token);
-    assert.deepEqual(res.json.releases, [{ id: '2026-12-crusher-planar', newHeroes: ['Crusher', 'Planar'], changes: [] }]);
+    assert.deepEqual(res.json.releases.map(r => r.id), ['2026-12-crusher-planar', '2026-12-balance-4']);
+    assert.deepEqual(res.json.releases[0], { id: '2026-12-crusher-planar', newHeroes: ['Crusher', 'Planar'], changes: [] });
     assert.equal((await call('POST', '/api/hero-news/seen', acct.token, { id: '2026-12-crusher-planar' })).json.success, true);
+    assert.deepEqual((await call('GET', '/api/hero-news', acct.token)).json.releases.map(r => r.id), ['2026-12-balance-4']);
+    assert.equal((await call('POST', '/api/hero-news/seen', acct.token, { id: '2026-12-balance-4' })).json.success, true);
     assert.deepEqual((await call('GET', '/api/hero-news', acct.token)).json.releases, []);
   });
 

@@ -4,7 +4,7 @@ import type { ControlState, Hero, PendingTaunt } from '../types';
 import { isHeroAlive } from '../heroHealth';
 
 export type BadgeRim = 'buff' | 'debuff' | 'poison';
-export type BadgeKey = 'turrets' | 'totems' | 'medBots' | 'beast' | 'bloodbath' | 'frenzy' | 'desperateBlows'
+export type BadgeKey = 'turrets' | 'totems' | 'beast' | 'bloodbath' | 'frenzy' | 'desperateBlows'
   | 'hidden' | 'arcaneShield' | 'windWall' | 'poison' | 'taunted' | 'tauntComing' | 'silenced' | 'disarmed' | 'stunned'
   | 'bribed' | 'guidingBolt' | 'rideDown' | 'healthLink' | 'defenseDown' | 'arcaneMark' | 'hacked' | 'specialLost';
 export interface Badge {
@@ -59,13 +59,6 @@ export function getBadges(hero: Hero, ctx: BadgeContext = {}): Badge[] {
     badges.push({
       key: 'totems', symbol: `i-totem${n}`, rim: 'buff', short: `Totems ${n}/3`,
       full: `${n} of 3 Totems. Elemental Strike adds a Totem, even on a miss. It deals 1D4 damage per Totem.`,
-    });
-  }
-  if (se.med_bot_count && se.med_bot_count > 0) {
-    const n = clamp(se.med_bot_count, 3);
-    badges.push({
-      key: 'medBots', symbol: 'i-bot', rim: 'buff', count: `${n}`, short: `Med Bots ${n}/3`,
-      full: `${n} of 3 Med Bots. At the end of Medic's turn, the lowest-HP ally heals for ${n}D4.`,
     });
   }
   if (se.beast_active) {

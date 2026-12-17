@@ -17,7 +17,7 @@ const cardOf = name => gm.allHeroes.find(x => x.name === name);
 describe('the new numbers on a fresh hero', () => {
   // [name, HP, Defense, Accuracy, BasicAttack]
   const STATS = [
-    ['Pyromancer', 16, 6, '+1', '1D6'],
+    ['Pyromancer', 16, 5, '+1', '1D6'], // balance 4: Defense 5
     ['Reaper', 16, 6, '+1', '1D6'],
     ['Hoarder', 17, 6, '+2', '1D6'],
     ['Mech', 23, 7, '+2', '1D6'],

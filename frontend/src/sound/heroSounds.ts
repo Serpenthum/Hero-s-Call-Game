@@ -55,7 +55,7 @@ export const HERO_SOUNDS: Record<string, HeroSound> = {
   Reaper: { attack: 'weapon', ability: 'dark' },
   Angel: { attack: 'weapon', ability: 'arcane', triggers: { Resurrect: 'buff.self' } },
   Druid: { attack: 'weapon', ability: 'heal' },
-  Medic: { attack: 'weapon', ability: 'summon' },
+  Medic: { attack: 'weapon', ability: 'heal', triggers: { 'Last Rites': 'heal' } },
   Diplomat: { attack: 'weapon', ability: 'command' },
   Timekeeper: { attack: 'weapon', ability: 'command' },
   'Beast Tamer': { attack: 'weapon', ability: 'summon' },
@@ -141,7 +141,7 @@ function mainCues(ev: BattleEvent, f: number): Cue[] {
     if ((ev.targets ?? []).some(t => t.delta < 0 && !turrets.includes(t.key))) {
       cues.push({ sound: 'synth.tick', delayMs: at });
     }
-    // End-of-turn heals (Druid's Healing Word, Medic's Emergency Heal).
+    // End-of-turn heals (Druid's Healing Word).
     if ((ev.targets ?? []).some(t => t.delta > 0)) cues.push({ sound: 'heal', delayMs: at });
     return cues;
   }
