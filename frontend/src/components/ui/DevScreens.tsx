@@ -38,6 +38,7 @@ const DevTaunt = React.lazy(() => import('./DevTaunt'));
 const DevPoison = React.lazy(() => import('./DevPoison'));
 const DevSummons = React.lazy(() => import('./DevSummons'));
 const DevDecree = React.lazy(() => import('./DevDecree'));
+const DevChrono = React.lazy(() => import('./DevChrono'));
 
 // The shop with canned replies, so it can be looked at without signing in: /#screens/shop?coins=12&owned=all
 // coins: the balance (23). shards: the shard balance (60). owned: none, some (default) or all of the pack heroes.
@@ -1057,6 +1058,9 @@ const DevScreens: React.FC = () => {
     // Declare War, Peace Treaty and Self Destruct: /#screens/decree (see DevDecree.tsx)
     case 'decree':
       return <React.Suspense fallback={null}><DevDecree /></React.Suspense>;
+    // Timekeeper's Chrono Shift: /#screens/chrono (see DevChrono.tsx)
+    case 'chrono':
+      return <React.Suspense fallback={null}><DevChrono /></React.Suspense>;
     // The battle numbers with made-up replies through the real dice gate:
     // /#screens/numbers?case=hit|crit|miss|heal|poison|two|final|revive|rush&speed=normal|fast|off&vp=pc|ph&t=<ms>
     // (see DevNumbers.tsx for the options)

@@ -85,6 +85,24 @@ test('Chrono Shift lists the commanded ally ability', () => {
   assert.equal(command.abilityName, 'Piercing Shot');
   assert.equal(command.hit, true);
   assert.equal(command.crit, false);
+  // What the client needs to play Ranger's own ability after Chrono Shift's: its cast style and its target
+  assert.equal(command.cast, 'damage');
+  assert.equal(command.targetKey, 'p1:0');
+  assert.equal('variant' in command, false);
+});
+
+test('Chrono Shift on a Beast Tamer with its Beast out says the Beast attacks', () => {
+  const game = startBattle(gm, ['Timekeeper', 'Beast Tamer', 'Cleric'], ENEMIES);
+  setD20(18);
+  select(gm, 'p0', 'Barbarian');
+  const first = act(game, 'ability', () => gm.useAbility('p0', 0, 'Barbarian', 'Beast Tamer'));
+  assert.equal(first.commands[0].cast, 'summon');
+  assert.equal('variant' in first.commands[0], false);
+  game.players[0].hasUsedAbility = false;
+  game.players[0].usedAbilities = [];
+  const second = act(game, 'ability', () => gm.useAbility('p0', 0, 'Barbarian', 'Beast Tamer'));
+  assert.equal(second.commands[0].cast, 'damage');
+  assert.equal(second.commands[0].variant, 'beast_attack');
 });
 
 test('turret damage at end of turn is in turretKeys', () => {

@@ -71,7 +71,7 @@ export const motionReduced = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** The Wizard's own Fireball (not one a Timekeeper or Diplomat commanded: that event is theirs). */
+/** The Wizard's own Fireball. One ordered by Chrono Shift counts once it is the Wizard's own event (battle/chronoFx.ts). */
 export function fireballPlays(ev: BattleEvent | null | undefined): boolean {
   return !!ev && ev.kind === 'ability' && ev.abilityName === 'Fireball' && !ev.variant && !ev.commands?.length && !!ev.actor;
 }

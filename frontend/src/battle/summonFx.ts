@@ -485,7 +485,7 @@ export interface ShamanStrike {
   /** A new Totem was added by this strike (none when Shaman already has all three). */
   added: boolean;
 }
-/** The Shaman's own Elemental Strike (not one a Timekeeper or Diplomat commanded), when its Totems are known. */
+/** The Shaman's own Elemental Strike (one ordered by Chrono Shift too, as the Shaman's own event: battle/chronoFx.ts), when its Totems are known. */
 export function shamanStrike(ev: BattleEvent | null | undefined): ShamanStrike | null {
   if (!ev || ev.kind !== 'ability' || ev.abilityName !== 'Elemental Strike' || ev.variant || ev.commands?.length || !ev.actor) return null;
   const totem = (ev.summons ?? []).find(s => s.kind === 'totem' && s.key === ev.actor?.key);

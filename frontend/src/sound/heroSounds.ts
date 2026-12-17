@@ -5,6 +5,7 @@ import { numberLandMs } from '../battle/hpImpact';
 import { areaDeathSlamMs, impactShiftMs, turretShotTimes } from '../battle/areaFx';
 import { summonImpactMs } from '../battle/summonFx';
 import { decreeImpactMs, ownPicture, warDeathSlamMs, warPlan } from '../battle/decreeFx';
+import { chronoLeadMs, chronoPlan } from '../battle/chronoFx';
 
 export type Family =
   | 'weapon' | 'bow' | 'fists'
@@ -176,6 +177,8 @@ function mainCues(ev: BattleEvent, f: number, drawn: boolean): Cue[] {
       return { sound: commandSound(c?.name ?? '', 'attack', undefined, hit.hit, hit.crit), delayMs: hit.atMs * f };
     });
   }
+  // An ally's ability ordered by Chrono Shift, played as the ally's own: its one sound, at its own impact
+  if (ev.ordered && ev.variant !== 'beast_attack') return [{ sound: commandSound(name ?? '', 'ability', ev.abilityName ?? undefined, ev.hit, ev.crit), delayMs: at }];
   if (ev.commands && ev.commands.length) {
     return ev.commands.map((c, i) => ({
       sound: commandSound(c.name, c.kind, c.abilityName, c.hit, c.crit),
@@ -227,8 +230,12 @@ function hackCues(ev: BattleEvent, f: number, after: number, fall: number): { re
 // for the landing.
 export function soundsForEvent(ev: BattleEvent, speed: AnimSpeed, numbersFly = speed !== 'off'): Cue[] {
   const f = speedFactor(speed === 'off' ? 'fast' : speed);
-  const fall = fallDelay(ev, f, numbersFly && speed !== 'off');
   const drawn = numbersFly && speed !== 'off';
+  // Chrono Shift as drawn: the clock goes to the ally first, then the ally's ability plays and sounds as its own
+  const lead = chronoLeadMs(ev, drawn) * f;
+  const ordered = lead > 0 ? chronoPlan(ev) : null;
+  if (ordered) return soundsForEvent(ordered.act, speed, numbersFly).map(cue => ({ ...cue, delayMs: cue.delayMs + lead }));
+  const fall = fallDelay(ev, f, numbersFly && speed !== 'off');
   const main = mainCues(ev, f, drawn);
   const hack = ev.control?.length || ev.specialLost?.length
     ? hackCues(ev, f, main.length ? main[main.length - 1].delayMs : impactDelay(ev) * f, fall)

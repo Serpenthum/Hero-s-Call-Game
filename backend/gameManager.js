@@ -32,7 +32,7 @@ const { tauntsOf, tauntNames, isTauntedBy, addTaunt, removeTaunts } = require('.
 const reasonList = reasons => (reasons || []).map(r => r.replace(/\s*\(.*\)$/, '').replace(/^.*'s /, '').replace(/ effect$/, '')).filter((r, i, all) => all.indexOf(r) === i);
 const reasonName = reasons => reasonList(reasons).join(', ') || null;
 const { classifyAbility, lostWithFallenFocus } = require('./abilityTargeting');
-const { noteSound } = require('./battleEvents');
+const { noteSound, classifyCast: castOf } = require('./battleEvents');
 const { endingFor, battleCoins, battleLine, SURVIVAL_ENTRY, SURVIVAL_PRIZE, SURVIVAL_PACKS, SURVIVAL_UNLOCK_HEROES } = require('./economy');
 const { rollSpecialPack } = require('./packs');
 // Battles that pay coins (and XP) by how each player's battle ended; other modes keep their own payouts
@@ -8134,6 +8134,8 @@ class GameManager {
     }
 
     const allyAbility = allyAbilities[0];
+    // Classified before it runs, since casting changes the ally's status (Beast Tamer's beast_active)
+    const style = castOf(allyAbility, allyToCommand);
     const commandResults = this.runCommandedAbility(caster, allyToCommand, allyAbility, primaryTarget, casterPlayer, opponent, game);
     if (!commandResults) {
       results.push({ type: 'error', message: 'No valid targets for AOE ability' });
@@ -8153,7 +8155,7 @@ class GameManager {
         result.wasCommanded = true;
       }
     });
-    noteSound(game, this.commandSoundNote(allyToCommand, casterPlayer, allyAbility, commandResults));
+    noteSound(game, this.commandSoundNote(allyToCommand, casterPlayer, allyAbility, commandResults, style, primaryTarget));
 
     // Keep the entries the log and the client read (comprehensive logging is done by processAbilityEffects)
     return commandResults.filter(result =>
@@ -8205,27 +8207,33 @@ class GameManager {
     return commandResults;
   }
 
-  // Sound note for an ally commanded to use an ability: hit and crit come from the ally's own results
-  commandSoundNote(ally, allyPlayer, allyAbility, commandResults) {
+  // Sound note for an ally commanded to use an ability: hit and crit come from the ally's own results.
+  // style: the ability's cast style and variant (classifyCast, taken before it ran); target: the focus it was
+  // ordered at. With them the client plays the ally's own ability animation after Chrono Shift's.
+  commandSoundNote(ally, allyPlayer, allyAbility, commandResults, style = null, target = null) {
     const own = commandResults.filter(r => r.caster === ally.name);
     const comprehensive = own.find(r => r.type === 'ability_comprehensive');
     const hit = comprehensive
       ? comprehensive.hit !== false
       : !(commandResults.length > 0 && commandResults.every(r => r.type === 'miss'));
     const crit = commandResults.some(r => r.isCritical);
-    return { type: 'command', hero: ally, playerId: allyPlayer.id, kind: 'ability', abilityName: allyAbility.name, hit, crit };
+    const note = { type: 'command', hero: ally, playerId: allyPlayer.id, kind: 'ability', abilityName: allyAbility.name, hit, crit };
+    if (style) { note.cast = style.cast; note.variant = style.variant; }
+    if (target) note.target = target;
+    return note;
   }
 
   processTimekeeperSelectedAbility(ability, caster, primaryTarget, casterPlayer, opponent, game, allyToCommand, selectedAbilityIndex) {
     const selectedAbility = allyToCommand.Ability[selectedAbilityIndex];
 
+    const style = castOf(selectedAbility, allyToCommand);
     // The ally uses its own accuracy and makes its own rolls
     const commandResults = this.runCommandedAbility(caster, allyToCommand, selectedAbility, primaryTarget, casterPlayer, opponent, game);
     if (!commandResults) {
       return [{ type: 'error', message: 'No valid targets for AOE ability' }];
     }
 
-    noteSound(game, this.commandSoundNote(allyToCommand, casterPlayer, selectedAbility, commandResults));
+    noteSound(game, this.commandSoundNote(allyToCommand, casterPlayer, selectedAbility, commandResults, style, primaryTarget));
 
     // Timekeeper's own entry first, then the ally's ability results
     const chronoShiftEntry = {
