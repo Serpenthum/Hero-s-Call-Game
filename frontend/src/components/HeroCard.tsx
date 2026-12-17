@@ -19,7 +19,8 @@ import '../styles/HeroCard.css';
 
 const ART_X: Record<string, number> = {
   Ace: 20, Brawler: 20, Champion: 30, Bomber: 20, Druid: 20, Hacker: 20, Mech: 20,
-  Monk: 20, Shaman: 20, Shroomguard: 20, Timekeeper: 10, Warlock: 20,
+  Monk: 30, Shaman: 20, Shroomguard: 35, Timekeeper: 22, Warlock: 20,
+  Piercer: 35, 'Plague Spreader': 35, Reaper: 65,
 };
 
 export type HeroCardData = Omit<Hero, 'Ability' | 'Special'> & {
