@@ -49,7 +49,7 @@ describe('Dragon Rider dismounts below 11 HP', () => {
     const game = startBattle(gm, ['Dragon Rider', 'Fighter', 'Cleric'], ['Warden', 'Fighter', 'Cleric']);
     const rider = hero(game, 0, 'Dragon Rider');
     const warden = hero(game, 1, 'Warden');
-    gm.dealDamage(game, rider, 11, warden, { source: 'test', isAttack: true });
+    gm.dealDamage(game, rider, rider.HP - 11, warden, { source: 'test', isAttack: true });
     assert.equal(rider.currentHP, 11);
     assert.ok(!rider.permanentBuffs?.Dismount, 'not yet at 11');
     assert.ok(!rider.permanentDisables?.abilities);

@@ -275,7 +275,7 @@ describe('every hero in play: a lost special does nothing', () => {
   test('Dragon Rider: lost Dismount does nothing (it never dismounts, rule 12)', () => {
     const game = startBattle(gm, ['Fighter', 'Swordsman', 'Cleric'], ['Dragon Rider', 'Fighter', 'Cleric']);
     const rider = lose(hero(game, 1, 'Dragon Rider'));
-    gm.dealDamage(game, rider, 14, hero(game, 0, 'Fighter'), { source: 'test', isAttack: true });
+    gm.dealDamage(game, rider, rider.HP - 8, hero(game, 0, 'Fighter'), { source: 'test', isAttack: true });
     assert.equal(rider.currentHP, 8);
     assert.ok(!rider.permanentBuffs?.Dismount);
     assert.ok(!rider.permanentDisables?.abilities);

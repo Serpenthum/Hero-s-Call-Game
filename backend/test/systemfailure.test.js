@@ -377,7 +377,7 @@ describe('loseSpecial takes back what the special still gives', () => {
   test('Dragon Rider stays dismounted (rule 12)', () => {
     const game = startBattle(gm, ['Dragon Rider', 'Fighter', 'Cleric'], ['Hacker', 'Warden', 'Swordsman']);
     const rider = hero(game, 0, 'Dragon Rider');
-    gm.dealDamage(game, rider, 14, hero(game, 1, 'Warden'), { source: 'test', isAttack: true });
+    gm.dealDamage(game, rider, rider.HP - 8, hero(game, 1, 'Warden'), { source: 'test', isAttack: true });
     assert.equal(rider.currentHP, 8);
     assert.ok(rider.permanentBuffs?.Dismount, 'precondition: dismounted');
     gm.loseSpecial(game, rider, hero(game, 1, 'Hacker'));

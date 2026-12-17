@@ -24,7 +24,7 @@ test('dangerOf: a Dragon Rider at 8 health (Dismounted, ability gone) is less da
   const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Medic', 'Warden']);
   const rider = hero(game, 1, 'Dragon Rider');
   const full = dangerOf(gm, game, rider);
-  gm.dealDamage(game, rider, 14, null, plainHit);
+  gm.dealDamage(game, rider, rider.HP - 8, null, plainHit);
   assert.equal(rider.currentHP, 8);
   assert.equal(rider.permanentDisables && rider.permanentDisables.abilities, true, 'the engine dismounted it');
   const dismounted = dangerOf(gm, game, rider);
@@ -95,7 +95,7 @@ test('pickFocus: a Dismounted Dragon Rider at 8 health it cannot finish loses th
   const gm = makeManager();
   const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Warden', 'Wizard']);
   const rider = hero(game, 1, 'Dragon Rider');
-  gm.dealDamage(game, rider, 14, null, plainHit);
+  gm.dealDamage(game, rider, rider.HP - 8, null, plainHit);
   assert.equal(rider.currentHP, 8);
   assert.equal(rider.permanentDisables && rider.permanentDisables.abilities, true, 'the engine dismounted it');
   const ranger = hero(game, 0, 'Ranger');
@@ -110,7 +110,7 @@ test('pickFocus: a Dismounted Dragon Rider at 8 health it cannot finish loses th
 test('pickFocus: danger counts more than a quick kill (Dismounted Dragon Rider v a full Barbarian)', () => {
   const gm = makeManager();
   const game = startBattle(gm, ['Ranger', 'Cleric', 'Fighter'], ['Dragon Rider', 'Warden', 'Barbarian']);
-  gm.dealDamage(game, hero(game, 1, 'Dragon Rider'), 14, null, plainHit);
+  gm.dealDamage(game, hero(game, 1, 'Dragon Rider'), hero(game, 1, 'Dragon Rider').HP - 8, null, plainHit);
   const two = rowsOf(gm, game).filter(r => r.move.target !== 'Warden');
   assert.equal(two.length, 2);
   assert.equal(pickFocus(gm, game, 0, two).move.target, 'Barbarian');
@@ -232,7 +232,7 @@ test('pickAlly: with Dragon Rider Dismounted, Chrono Shift goes to the other all
   const gm = makeManager();
   const { game, timekeeper, moves } = chronoGame(gm, ['Dragon Rider', 'Medic']);
   const rider = hero(game, 0, 'Dragon Rider');
-  gm.dealDamage(game, rider, 14, null, plainHit);
+  gm.dealDamage(game, rider, rider.HP - 8, null, plainHit);
   assert.equal(rider.permanentDisables && rider.permanentDisables.abilities, true, 'the engine dismounted it');
   assert.equal(pickAlly(gm, game, 0, timekeeper, 0, moves).ally, 'Medic');
 });
@@ -351,7 +351,7 @@ test('dangerOf: a drawback special lost (Dismount) does not lower danger', () =>
   const before = dangerOf(gm, game, rider);
   assert.equal(gm.loseSpecial(game, rider, null).lost, true);
   assert.equal(dangerOf(gm, game, rider), before);
-  gm.dealDamage(game, rider, 14, null, plainHit);
+  gm.dealDamage(game, rider, rider.HP - 8, null, plainHit);
   assert.equal(rider.currentHP, 8);
   assert.equal(dangerOf(gm, game, rider), before, 'no Dismount: ability kept');
 });
