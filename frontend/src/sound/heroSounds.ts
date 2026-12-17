@@ -4,6 +4,7 @@ import type { SoundId } from './manifest';
 import { numberLandMs } from '../battle/hpImpact';
 import { areaDeathSlamMs, impactShiftMs, turretShotTimes } from '../battle/areaFx';
 import { summonImpactMs } from '../battle/summonFx';
+import { decreeImpactMs, ownPicture, warDeathSlamMs, warPlan } from '../battle/decreeFx';
 
 export type Family =
   | 'weapon' | 'bow' | 'fists'
@@ -88,6 +89,9 @@ function impactDelay(ev: BattleEvent, drawn = true): number {
   // Elemental Strike and the Beast's attack land when their own pictures do (battle/summonFx.ts)
   const own = summonImpactMs(ev, drawn);
   if (own !== null) return own;
+  // Declare War, Peace Treaty and Self Destruct land when their own pictures do (battle/decreeFx.ts)
+  const decree = decreeImpactMs(ev, drawn);
+  if (decree !== null) return decree;
   if (ev.variant === 'beast_attack') return BEAST_ATTACK_DELAY;
   // Wizard's Fireball lands when its orb does (battle/areaFx.ts)
   return ABILITY_DELAY + impactShiftMs(ev, ABILITY_DELAY);
@@ -101,7 +105,8 @@ function fallDelay(ev: BattleEvent, f: number, numbersFly: boolean): number {
   if (!numbersFly || !dead) return (impactDelay(ev, numbersFly) + DEATH_GAP) * f;
   const numberF = ev.pace === 'rushed' ? speedFactor('fast') : f;
   // areaDeathSlamMs: a hero defeated by Aura of Death or Endless Burn falls when that special's number lands
-  return (impactDelay(ev) + areaDeathSlamMs(ev)) * f + numberLandMs(ev.crit && !dead.poisoned ? 'crit' : 'hit') * numberF;
+  // warDeathSlamMs: Declare War's target falls with the attack that defeats it
+  return (impactDelay(ev) + areaDeathSlamMs(ev) + warDeathSlamMs(ev)) * f + numberLandMs(ev.crit && !dead.poisoned ? 'crit' : 'hit') * numberF;
 }
 
 const isFamily = (s: unknown): s is Family => FAMILIES.includes(s as Family);
@@ -159,6 +164,18 @@ function mainCues(ev: BattleEvent, f: number, drawn: boolean): Cue[] {
 
   // Ability.
   const at = impactDelay(ev, drawn) * f;
+  // The two activated specials: the blast, and the treaty's healing light
+  const own = ownPicture(ev);
+  if (own === 'blast') return [{ sound: soundForSpecial('Mech'), delayMs: at }];
+  if (own === 'peace') return [{ sound: soundForSpecial('Diplomat'), delayMs: at }];
+  // Declare War as drawn: each ally sounds as its charge lands (one on a target already down is not played)
+  if (own === 'war' && decreeImpactMs(ev, drawn) !== null) {
+    const hits = warPlan(ev)?.hits ?? [];
+    return hits.map(hit => {
+      const c = ev.commands?.find(command => command.key === hit.key);
+      return { sound: commandSound(c?.name ?? '', 'attack', undefined, hit.hit, hit.crit), delayMs: hit.atMs * f };
+    });
+  }
   if (ev.commands && ev.commands.length) {
     return ev.commands.map((c, i) => ({
       sound: commandSound(c.name, c.kind, c.abilityName, c.hit, c.crit),

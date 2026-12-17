@@ -44,6 +44,18 @@ import {
   type SummonCtx
 } from '../battle/summonFx';
 import {
+  BLAST_HIT_MS,
+  PEACE_HEAL_MS,
+  WAR_FIRST_HIT_MS,
+  ownPicture,
+  playDeclareWar,
+  playPeaceTreaty,
+  playSelfDestruct,
+  warDeathSlamMs,
+  warPlan,
+  type WarHit
+} from '../battle/decreeFx';
+import {
   NUMBER_FLIGHT_MS,
   NUMBER_HANG_CRIT_MS,
   NUMBER_HANG_MS,
@@ -57,6 +69,7 @@ import {
 import '../styles/BattleFX.css';
 import '../styles/Taunt.css';
 import '../styles/Summons.css';
+import '../styles/Decree.css';
 
 interface BattleFXProps {
   gameOverResult: 'victory' | 'defeat' | 'neutral' | null;
@@ -698,12 +711,12 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   // into the card's health gem and hits it; onLand runs when it arrives (hang + 300 ms, times f). With it: a
   // colour wash over the picture, a gold ring on a critical, and a spark on the gem (HeroCard bumps the gem and
   // counts). Everything lives in the fixed layer, so the card's clip and shake do not move it and it never takes
-  // input. `small`: an unrolled tick other than poison (0.32). The card is looked up again by its key at the
+  // input. `small`: true for an unrolled tick other than poison (0.32); a number scales the kind's own size. The card is looked up again by its key at the
   // flight's start and at landing if it was replaced; onLand gets the card then, or null when none is left (the
   // number then lands without flying).
   const flyNumber = (
     card: HTMLElement, key: string, amount: number, kind: ImpactKind, f: number, side: -1 | 0 | 1,
-    onLand: (card: HTMLElement | null) => void, small = false
+    onLand: (card: HTMLElement | null) => void, small: boolean | number = false
   ) => {
     const layer = numbersRef.current;
     if (!layer) { onLand(card); return; }
@@ -721,7 +734,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     const num = document.createElement('div');
     num.className = `battle-fx-number ${kind}`;
     num.textContent = String(amount);
-    num.style.setProperty('--num-size', `${(small ? TICK_NUMBER_SIZE : NUMBER_SIZE[kind]) * cw}px`);
+    num.style.setProperty('--num-size', `${(small === true ? TICK_NUMBER_SIZE : NUMBER_SIZE[kind] * (typeof small === 'number' ? small : 1)) * cw}px`);
     layer.appendChild(num);
 
     // The slam point, kept on the screen so a number on an edge card is never cut off
@@ -1415,8 +1428,17 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     const still = reducedMotion();
     const planned = still ? null : areaPlan(ev);
     const plan = planned && planned.steps.every(step => nodes.has(step.sourceKey)) ? planned : null;
-    const rows = plan ? plan.rests : ev.targets;
+    // Declare War, Peace Treaty and Self Destruct have their own pictures (battle/decreeFx.ts). Declare War's
+    // target gets one number per commanded attack (`war.split`), so its row is not among `rows` then.
+    const own = still || !ev.actor || !nodes.has(ev.actor.key) ? null : ownPicture(ev);
+    const warFound = own === 'war' ? warPlan(ev) : null;
+    const war = warFound && nodes.has(warFound.targetKey) ? warFound : null;
+    const rows = plan ? plan.rests : war?.split ? ev.targets.filter(t => t.key !== war.targetKey) : ev.targets;
     const areaCtx: SummonCtx = summonCtx(f);
+    const warFlights = new Map<WarHit, number>();
+    war?.hits.forEach(hit => {
+      if (war.split && hit.lost > 0) warFlights.set(hit, expectFlight(war.targetKey, AREA_SNAP_MS + hit.atMs));
+    });
     const flights = rows.map(t => ((t.delta !== 0 || lostBeforeRevive(t) > 0) && nodes.has(t.key) ? expectFlight(t.key) : null));
     // The area numbers are announced now too, so each card holds its health until its own number lands
     const areaFlights = new Map<AreaHit, number>();
@@ -1464,6 +1486,10 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
         .map(([key, el]) => ({ key, el }));
     }
     const fireball = fireRow.length > 0;
+    // Self Destruct rolls for every other hero: the cards standing now, so one with nothing to show was missed
+    const blastRow = own === 'blast' && actorEl
+      ? Array.from(nodes.entries()).filter(([, el]) => el !== actorEl && !el.classList.contains('dead')).map(([key, el]) => ({ key, el }))
+      : [];
     let blastAt: { x: number; y: number } | null = null;
 
     let impactDelay: number;
@@ -1480,6 +1506,20 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       impactDelay = ownImpact * f;
       liftAndRestore(actorEl, 450 * f);
       playBeastAttack(areaCtx, actorEl, primaryEl, primaryKey, ev.hit, ev.crit);
+    } else if (war && actorEl) {
+      // The decree, the seal, then each ally's charge: the first one is the impact for every other row
+      impactDelay = WAR_FIRST_HIT_MS * f;
+      const target = nodes.get(war.targetKey) as HTMLElement;
+      playDeclareWar(areaCtx, actorEl, target, () => liveCard(target, war.targetKey), war.hits.map(hit => ({
+        find: () => liveCard(nodes.get(hit.key), hit.key), hit: hit.hit, crit: hit.crit, atMs: hit.atMs
+      })));
+    } else if (own === 'peace' && actorEl) {
+      impactDelay = PEACE_HEAL_MS * f;
+      playPeaceTreaty(areaCtx, actorEl, Array.from(nodes.values()));
+    } else if (own === 'blast' && actorEl) {
+      impactDelay = BLAST_HIT_MS * f;
+      const struck = ev.targets.filter(t => t.delta < 0 && t.key !== ev.actor?.key).map(t => nodes.get(t.key));
+      playSelfDestruct(areaCtx, actorEl, struck.filter((el): el is HTMLElement => !!el));
     // Without its own picture (reduced motion) the Beast's attack plays like a basic attack lunge toward the target.
     } else if (ev.kind === 'attack' || ev.variant === 'beast_attack') {
       impactDelay = (ev.kind === 'attack' ? 160 : 200) * f;
@@ -1528,8 +1568,64 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       }
     }
 
+    // Declare War: each commanded attack lands on the target at its own time, with its own number or its own miss
+    war?.hits.forEach((hit, i) => {
+      later(() => {
+        if (gen !== numbersGen.current) return;
+        const key = war.targetKey;
+        const flightId = warFlights.get(hit);
+        const kind: ImpactKind = hit.crit ? 'crit' : 'hit';
+        const el = liveCard(nodes.get(key), key);
+        // An Arcane Shield on the target breaks with the first attack (its row is not among `rows`)
+        const bubble = i === 0 && war.split ? bubbles.get(key) : undefined;
+        if (bubble) {
+          if (el) breakBubble(bubble, el, numberF); else bubble.remove();
+        }
+        if (!el) {
+          if (flightId !== undefined) landFlight(key, flightId, hit.hpAfter, kind);
+          return;
+        }
+        if (!hit.hit) {
+          const dir = i % 2 === 0 ? 1 : -1;
+          el.animate(
+            [
+              { transform: 'translateX(0) rotate(0deg)' },
+              { transform: `translateX(${dir * 26}px) rotate(${dir * 5}deg)`, offset: 0.35 },
+              { transform: `translateX(${dir * 26}px) rotate(${dir * 5}deg)`, offset: 0.6 },
+              { transform: 'translateX(0) rotate(0deg)' }
+            ],
+            { duration: 300 * f, easing: 'ease-out' }
+          );
+          floatText(el, 'Miss', '#94a3b8', f, dir * 30);
+          return;
+        }
+        if (flightId === undefined) return;
+        const { x, y } = center(el);
+        shake(el, f, hit.crit);
+        burst(x, y, ['#ffffff', '#fde68a'], hit.crit ? 24 : 12, { speed: 220 });
+        const already = flying.current.get(key) ?? 0;
+        flying.current.set(key, already + 1);
+        flyNumber(el, key, hit.lost, kind, numberF, already === 0 ? 0 : already % 2 === 1 ? 1 : -1, landed => {
+          const left = (flying.current.get(key) ?? 1) - 1;
+          if (left > 0) flying.current.set(key, left); else flying.current.delete(key);
+          landFlight(key, flightId, hit.hpAfter, kind);
+          if (landed && hit.died) fall(landed, key, f);
+        }, false);
+      }, hit.atMs * f);
+    });
+
     later(() => {
       const sparkCount = ev.crit ? 24 : 12;
+
+      // Self Destruct's misses: a hero the blast took nothing from leans out of it
+      if (blastRow.length && actorEl) {
+        const from = center(liveCard(actorEl, ev.actor?.key ?? '') ?? actorEl);
+        blastRow.forEach(({ key, el }) => {
+          if (ev.targets.some(t => t.key === key) || ev.turretSacrifices?.includes(key) || !el.isConnected) return;
+          leanOut(el, from, f);
+          floatText(el, 'Miss', '#94a3b8', f);
+        });
+      }
 
       // Fireball's misses: each enemy with nothing to show for it leans out of the blast
       if (fireball && blastAt) {
@@ -1541,7 +1637,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
         });
       }
 
-      if (ev.kind !== 'tick' && !ev.hit && primaryEl && !fireball) {
+      if (ev.kind !== 'tick' && !ev.hit && primaryEl && !fireball && !own) {
         const { x, y } = center(primaryEl);
         // Target sidesteps and briefly ghosts out of the way.
         primaryEl.animate(
@@ -1625,6 +1721,13 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
           return;
         }
 
+        // Self Destruct takes Mech with it: no number of its own, the card is down as the blast clears
+        if (own === 'blast' && t.key === ev.actor?.key && t.delta < 0 && t.died && t.hpAfter <= 0 && !t.revived) {
+          if (flightId !== null && gen === numbersGen.current) landFlight(t.key, flightId, t.hpAfter, 'hit');
+          fall(el, t.key, f);
+          return;
+        }
+
         if (t.delta < 0 && t.poisoned) {
           anyDamage = true;
           // The Poison badge bites: a drop from the badge to the health gem (poisonBite). Without the badge on the
@@ -1661,7 +1764,8 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
             // The hero falls when its number lands, only if it ends defeated (not revived in the same event). The
             // death sound plays from the battle sound listener (sound/battleSound.ts), so it sounds with animations off.
             if (landed && t.died && t.hpAfter <= 0 && !t.revived) fall(landed, t.key, f);
-          }, ev.kind === 'tick');
+          // Peace Treaty: the other side's heals are the smaller ones
+          }, ev.kind === 'tick' || (own === 'peace' && t.delta > 0 && t.playerId !== ev.actor?.playerId ? 0.72 : false));
         }
 
         if (cast === 'buff' || cast === 'debuff') {
@@ -1753,7 +1857,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     if (ev.summonsLost?.length) {
       const owner = ev.targets.find(t => ev.summonsLost?.some(lost => lost.key === t.key));
       const landing = numberLandMs(ev.crit && !owner?.poisoned ? 'crit' : 'hit') * numberF;
-      playSummonsLost(ev.summonsLost, nodes, f, impactDelay + areaDeathSlamMs(ev) * f + landing + (FALL_MS * 0.5 + SUMMON_LOST_AFTER_MS) * f);
+      playSummonsLost(ev.summonsLost, nodes, f, impactDelay + (areaDeathSlamMs(ev) + (war ? warDeathSlamMs(ev) : 0)) * f + landing + (FALL_MS * 0.5 + SUMMON_LOST_AFTER_MS) * f);
     }
 
     // Taunts that landed in this event, once its impact is up

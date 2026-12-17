@@ -47,6 +47,31 @@ test('Declare War records a commanded miss as hit false', () => {
   assert.deepEqual(event.commands.map(c => [c.name, c.hit, c.crit]), [['Ranger', false, false], ['Monk', false, false]]);
 });
 
+test('Declare War says what each commanded attack took from the target', () => {
+  const game = startBattle(gm, ['Ranger', 'Diplomat', 'Monk'], ENEMIES);
+  game.playerHeroIndex[0] = 1;
+  hero(game, 0, 'Diplomat').statusEffects.silenced = false;
+  const barbarian = hero(game, 1, 'Barbarian');
+  const before = barbarian.currentHP;
+  setD20(19);
+  select(gm, 'p0', 'Barbarian');
+  const event = act(game, 'ability', () => gm.useAbility('p0', 0, 'Barbarian'));
+  assert.equal(event.commands.length, 2);
+  event.commands.forEach(c => assert.ok(c.lost > 0, `${c.name} took something`));
+  assert.equal(event.commands.reduce((sum, c) => sum + c.lost, 0), before - barbarian.currentHP);
+});
+
+test('Declare War: an attack that defeats the target reports only the HP that was left, a miss reports 0', () => {
+  const game = startBattle(gm, ['Diplomat', 'Ranger', 'Monk'], ENEMIES);
+  hero(game, 0, 'Diplomat').statusEffects.silenced = false;
+  hero(game, 1, 'Barbarian').currentHP = 1;
+  setD20(19);
+  select(gm, 'p0', 'Barbarian');
+  const event = act(game, 'ability', () => gm.useAbility('p0', 0, 'Barbarian'));
+  // One adjacent ally attacks twice; the second swing finds the target down
+  assert.deepEqual(event.commands.map(c => [c.name, c.hit, c.lost]), [['Ranger', true, 1], ['Ranger', false, 0]]);
+});
+
 test('Chrono Shift lists the commanded ally ability', () => {
   const game = startBattle(gm, ['Timekeeper', 'Ranger', 'Cleric'], ENEMIES);
   setD20(18);
