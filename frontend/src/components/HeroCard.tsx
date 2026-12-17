@@ -17,6 +17,11 @@ import { getAnimSpeed, speedFactor } from '../battleAnimations';
 import type { StatMark, TextLine, Verdict } from '../lobby/heroNews';
 import '../styles/HeroCard.css';
 
+const ART_X: Record<string, number> = {
+  Ace: 20, Brawler: 20, Champion: 30, Bomber: 20, Druid: 20, Hacker: 20, Mech: 20,
+  Monk: 20, Shaman: 20, Shroomguard: 20, Timekeeper: 10, Warlock: 20,
+};
+
 export type HeroCardData = Omit<Hero, 'Ability' | 'Special'> & {
   Ability: Pick<Ability, 'name' | 'description'>[];
   Special?: Pick<Ability, 'name' | 'description'> | Pick<Ability, 'name' | 'description'>[];
@@ -563,6 +568,10 @@ const HeroCard: React.FC<HeroCardProps> = ({
 
 
 
+  // The stats sit over the card's left side, so these heroes' pictures are shown further left (the hero sits further
+  // right on the card). 50% is centred; a lower number moves the hero right.
+  const artX = isDismounted ? undefined : ART_X[hero.name];
+
   const getImagePath = () => {
     // Show dismounted version when Dragon Rider's special triggers
     if (hero.name === 'Dragon Rider' && isDismounted) {
@@ -964,6 +973,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
         loading={eagerArt ? "eager" : "lazy"}
         alt={hero.name}
         className={`card-art ${isFlipping ? 'card-flip' : ''}`}
+        style={artX !== undefined ? { objectPosition: `${artX}% 12%` } : undefined}
         onError={(e) => {
           // Fallback to a placeholder if image doesn't exist
           (e.target as HTMLImageElement).src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjEyMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZGRkIi8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNCIgZmlsbD0iIzk5OSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPk5vIEltYWdlPC90ZXh0Pjwvc3ZnPg==';
