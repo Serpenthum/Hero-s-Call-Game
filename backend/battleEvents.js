@@ -2,6 +2,11 @@
 // Purely additive: never mutates the game, so it cannot change gameplay.
 
 const { tauntNames } = require('./taunts');
+const { specialsOf, isSpecialOn } = require('./utils');
+
+// A hero whose special lets it ignore Taunt (Barbarian), while that special is on
+const ignoresTaunt = hero => isSpecialOn(hero) && specialsOf(hero).some(special =>
+  (special.effects || []).some(e => e.type === 'passive_modifier' && e.effect === 'ignore_taunt'));
 
 const heroKey = (playerId, teamIndex) => `${playerId}:${teamIndex}`;
 
@@ -17,6 +22,7 @@ function snapshotBattle(game) {
         name: hero.name,
         hp: hero.currentHP,
         taunters: tauntNames(hero),
+        ignoresTaunt: ignoresTaunt(hero),
         statuses: Object.keys(effects).filter(k => effects[k])
       };
     });
@@ -127,7 +133,8 @@ function soundFields(game) {
 
 // Taunts that landed during the action: { key: the taunted hero's card, byKey: the taunter's card }. The taunter is
 // the living hero of that name on the other team (a hero is only ever taunted by an enemy). A taunt renewed by the
-// taunter it already had is not new. Left out of the event when there are none.
+// taunter it already had is not new. ignored: the taunted hero ignores Taunt (Barbarian), so the taunt lands and
+// then breaks. Left out of the event when there are none.
 function newTaunts(before, after) {
   const out = [];
   Object.keys(after).forEach(key => {
@@ -138,10 +145,20 @@ function newTaunts(before, after) {
       if ((prev.taunters || []).includes(name)) return;
       const byKey = Object.keys(after).find(k =>
         after[k].playerId !== now.playerId && after[k].name === name && after[k].hp > 0);
-      if (byKey) out.push({ key, byKey });
+      if (byKey) out.push(now.ignoresTaunt ? { key, byKey, ignored: true } : { key, byKey });
     });
   });
   return out;
+}
+
+// Living heroes that were taunted before the action and are taunted by no one after it (the taunt ran out at the
+// end of their turn, their last taunter fell, or it was cleansed): their card keys.
+function endedTaunts(before, after) {
+  return Object.keys(after).filter(key => {
+    const prev = before[key];
+    const now = after[key];
+    return !!prev && now.hp > 0 && (prev.taunters || []).length > 0 && (now.taunters || []).length === 0;
+  });
 }
 
 /**
@@ -197,6 +214,8 @@ function buildBattleEvent(before, game, meta) {
   if (meta.abilityName) event.abilityName = meta.abilityName;
   const taunts = newTaunts(before, after);
   if (taunts.length) event.taunts = taunts;
+  const tauntsEnded = endedTaunts(before, after);
+  if (tauntsEnded.length) event.tauntsEnded = tauntsEnded;
   return Object.assign(event, soundFields(game));
 }
 

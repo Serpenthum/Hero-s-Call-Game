@@ -239,3 +239,28 @@
   font-style: italic;
   color: var(--taunt-banner-sub);
 }
+
+/* ---- A taunt breaks (BattleFX's shatter): one half of a Taunted badge or of the banner, clipped along the crack ---- */
+.battle-fx-taunt-piece {
+  position: absolute;
+  will-change: transform, opacity;
+}
+
+.battle-fx-taunt-piece > .battle-fx-taunt-banner {
+  position: absolute;
+}
+
+/* A hero that ignores Taunt (Barbarian) breaks it: its card flushes with rage */
+.battle-fx-taunt-rage {
+  position: absolute;
+  border-radius: 0.8em;
+  background: radial-gradient(ellipse at 50% 45%, transparent 30%, var(--taunt-rage-wash) 100%);
+  box-shadow: inset 0 0 0 3px var(--taunt-rage), 0 0 26px 8px var(--taunt-rage-wash);
+  mix-blend-mode: screen;
+  will-change: opacity;
+}
+
+.battle-fx-taunt-shout--rage {
+  border-color: var(--taunt-rage);
+  border-width: 6px;
+}

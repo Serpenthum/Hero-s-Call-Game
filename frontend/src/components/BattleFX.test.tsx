@@ -336,6 +336,35 @@ describe('BattleFX: a taunt lands', () => {
     expect(banners.map(b => b.text)).toEqual(['Tauntedby Warden', 'Tauntedby Warden']);
   });
 
+  it('a taunt on a hero that ignores Taunt lands, then its banner breaks in two', () => {
+    render(<BattleFX gameOverResult={null} />);
+    act(() => {
+      battleEventBus.emit(ev({
+        kind: 'ability', cast: 'damage', targets: [target('p1:0', -2), target('p1:1', -1)],
+        taunts: [{ key: 'p1:0', byKey: 'p0:0', ignored: true }, { key: 'p1:1', byKey: 'p0:0' }],
+      }));
+      vi.runAllTimers();
+    });
+    expect(made.filter(m => m.cls === 'battle-fx-taunt-banner')).toHaveLength(2);
+    const pieces = made.filter(m => m.cls === 'battle-fx-taunt-piece');
+    expect(pieces.map(p => p.text)).toEqual(['Tauntedby Warden', 'Tauntedby Warden']);
+    expect(made.filter(m => m.cls === 'battle-fx-taunt-rage')).toHaveLength(1);
+    expect(made.some(m => m.text === 'Ignores Taunt')).toBe(true);
+  });
+
+  it('a taunt that ended cracks the Taunted badge off its card; a card without the badge plays nothing', () => {
+    const badge = document.createElement('span');
+    badge.dataset.badge = 'taunted';
+    document.querySelector('[data-anim-key="p1:0"]')!.appendChild(badge);
+    render(<BattleFX gameOverResult={null} />);
+    act(() => {
+      battleEventBus.emit(ev({ kind: 'tick', tauntsEnded: ['p1:0', 'p1:1'] }));
+      vi.runAllTimers();
+    });
+    // The whole badge shivers, then its two halves fall
+    expect(made.filter(m => m.cls === 'battle-fx-taunt-piece')).toHaveLength(3);
+  });
+
   it('an event without taunts, or with animations off, plays none of it', () => {
     render(<BattleFX gameOverResult={null} />);
     act(() => { battleEventBus.emit(ev({})); vi.runAllTimers(); });

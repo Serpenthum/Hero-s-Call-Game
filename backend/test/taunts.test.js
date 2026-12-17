@@ -131,6 +131,32 @@ describe('two taunts at once', () => {
     assert.equal(quiet.taunts, undefined, 'no field when nothing landed');
   });
 
+  test('the battle event marks a taunt on a hero that ignores Taunt', () => {
+    const game = startBattle(gm, ['Barbarian', 'Swordsman', 'Cleric'], ['Warden', 'Mech', 'Cleric']);
+    const before = snapshotBattle(game);
+    taunt(hero(game, 0, 'Barbarian'), 'Warden');
+    taunt(hero(game, 0, 'Swordsman'), 'Warden');
+    const event = buildBattleEvent(before, game, { kind: 'ability' });
+    assert.deepEqual(event.taunts, [{ key: 'p0:0', byKey: 'p1:0', ignored: true }, { key: 'p0:1', byKey: 'p1:0' }]);
+  });
+
+  test('the battle event names a hero whose last taunt ended, not one that still has a taunter', () => {
+    const game = startBattle(gm, ['Fighter', 'Swordsman', 'Cleric'], ['Warden', 'Mech', 'Cleric']);
+    const fighter = hero(game, 0, 'Fighter');
+    const swordsman = hero(game, 0, 'Swordsman');
+    taunt(fighter, 'Warden', 1);
+    taunt(swordsman, 'Warden', 1);
+    taunt(swordsman, 'Mech', 2);
+    const before = snapshotBattle(game);
+    assert.equal(gm.selectTarget('p0', 'Warden').success, true);
+    gm.endTurn('p0'); // Fighter's turn ends: its only taunt runs out
+    const event = buildBattleEvent(before, game, { kind: 'tick' });
+    assert.deepEqual(tauntNames(fighter), []);
+    assert.deepEqual(event.tauntsEnded, ['p0:0']);
+    const quiet = buildBattleEvent(snapshotBattle(game), game, { kind: 'tick' });
+    assert.equal(quiet.tauntsEnded, undefined, 'no field when none ended');
+  });
+
   test('the bot is offered only the taunters when there are two', () => {
     const game = startBattle(gm, ['Fighter', 'Swordsman', 'Cleric'], ['Warden', 'Mech', 'Cleric']);
     const fighter = hero(game, 0, 'Fighter');

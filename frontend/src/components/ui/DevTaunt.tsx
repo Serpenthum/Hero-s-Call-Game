@@ -11,11 +11,13 @@ import type { GameState, Hero, Player } from '../../types';
 //   Mech taunts two   Charged Fist hits Monk and Ranger (the enemy on its left): two lines at once
 //   Ranger's turn     the taunted turn before its focus: the line and the lock (one taunter, or both if both taunted)
 //   Focus Warden / Focus Mech   the focus is chosen: the lock goes, the Focus ring shows
+//   Taunt Barbarian  Compel Duel hits Barbarian, who ignores Taunt: the taunt lands, then breaks in a rage
+//   Taunt ends       Ranger's turn ends and its taunts run out: the Taunted badge cracks off its card
 //   Reset
-// The same actions are on window.__taunt (warden, mech, turn, focusWarden, focusMech, reset) for scripts.
-type TauntApi = Record<'warden' | 'mech' | 'turn' | 'focusWarden' | 'focusMech' | 'reset', () => void>;
+// The same actions are on window.__taunt (warden, mech, turn, focusWarden, focusMech, barbarian, ends, reset) for scripts.
+type TauntApi = Record<'warden' | 'mech' | 'turn' | 'focusWarden' | 'focusMech' | 'barbarian' | 'ends' | 'reset', () => void>;
 
-const TAUNTED = ['Ranger', 'Monk', 'Cleric'];
+const TAUNTED = ['Ranger', 'Monk', 'Barbarian'];
 const TAUNTERS = ['Wizard', 'Warden', 'Mech'];
 
 interface Board {
@@ -32,6 +34,7 @@ const DevTaunt: React.FC<{ query: string }> = ({ query }) => {
   const taunterId = mine ? 'them' : 'me';
   const ranger = `${tauntedId}:0`;
   const monk = `${tauntedId}:1`;
+  const barbarian = `${tauntedId}:2`;
   const warden = `${taunterId}:1`;
   const mech = `${taunterId}:2`;
   const fresh = (): Board => ({ hp: {}, taunts: {}, acting: 'Warden', focus: null });
@@ -68,7 +71,7 @@ const DevTaunt: React.FC<{ query: string }> = ({ query }) => {
       hp[key] = after;
       if (!already) {
         taunts[key] = [...(taunts[key] ?? []), byName];
-        landed.push({ key, byKey: by });
+        landed.push(key === barbarian ? { key, byKey: by, ignored: true } : { key, byKey: by });
       }
     });
     const [playerId, slot] = by.split(':');
@@ -88,6 +91,17 @@ const DevTaunt: React.FC<{ query: string }> = ({ query }) => {
     turn: () => setBoard(b => ({ ...b, acting: 'Ranger', focus: null })),
     focusWarden: () => setBoard(b => ({ ...b, acting: 'Ranger', focus: 'Warden' })),
     focusMech: () => setBoard(b => ({ ...b, acting: 'Ranger', focus: 'Mech' })),
+    barbarian: () => strike(warden, 'Warden', 'Compel Duel', { [barbarian]: 3 }),
+    // The end of Ranger's turn: every taunt on it runs out
+    ends: () => {
+      eventId.current += 1;
+      const had = (boardRef.current.taunts[ranger] ?? []).length > 0;
+      battleEventBus.emit({
+        id: `dev-taunt-${eventId.current}`, kind: 'tick', cast: null, actor: null, hit: true, crit: false,
+        targetName: null, targetKey: null, targets: [], ...(had ? { tauntsEnded: [ranger] } : {}),
+      } as BattleEvent);
+      setBoard(b => ({ ...b, taunts: { ...b.taunts, [ranger]: [] }, acting: 'Warden', focus: null }));
+    },
     reset: () => setBoard(fresh()),
   };
   (window as unknown as { __taunt?: TauntApi }).__taunt = api;
@@ -132,7 +146,7 @@ const DevTaunt: React.FC<{ query: string }> = ({ query }) => {
 
   const labels: [keyof TauntApi, string][] = [
     ['warden', 'Warden taunts'], ['mech', 'Mech taunts two'], ['turn', "Ranger's turn"],
-    ['focusWarden', 'Focus Warden'], ['focusMech', 'Focus Mech'], ['reset', 'Reset'],
+    ['focusWarden', 'Focus Warden'], ['focusMech', 'Focus Mech'], ['barbarian', 'Taunt Barbarian'], ['ends', 'Taunt ends'], ['reset', 'Reset'],
   ];
   return (
     <>
