@@ -151,10 +151,32 @@ export function changeView(change: NewsRelease['changes'][number], after: Hero):
   };
 }
 
+const sameLines = (a: { name: string; description: string }[], b: { name: string; description: string }[]) =>
+  a.length === b.length && a.every((line, i) => line.name === b[i].name && line.description === b[i].description);
+
+// Whether an old card and today's card are the same (a change that was later put back)
+export function sameCard(before: OldCard, after: Hero): boolean {
+  return toNumber(before.HP) === toNumber(after.HP)
+    && toNumber(before.Defense) === toNumber(after.Defense)
+    && toNumber(before.Accuracy) === toNumber(after.Accuracy)
+    && String(before.BasicAttack ?? '').trim() === String(after.BasicAttack ?? '').trim()
+    && sameLines(before.Ability || [], after.Ability || [])
+    && sameLines(asList(before.Special), asList(after.Special));
+}
+
 // The screens, in release order: each release's new heroes 3 to a screen, then its changes one to a screen.
 // A hero the client doesn't know (its list not loaded, or switched off since) is left out.
+// One screen per hero however many missed releases changed it (David, 2026-12-17): the old card is the one the
+// player last saw (the oldest unseen release's), compared with today's card. A hero changed and then put back
+// gets no screen; a hero new in a missed release gets only its new-hero screen.
 export function newsPages(releases: NewsRelease[], allHeroes: Hero[]): NewsPage[] {
   const byName = new Map(allHeroes.map(h => [h.name, h]));
+  const isNew = new Set(releases.flatMap(r => r.newHeroes));
+  const lastText = new Map<string, Verdict>();
+  for (const release of releases) {
+    for (const change of release.changes) if (change.text) lastText.set(change.hero, change.text);
+  }
+  const shown = new Set<string>();
   const pages: NewsPage[] = [];
   for (const release of releases) {
     const fresh = release.newHeroes.map(name => byName.get(name)).filter((h): h is Hero => !!h);
@@ -163,7 +185,10 @@ export function newsPages(releases: NewsRelease[], allHeroes: Hero[]): NewsPage[
     }
     for (const change of release.changes) {
       const after = byName.get(change.hero);
-      if (after) pages.push({ kind: 'change', change: changeView(change, after) });
+      if (!after || isNew.has(change.hero) || shown.has(change.hero)) continue;
+      shown.add(change.hero);
+      if (sameCard(change.before, after)) continue;
+      pages.push({ kind: 'change', change: changeView({ ...change, text: lastText.get(change.hero) ?? null }, after) });
     }
   }
   return pages;

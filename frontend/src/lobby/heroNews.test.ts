@@ -30,6 +30,40 @@ describe('hero news pages', () => {
     expect(lastReleaseId([])).toBeNull();
   });
 
+  it('a hero changed in several missed releases gets one screen, from the card the player last saw to today', () => {
+    const mid: OldCard = { ...oldPlanar, HP: 15 };
+    const releases: NewsRelease[] = [
+      { id: 'r1', newHeroes: [], changes: [{ hero: 'Planar', before: oldPlanar, text: null }] },
+      { id: 'r2', newHeroes: [], changes: [{ hero: 'Planar', before: mid, text: 'buff' }] },
+    ];
+    const pages = newsPages(releases, heroes);
+    expect(pages).toHaveLength(1);
+    const [page] = pages;
+    if (page.kind !== 'change') throw new Error('expected a change screen');
+    expect(page.change.before).toBe(oldPlanar);
+    expect(page.change.stats.HP).toEqual({ verdict: 'buff', amount: '+2' });
+    expect(page.change.ability[0].changed).toBe('buff');
+  });
+
+  it('a hero changed and then put back gets no screen', () => {
+    const today = hero('Planar');
+    const putBack: OldCard = { HP: 16, Defense: 6, Accuracy: '+1', BasicAttack: '—', Ability: today.Ability, Special: today.Special } as OldCard;
+    const releases: NewsRelease[] = [
+      { id: 'r1', newHeroes: [], changes: [{ hero: 'Planar', before: putBack, text: null }] },
+      { id: 'r2', newHeroes: [], changes: [{ hero: 'Planar', before: { ...putBack, HP: 17 }, text: null }] },
+    ];
+    expect(newsPages(releases, heroes)).toEqual([]);
+  });
+
+  it('a hero new in a missed release gets only its new-hero screen, not its later changes', () => {
+    const releases: NewsRelease[] = [
+      { id: 'r1', newHeroes: ['Planar'], changes: [] },
+      { id: 'r2', newHeroes: [], changes: [{ hero: 'Planar', before: oldPlanar, text: 'buff' }] },
+    ];
+    const pages = newsPages(releases, heroes);
+    expect(pages.map(p => p.kind)).toEqual(['new']);
+  });
+
   it('a changed card marks every number that went up green and down red', () => {
     expect(statMarks(oldPlanar, hero('Planar'))).toEqual({
       HP: { verdict: 'buff', amount: '+2' },
