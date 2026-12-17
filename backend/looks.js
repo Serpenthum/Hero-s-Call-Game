@@ -140,7 +140,9 @@ function tallyLegacy(input) {
     if (!entry || !entry.tauntedBy || entry.controlledBy || !entry.actor || !isSide(entry.actor.side)) return;
     (entry.rows || []).forEach(row => {
       if (!row || !row.target || row.target.side !== 1 - entry.actor.side) return;
-      if (nameAt(row.target.side, row.target.slot) !== entry.tauntedBy) return;
+      // Any of its taunters counts (tauntedByAlso: the others, when it was taunted by several)
+      const struck = nameAt(row.target.side, row.target.slot);
+      if (struck !== entry.tauntedBy && !(entry.tauntedByAlso || []).includes(struck)) return;
       const m = moved(row);
       if (typeof m !== 'number' || m >= 0) return;
       const lost = typeof row.hpBefore === 'number' ? Math.min(-m, Math.max(row.hpBefore, 0)) : -m;

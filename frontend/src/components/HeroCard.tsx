@@ -16,6 +16,7 @@ import { subscribeImpact, flightsPending } from '../battle/hpImpact';
 import { getAnimSpeed, speedFactor } from '../battleAnimations';
 import type { StatMark, TextLine, Verdict } from '../lobby/heroNews';
 import '../styles/HeroCard.css';
+import '../styles/Taunt.css';
 
 const ART_X: Record<string, number> = {
   Ace: 20, Brawler: 20, Champion: 30, Bomber: 20, Druid: 20, Hacker: 20, Mech: 20,
@@ -58,6 +59,10 @@ interface HeroCardProps {
   // Battle: a tap that does not choose the card shows its details instead (no reader; fallen cards too)
   onInspect?: () => void;
   isFocused?: boolean; // Battle: this card is the active player's focus
+  // Battle: this enemy taunted the acting hero, which has not chosen its focus yet. 'must': it is the only taunter
+  // (it must be focused); 'either': one of several (any of them may be). Draws the lock and its tag (Taunt.css).
+  tauntLock?: 'must' | 'either';
+  tauntOut?: boolean; // Battle: an enemy that did not taunt, while a lock shows on another card (greyed)
   // Rules text never smaller than this (px): when it does not fit, the text panel grows up the card instead.
   // Off by default; every screen without it keeps the 62% panel and shrinks the text.
   minTextPx?: number;
@@ -169,6 +174,8 @@ const HeroCard: React.FC<HeroCardProps> = ({
   readable,
   onInspect,
   isFocused = false,
+  tauntLock,
+  tauntOut = false,
   minTextPx,
   tiny = false,
   badges,
@@ -519,6 +526,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
     if (isSelectable) classes += ' selectable';
     if (isSelected) classes += ' selected';
     if (isFocused) classes += ' focused';
+    if (tauntOut && !isDead) classes += ' taunt-out';
     if (isBlocked && !isDead && !isSelectable) classes += ' target-blocked';
     if (isBanned) classes += ' banned';
     if (isEnemy) classes += ' enemy';
@@ -1067,6 +1075,13 @@ const HeroCard: React.FC<HeroCardProps> = ({
           <svg viewBox="0 0 24 24" fill="currentColor" strokeWidth="1" aria-hidden="true">
             <path d="M12 2.5l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6L12 17.5l-5.9 3.2 1.2-6.6L2.5 9.5l6.6-.9z" />
           </svg>
+        </div>
+      )}
+      {/* A taunted hero must focus this card: target lock and tag (everyone sees it) */}
+      {tauntLock && displayHP > 0 && (
+        <div className={`card-taunt-lock${cardMotionOff() ? ' card-taunt-lock--still' : ''}`} data-taunt-lock={tauntLock}>
+          <span className="card-taunt-corners" aria-hidden="true"><i /><i /><i /><i /></span>
+          <span className="card-taunt-tag">{tauntLock === 'either' ? 'Focus either' : 'Must focus'}</span>
         </div>
       )}
       {/* Battle Focus: the pulsing red halo round the focused card (the ring itself is CSS on .focused) */}

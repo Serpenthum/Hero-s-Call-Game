@@ -38,6 +38,12 @@ export interface BattleEvent {
   control?: BattleEventControl[];
   // System Failure: heroes that lost their special in this event. Played by battle/hackMotion.ts.
   specialLost?: BattleEventSpecialLost[];
+  // Taunts that landed in this event (Compel Duel, Charged Fist, Shield of Faith at the turn's end): who was
+  // taunted and by whom, as card keys. Absent when none landed (and on older servers). Played by BattleFX.
+  taunts?: BattleEventTaunt[];
+  // Heroes whose last taunt ended in this event (it ran out, the taunter fell, a cleanse): their card keys. The
+  // Taunted badge cracks off the card. Absent when none ended (and on older servers). Played by BattleFX.
+  tauntsEnded?: string[];
   // Sudden death's loss at a turn's end, as its own step (the server's suddenDeathEvent): the HP every hero lost.
   // It plays SUDDEN_DEATH_AFTER_MS after it arrives, so the action or end-of-turn event before it lands first.
   suddenDeath?: number;
@@ -54,6 +60,14 @@ export interface BattleEventControl {
   heroKey: string;
   hackerKey: string | null;
   reason?: string;
+}
+
+// One taunt landing. key: the taunted hero's card; byKey: the taunter's ("<playerId>:<slot>", as data-anim-key)
+// ignored: the taunted hero ignores Taunt (Barbarian): the taunt lands, then breaks
+export interface BattleEventTaunt {
+  key: string;
+  byKey: string;
+  ignored?: boolean;
 }
 
 // A hero that lost its special to System Failure: its card key and the special's name

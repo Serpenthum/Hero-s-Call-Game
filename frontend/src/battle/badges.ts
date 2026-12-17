@@ -2,6 +2,7 @@
 // Spec: docs/superpowers/specs/2026-11-22-badges-wording-design.md, "Every badge". Texts are the spec's, verbatim.
 import type { ControlState, Hero, PendingTaunt } from '../types';
 import { isHeroAlive } from '../heroHealth';
+import { andList, ignoresTaunt, orList, tauntersOf } from './focus';
 
 export type BadgeRim = 'buff' | 'debuff' | 'poison';
 export type BadgeKey = 'turrets' | 'totems' | 'beast' | 'bloodbath' | 'frenzy' | 'desperateBlows'
@@ -13,6 +14,7 @@ export interface Badge {
   rim: BadgeRim;
   count?: string;        // corner number: '2', '+1', '-1'; absent for Totems, Beast, Hidden, ...
   dashed?: boolean;      // 'Taunt coming' only
+  struck?: boolean;      // 'Taunted' on a hero that ignores Taunt: the picture is struck through
   short: string;         // phone text
   full: string;          // full sentence
 }
@@ -117,12 +119,21 @@ export function getBadges(hero: Hero, ctx: BadgeContext = {}): Badge[] {
   }
 
   // Debuffs
-  const taunter = se.taunt?.target;
-  // The taunter is on the other team; without the team (no context) it can't be checked, so the badge shows
-  if (taunter && (!enemies || enemies.some(e => e.name === taunter && isHeroAlive(e)))) {
+  // The taunters are on the other team; without the team (no context) they can't be checked, so the badge shows.
+  // Several living taunters: the hero may Focus any one of them.
+  const taunters = tauntersOf(hero).filter(name => !enemies || enemies.some(e => e.name === name && isHeroAlive(e)));
+  if (taunters.length > 0 && ignoresTaunt(hero)) {
+    // Barbarian's Break the Line: the taunt is on it and binds nothing
     badges.push({
-      key: 'taunted', symbol: 'i-taunt', rim: 'debuff', short: `Taunted: ${taunter}`,
-      full: `Must Focus ${taunter} with attacks and abilities on its next turn.`,
+      key: 'taunted', symbol: 'i-taunt', rim: 'debuff', struck: true, short: 'Taunt ignored',
+      full: `Taunted by ${andList(taunters)}, but ignores Taunt: it can Focus any enemy.`,
+    });
+  } else if (taunters.length > 0) {
+    badges.push({
+      key: 'taunted', symbol: 'i-taunt', rim: 'debuff', short: `Taunted: ${orList(taunters)}`,
+      full: taunters.length > 1
+        ? `Must Focus ${orList(taunters)} (its choice) with attacks and abilities on its next turn.`
+        : `Must Focus ${taunters[0]} with attacks and abilities on its next turn.`,
     });
   }
   const coming = hero.id ? ctx.pendingTaunts?.find(p => p.targetId === hero.id) : undefined;

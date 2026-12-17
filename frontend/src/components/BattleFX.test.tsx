@@ -292,3 +292,100 @@ describe('BattleFX sends numbers to the cards', () => {
     expect(container.querySelector('.battle-fx-pillar')).toBeNull();
   });
 });
+
+describe('BattleFX: a taunt lands', () => {
+  const made: { cls: string; text: string }[] = [];
+  beforeEach(() => {
+    stubBrowserApis();
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    made.length = 0;
+    (HTMLElement.prototype as unknown as { animate: () => object }).animate = function (this: HTMLElement) {
+      made.push({ cls: this.className, text: this.textContent ?? '' });
+      return {};
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    setAnimSpeed('normal');
+    heroNode('p0:0');
+    heroNode('p1:0');
+    heroNode('p1:1');
+    document.querySelector<HTMLElement>('[data-anim-key="p0:0"]')!.dataset.heroName = 'Warden';
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it('each taunted card gets a line and a "Taunted by" banner; the taunter shouts once', () => {
+    render(<BattleFX gameOverResult={null} />);
+    act(() => {
+      battleEventBus.emit(ev({
+        kind: 'ability', cast: 'damage',
+        targets: [target('p1:0', -2), target('p1:1', -1)],
+        taunts: [{ key: 'p1:0', byKey: 'p0:0' }, { key: 'p1:1', byKey: 'p0:0' }],
+      }));
+      vi.runAllTimers();
+    });
+    const count = (cls: string) => made.filter(m => m.cls === cls).length;
+    expect(count('battle-fx-taunt-shout')).toBe(1);
+    expect(count('battle-fx-taunt-line')).toBe(2);
+    const banners = made.filter(m => m.cls === 'battle-fx-taunt-banner');
+    expect(banners.map(b => b.text)).toEqual(['Tauntedby Warden', 'Tauntedby Warden']);
+  });
+
+  it('a taunt on a hero that ignores Taunt lands, then its banner breaks in two', () => {
+    render(<BattleFX gameOverResult={null} />);
+    act(() => {
+      battleEventBus.emit(ev({
+        kind: 'ability', cast: 'damage', targets: [target('p1:0', -2), target('p1:1', -1)],
+        taunts: [{ key: 'p1:0', byKey: 'p0:0', ignored: true }, { key: 'p1:1', byKey: 'p0:0' }],
+      }));
+      vi.runAllTimers();
+    });
+    expect(made.filter(m => m.cls === 'battle-fx-taunt-banner')).toHaveLength(2);
+    const pieces = made.filter(m => m.cls === 'battle-fx-taunt-piece');
+    expect(pieces.map(p => p.text)).toEqual(['Tauntedby Warden', 'Tauntedby Warden']);
+    expect(made.filter(m => m.cls === 'battle-fx-taunt-rage')).toHaveLength(1);
+    expect(made.some(m => m.text === 'Ignores Taunt')).toBe(true);
+  });
+
+  it('every taunt on a hero that ignores Taunt breaks, however many taunters there are', () => {
+    heroNode('p0:1');
+    heroNode('p0:2');
+    render(<BattleFX gameOverResult={null} />);
+    act(() => {
+      battleEventBus.emit(ev({
+        kind: 'ability', cast: 'damage', targets: [target('p1:0', -2)],
+        taunts: ['p0:0', 'p0:1', 'p0:2'].map(byKey => ({ key: 'p1:0', byKey, ignored: true })),
+      }));
+      vi.runAllTimers();
+    });
+    expect(made.filter(m => m.cls === 'battle-fx-taunt-banner')).toHaveLength(3);
+    expect(made.filter(m => m.cls === 'battle-fx-taunt-piece')).toHaveLength(6);
+  });
+
+  it('a taunt that ended cracks the Taunted badge off its card; a card without the badge plays nothing', () => {
+    const badge = document.createElement('span');
+    badge.dataset.badge = 'taunted';
+    document.querySelector('[data-anim-key="p1:0"]')!.appendChild(badge);
+    render(<BattleFX gameOverResult={null} />);
+    act(() => {
+      battleEventBus.emit(ev({ kind: 'tick', tauntsEnded: ['p1:0', 'p1:1'] }));
+      vi.runAllTimers();
+    });
+    // The whole badge shivers, then its two halves fall
+    expect(made.filter(m => m.cls === 'battle-fx-taunt-piece')).toHaveLength(3);
+  });
+
+  it('an event without taunts, or with animations off, plays none of it', () => {
+    render(<BattleFX gameOverResult={null} />);
+    act(() => { battleEventBus.emit(ev({})); vi.runAllTimers(); });
+    setAnimSpeed('off');
+    act(() => { battleEventBus.emit(ev({ taunts: [{ key: 'p1:0', byKey: 'p0:0' }] })); vi.runAllTimers(); });
+    expect(made.some(m => m.cls.startsWith('battle-fx-taunt'))).toBe(false);
+  });
+});
+

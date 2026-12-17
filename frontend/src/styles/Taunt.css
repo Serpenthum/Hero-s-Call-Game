@@ -1,0 +1,266 @@
+/* Taunt, as drawn in the battle (mock-up approved 2026-12-17). Three moments:
+   1. The taunt lands (components/BattleFX.tsx tauntLands): a shout ring, a line, the "Taunted by" banner.
+   2. The taunted turn before its focus (components/TauntTether.tsx and HeroCard's card-taunt-lock): a line from
+      the taunted hero to each taunter, a lock with a tag on each taunter's card, the other enemies greyed.
+   3. The focus is chosen: all of 2 goes and the card's own Focus ring takes over (HeroCard.css .focused). */
+
+/* ---- 2. The lock on a taunter's card ---- */
+.hero-card .card-taunt-lock {
+  position: absolute;
+  inset: -0.55em;
+  z-index: 6;
+  pointer-events: none;
+  animation: taunt-lock-on 0.3s cubic-bezier(.2, .8, .2, 1) 0.3s both;
+}
+
+.card-taunt-corners {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 0 0.3em var(--focus-glow));
+  animation: taunt-lock-breathe 0.8s ease-in-out infinite alternate;
+}
+
+.card-taunt-corners i {
+  position: absolute;
+  width: 1.7em;
+  height: 1.7em;
+  box-sizing: border-box;
+  border: max(3px, 0.26em) solid var(--focus-c);
+}
+
+.card-taunt-corners i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 0.6em 0 0 0; }
+.card-taunt-corners i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 0.6em 0 0; }
+.card-taunt-corners i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 0.6em; }
+.card-taunt-corners i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 0.6em 0; }
+
+.card-taunt-tag {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -50%);
+  padding: 0.3em 0.75em 0.24em;
+  border: max(1px, 0.1em) solid var(--taunt-line);
+  border-radius: 99em;
+  background: var(--taunt-tag-bg);
+  color: var(--card-white);
+  font-size: max(10px, 0.72em);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 0.15em 0.5em var(--shade);
+  animation: taunt-tag-in 0.2s ease-out 0.5s both;
+}
+
+@keyframes taunt-lock-on {
+  0% { opacity: 0; transform: scale(1.6) rotate(7deg); }
+  25% { opacity: 1; }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+@keyframes taunt-lock-breathe {
+  from { transform: scale(1); }
+  to { transform: scale(1.04); }
+}
+
+@keyframes taunt-tag-in {
+  from { opacity: 0; transform: translate(-50%, -10%); }
+  to { opacity: 1; transform: translate(-50%, -50%); }
+}
+
+/* An enemy that did not taunt, while the lock shows: greyed (the parts HeroCard.css greys on a defeated card) */
+.battle-layout .hero-card.taunt-out :is(.card-art, .card-stats, .card-lower) {
+  filter: grayscale(0.85) brightness(0.5);
+  transition: filter 0.3s ease-out;
+}
+
+/* "Battle animations: off" and reduced motion: the lock and tag are there, nothing moves. */
+.hero-card .card-taunt-lock--still,
+.card-taunt-lock--still .card-taunt-corners,
+.card-taunt-lock--still .card-taunt-tag {
+  animation: none;
+}
+
+/* ---- 2. The line from the taunted hero to its taunters ---- */
+.taunt-tether {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 2400;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.taunt-tether path {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.taunt-tether-glow {
+  stroke: var(--focus-c);
+  stroke-width: 10;
+  opacity: 0.4;
+  filter: blur(4px);
+  stroke-dasharray: 100 100;
+  animation: taunt-tether-draw 0.3s cubic-bezier(.2, .8, .2, 1) var(--tether-delay, 0s) both;
+}
+
+.taunt-tether-core {
+  stroke: var(--taunt-line);
+  stroke-width: 3.2;
+  stroke-dasharray: 100 100;
+  animation: taunt-tether-draw 0.3s cubic-bezier(.2, .8, .2, 1) var(--tether-delay, 0s) both;
+}
+
+/* Sparks of light that run along the line toward the taunter while it waits */
+.taunt-tether-flow {
+  stroke: var(--taunt-spark);
+  stroke-width: 4;
+  stroke-dasharray: 0.6 7.4;
+  animation:
+    taunt-tether-flow 0.9s linear infinite,
+    taunt-tether-show 0.25s ease-out calc(var(--tether-delay, 0s) + 0.3s) both;
+}
+
+@keyframes taunt-tether-draw {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes taunt-tether-flow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -8; }
+}
+
+@keyframes taunt-tether-show {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.taunt-tether--still .taunt-tether-glow,
+.taunt-tether--still .taunt-tether-core {
+  animation: none;
+}
+
+.taunt-tether--still .taunt-tether-flow {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-card .card-taunt-lock,
+  .card-taunt-corners,
+  .card-taunt-tag,
+  .taunt-tether-glow,
+  .taunt-tether-core {
+    animation: none;
+  }
+
+  .taunt-tether-flow {
+    display: none;
+  }
+}
+
+/* ---- The action bar's hint on a taunted turn ---- */
+.taunt-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+  text-align: left;
+}
+
+.taunt-hint-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  color: var(--ember-hi);
+  font-size: 1.1em;
+}
+
+.taunt-hint-head svg {
+  width: 1.5em;
+  height: 1.5em;
+  flex: none;
+}
+
+.taunt-hint-do {
+  font-weight: 700;
+  color: var(--card-white);
+}
+
+/* ---- 1. The taunt lands (BattleFX's layer) ---- */
+.battle-fx-taunt-shout {
+  position: absolute;
+  box-sizing: border-box;
+  border: 4px solid var(--focus-c);
+  border-radius: 50%;
+  will-change: transform, opacity;
+}
+
+.battle-fx-taunt-line {
+  position: absolute;
+  transform-origin: 0 50%;
+  border-radius: 99em;
+  background: var(--taunt-line);
+  box-shadow: 0 0 10px 3px var(--focus-glow), 0 0 22px 6px var(--focus-glow);
+  will-change: transform, opacity;
+}
+
+.battle-fx-taunt-banner {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-top: 1.5px solid var(--taunt-line);
+  border-bottom: 1.5px solid var(--taunt-line);
+  background: linear-gradient(180deg, var(--taunt-banner-hi), var(--taunt-banner-lo));
+  box-shadow: 0 4px 14px var(--shade);
+  line-height: 1;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+
+.battle-fx-taunt-word {
+  font-family: var(--font-display);
+  font-size: 1em;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--card-white);
+}
+
+.battle-fx-taunt-by {
+  margin-top: 0.1em;
+  font-family: var(--font-label);
+  font-size: 0.52em;
+  font-style: italic;
+  color: var(--taunt-banner-sub);
+}
+
+/* ---- A taunt breaks (BattleFX's shatter): one half of a Taunted badge or of the banner, clipped along the crack ---- */
+.battle-fx-taunt-piece {
+  position: absolute;
+  will-change: transform, opacity;
+}
+
+.battle-fx-taunt-piece > .battle-fx-taunt-banner {
+  position: absolute;
+}
+
+/* A hero that ignores Taunt (Barbarian) breaks it: its card flushes with rage */
+.battle-fx-taunt-rage {
+  position: absolute;
+  border-radius: 0.8em;
+  background: radial-gradient(ellipse at 50% 45%, transparent 30%, var(--taunt-rage-wash) 100%);
+  box-shadow: inset 0 0 0 3px var(--taunt-rage), 0 0 26px 8px var(--taunt-rage-wash);
+  mix-blend-mode: screen;
+  will-change: opacity;
+}
+
+.battle-fx-taunt-shout--rage {
+  border-color: var(--taunt-rage);
+  border-width: 6px;
+}

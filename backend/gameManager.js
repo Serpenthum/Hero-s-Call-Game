@@ -27,6 +27,7 @@ const {
   random
 } = require('./utils');
 const battleLog = require('./battleLog');
+const { tauntsOf, tauntNames, isTauntedBy, addTaunt, removeTaunts } = require('./taunts');
 // "Cavalier's Ride Down (target debuffed)" -> "Ride Down"
 const reasonList = reasons => (reasons || []).map(r => r.replace(/\s*\(.*\)$/, '').replace(/^.*'s /, '').replace(/ effect$/, '')).filter((r, i, all) => all.indexOf(r) === i);
 const reasonName = reasons => reasonList(reasons).join(', ') || null;
@@ -2425,12 +2426,10 @@ class GameManager {
         const heroOnOpposingSide = this.getTeamIndex(game, hero) !== this.getTeamIndex(game, deadHero);
         
         // Remove taunt effects applied by the dead hero
-        if (hero.statusEffects?.taunt) {
-          const taunt = hero.statusEffects.taunt;
-          if (heroOnOpposingSide && (taunt.appliedBy === deadHero.name || taunt.source === deadHero.name)) {
-            debugLog(` Removing taunt from ${hero.name} (applied by dead hero ${deadHero.name})`);
-            delete hero.statusEffects.taunt;
-          }
+        // (only its own: a taunt from another living enemy stays)
+        if (hero.statusEffects?.taunt && heroOnOpposingSide) {
+          const gone = removeTaunts(hero, taunt => taunt.appliedBy === deadHero.name || taunt.source === deadHero.name || taunt.target === deadHero.name);
+          if (gone > 0) debugLog(` Removing taunt from ${hero.name} (applied by dead hero ${deadHero.name})`);
         }
         
         // Remove Cavalier's Ride Down debuff if the Cavalier died. Keyed by id, on both sides: a Cavalier under
@@ -5199,20 +5198,24 @@ class GameManager {
     const currentHero = this.getActingHero(game, currentTurnInfo);
     const controlled = currentHero !== currentTurnInfo.hero;
     const canIgnoreTaunt = controlled || this.hasPassiveModifier(currentHero, 'ignore_taunt');
-    if (!canIgnoreTaunt && currentHero.statusEffects?.taunt?.target) {
-      const tauntTarget = this.findEnemyHeroByName(game, currentHero, currentHero.statusEffects.taunt.target);
-      if (tauntTarget && tauntTarget.currentHP > 0) {
-        currentTurnInfo.player.selectedTarget = tauntTarget.name;
-        currentTurnInfo.player.focusLocked = true;
-        return {
-          success: true,
-          gameId,
-          selectedTarget: tauntTarget.name,
-          forced: true,
-          message: `${currentHero.name} must attack ${tauntTarget.name} due to taunt!`,
-          gameState: this.getFullGameState(game)
-        };
-      }
+    const taunters = canIgnoreTaunt ? [] : this.livingTaunters(game, currentHero);
+    // Taunted by two or more: the choice between them is the player's, and no other enemy will do
+    if (taunters.length > 1 && !taunters.some(h => h.name === targetId || h.id === targetId)) {
+      return { success: false, error: `${currentHero.name} is taunted and must focus ${this.tauntersText(taunters)}` };
+    }
+    if (taunters.length > 0) {
+      // One taunter: the focus goes to it whatever was asked for. Several: to the one asked for.
+      const tauntTarget = taunters.find(h => h.name === targetId || h.id === targetId) || taunters[0];
+      currentTurnInfo.player.selectedTarget = tauntTarget.name;
+      currentTurnInfo.player.focusLocked = true;
+      return {
+        success: true,
+        gameId,
+        selectedTarget: tauntTarget.name,
+        forced: true,
+        message: `${currentHero.name} must attack ${tauntTarget.name} due to taunt!`,
+        gameState: this.getFullGameState(game)
+      };
     }
 
     // Find the target hero (a controlled hero never focuses itself: it stands on Hacker's side now)
@@ -5292,8 +5295,7 @@ class GameManager {
       // Check if ally is adjacent to Paladin (index difference of 1)
       if (Math.abs(paladinIndex - allyIndex) === 1) {
         // Check if attacker is already taunted by this Paladin
-        const currentTaunt = attacker.statusEffects?.taunt;
-        if (currentTaunt && currentTaunt.target === paladin.name && currentTaunt.appliedBy === paladin.name) {
+        if (tauntsOf(attacker).some(taunt => taunt.target === paladin.name && taunt.appliedBy === paladin.name)) {
           debugLog(` ${attacker.name} is already taunted by ${paladin.name} - Shield of Faith will not trigger again`);
           break; // Skip queuing another taunt from the same Paladin
         }
@@ -5303,9 +5305,10 @@ class GameManager {
           game.pendingTaunts = [];
         }
         
-        // Remove any existing pending taunts for this attacker (new taunt replaces old)
+        // The same Paladin queues one taunt per attacker (a taunt queued by another taunter stays)
         game.pendingTaunts = game.pendingTaunts.filter(pendingTaunt =>
-          !(pendingTaunt.target === attacker.name && pendingTaunt.targetPlayerIndex === attackerPlayerIndex));
+          !(pendingTaunt.target === attacker.name && pendingTaunt.targetPlayerIndex === attackerPlayerIndex &&
+            (pendingTaunt.appliedById ? pendingTaunt.appliedById === paladin.id : pendingTaunt.appliedBy === paladin.name)));
         
         game.pendingTaunts.push({
           target: attacker.name,
@@ -5340,17 +5343,26 @@ class GameManager {
     // ignored while it is controlled ("they switched sides", rule 15); it is still there on its own next turn.
     const canIgnoreTaunt = this.hasPassiveModifier(currentHero, 'ignore_taunt') || (!!game && this.isControlled(game, currentHero));
     
-    // If hero is taunted and cannot ignore taunts, they must target the taunting hero
-    if (currentHero.statusEffects?.taunt?.target && !canIgnoreTaunt) {
-      const requiredTarget = currentHero.statusEffects.taunt.target;
-      if (selectedTarget !== requiredTarget) {
-        return {
-          valid: false,
-          error: `${currentHero.name} is taunted and must target ${requiredTarget}`
-        };
-      }
+    // If hero is taunted and cannot ignore taunts, they must target a taunting hero (any one of them)
+    const required = canIgnoreTaunt ? [] : tauntNames(currentHero);
+    if (required.length > 0 && !required.includes(selectedTarget)) {
+      return {
+        valid: false,
+        error: `${currentHero.name} is taunted and must target ${required.join(' or ')}`
+      };
     }
     return { valid: true };
+  }
+
+  // The living enemies taunting `hero`, oldest taunt first (a taunt whose taunter fell binds nothing)
+  livingTaunters(game, hero) {
+    return tauntNames(hero)
+      .map(name => this.findEnemyHeroByName(game, hero, name))
+      .filter(taunter => taunter && taunter.currentHP > 0);
+  }
+
+  tauntersText(taunters) {
+    return taunters.map(h => h.name).join(' or ');
   }
 
   activateSpecial(playerId) {
@@ -5706,10 +5718,7 @@ class GameManager {
     if (!opponent) return false;
     // A controlled hero ignores a taunt on it (rule 15) and never focuses itself
     const controlled = this.isControlled(game, hero);
-    if (!controlled && !this.hasPassiveModifier(hero, 'ignore_taunt') && hero.statusEffects?.taunt?.target) {
-      const taunter = this.findEnemyHeroByName(game, hero, hero.statusEffects.taunt.target);
-      if (taunter && taunter.currentHP > 0) return true;
-    }
+    if (!controlled && !this.hasPassiveModifier(hero, 'ignore_taunt') && this.livingTaunters(game, hero).length > 0) return true;
     return opponent.team.some(h => h.currentHP > 0 && !(controlled && h === hero) &&
       (!h.statusEffects?.untargetable || h.statusEffects.untargetableAttackerId === hero.id));
   }
@@ -5985,27 +5994,17 @@ class GameManager {
             targetHero.statusEffects = {};
           }
           
-          // Check if hero is already taunted by someone else
-          const existingTaunt = targetHero.statusEffects.taunt;
-          let shouldLog = true;
-          
-          if (existingTaunt) {
-            if (existingTaunt.appliedBy === pendingTaunt.appliedBy && existingTaunt.target === pendingTaunt.tauntTarget) {
-              // Same Paladin trying to taunt again - don't log
-              shouldLog = false;
-              debugLog(` ${targetHero.name} already taunted by ${pendingTaunt.appliedBy} - no log entry added`);
-            } else {
-              // Different taunter - old taunt ends, new one begins
-              debugLog(` ${targetHero.name}'s taunt by ${existingTaunt.appliedBy} ends, now taunted by ${pendingTaunt.appliedBy}`);
-            }
-          }
-          
-          targetHero.statusEffects.taunt = {
+          // Already taunted by this Paladin: the taunt is renewed and not logged again. A taunt from another
+          // enemy stays beside it (taunts.js): the hero may then Focus either taunter.
+          const shouldLog = !isTauntedBy(targetHero, pendingTaunt.tauntTarget);
+          if (!shouldLog) debugLog(` ${targetHero.name} already taunted by ${pendingTaunt.appliedBy} - no log entry added`);
+
+          addTaunt(targetHero, {
             target: pendingTaunt.tauntTarget,
             duration: pendingTaunt.duration,
             appliedBy: pendingTaunt.appliedBy,
             source: pendingTaunt.source
-          };
+          });
           
           debugLog(` ${pendingTaunt.appliedBy}'s Shield of Faith applied! ${targetHero.name} is now taunted to target ${pendingTaunt.tauntTarget}`);
           

@@ -1,3 +1,4 @@
+const { addTaunt, tickTaunts } = require('./taunts');
 // Utility functions for game mechanics
 
 // Debug mode - set to false in production for better performance
@@ -297,12 +298,8 @@ function applyStatusEffect(hero, effect, value, duration = null, stat = null, ca
       }
       break;
     case 'taunt':
-      hero.statusEffects.taunt = { 
-        target: value, 
-        duration: duration || 1,
-        appliedBy: caster,
-        source: caster
-      };
+      // A hero can hold several taunts (taunts.js): one from another taunter is added, not replaced
+      addTaunt(hero, { target: value, duration: duration || 1, appliedBy: caster, source: caster });
       break;
     case 'inspiration':
       hero.statusEffects.inspiration += value;
@@ -406,12 +403,9 @@ function processEndOfTurn(hero, dealPoisonDamage = null) {
   }
 
   // Reduce timed effects
-  if (effects.taunt && effects.taunt.duration) {
-    effects.taunt.duration--;
-    if (effects.taunt.duration <= 0) {
-      effects.taunt = null;
-      results.push({ type: 'taunt_expired' });
-    }
+  // Each taunt counts down on its own (taunts.js)
+  if (effects.taunt && tickTaunts(hero) > 0) {
+    results.push({ type: 'taunt_expired' });
   }
 
   // Handle silence duration

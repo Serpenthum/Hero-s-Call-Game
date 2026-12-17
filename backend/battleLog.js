@@ -44,6 +44,7 @@
 //   side 1] standing health just before the loss, winnerSide: 0 | 1 | null (equal: a tie) }.
 
 const { isSpecialOn } = require('./utils');
+const { tauntsIn } = require('./taunts');
 
 const SUMMONS = {
   totem_count: { label: 'Totems', max: 3 },
@@ -159,7 +160,11 @@ function statusChips(b, a) {
   // `by` (who gave it) is filled in from the entry or reaction the row ends up on
   if (poisonGain > 0) chips.push({ text: `Poison ${now.poison}`, tone: 'poison', gained: poisonGain, by: null });
   if (!was.silenced && now.silenced) chips.push({ text: 'Silenced', tone: 'bad' });
-  if (now.taunt && (!was.taunt || was.taunt.target !== now.taunt.target)) chips.push({ text: `Taunted by ${now.taunt.target}`, tone: 'bad' });
+  // One chip per new taunter (a hero can be taunted by several enemies at once: taunts.js)
+  const tauntedBefore = tauntsIn(was).map(t => t.target);
+  tauntsIn(now).forEach(t => {
+    if (!tauntedBefore.includes(t.target)) chips.push({ text: `Taunted by ${t.target}`, tone: 'bad' });
+  });
   if ((!was.disableAttack || !was.disableAttack.active) && now.disableAttack && now.disableAttack.active) chips.push({ text: 'Disarmed', tone: 'bad' });
   if ((!was.stun || !was.stun.active) && now.stun && now.stun.active) chips.push({ text: 'Stunned', tone: 'bad' });
   const defWas = (was.statModifiers && was.statModifiers.Defense) || 0;
@@ -245,10 +250,13 @@ function build(game, kind, before, result, meta) {
   const used = new Set(); // heroes whose status chips are already on a row
 
   // tauntedBy: the hero (by name, on the actor's enemy side) the actor was taunted to Focus when it acted; only on
-  // entries of a taunted actor (the Tank legacy counts the damage such an actor deals to its taunter)
+  // entries of a taunted actor (the Tank legacy counts the damage such an actor deals to its taunter). Taunted by
+  // several at once: tauntedBy is the oldest taunter and tauntedByAlso names the others.
   const tauntOf = who => {
     const was = who && B[key(who.side, who.slot)];
-    return was && was.se && was.se.taunt && was.se.taunt.target ? { tauntedBy: was.se.taunt.target } : {};
+    const [first, ...others] = tauntsIn(was && was.se).map(t => t.target);
+    if (!first) return {};
+    return others.length ? { tauntedBy: first, tauntedByAlso: others } : { tauntedBy: first };
   };
   const makeEntry = (who, action, entryKind, extra = {}) => ({
     actor: who, action, kind: entryKind, when: null, note: null, rows: [], reactions: [], falls: [], revives: [], orderedBy: null,
@@ -464,7 +472,8 @@ function build(game, kind, before, result, meta) {
   const auras = []; // each Poison Aura that fired: the log object that shows it (its actor is the Shroomguard)
   const auraSeen = new Set();
   // The hero a Paladin's Shield of Faith taunted in this action (the Paladin is on the other side)
-  const sofTaunted = Object.keys(A).find(k => B[k] && A[k].se.taunt && A[k].se.taunt.source === 'Shield of Faith' && !(B[k].se.taunt && B[k].se.taunt.source === 'Shield of Faith'));
+  const hasSof = snap => tauntsIn(snap.se).some(t => t.source === 'Shield of Faith');
+  const sofTaunted = Object.keys(A).find(k => B[k] && hasSof(A[k]) && !hasSof(B[k]));
   // Both teams can field the named hero: the side whose copy of it reacted (null: no preference)
   const TURN_EFFECTS = new Set(['Turret', 'Healing Word', 'Aura of Death', 'Endless Burn']);
   // 'Shield Bash' is Warden's Retaliation under its old name (a game started before 2026-11-29)

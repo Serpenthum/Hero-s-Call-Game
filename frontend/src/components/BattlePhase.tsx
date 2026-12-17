@@ -11,7 +11,10 @@ import {
   actionGate,
   actionLabel,
   specialTargeting,
-  tauntTargetFor,
+  tauntTargetsFor,
+  tauntLock,
+  andList,
+  orList,
   blockedByVanish,
   focusButtonState,
   boardOutOfStep,
@@ -20,6 +23,7 @@ import type { FocusButtonState } from '../battle/focus';
 import Icon from './ui/Icon';
 import RewardsDisplay from './RewardsDisplay';
 import BattleFX from './BattleFX';
+import TauntTether from './TauntTether';
 import TurnTimerBar from './TurnTimerBar';
 import { DisconnectCaption, DisconnectNotice, DisconnectOverlay } from './DisconnectBadge';
 import { DisconnectCountdown } from '../reconnect';
@@ -337,8 +341,9 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
 
   // The enemy the acting hero must Focus. A taunt on a hero Hacker controls is ignored while it is controlled
   // ("they switched sides", rule 15); it binds again on its own next turn.
-  const activeTauntTarget = (active: Hero): string | null =>
-    iControl() ? null : tauntTargetFor(active, opponent);
+  // When several enemies taunt it, it may Focus any one of them.
+  const activeTauntTargets = (active: Hero): string[] =>
+    iControl() ? [] : tauntTargetsFor(active, opponent);
 
 
 
@@ -349,9 +354,9 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
     if (!active) return false;
     // Hack: a controlled hero never Focuses itself (it now fights for my side)
     if (isControlledHero(opponent, enemy)) return true;
-    const tauntTarget = activeTauntTarget(active);
+    const tauntTargets = activeTauntTargets(active);
     // The server forces a taunted hero's focus onto a living taunter, even an untargetable one
-    if (tauntTarget) return tauntTarget !== enemy.name;
+    if (tauntTargets.length > 0) return !tauntTargets.includes(enemy.name);
     return blockedByVanish(enemy.statusEffects, active);
   };
 
@@ -368,7 +373,7 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
       inspected: { hero: enemy, side: 'enemy' },
       focus,
       focusLocked: !!me.focusLocked,
-      tauntTarget: activeTauntTarget(active),
+      tauntTargets: activeTauntTargets(active),
       activeHeroName: active.name,
       activeHeroId: active.id,
     });
@@ -581,6 +586,14 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
     const marked = turnFocus(gameState);
     const isMarked = (owner: Player | null, hero: Hero) =>
       !!marked && !!owner && marked.defenderId === owner.id && marked.focus.name === hero.name;
+    // The taunted turn before its focus: a lock on each taunter's card and the other enemies greyed, for everyone
+    const lock = gameState.phase === 'ended' ? null : tauntLock(gameState);
+    const lockDefenderId = lock ? gameState.players[lock.defenderSide]?.id : undefined;
+    const lockFor = (owner: Player | null, hero: Hero): 'must' | 'either' | undefined =>
+      lock && owner && owner.id === lockDefenderId && lock.taunters.includes(hero.name)
+        ? (lock.taunters.length > 1 ? 'either' : 'must') : undefined;
+    const lockedOut = (owner: Player | null, hero: Hero): boolean =>
+      !!lock && !!owner && owner.id === lockDefenderId && !lock.taunters.includes(hero.name);
     const myTeam = currentPlayer.team;
     const theirTeam = opponent?.team ?? [];
     // An open badge text closes when the turn passes or the active hero changes
@@ -701,6 +714,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                   isEnemy={true}
                   isBlocked={isEnemyBlocked(hero)}
                   isFocused={isMarked(opponent, hero)}
+                  tauntLock={lockFor(opponent, hero)}
+                  tauntOut={lockedOut(opponent, hero)}
                   badges={badgesFor(hero, theirTeam, myTeam)}
                   badgeResetKey={badgeResetKey}
                   // A tap only shows the enemy; the Focus button in the action bar selects it
@@ -739,6 +754,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                   isSelectable={isAllySelectable(hero)}
                   isBlocked={!!selectingAllyForAbility && !isAllySelectable(hero)}
                   isFocused={isMarked(currentPlayer, hero)}
+                  tauntLock={lockFor(currentPlayer, hero)}
+                  tauntOut={lockedOut(currentPlayer, hero)}
                   badges={badgesFor(hero, myTeam, theirTeam)}
                   badgeResetKey={badgeResetKey}
                   onClick={() => {
@@ -859,7 +876,7 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
 
             // My focus (null until an enemy is focused) and the Focus button for the enemy in the details panel
             const focus = readFocus(myPlayerData, opponent);
-            const tauntTarget = activeTauntTarget(activeHero.hero);
+            const tauntTargets = activeTauntTargets(activeHero.hero);
             // Hack: the hero I control can't be Focused (it fights for me now), so its card offers no Focus button
             const shownEnemy = inspected?.side === 'enemy' ? opponent?.team.find(h => h.name === inspected.name) : undefined;
             const inspectedEnemy = shownEnemy && !isControlledHero(opponent, shownEnemy) ? shownEnemy : undefined;
@@ -883,7 +900,7 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                   inspected: { hero: inspectedEnemy, side: 'enemy' },
                   focus,
                   focusLocked: !!myPlayerData.focusLocked,
-                  tauntTarget,
+                  tauntTargets,
                   activeHeroName: activeHero.hero.name,
                   activeHeroId: activeHero.hero.id,
                 })
@@ -947,9 +964,23 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                   {focusButton.show && inspectedEnemy ? (
                     <FocusButton state={focusButton} onFocus={() => socketService.selectTarget(inspectedEnemy.name)} />
                   ) : (
-                    <div className="action-prompt focus-hint">
-                      {tauntTarget ? `Taunted: tap ${tauntTarget} to focus` : 'Tap an enemy to focus'}
-                    </div>
+                    tauntTargets.length > 0 ? (
+                      // Taunted: who by, and what to do about it (the cards show the same with a line and a lock)
+                      <div className="action-prompt focus-hint taunt-hint" data-tutorial="taunt-hint">
+                        <div className="taunt-hint-head">
+                          <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><use href="#i-taunt" /></svg>
+                          <strong>Taunted</strong>
+                        </div>
+                        <div className="taunt-hint-who">
+                          {activeHero.hero.name} is taunted by <strong>{andList(tauntTargets)}</strong>.
+                        </div>
+                        <div className="taunt-hint-do">
+                          {tauntTargets.length > 1 ? `Tap ${orList(tauntTargets)} to focus` : `Tap ${tauntTargets[0]} to focus`}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="action-prompt focus-hint">Tap an enemy to focus</div>
+                    )
                   )}
                   {controlling && returnControlButton}
                 </div>
@@ -1349,12 +1380,26 @@ const BattlePhase: React.FC<BattlePhaseProps> = (props) => {
     ? null
     : isSpectating || gameState.winner === 'TIE' ? 'neutral' : (gameState.winner === playerId ? 'victory' : 'defeat');
 
+  // The taunted turn before its focus: the line from the taunted hero's card to each taunter's (cards by anim key)
+  const lock = gameState.phase === 'battle' ? tauntLock(gameState) : null;
+  const defender = lock ? gameState.players[lock.defenderSide] : undefined;
+  const tetherKeys = {
+    from: lock ? `${gameState.players[lock.heroSide]?.id}:${lock.heroSlot}` : null,
+    to: lock && defender
+      ? lock.taunters
+          .map(name => defender.team.findIndex(h => h.name === name))
+          .filter(slot => slot !== -1)
+          .map(slot => `${defender.id}:${slot}`)
+      : [],
+  };
+
   return (
     <>
       {/* The badge drawings every card's tokens point at */}
       <BadgeSprite />
       <BattlePhaseView {...props} />
       <BattleFX gameOverResult={gameOverResult} />
+      <TauntTether fromKey={tetherKeys.from} toKeys={tetherKeys.to} />
     </>
   );
 };

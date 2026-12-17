@@ -76,18 +76,66 @@ export function actionLabel(name: string, gate: Gate): string {
   return attackLabel(name, gate);
 }
 
-function ignoresTaunt(hero: Hero): boolean {
+export function ignoresTaunt(hero: Hero): boolean {
   const specials: any[] = hero.Special ? (Array.isArray(hero.Special) ? hero.Special : [hero.Special]) : [];
   return specials.some(special =>
     special?.effects?.some((effect: any) => effect.type === 'passive_modifier' && effect.effect === 'ignore_taunt'));
 }
 
-// The enemy a taunted hero must focus; null when not taunted, it ignores taunt, or the taunter is dead.
-export function tauntTargetFor(active: Hero, opponent: Player | null): string | null {
-  const name = active.statusEffects?.taunt?.target;
-  if (!name || !opponent || ignoresTaunt(active)) return null;
-  const taunter = opponent.team.find(h => h.name === name);
-  return isHeroAlive(taunter) ? name : null;
+// Every enemy taunting this hero, by name, oldest taunt first (living or not). A hero can be taunted by more than
+// one enemy at once (backend/taunts.js): the first taunt is statusEffects.taunt itself, the others are in its `also`.
+export function tauntersOf(hero: Pick<Hero, 'statusEffects'>): string[] {
+  const taunt = hero.statusEffects?.taunt;
+  if (!taunt?.target) return [];
+  const names = [taunt.target, ...(taunt.also ?? []).map(t => t.target)];
+  return names.filter((name, i) => !!name && names.indexOf(name) === i);
+}
+
+// The enemies a taunted hero must focus one of (its choice when there are several); empty when it is not taunted,
+// it ignores taunt, or every taunter is dead.
+export function tauntTargetsFor(active: Hero, opponent: Player | null): string[] {
+  if (!opponent || ignoresTaunt(active)) return [];
+  return tauntersOf(active).filter(name => isHeroAlive(opponent.team.find(h => h.name === name)));
+}
+
+// "Warden", "Warden or Mech", "Warden, Mech or Paladin"
+export function orList(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+}
+
+// "Warden", "Warden and Mech", "Warden, Mech and Paladin"
+export function andList(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+// The taunted turn, before a focus is chosen: the acting hero must Focus one of `taunters`. Drawn for everyone
+// (the acting player, the opponent, spectators): a line from the hero to each taunter and a lock on their cards.
+export interface TauntLock {
+  heroName: string;
+  heroSide: number;      // player index of the taunted hero
+  heroSlot: number;
+  defenderSide: number;  // player index of the taunters
+  taunters: string[];    // living taunters, oldest taunt first
+}
+
+// null when no one is acting, the acting hero is not bound by a taunt (not taunted, ignores it, Hacker controls it),
+// or its player has already chosen the turn's focus.
+export function tauntLock(gameState: GameState): TauntLock | null {
+  const active = gameState.activeHero;
+  if (gameState.phase !== 'battle' || !active || active.controlled) return null;
+  const heroSide = active.playerIndex;
+  if (heroSide !== gameState.currentTurn) return null;
+  const attacker = gameState.players[heroSide];
+  const defenderSide = gameState.players.findIndex((_, i) => i !== heroSide);
+  const defender = gameState.players[defenderSide];
+  const hero = attacker?.team[active.heroIndex];
+  if (!attacker || !defender || !hero || hero.name !== active.name || !isHeroAlive(hero)) return null;
+  if (attacker.selectedTarget || attacker.focusLocked) return null;
+  const taunters = tauntTargetsFor(hero, defender);
+  if (taunters.length === 0) return null;
+  return { heroName: hero.name, heroSide, heroSlot: active.heroIndex, defenderSide, taunters };
 }
 
 // Whether the active hero may Focus this enemy despite Vanish. The server names the hero that hit the Ninja by id
@@ -104,7 +152,7 @@ export interface FocusButtonInput {
   inspected: { hero: Hero; side: CardSide };
   focus: Focus | null;
   focusLocked: boolean;
-  tauntTarget: string | null;
+  tauntTargets: string[]; // the living enemies taunting the active hero (battle/focus.ts tauntTargetsFor)
   activeHeroName: string;
   activeHeroId?: string;
 }
@@ -112,15 +160,16 @@ export interface FocusButtonInput {
 export type FocusButtonState = { show: false } | { show: true; enabled: boolean; label: string };
 
 export function focusButtonState(input: FocusButtonInput): FocusButtonState {
-  const { isMyTurn, isSpectating, inspected, focus, focusLocked, tauntTarget, activeHeroName, activeHeroId } = input;
+  const { isMyTurn, isSpectating, inspected, focus, focusLocked, tauntTargets, activeHeroName, activeHeroId } = input;
+  const taunted = tauntTargets.length > 0;
   const target = inspected.hero;
   if (!isMyTurn || isSpectating || inspected.side !== 'enemy' || !isHeroAlive(target)) return { show: false };
   // The focus is final once chosen, so the button goes away with it
   if (focus || focusLocked) return { show: false };
   const disabled = (label: string): FocusButtonState => ({ show: true, enabled: false, label });
-  if (tauntTarget && tauntTarget !== target.name) return disabled(`Taunted: focus ${tauntTarget}`);
+  if (taunted && !tauntTargets.includes(target.name)) return disabled(`Taunted: focus ${orList(tauntTargets)}`);
   // The server forces a taunted hero's focus onto a living taunter, even an untargetable one
-  const effects = tauntTarget ? undefined : target.statusEffects;
+  const effects = taunted ? undefined : target.statusEffects;
   if (blockedByVanish(effects, { id: activeHeroId, name: activeHeroName })) return disabled("Can't be Focused");
   return { show: true, enabled: true, label: `Focus ${target.name}` };
 }

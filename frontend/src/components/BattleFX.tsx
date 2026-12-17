@@ -35,6 +35,7 @@ import {
   type ImpactKind
 } from '../battle/hpImpact';
 import '../styles/BattleFX.css';
+import '../styles/Taunt.css';
 
 interface BattleFXProps {
   gameOverResult: 'victory' | 'defeat' | 'neutral' | null;
@@ -118,6 +119,19 @@ const SHIELD_HOLD_MAX_MS = 6000;
 const AREA_SNAP_MS = 4500;
 // The status the server adds when the shield blocks a hit (statusEffects.arcaneShieldUsed)
 const SHIELD_USED = 'arcaneShieldUsed';
+// A taunt landing, at Normal (ms, times f). It starts TAUNT_AFTER_MS after the event's impact (the damage number is
+// up by then): the taunter flares and shouts, the line leaves it at TAUNT_LINE_AT and reaches the taunted card at
+// TAUNT_HIT_MS, where the banner stamps on and stays TAUNT_BANNER_MS.
+const TAUNT_AFTER_MS = 250;
+const TAUNT_LINE_AT = 80;
+const TAUNT_HIT_MS = 330;
+const TAUNT_BANNER_MS = 1000;
+// A hero that ignores Taunt (Barbarian): the banner breaks TAUNT_BREAK_MS after it stamped on and its halves fall
+// for TAUNT_BREAK_FALL_MS. A taunt that ended: the badge holds TAUNT_END_HOLD_MS, then falls for TAUNT_END_FALL_MS.
+const TAUNT_BREAK_MS = 620;
+const TAUNT_BREAK_FALL_MS = 620;
+const TAUNT_END_HOLD_MS = 260;
+const TAUNT_END_FALL_MS = 560;
 // A press on Attack, an ability or End turn while an animation plays: the rest of it takes this share of its time
 const HURRY = 0.3;
 // The parts of a card that HeroCard.css greys when it is defeated
@@ -788,6 +802,230 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     });
   };
 
+  // ---- A taunt breaks ----
+  // Two jagged halves of `make()`'s element, laid over (left, top, width, height): they jolt apart along a crack,
+  // then fall away turning and fade. Used for the Taunted badge when a taunt ends and for the banner on a hero
+  // that ignores Taunt. `drop`: how far the halves fall, in px.
+  const TAUNT_HALVES = [
+    'polygon(0 0, 56% 0, 44% 30%, 57% 55%, 43% 80%, 52% 100%, 0 100%)',
+    'polygon(56% 0, 100% 0, 100% 100%, 52% 100%, 43% 80%, 57% 55%, 44% 30%)'
+  ];
+  const shatter = (make: () => HTMLElement, left: number, top: number, width: number, height: number, drop: number, ms: number) => {
+    TAUNT_HALVES.forEach((clip, i) => {
+      const side = i === 0 ? -1 : 1;
+      const piece = effect('battle-fx-taunt-piece', left, top, width, height, ms + 50);
+      if (!piece) return;
+      piece.style.clipPath = clip;
+      piece.appendChild(make());
+      piece.animate(
+        [
+          { transform: 'translate(0, 0) rotate(0deg)', opacity: 1, filter: 'brightness(2.2)', offset: 0 },
+          { transform: `translate(${side * width * 0.05}px, 0) rotate(${side * 3}deg)`, opacity: 1, filter: 'brightness(1.3)', offset: 0.18 },
+          { transform: `translate(${side * width * 0.07}px, ${drop * 0.06}px) rotate(${side * 5}deg)`, opacity: 1, filter: 'brightness(1)', offset: 0.4 },
+          { transform: `translate(${side * width * 0.3}px, ${drop}px) rotate(${side * 34}deg)`, opacity: 0, filter: 'brightness(0.7)', offset: 1 }
+        ],
+        { duration: ms, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'both' }
+      );
+    });
+  };
+
+  // A hero's last taunt ended (ran out, its taunter fell, cleansed): its Taunted badge cracks in two and falls off
+  // the card. Called before the new state draws, while the badge is still on the card: a copy of it is what
+  // breaks. Under reduced motion: the words only.
+  const playTauntEnds = (keys: string[], nodes: Map<string, HTMLElement>, f: number) => {
+    keys.forEach(key => {
+      const card = nodes.get(key);
+      const badge = card?.querySelector<HTMLElement>('[data-badge="taunted"]');
+      if (!card || !badge) return;
+      if (reducedMotion()) {
+        floatText(card, 'Taunt ended', token('--focus-c'), f);
+        return;
+      }
+      const r = badge.getBoundingClientRect();
+      const fontSize = getComputedStyle(badge).fontSize;
+      const copy = () => {
+        const twin = badge.cloneNode(true) as HTMLElement;
+        twin.querySelector('.badge-tip')?.remove();
+        twin.style.fontSize = fontSize;
+        twin.style.display = 'block';
+        return twin;
+      };
+      // It holds whole for a beat with a shiver, then cracks
+      const hold = TAUNT_END_HOLD_MS * f;
+      const whole = effect('battle-fx-taunt-piece', r.left, r.top, r.width, r.height, hold);
+      whole?.appendChild(copy());
+      whole?.animate(
+        [
+          { transform: 'translate(0, 0) scale(1)' },
+          { transform: 'translate(-2px, 0) scale(1.3)', offset: 0.4 },
+          { transform: 'translate(2px, 0) scale(1.3)', offset: 0.6 },
+          { transform: 'translate(-1.5px, 0) scale(1.25)', offset: 0.8 },
+          { transform: 'translate(0, 0) scale(1.2)' }
+        ],
+        { duration: hold, easing: 'ease-in-out', fill: 'both' }
+      );
+      later(() => {
+        shatter(copy, r.left, r.top, r.width, r.height, r.height * 2.6, TAUNT_END_FALL_MS * f);
+        burst(r.left + r.width / 2, r.top + r.height / 2, [token('--focus-c'), token('--taunt-line'), '#ffffff'], 14, { speed: 150, gravity: 420, life: 0.6 });
+      }, hold);
+    });
+  };
+
+  // ---- A taunt lands ----
+  // Says who taunted whom: each taunter's card flares and shouts once, a line of light goes from it to every hero it
+  // taunted, and each of those is stamped "Taunted by <taunter>". Under reduced motion: a glow and the words.
+  const playTaunts = (taunts: NonNullable<BattleEvent['taunts']>, nodes: Map<string, HTMLElement>, f: number) => {
+    const ember = token('--focus-c');
+    const rgb = hexToRgb(ember);
+    const still = reducedMotion();
+    const shouted = new Set<string>();
+    taunts.forEach(({ key, byKey, ignored }) => {
+      const taunter = liveCard(nodes.get(byKey), byKey);
+      const target = liveCard(nodes.get(key), key);
+      if (!taunter || !target) return;
+      const name = taunter.dataset.heroName ?? '';
+      if (still) {
+        glow(target, rgb, f);
+        floatText(target, ignored ? 'Ignores Taunt' : name ? `Taunted by ${name}` : 'Taunted', ember, f);
+        return;
+      }
+      const a = taunter.getBoundingClientRect();
+      if (!shouted.has(byKey)) {
+        shouted.add(byKey);
+        const from = center(taunter);
+        liftAndRestore(taunter, 620 * f);
+        taunter.animate(
+          [
+            { transform: 'scale(1) rotate(0deg)' },
+            { transform: 'scale(1.08) rotate(-1.5deg)', offset: 0.3 },
+            { transform: 'scale(1.04) rotate(0deg)', offset: 0.6 },
+            { transform: 'scale(1) rotate(0deg)' }
+          ],
+          { duration: 600 * f, easing: 'ease-out' }
+        );
+        glow(taunter, rgb, f * 1.4);
+        const ring = a.width * 1.1;
+        effect('battle-fx-taunt-shout', from.x - ring / 2, from.y - ring / 2, ring, ring, 520 * f + 50)?.animate(
+          [
+            { transform: 'scale(0.5)', opacity: 0 },
+            { transform: 'scale(0.7)', opacity: 1, offset: 0.1 },
+            { transform: 'scale(1.9)', opacity: 0 }
+          ],
+          { duration: 520 * f, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }
+        );
+      }
+      // The line: out of the taunter, into the taunted card
+      later(() => {
+        const to = liveCard(target, key);
+        const src = liveCard(taunter, byKey);
+        if (!to || !src) return;
+        const p = center(src);
+        const q = center(to);
+        const length = Math.hypot(q.x - p.x, q.y - p.y);
+        const turn = `rotate(${Math.atan2(q.y - p.y, q.x - p.x)}rad)`;
+        const thick = Math.max(4, a.width * 0.035);
+        const total = (TAUNT_HIT_MS - TAUNT_LINE_AT + 600) * f;
+        const reach = ((TAUNT_HIT_MS - TAUNT_LINE_AT) * f) / total;
+        effect('battle-fx-taunt-line', p.x, p.y - thick / 2, length, thick, total + 50)?.animate(
+          [
+            { transform: `${turn} scaleX(0)`, opacity: 1, offset: 0 },
+            { transform: `${turn} scaleX(1)`, opacity: 1, offset: reach },
+            { transform: `${turn} scaleX(1)`, opacity: 0.9, offset: reach + (1 - reach) * 0.5 },
+            { transform: `${turn} scaleX(1)`, opacity: 0, offset: 1 }
+          ],
+          { duration: total, easing: 'ease-out', fill: 'both' }
+        );
+      }, TAUNT_LINE_AT * f);
+      // It lands: the card jolts and the banner stamps on
+      later(() => {
+        const to = liveCard(target, key);
+        if (!to) return;
+        shake(to, f, false);
+        glow(to, rgb, f * 1.4);
+        const { x, y } = center(to);
+        burst(x, y, [ember, token('--taunt-line'), '#ffffff'], 14, { speed: 190, life: 0.6 });
+        const r = to.getBoundingClientRect();
+        const total = TAUNT_BANNER_MS * f;
+        const banner = effect('battle-fx-taunt-banner', r.left - r.width * 0.08, r.top + r.height * 0.36, r.width * 1.16, r.width * 0.36, total + 50);
+        if (!banner) return;
+        banner.style.fontSize = `${r.width * 0.2}px`;
+        const word = document.createElement('div');
+        word.className = 'battle-fx-taunt-word';
+        word.textContent = 'Taunted';
+        banner.appendChild(word);
+        if (name) {
+          const by = document.createElement('div');
+          by.className = 'battle-fx-taunt-by';
+          by.textContent = `by ${name}`;
+          banner.appendChild(by);
+        }
+        // On a hero that ignores Taunt the banner does not fade: it is gone the moment it breaks (see below)
+        const gone = ignored ? TAUNT_BREAK_MS / TAUNT_BANNER_MS : 1;
+        banner.animate(
+          [
+            { transform: 'scaleX(0.2)', opacity: 0, offset: 0 },
+            { transform: 'scaleX(1.06)', opacity: 1, offset: 0.12 },
+            { transform: 'scaleX(1)', opacity: 1, offset: 0.2 },
+            { transform: 'scaleX(1)', opacity: 1, offset: ignored ? gone - 0.001 : 0.8 },
+            { transform: 'scaleX(1)', opacity: 0, offset: gone },
+            ...(ignored ? [{ transform: 'scaleX(1)', opacity: 0, offset: 1 }] : [])
+          ],
+          { duration: total, easing: 'ease-out', fill: 'both' }
+        );
+        if (!ignored) return;
+        // It ignores Taunt (Barbarian): the hero swells with rage and the banner cracks in two and falls away
+        const fontSize = banner.style.fontSize;
+        const html = banner.innerHTML;
+        later(() => {
+          const card = liveCard(to, key);
+          if (!card) return;
+          const c = card.getBoundingClientRect();
+          const rage = token('--taunt-rage');
+          liftAndRestore(card, 640 * f);
+          card.animate(
+            [
+              { transform: 'scale(1) rotate(0deg)' },
+              { transform: 'scale(1.13) rotate(-2deg)', offset: 0.18 },
+              { transform: 'scale(1.1) rotate(2deg)', offset: 0.34 },
+              { transform: 'scale(1.12) rotate(-1.5deg)', offset: 0.5 },
+              { transform: 'scale(1.08) rotate(1deg)', offset: 0.68 },
+              { transform: 'scale(1) rotate(0deg)' }
+            ],
+            { duration: 620 * f, easing: 'ease-out' }
+          );
+          glow(card, hexToRgb(rage), f * 1.6);
+          effect('battle-fx-taunt-rage', c.left, c.top, c.width, c.height, 620 * f + 50)?.animate(
+            [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 0.7, offset: 0.55 }, { opacity: 0 }],
+            { duration: 620 * f, easing: 'ease-out', fill: 'both' }
+          );
+          const mid = { x: c.left + c.width / 2, y: c.top + c.height / 2 };
+          const ring = c.width * 1.1;
+          effect('battle-fx-taunt-shout battle-fx-taunt-shout--rage', mid.x - ring / 2, mid.y - ring / 2, ring, ring, 560 * f + 50)?.animate(
+            [
+              { transform: 'scale(0.5)', opacity: 0 },
+              { transform: 'scale(0.8)', opacity: 1, offset: 0.12 },
+              { transform: 'scale(2.1)', opacity: 0 }
+            ],
+            { duration: 560 * f, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }
+          );
+          const copy = () => {
+            const twin = document.createElement('div');
+            twin.className = 'battle-fx-taunt-banner';
+            twin.style.cssText = `left:0;top:0;width:100%;height:100%;font-size:${fontSize}`;
+            twin.innerHTML = html;
+            return twin;
+          };
+          shatter(copy, r.left - r.width * 0.08, r.top + r.height * 0.36, r.width * 1.16, r.width * 0.36, r.height * 0.5, TAUNT_BREAK_FALL_MS * f);
+          burst(mid.x, r.top + r.height * 0.36 + r.width * 0.18, [rage, ember, '#ffffff'], 26, { speed: 260, gravity: 380, life: 0.75 });
+          later(() => {
+            const again = liveCard(card, key);
+            if (again) floatText(again, 'Ignores Taunt', rage, f * 1.3);
+          }, 160 * f);
+        }, TAUNT_BREAK_MS * f);
+      }, TAUNT_HIT_MS * f);
+    });
+  };
+
   // ---- Event playback ----
   const play = useCallback((ev: BattleEvent) => {
     const currentSpeed = getAnimSpeed();
@@ -1091,6 +1329,16 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
         }
       }
     }, impactDelay);
+
+    // Taunts that landed in this event, once its impact is up
+    // Taunts that ended: now, while each badge is still on its card (the new state draws right after this)
+    if (ev.tauntsEnded?.length) playTauntEnds(ev.tauntsEnded, nodes, f);
+    if (ev.taunts?.length) {
+      const taunts = ev.taunts;
+      later(() => {
+        if (gen === numbersGen.current) playTaunts(taunts, nodes, f);
+      }, impactDelay + TAUNT_AFTER_MS * f);
+    }
 
     // The area specials, each at its own time after the tick's impact
     plan?.steps.forEach(step => {
