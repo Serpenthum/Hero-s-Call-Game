@@ -352,6 +352,21 @@ describe('BattleFX: a taunt lands', () => {
     expect(made.some(m => m.text === 'Ignores Taunt')).toBe(true);
   });
 
+  it('every taunt on a hero that ignores Taunt breaks, however many taunters there are', () => {
+    heroNode('p0:1');
+    heroNode('p0:2');
+    render(<BattleFX gameOverResult={null} />);
+    act(() => {
+      battleEventBus.emit(ev({
+        kind: 'ability', cast: 'damage', targets: [target('p1:0', -2)],
+        taunts: ['p0:0', 'p0:1', 'p0:2'].map(byKey => ({ key: 'p1:0', byKey, ignored: true })),
+      }));
+      vi.runAllTimers();
+    });
+    expect(made.filter(m => m.cls === 'battle-fx-taunt-banner')).toHaveLength(3);
+    expect(made.filter(m => m.cls === 'battle-fx-taunt-piece')).toHaveLength(6);
+  });
+
   it('a taunt that ended cracks the Taunted badge off its card; a card without the badge plays nothing', () => {
     const badge = document.createElement('span');
     badge.dataset.badge = 'taunted';

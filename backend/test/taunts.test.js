@@ -157,6 +157,34 @@ describe('two taunts at once', () => {
     assert.equal(quiet.tauntsEnded, undefined, 'no field when none ended');
   });
 
+  test('Barbarian breaks every taunt, however many heroes taunt it', () => {
+    const game = startBattle(gm, ['Barbarian', 'Swordsman', 'Cleric'], ['Warden', 'Mech', 'Paladin']);
+    const barbarian = hero(game, 0, 'Barbarian');
+    const before = snapshotBattle(game);
+    taunt(barbarian, 'Warden', 3);
+    taunt(barbarian, 'Mech', 3);
+    taunt(barbarian, 'Paladin', 3);
+    const event = buildBattleEvent(before, game, { kind: 'ability' });
+    assert.deepEqual(event.taunts, [
+      { key: 'p0:0', byKey: 'p1:0', ignored: true },
+      { key: 'p0:0', byKey: 'p1:1', ignored: true },
+      { key: 'p0:0', byKey: 'p1:2', ignored: true },
+    ], 'each taunt is marked as broken');
+    const offered = listCandidates(gm, game, 0).filter(m => m.type === 'focus').map(m => m.target).sort();
+    assert.deepEqual(offered, ['Mech', 'Paladin', 'Warden'], 'the bot may focus any enemy');
+    // Focus and hit a hero... every enemy here taunts it, so prove the choice is free with a fourth: swap one out
+    const game2 = startBattle(gm, ['Barbarian', 'Swordsman', 'Cleric'], ['Warden', 'Mech', 'Cleric']);
+    const barb2 = hero(game2, 0, 'Barbarian');
+    taunt(barb2, 'Warden', 3);
+    taunt(barb2, 'Mech', 3);
+    const picked = gm.selectTarget('p0', 'Cleric');
+    assert.equal(picked.success, true, 'taunted by two, it still focuses the third enemy');
+    assert.equal(game2.players[0].selectedTarget, 'Cleric');
+    assert.equal(gm.basicAttack('p0', 'Cleric').success, true, 'and attacks it');
+    const free = listCandidates(gm, game2, 0);
+    assert.ok(free, 'the bot still has moves');
+  });
+
   test('the bot is offered only the taunters when there are two', () => {
     const game = startBattle(gm, ['Fighter', 'Swordsman', 'Cleric'], ['Warden', 'Mech', 'Cleric']);
     const fighter = hero(game, 0, 'Fighter');
