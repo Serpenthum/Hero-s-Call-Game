@@ -49,6 +49,15 @@ export interface BattleEvent {
   poisons?: BattleEventPoison[];
   // Heroes that were given Poison in this event and are immune to it (Mech): their card keys. Played by BattleFX.
   poisonImmune?: string[];
+  // Summons that arrived in this event: a Turret (Engineer), a Totem (Shaman) or the Beast (Beast Tamer). key: the
+  // summoner's card; count: how many it has now; added: how many of them are new. Played by battle/summonFx.ts.
+  summons?: BattleEventSummon[];
+  // A hero fell and its summons went with it: its card key, what it had and how many. The badge breaks off.
+  summonsLost?: BattleEventSummon[];
+  // Engineer's Protective Gear gave a Turret up to block a hit: the Engineer's card key, once per Turret.
+  turretSacrifices?: string[];
+  // Shaman's Elemental Strike: the die each Totem rolled, bottom Totem first. Absent on a miss.
+  totemDice?: number[];
   // Sudden death's loss at a turn's end, as its own step (the server's suddenDeathEvent): the HP every hero lost.
   // It plays SUDDEN_DEATH_AFTER_MS after it arrives, so the action or end-of-turn event before it lands first.
   suddenDeath?: number;
@@ -73,6 +82,48 @@ export interface BattleEventTaunt {
   key: string;
   byKey: string;
   ignored?: boolean;
+}
+
+export interface BattleEventSummon {
+  key: string;
+  kind: 'turret' | 'totem' | 'beast';
+  count: number;
+  added?: number;
+}
+
+// A special that takes effect when the battle starts (Totemic Bond, Bless, Dark Pact, Aura of Dread, ...), sent with
+// 'battle-start'. key: the hero that has it; targets: the cards it changes; gem: the stat it changes on them, by
+// `delta` (null when it is not a plain number on a gem). Played one after another by battle/summonFx.ts.
+export interface BattleOpener {
+  key: string;
+  name: string;
+  special: string;
+  tone: 'buff' | 'debuff';
+  gem: 'defense' | 'accuracy' | 'attack' | null;
+  delta: number | null;
+  targets: string[];
+}
+
+type OpenersListener = (openers: BattleOpener[]) => void;
+const openersListeners = new Set<OpenersListener>();
+export const battleOpenersBus = {
+  emit(openers: BattleOpener[] | undefined | null) {
+    if (!Array.isArray(openers) || openers.length === 0) return;
+    openersListeners.forEach(l => {
+      try { l(openers); } catch (err) { console.error('battleOpenersBus listener failed', err); }
+    });
+  },
+  subscribe(listener: OpenersListener) {
+    openersListeners.add(listener);
+    return () => { openersListeners.delete(listener); };
+  }
+};
+
+/** Start-of-battle specials in playing order: `myId`'s team first, then the other, each from its left card. */
+export function orderOpeners(openers: BattleOpener[], myId: string | null | undefined): BattleOpener[] {
+  const side = (o: BattleOpener) => (myId && o.key.startsWith(`${myId}:`) ? 0 : 1);
+  const slot = (o: BattleOpener) => Number(o.key.split(':').pop()) || 0;
+  return [...openers].sort((a, b) => side(a) - side(b) || a.key.split(':')[0].localeCompare(b.key.split(':')[0]) || slot(a) - slot(b));
 }
 
 // Poison landing on one hero: its card key, the stacks added and its stacks now

@@ -1,6 +1,6 @@
 const { v4: uuidv4 } = require('uuid');
 const GameManager = require('./gameManager');
-const { snapshotBattle, buildBattleEvent, classifyCast, heroKey, splitSuddenDeath } = require('./battleEvents');
+const { snapshotBattle, buildBattleEvent, classifyCast, heroKey, splitSuddenDeath, openingEffects } = require('./battleEvents');
 const { ProgressService } = require('./progress');
 const { createAuth } = require('./auth');
 const { createShopRouter } = require('./shop');
@@ -1755,6 +1755,14 @@ const act = {
   async goFirst(playerId, goFirst) {
     const result = gameManager.chooseTurnOrder(playerId, goFirst);
     if (result.success) {
+      // What plays before the first turn (Totemic Bond, Bless...): only on the real start, never on a state resync
+      try {
+        const game = gameManager.games.get(result.gameId);
+        const openers = openingEffects(game, (hero, targetType) => gameManager.getTargetsForEffect(game, hero, targetType));
+        if (openers.length) result.openers = openers;
+      } catch (err) {
+        console.error('opening effects failed:', err.message);
+      }
       io.to(result.gameId).emit('battle-start', result);
       startTurnTimer(result.gameId);
       scheduleAutoEndTurn(result.gameId);

@@ -5851,7 +5851,9 @@ class GameManager {
           !this.isBribeProtected(currentTurnInfo.hero, hero));
         
         if (aliveEnemies.length > 0) {
-          // Each turret deals 1D4 damage to a random enemy
+          // Each turret deals 1D4 damage to a random enemy. Every shot is noted in order (the HP it took, 0 when it
+          // was blocked), so the client plays one bolt, one number and one sound per Turret
+          const turretHits = [];
           for (let i = 0; i < turretCount; i++) {
             const randomEnemy = aliveEnemies[Math.floor(random() * aliveEnemies.length)];
             const { rollDiceString } = require('./utils');
@@ -5864,6 +5866,7 @@ class GameManager {
             const triggeredEffects = turretShot.effects;
             endTurnEffects.push(...triggeredEffects);
             if (turretShot.final > 0) noteSound(game, { type: 'turret', targetHero: randomEnemy, targetPlayerId: opponent.id });
+            turretHits.push({ hero: randomEnemy, playerId: opponent.id, lost: Math.max(0, oldHP - randomEnemy.currentHP) });
             
             // Simple turret attack log entry
             const turretAttackLogEntry = {
@@ -5880,7 +5883,11 @@ class GameManager {
             };
             
             endTurnEffects.push(turretAttackLogEntry);
+            // Nobody left to shoot: the remaining Turrets hold their fire
+            for (let j = aliveEnemies.length - 1; j >= 0; j--) if (aliveEnemies[j].currentHP <= 0) aliveEnemies.splice(j, 1);
+            if (aliveEnemies.length === 0) break;
           }
+          noteSound(game, { type: 'trigger', hero: currentTurnInfo.hero, playerId: currentTurnInfo.player.id, special: 'Turrets', hits: turretHits });
         } else {
           console.log(`🔧 No alive enemies found for turret damage`);
         }
@@ -6936,6 +6943,8 @@ class GameManager {
           
           // Sacrifice one turret
           target.statusEffects.turret_count = turretCount - 1;
+          const gearOwner = game.players.find(p => (p.team || []).includes(target));
+          if (gearOwner) noteSound(game, { type: 'sacrifice', hero: target, playerId: gearOwner.id });
           
           // Negate all damage
           finalDamage = 0;
@@ -8381,6 +8390,7 @@ class GameManager {
           damageRolls.push(damageRoll);
         }
         
+        noteSound(game, { type: 'dice', dice: damageRolls.map(roll => roll.total) });
         // Negation, HP loss, Health Link, Paladin taunt, Vanish, Poison Aura and death all happen in dealDamage
         const dealt = this.dealDamage(game, primaryTarget, Math.max(0, totalDamage), caster, { source: 'Elemental Strike', isAttack: true });
         const actualDamage = dealt.final;

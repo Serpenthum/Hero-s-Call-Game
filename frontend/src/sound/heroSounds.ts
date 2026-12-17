@@ -2,7 +2,8 @@
 import { speedFactor, SUDDEN_DEATH_AFTER_MS, type AnimSpeed, type BattleEvent } from '../battleAnimations';
 import type { SoundId } from './manifest';
 import { numberLandMs } from '../battle/hpImpact';
-import { areaDeathSlamMs, impactShiftMs } from '../battle/areaFx';
+import { areaDeathSlamMs, impactShiftMs, turretShotTimes } from '../battle/areaFx';
+import { summonImpactMs } from '../battle/summonFx';
 
 export type Family =
   | 'weapon' | 'bow' | 'fists'
@@ -80,10 +81,13 @@ const TRIGGER_GAP = 400;
 // With no number flying (animations off, hidden tab), the death cue keeps its old place: 250 ms after impact.
 const DEATH_GAP = 250;
 
-// Impact time at normal speed, matching BattleFX.
-function impactDelay(ev: BattleEvent): number {
+// Impact time at normal speed, matching BattleFX. drawn: BattleFX animates this event (animations on, tab visible).
+function impactDelay(ev: BattleEvent, drawn = true): number {
   if (ev.kind === 'attack') return ATTACK_DELAY;
   if (ev.kind === 'tick') return TICK_DELAY + (ev.suddenDeath ? SUDDEN_DEATH_AFTER_MS : 0);
+  // Elemental Strike and the Beast's attack land when their own pictures do (battle/summonFx.ts)
+  const own = summonImpactMs(ev, drawn);
+  if (own !== null) return own;
   if (ev.variant === 'beast_attack') return BEAST_ATTACK_DELAY;
   // Wizard's Fireball lands when its orb does (battle/areaFx.ts)
   return ABILITY_DELAY + impactShiftMs(ev, ABILITY_DELAY);
@@ -94,7 +98,7 @@ function impactDelay(ev: BattleEvent): number {
 // event's client-only pace). Otherwise 250 ms after impact, as before.
 function fallDelay(ev: BattleEvent, f: number, numbersFly: boolean): number {
   const dead = (ev.targets ?? []).find(t => t.died);
-  if (!numbersFly || !dead) return (impactDelay(ev) + DEATH_GAP) * f;
+  if (!numbersFly || !dead) return (impactDelay(ev, numbersFly) + DEATH_GAP) * f;
   const numberF = ev.pace === 'rushed' ? speedFactor('fast') : f;
   // areaDeathSlamMs: a hero defeated by Aura of Death or Endless Burn falls when that special's number lands
   return (impactDelay(ev) + areaDeathSlamMs(ev)) * f + numberLandMs(ev.crit && !dead.poisoned ? 'crit' : 'hit') * numberF;
@@ -130,14 +134,17 @@ function commandSound(name: string, kind: 'attack' | 'ability', abilityName: str
   return s;
 }
 
-function mainCues(ev: BattleEvent, f: number): Cue[] {
+function mainCues(ev: BattleEvent, f: number, drawn: boolean): Cue[] {
   const name = ev.actor?.name;
 
   if (ev.kind === 'tick') {
     const cues: Cue[] = [];
     const at = impactDelay(ev) * f; // sudden death's own step plays later than the turn's end before it
     const turrets = ev.turretKeys ?? [];
-    if (turrets.length) cues.push({ sound: 'laserPistol.hit', delayMs: at });
+    // One shot sound per Turret, each when its Turret fires; an older server lists no shots: one sound for them all
+    const shots = turretShotTimes(ev, drawn);
+    if (shots.length) shots.forEach(ms => cues.push({ sound: 'laserPistol.hit', delayMs: at + ms * f }));
+    else if (turrets.length) cues.push({ sound: 'laserPistol.hit', delayMs: at });
     if ((ev.targets ?? []).some(t => t.delta < 0 && !turrets.includes(t.key))) {
       cues.push({ sound: 'synth.tick', delayMs: at });
     }
@@ -151,7 +158,7 @@ function mainCues(ev: BattleEvent, f: number): Cue[] {
   }
 
   // Ability.
-  const at = (ABILITY_DELAY + impactShiftMs(ev, ABILITY_DELAY)) * f;
+  const at = impactDelay(ev, drawn) * f;
   if (ev.commands && ev.commands.length) {
     return ev.commands.map((c, i) => ({
       sound: commandSound(c.name, c.kind, c.abilityName, c.hit, c.crit),
@@ -160,7 +167,7 @@ function mainCues(ev: BattleEvent, f: number): Cue[] {
   }
 
   // Beast Tamer's command attack is the beast's weapon strike.
-  if (ev.variant === 'beast_attack') return [{ sound: strike('weapon', ev.hit, ev.crit), delayMs: BEAST_ATTACK_DELAY * f }];
+  if (ev.variant === 'beast_attack') return [{ sound: strike('weapon', ev.hit, ev.crit), delayMs: at }];
 
   const s = abilitySound(name, ev.abilityName);
   const family: Family = isFamily(s) ? s : 'weapon';
@@ -204,7 +211,8 @@ function hackCues(ev: BattleEvent, f: number, after: number, fall: number): { re
 export function soundsForEvent(ev: BattleEvent, speed: AnimSpeed, numbersFly = speed !== 'off'): Cue[] {
   const f = speedFactor(speed === 'off' ? 'fast' : speed);
   const fall = fallDelay(ev, f, numbersFly && speed !== 'off');
-  const main = mainCues(ev, f);
+  const drawn = numbersFly && speed !== 'off';
+  const main = mainCues(ev, f, drawn);
   const hack = ev.control?.length || ev.specialLost?.length
     ? hackCues(ev, f, main.length ? main[main.length - 1].delayMs : impactDelay(ev) * f, fall)
     : null;
