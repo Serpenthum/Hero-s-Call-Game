@@ -269,6 +269,8 @@ function weightedShuffle(array, favoredHeroes = []) {
 }
 
 // casterId identifies the source hero for timed stat modifiers (hero names can appear on both teams)
+const isPoisonImmune = hero => Array.isArray(hero && hero.Immunities) && hero.Immunities.includes('poison');
+
 function applyStatusEffect(hero, effect, value, duration = null, stat = null, caster = null, durationUnit = null, abilityName = null, casterId = null) {
   if (!hero.statusEffects) {
     hero.statusEffects = {
@@ -290,6 +292,12 @@ function applyStatusEffect(hero, effect, value, duration = null, stat = null, ca
 
   switch (effect) {
     case 'poison':
+      // A hero immune to Poison (Mech) takes no stacks, whatever gives them. poisonBlocked counts the times it
+      // shrugged Poison off, so the battle event can show it (battleEvents.js).
+      if (isPoisonImmune(hero)) {
+        hero.poisonBlocked = (hero.poisonBlocked || 0) + 1;
+        break;
+      }
       if (value === 'match_damage') {
         // For Plague Spreader's Poison Touch - value will be set by the calling code
         hero.statusEffects.poison += hero.lastDamageDealt || 1;
@@ -519,6 +527,7 @@ function calculateEffectiveDefense(hero) {
 }
 
 module.exports = {
+  isPoisonImmune,
   rig,
   rollNote,
   random,

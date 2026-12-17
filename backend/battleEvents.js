@@ -23,6 +23,8 @@ function snapshotBattle(game) {
         hp: hero.currentHP,
         taunters: tauntNames(hero),
         ignoresTaunt: ignoresTaunt(hero),
+        poison: effects.poison || 0,
+        poisonBlocked: hero.poisonBlocked || 0,
         statuses: Object.keys(effects).filter(k => effects[k])
       };
     });
@@ -151,6 +153,21 @@ function newTaunts(before, after) {
   return out;
 }
 
+// Poison that landed during the action: { key, added, total } for each living hero whose stacks rose, and the
+// card keys of the heroes that were given Poison and are immune to it (Mech).
+function newPoison(before, after) {
+  const poisons = [];
+  const immune = [];
+  Object.keys(after).forEach(key => {
+    const prev = before[key];
+    const now = after[key];
+    if (!prev || now.hp <= 0) return;
+    if (now.poison > prev.poison) poisons.push({ key, added: now.poison - prev.poison, total: now.poison });
+    if (now.poisonBlocked > prev.poisonBlocked) immune.push(key);
+  });
+  return { poisons, immune };
+}
+
 // Living heroes that were taunted before the action and are taunted by no one after it (the taunt ran out at the
 // end of their turn, their last taunter fell, or it was cleansed): their card keys.
 function endedTaunts(before, after) {
@@ -216,6 +233,9 @@ function buildBattleEvent(before, game, meta) {
   if (taunts.length) event.taunts = taunts;
   const tauntsEnded = endedTaunts(before, after);
   if (tauntsEnded.length) event.tauntsEnded = tauntsEnded;
+  const { poisons, immune } = newPoison(before, after);
+  if (poisons.length) event.poisons = poisons;
+  if (immune.length) event.poisonImmune = immune;
   return Object.assign(event, soundFields(game));
 }
 

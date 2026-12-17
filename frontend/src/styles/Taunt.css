@@ -1,5 +1,5 @@
 /* Taunt, as drawn in the battle (mock-up approved 2026-12-17). Three moments:
-   1. The taunt lands (components/BattleFX.tsx tauntLands): a shout ring, a line, the "Taunted by" banner.
+   1. The taunt lands (components/BattleFX.tsx tauntLands): a shout ring, a line, the taunt's mark stamped on the card.
    2. The taunted turn before its focus (components/TauntTether.tsx and HeroCard's card-taunt-lock): a line from
       the taunted hero to each taunter, a lock with a tag on each taunter's card, the other enemies greyed.
    3. The focus is chosen: all of 2 goes and the card's own Focus ring takes over (HeroCard.css .focused). */
@@ -207,48 +207,12 @@
   will-change: transform, opacity;
 }
 
-.battle-fx-taunt-banner {
-  position: absolute;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  border-top: 1.5px solid var(--taunt-line);
-  border-bottom: 1.5px solid var(--taunt-line);
-  background: linear-gradient(180deg, var(--taunt-banner-hi), var(--taunt-banner-lo));
-  box-shadow: 0 4px 14px var(--shade);
-  line-height: 1;
-  white-space: nowrap;
-  will-change: transform, opacity;
-}
-
-.battle-fx-taunt-word {
-  font-family: var(--font-display);
-  font-size: 1em;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--card-white);
-}
-
-.battle-fx-taunt-by {
-  margin-top: 0.1em;
-  font-family: var(--font-label);
-  font-size: 0.52em;
-  font-style: italic;
-  color: var(--taunt-banner-sub);
-}
-
-/* ---- A taunt breaks (BattleFX's shatter): one half of a Taunted badge or of the banner, clipped along the crack ---- */
+/* ---- A taunt breaks (BattleFX's shatter): one half of a badge or of a status mark, clipped along the crack ---- */
 .battle-fx-taunt-piece {
   position: absolute;
   will-change: transform, opacity;
 }
 
-.battle-fx-taunt-piece > .battle-fx-taunt-banner {
-  position: absolute;
-}
 
 /* A hero that ignores Taunt (Barbarian) breaks it: its card flushes with rage */
 .battle-fx-taunt-rage {
@@ -263,4 +227,99 @@
 .battle-fx-taunt-shout--rage {
   border-color: var(--taunt-rage);
   border-width: 6px;
+}
+
+/* The ring around a hero that shrugs Poison off (immune) */
+.battle-fx-taunt-shout--immune {
+  border-color: var(--card-white);
+}
+
+/* ---- Status marks (BattleFX makeMark): a badge's picture, large, in the numbers layer. 1em = the mark's width ---- */
+.battle-fx-mark-box {
+  position: absolute;
+  will-change: transform, opacity;
+}
+
+.battle-fx-mark {
+  --mark-rim: var(--ember-hi);
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  border: 0.05em solid var(--mark-rim);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--badge-well-hi), var(--felt-deep) 70%);
+  box-shadow: 0 0 0.25em 0.06em color-mix(in srgb, var(--mark-rim) 75%, transparent), 0 0.05em 0.14em var(--shade);
+}
+
+.battle-fx-mark--poison {
+  --mark-rim: var(--poison);
+}
+
+.battle-fx-mark svg {
+  display: block;
+  width: 70%;
+  height: 70%;
+}
+
+/* The count's own text size, so the chip's em stays the mark's */
+.battle-fx-mark-count {
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  font-weight: 800;
+  position: absolute;
+  box-sizing: border-box;
+  border-style: solid;
+  border-color: var(--num-poison);
+  background: var(--num-poison-deep);
+  font-family: var(--font-ui);
+  color: var(--card-white);
+  font-size: 0.28em;
+  min-width: 1.5em;
+  height: 1.5em;
+  padding: 0 0.28em;
+  border-width: 0.1em;
+  border-radius: 0.75em;
+  right: -0.36em;
+  bottom: -0.28em;
+}
+
+/* ---- Poison (BattleFX playPoisons, poisonBite) ---- */
+.battle-fx-poison-puff {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--poison-gas-hi), var(--poison-gas-lo) 55%, transparent 72%);
+  filter: blur(2px);
+  will-change: transform, opacity;
+}
+
+.battle-fx-poison-ring {
+  position: absolute;
+  box-sizing: border-box;
+  border: 3px solid var(--num-poison);
+  border-radius: 50%;
+  will-change: transform, opacity;
+}
+
+.battle-fx-poison-drop {
+  position: absolute;
+  border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%;
+  background: radial-gradient(circle at 35% 30%, var(--card-white), var(--poison) 65%);
+  box-shadow: 0 0 10px 3px color-mix(in srgb, var(--poison) 80%, transparent);
+  will-change: transform, opacity;
+}
+
+.battle-fx-poison-loss {
+  position: absolute;
+  transform-origin: 0 50%;
+  font-family: var(--font-ui);
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--num-poison);
+  text-shadow: 0 0.06em 0 var(--num-poison-deep), 0 0 0.25em var(--card-black);
+  will-change: transform, opacity;
 }

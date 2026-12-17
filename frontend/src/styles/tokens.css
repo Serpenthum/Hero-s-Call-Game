@@ -192,10 +192,9 @@
   --taunt-line: #ffb38a;
   --taunt-spark: #fff3e4;
   --taunt-tag-bg: #8f2a14;
-  --taunt-banner-hi: #a8371f;
-  --taunt-banner-lo: #6e1c0c;
-  --taunt-banner-sub: #ffe2cf;
   --taunt-rage: #ff3b1f;
+  --poison-gas-hi: #c8b2faf2;
+  --poison-gas-lo: #825ad7cc;
   --taunt-rage-wash: #ff3b1fb3;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --dur: 160ms;
