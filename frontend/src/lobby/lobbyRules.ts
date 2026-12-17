@@ -1,6 +1,8 @@
 // Pure rules behind the lobby: quest reset countdown, search clock, record line,
 // featured hero, collection counts, arrival flag, match-found players, hero images.
 
+import { heroArtUrl } from '../heroArt';
+
 /** Countdown to the next UTC midnight, rounded up to the minute: "New in 5h 12m", "New in 12m". */
 export function timeUntilUtcMidnight(now: Date): string {
   const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
@@ -108,5 +110,5 @@ export function matchFoundPlayers(
 
 /** Hero portrait URL: lowercased name with non-alphanumerics removed. */
 export function heroImageUrl(base: string, name: string): string {
-  return `${base}/hero-images/${name.toLowerCase().replace(/[^a-z0-9]/g, '')}.webp`;
+  return heroArtUrl(name, base);
 }

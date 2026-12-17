@@ -1,12 +1,12 @@
 import React from 'react';
 import config from '../../config';
+import { heroArtUrl } from '../../heroArt';
 import { Hero } from '../../types';
 import { useCardReader } from '../../cards/CardReader';
 import { useLongPress } from '../../cards/useLongPress';
 import { getHoloEffects } from '../../holoSetting';
 
-export const heroImage = (name: string): string =>
-  `${config.IMAGE_BASE_URL}/hero-images/${name.toLowerCase().replace(/[^a-z0-9]/g, '')}.webp`;
+export const heroImage = (name: string): string => heroArtUrl(name, config.IMAGE_BASE_URL);
 
 interface DraftPortraitProps {
   hero: Hero;

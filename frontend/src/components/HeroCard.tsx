@@ -4,6 +4,7 @@ import { getBadges, type Badge } from '../battle/badges';
 import BadgeToken from './badges/BadgeToken';
 import { useBadgeTip } from './badges/useBadgeTip';
 import config from '../config';
+import { heroArtUrl } from '../heroArt';
 import { getAttackDisplay } from '../attackDisplay';
 import { cardMotionOff } from '../cards/cardMotion';
 import { getHoloEffects } from '../holoSetting';
@@ -584,9 +585,9 @@ const HeroCard: React.FC<HeroCardProps> = ({
   const getImagePath = () => {
     // Show dismounted version when Dragon Rider's special triggers
     if (hero.name === 'Dragon Rider' && isDismounted) {
-      return `${config.IMAGE_BASE_URL}/hero-images/dragonriderdismounted.webp`;
+      return heroArtUrl('dragonriderdismounted', config.IMAGE_BASE_URL);
     }
-    return `${config.IMAGE_BASE_URL}/hero-images/${hero.name.toLowerCase().replace(/[^a-z0-9]/g, '')}.webp`;
+    return heroArtUrl(hero.name, config.IMAGE_BASE_URL);
   };
 
   const formatAccuracy = (accuracy: string) => {

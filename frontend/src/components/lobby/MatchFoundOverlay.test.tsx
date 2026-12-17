@@ -17,8 +17,8 @@ describe('MatchFoundOverlay', () => {
     expect(html).toContain('>VS<');
     expect(html).toContain('>Ava<');
     expect(html).toContain('>Rival<');
-    expect(html).toContain('src="http://img.test/hero-images/arcanearcher.webp"');
-    expect(html).toContain('src="http://img.test/hero-images/ninja.webp"');
+    expect(html).toMatch(/src="http:\/\/img\.test\/hero-images\/arcanearcher\.webp\?v=[0-9a-f]{10}"/);
+    expect(html).toMatch(/src="http:\/\/img\.test\/hero-images\/ninja\.webp\?v=[0-9a-f]{10}"/);
     expect(html).not.toContain('match-found-portrait--initial');
   });
 

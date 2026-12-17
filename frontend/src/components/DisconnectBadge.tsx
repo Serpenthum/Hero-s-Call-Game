@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Icon from './ui/Icon';
 import config from '../config';
+import { heroArtUrl } from '../heroArt';
 import { countdownFraction, DisconnectCountdown, forfeitLabel, secondsLeft } from '../reconnect';
 import '../styles/DisconnectBadge.css';
 
@@ -69,7 +70,7 @@ export const DisconnectNotice: React.FC<DisconnectNoticeProps> = ({ countdown, n
   <div className={`disconnect-notice${stacked ? ' disconnect-notice--stacked' : ''}`}>
     <span className="profile-icon-frame disconnect-notice__portrait">
       <img
-        src={`${config.IMAGE_BASE_URL}/hero-images/${(profileIcon || 'sorcerer').toLowerCase().replace(/[^a-z0-9]/g, '')}.webp`}
+        src={heroArtUrl(profileIcon || 'sorcerer', config.IMAGE_BASE_URL)}
         alt=""
         className="disconnect-notice__img"
       />

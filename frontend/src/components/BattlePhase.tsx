@@ -28,6 +28,7 @@ import TurnTimerBar from './TurnTimerBar';
 import { DisconnectCaption, DisconnectNotice, DisconnectOverlay } from './DisconnectBadge';
 import { DisconnectCountdown } from '../reconnect';
 import config from '../config';
+import { heroArtUrl } from '../heroArt';
 import { getAttackDisplay } from '../attackDisplay';
 import { isHeroAlive } from '../heroHealth';
 import { getBadges } from '../battle/badges';
@@ -251,7 +252,7 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
         <div className={`player-profile-icon${off ? ' player-profile-icon--disconnected' : ''}`}>
           <span className="profile-icon-frame">
             <img
-              src={`${config.IMAGE_BASE_URL}/hero-images/${(icon || 'sorcerer').toLowerCase().replace(/[^a-z0-9]/g, '')}.webp`}
+              src={heroArtUrl(icon || 'sorcerer', config.IMAGE_BASE_URL)}
               alt={icon || 'Default'}
               className="profile-icon-small"
               onError={(e) => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import config from '../config';
+import { heroArtUrl } from '../heroArt';
 import { diceText, outcomeText, sameHero, tieBreakText } from '../battle/log';
 import type { LogEntry, LogHero, LogReaction, LogRoll, LogRow } from '../battle/log';
 
@@ -15,8 +16,7 @@ interface BattleLogProps {
 }
 
 const sideClass = (side: number, mySide: number) => (side === mySide ? 'you' : 'foe');
-const portrait = (name: string) =>
-  `${config.IMAGE_BASE_URL}/hero-images/${name.toLowerCase().replace(/[^a-z0-9]/g, '')}.webp`;
+const portrait = (name: string) => heroArtUrl(name, config.IMAGE_BASE_URL);
 const initials = (name: string) => {
   const words = name.split(' ');
   return (words.length > 1 ? words[0][0] + words[1][0] : name.slice(0, 2));
