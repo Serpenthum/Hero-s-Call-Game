@@ -72,7 +72,8 @@ test('level groups: equal cuts split below / equal / above, distinct cuts keep t
   const sizes = k => ['Low', 'Mid', 'High'].map(l => Object.values(facts).filter(f => f.includes(k + l)).length);
   // the real roster after balance 4 (2026-12-16): Accuracy +1 x11, +2 x25, +3 x7 (Wizard and Ranger went +3 -> +2)
   assert.deepEqual(sizes('accuracy'), [11, 25, 7]);
-  assert.deepEqual(sizes('health'), [21, 14, 8]);
+  // balance 5 (2026-12-17): Shaman 19 -> 18 and Sorcerer 15 -> 16 HP moved the health cut, so 6 heroes went Mid -> High
+  assert.deepEqual(sizes('health'), [21, 8, 14]);
   assert.deepEqual(sizes('defense'), [23, 7, 13]);
   assert.deepEqual(sizes('basic'), [13, 22, 8]);
   assert.deepEqual(sizes('ability'), [18, 12, 13]);

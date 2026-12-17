@@ -491,16 +491,19 @@ test('bind: Mech whose attack finished its focus, at 4 health: Self Destruct sta
 // HP moved the look-ahead): seeds 1, 2 and 4 on the spent board now end the turn, every seed on the fresh board uses
 // Charged Fist. Captured on today's bot code only
 // (not cross-checked against 36bfde3's bot code)
+// Re-captured 2026-12-17 for balance 5 (Charged Fist 1D4 -> 1D6, Dragon Rider Defense 10 -> 9, Shaman and Sorcerer HP
+// moved the look-ahead): seed 2 on the spent board now blows up; on the fresh board seed 1 ends the turn,
+// seeds 3 and 5 attack. Captured on today's bot code only
 test('bind unset: Mech boards with the special listed give the same decisions as before', () => {
   const timed = { tries: 64, slip: 0, play: { special: 'timed' } };
   const brain = newBrain();
   const spent = mechSpentBoard(makeManager(), 4);
   assert.deepEqual([1, 2, 3, 4, 5].map(seed => moveKey(brain.decide(copyGame(spent), 0, timed, createRng(seed)))),
-    ['endTurn', 'endTurn', 'endTurn', 'endTurn', 'special']);
+    ['endTurn', 'special', 'endTurn', 'endTurn', 'special']);
   const gm = makeManager();
   const fresh = mechGame(gm);
   hero(fresh, 0, 'Mech').currentHP = 20;
   playFirst(gm, fresh, 'focus');
   assert.deepEqual([1, 2, 3, 4, 5].map(seed => moveKey(brain.decide(copyGame(fresh), 0, timed, createRng(seed)))),
-    ['ability:0:', 'ability:0:', 'ability:0:', 'ability:0:', 'ability:0:']);
+    ['endTurn', 'ability:0:', 'attack', 'ability:0:', 'attack']);
 });

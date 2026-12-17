@@ -53,7 +53,7 @@ describe('HeroNewsPopup', () => {
 
   it('Next pages through the screens, and the last one says Got it and closes', () => {
     const onClose = vi.fn();
-    const root = render(<HeroNewsPopup pages={pagesOf(fiveNew, buff)} onClose={onClose} />);
+    const root = render(<HeroNewsPopup pages={pagesOf(fiveNew, nerf)} onClose={onClose} />);
     expect(title(root)).toBe('New Heroes');
     expect(names(root)).toEqual(['Crusher', 'Planar', 'Ranger']);
     expect(button(root).textContent).toBe('Next');
@@ -66,7 +66,7 @@ describe('HeroNewsPopup', () => {
 
     click(buttonByText(root, 'Next'));
     expect(title(root)).toBe('Hero Changes');
-    expect(names(root)).toEqual(['Planar', 'Planar']);
+    expect(names(root)).toEqual(['Berserker', 'Berserker']);
     expect(root.querySelector('.hero-news__count')?.textContent).toBe('3 / 3');
     expect(button(root).textContent).toBe('Got it');
     expect(onClose).not.toHaveBeenCalled();

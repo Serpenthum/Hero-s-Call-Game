@@ -73,10 +73,12 @@ test('a draft board sent as JSON gives the same ban and pick', async () => {
   }
 });
 
-test('a draft hand holding Crusher and Planar (not in bot/tables.json) gets a ban and a pick', async () => {
-  assert.equal(tables.heroes.Crusher, undefined);
-  assert.equal(tables.heroes.Planar, undefined);
-  const brain = newBrain();
+test('a draft hand holding Crusher and Planar (left out of the tables) gets a ban and a pick', async () => {
+  // tables.json has had them since 2026-12-17 (a03b998): take them out of a copy, as for a hero newer than the tables
+  const older = JSON.parse(JSON.stringify(tables));
+  delete older.heroes.Crusher;
+  delete older.heroes.Planar;
+  const brain = createBrain({ heroes: heroList, tables: older, teamModel: null, roles });
   const { gm, game } = await draftGame(11);
   const deal = names => names.map(name => gm.resetHeroToOriginalState(gm.heroes.find(h => h.name === name)));
   game.players[0].draftCards = deal(['Crusher', 'Planar', 'Swordsman', 'Ranger', 'Cleric']);
