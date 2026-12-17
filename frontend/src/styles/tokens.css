@@ -61,6 +61,11 @@
   --num-poison: #b79cf0;
   --num-poison-deep: #2c1d55;
 
+  /* Area animations (battle/areaFx.ts): Aura of Death's bile green, and the orange of Endless Burn and Fireball */
+  --fx-bile: #96c848;
+  --fx-bile-hi: #a9d65c;
+  --fx-flame: #ff8a2a;
+
   /* Hero looks: the Gilded border's gold leaf, Enchanted's silver-white aura, and each legacy plaque's colour */
   --gild-1: #fff3c4;
   --gild-2: #f2c75c;

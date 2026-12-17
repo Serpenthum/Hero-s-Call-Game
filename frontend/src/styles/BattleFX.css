@@ -252,3 +252,160 @@ body.battle-dice-busy .battle-layout .battle-quick-dice {
     animation: none;
   }
 }
+
+/* ---- Area animations (battle/areaFx.ts). Every box is placed in viewport px and moved by script. ---- */
+
+/* Aura of Death: a ring of miasma, bile green with a violet outer edge, hollow in the middle */
+.battle-fx-aura-ring {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    transparent 58%,
+    color-mix(in srgb, var(--fx-bile) 46%, transparent) 78%,
+    color-mix(in srgb, var(--poison) 52%, transparent) 91%,
+    transparent 100%
+  );
+  will-change: transform, opacity;
+}
+
+/* The stain a card takes as the ring crosses it */
+.battle-fx-aura-stain {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--fx-bile) 60%, transparent),
+    color-mix(in srgb, var(--poison) 32%, transparent) 70%,
+    transparent
+  );
+}
+
+/* Endless Burn: a card alight from its bottom edge */
+.battle-fx-burn-stain {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--fx-flame) 66%, transparent),
+    color-mix(in srgb, var(--ember) 28%, transparent) 62%,
+    transparent
+  );
+}
+
+/* One tongue of flame, growing from its foot */
+.battle-fx-flame {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: 60% 60% 0 0 / 92% 92% 0 0;
+  background: linear-gradient(
+    to top,
+    var(--gild-1) 0%,
+    var(--num-crit) 22%,
+    var(--fx-flame) 55%,
+    color-mix(in srgb, var(--ember) 15%, transparent) 100%
+  );
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+}
+
+/* The fuse on the felt from the Pyromancer's card to an enemy's, drawn out from its start, and the spark at its head */
+.battle-fx-fuse {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--ember), var(--num-crit));
+  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--fx-flame) 80%, transparent);
+  transform-origin: 0 50%;
+}
+
+.battle-fx-fuse-head {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: 50%;
+  background: var(--gild-1);
+  box-shadow: 0 0 12px 5px color-mix(in srgb, var(--num-crit) 90%, transparent);
+}
+
+/* Fireball: the rune circle and motes of the wind-up, the orb and its trail, then the blast, shock ring and rays */
+.battle-fx-rune {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 2px dashed var(--holo-spark-cool);
+  border-radius: 50%;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--holo-blue) 60%, transparent);
+}
+
+.battle-fx-mote {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: 50%;
+  background: var(--holo-spark-cool);
+  box-shadow: 0 0 8px var(--holo-blue);
+}
+
+.battle-fx-orb {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, var(--card-white), var(--num-crit) 35%, var(--fx-flame) 70%);
+  box-shadow:
+    0 0 18px 6px color-mix(in srgb, var(--num-crit) 85%, transparent),
+    0 0 42px 16px color-mix(in srgb, var(--holo-blue) 50%, transparent);
+  will-change: transform, opacity;
+}
+
+.battle-fx-orb-trail {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--num-crit), color-mix(in srgb, var(--fx-flame) 40%, transparent) 60%, transparent);
+}
+
+.battle-fx-blast {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--card-white) 95%, transparent) 0%,
+    color-mix(in srgb, var(--num-crit) 85%, transparent) 24%,
+    color-mix(in srgb, var(--fx-flame) 60%, transparent) 52%,
+    color-mix(in srgb, var(--ember) 30%, transparent) 76%,
+    transparent 100%
+  );
+  will-change: transform, opacity;
+}
+
+.battle-fx-shock {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: var(--ring-w, 3px) solid var(--holo-spark-cool);
+  border-radius: 50%;
+  box-shadow:
+    0 0 16px 3px color-mix(in srgb, var(--holo-blue) 70%, transparent),
+    inset 0 0 16px 3px color-mix(in srgb, var(--holo-blue) 50%, transparent);
+}
+
+.battle-fx-ray {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: 999px;
+  background: linear-gradient(to top, transparent, var(--gild-1));
+}

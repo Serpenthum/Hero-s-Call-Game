@@ -43,7 +43,8 @@ describe('soundsForEvent', () => {
       name: 'Wizard', kind: 'ability', cast: 'damage', abilityName: 'Fireball',
       targets: [target('p1:0', -2), target('p1:1', -3), target('p1:2', -1), target('p1:3', -4)]
     }), 'normal');
-    expect(cues).toEqual([{ sound: 'fire.hit', delayMs: 300 }]);
+    // 780: the Fireball's orb lands later than an ability's usual 300 ms (battle/areaFx.ts FIREBALL_HIT_MS)
+    expect(cues).toEqual([{ sound: 'fire.hit', delayMs: 780 }]);
   });
 
   it('Wizard basic attack → weapon.hit', () => {
