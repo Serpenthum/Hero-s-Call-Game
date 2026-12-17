@@ -74,6 +74,11 @@ const RELEASES = [
       Ability: [{ name: 'Charged Fist', description: 'Deal 1D4 damage to the target and 1D4 damage to the enemy on its left. Each enemy hit is Taunted: it must Focus Mech on its next turn.' }],
       Special: { name: 'Self Destruct', description: 'Mech can destroy itself to deal 2D6 damage to all heroes, including allies.' } } },
   ] },
+  { id: '2026-12-balance-5b', newHeroes: [], changes: [
+    { hero: 'Dragon Rider', before: { HP: 22, Defense: 9, Accuracy: '+2', BasicAttack: '1D6',
+      Ability: [{ name: 'Fire Breath', description: 'Deal 3D4 damage.' }],
+      Special: { name: 'Dismount', description: 'When Dragon Rider drops below 11 HP, it permanently loses 3 Defense and can\'t use its ability.' } } },
+  ] },
 ];
 
 const indexOf = id => RELEASES.findIndex(r => r.id === id);

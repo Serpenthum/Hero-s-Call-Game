@@ -999,7 +999,7 @@
   },
   {
     "name": "Dragon Rider",
-    "HP": 22,
+    "HP": 23,
     "Defense": 9,
     "Accuracy": "+2",
     "BasicAttack": "1D6",
