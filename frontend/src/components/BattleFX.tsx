@@ -121,12 +121,11 @@ const AREA_SNAP_MS = 4500;
 const SHIELD_USED = 'arcaneShieldUsed';
 // A taunt landing, at Normal (ms, times f). It starts TAUNT_AFTER_MS after the event's impact (the damage number is
 // up by then): the taunter flares and shouts, the line leaves it at TAUNT_LINE_AT and reaches the taunted card at
-// TAUNT_HIT_MS, where the banner stamps on and stays TAUNT_BANNER_MS.
+// TAUNT_HIT_MS, where the Taunt mark pops on and then flies into the Taunted badge.
 const TAUNT_AFTER_MS = 250;
 const TAUNT_LINE_AT = 80;
 const TAUNT_HIT_MS = 330;
-const TAUNT_BANNER_MS = 1000;
-// A hero that ignores Taunt (Barbarian): the banner breaks TAUNT_BREAK_MS after it stamped on and its halves fall
+// A hero that ignores Taunt (Barbarian): the mark breaks TAUNT_BREAK_MS after it popped on and its halves fall
 // for TAUNT_BREAK_FALL_MS. A taunt that ended: the badge holds TAUNT_END_HOLD_MS, then falls for TAUNT_END_FALL_MS.
 const TAUNT_BREAK_MS = 480;
 const TAUNT_BREAK_FALL_MS = 620;

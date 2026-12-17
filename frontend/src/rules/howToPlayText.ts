@@ -71,7 +71,7 @@ export const RULE_BOXES: RuleBox[] = [
       { term: 'Advantage', text: 'Roll twice, keep the higher.' },
       { term: 'Disadvantage', text: 'Roll twice, keep the lower.' },
       { term: 'Taunt', text: 'Must Focus the hero that taunted it. If two heroes taunted it, it can Focus either one.' },
-      { term: 'Poison', text: 'Damage at the end of its turn.' },
+      { term: 'Poison', text: 'Damage at the end of its turn. Mech is immune.' },
       { term: 'Silence', text: 'No abilities.' },
       { term: 'Disarm', text: 'No attacks.' },
       { term: 'Cleanse', text: 'Removes every debuff.' },
