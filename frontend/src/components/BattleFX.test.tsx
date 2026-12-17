@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BattleFX from './BattleFX';
-import { battleEventBus, hurryFx, setAnimSpeed, sfx, type BattleEvent, type BattleEventTarget } from '../battleAnimations';
+import { battleEventBus, battleOpenersBus, hurryFx, setAnimSpeed, sfx, type BattleEvent, type BattleEventTarget } from '../battleAnimations';
 import { cleanup, render, stubBrowserApis } from '../testing/dom';
 import { startBattleSound } from '../sound/battleSound';
 import { flightsPending, resetFlights, subscribeImpact, type ImpactEvent } from '../battle/hpImpact';
@@ -408,6 +408,113 @@ describe('BattleFX: a taunt lands', () => {
     expect(made.filter(m => m.cls === 'battle-fx-poison-drop')).toHaveLength(1);
     expect(made.filter(m => m.cls === 'battle-fx-poison-loss').map(m => m.text)).toEqual(['\u22123']);
     expect(made.some(m => m.cls.startsWith('battle-fx-number'))).toBe(false);
+  });
+
+  it('a Turret is built on its Engineer; the Beast arrives with paw prints', () => {
+    render(<BattleFX gameOverResult={null} />);
+    act(() => {
+      battleEventBus.emit(ev({ kind: 'ability', cast: 'summon', targets: [], summons: [{ key: 'p0:0', kind: 'turret', count: 1, added: 1 }] }));
+      vi.advanceTimersByTime(2500);
+    });
+    expect(made.some(m => m.cls === 'battle-fx-turret-base')).toBe(true);
+    expect(made.some(m => m.cls === 'battle-fx-mark-box' && m.text === '1')).toBe(true);
+    made.length = 0;
+    act(() => {
+      battleEventBus.emit(ev({ kind: 'ability', cast: 'summon', targets: [], summons: [{ key: 'p0:0', kind: 'beast', count: 1, added: 1 }] }));
+      vi.advanceTimersByTime(2500);
+    });
+    expect(made.filter(m => m.cls === 'battle-fx-pawprint')).toHaveLength(4);
+  });
+
+  it('the Turrets fire one bolt and one number per Turret, two on the same hero', () => {
+    render(<BattleFX gameOverResult={null} />);
+    act(() => {
+      battleEventBus.emit(ev({
+        kind: 'tick', actor: null, targetKey: null,
+        targets: [target('p1:0', -5, { hpAfter: 5 }), target('p1:1', -1, { hpAfter: 9 })],
+        triggers: [{ key: 'p0:0', name: 'Engineer', special: 'Turrets', hits: [{ key: 'p1:0', lost: 3 }, { key: 'p1:1', lost: 1 }, { key: 'p1:0', lost: 2 }] }],
+      }));
+      vi.advanceTimersByTime(6000);
+    });
+    expect(made.filter(m => m.cls === 'battle-fx-turret-aim')).toHaveLength(3);
+    expect(made.filter(m => m.cls === 'battle-fx-turret-bolt')).toHaveLength(3);
+    const numbers = Array.from(new Set(made.filter(m => m.cls.startsWith('battle-fx-number')).map(m => m.text)));
+    expect(numbers.sort()).toEqual(['1', '2', '3']);
+  });
+
+  it('a Turret given up breaks in front of the Engineer; a fallen hero\'s summon badge breaks off', () => {
+    render(<BattleFX gameOverResult={null} />);
+    const engineer = document.querySelector<HTMLElement>('[data-anim-key="p1:0"]')!;
+    const badge = document.createElement('span');
+    badge.dataset.badge = 'turrets';
+    engineer.appendChild(badge);
+    act(() => {
+      battleEventBus.emit(ev({ targets: [], turretSacrifices: ['p1:0'] }));
+      vi.advanceTimersByTime(2000);
+    });
+    expect(made.filter(m => m.cls === 'battle-fx-taunt-piece')).toHaveLength(2);
+    made.length = 0;
+    act(() => {
+      battleEventBus.emit(ev({ targets: [target('p1:0', -5, { hpAfter: 0, died: true })], summonsLost: [{ key: 'p1:0', kind: 'turret', count: 2 }] }));
+      vi.advanceTimersByTime(5000);
+    });
+    // The badge's copy rattles whole, then its two halves fall
+    expect(made.filter(m => m.cls === 'battle-fx-taunt-piece')).toHaveLength(3);
+  });
+
+  it('Elemental Strike: a bolt and a die per Totem, and a critical is louder', () => {
+    render(<BattleFX gameOverResult={null} />);
+    const strike = (crit: boolean) => ev({
+      kind: 'ability', cast: 'summon', abilityName: 'Elemental Strike', crit,
+      summons: [{ key: 'p0:0', kind: 'totem', count: 3, added: 1 }], totemDice: [4, 2, 1], targets: [target('p1:0', -7)],
+    });
+    act(() => { battleEventBus.emit(strike(false)); vi.advanceTimersByTime(5000); });
+    expect(made.filter(m => m.cls === 'battle-fx-totem-head').length).toBeGreaterThanOrEqual(3);
+    expect(made.filter(m => m.cls === 'battle-fx-totem-bolt')).toHaveLength(3);
+    expect(Array.from(new Set(made.filter(m => m.cls === 'battle-fx-totem-die').map(m => m.text))).sort()).toEqual(['1', '2', '4']);
+    expect(made.some(m => m.cls.includes('battle-fx-summon-ring--crit'))).toBe(false);
+    // The Totem it added is the head on the pole: no separate mark flies to the badge
+    expect(made.some(m => m.cls === 'battle-fx-mark-box')).toBe(false);
+    made.length = 0;
+    act(() => { battleEventBus.emit(strike(true)); vi.advanceTimersByTime(5000); });
+    expect(made.filter(m => m.cls === 'battle-fx-totem-bolt crit')).toHaveLength(3);
+    expect(made.filter(m => m.cls.includes('battle-fx-summon-ring--element'))).toHaveLength(3);
+    expect(made.some(m => m.cls.includes('battle-fx-summon-ring--crit'))).toBe(true);
+  });
+
+  it('the Beast\'s attack rakes its target; a critical rakes twice', () => {
+    render(<BattleFX gameOverResult={null} />);
+    const claws = () => document.querySelectorAll('.battle-fx-claws').length;
+    act(() => {
+      battleEventBus.emit(ev({ kind: 'ability', cast: 'damage', variant: 'beast_attack' }));
+      vi.advanceTimersByTime(420);
+    });
+    expect(made.some(m => m.cls === 'battle-fx-beast-streak')).toBe(true);
+    expect(claws()).toBe(1);
+    act(() => { vi.advanceTimersByTime(5000); });
+    act(() => {
+      battleEventBus.emit(ev({ kind: 'ability', cast: 'damage', variant: 'beast_attack', crit: true }));
+      vi.advanceTimersByTime(560);
+    });
+    expect(claws()).toBe(2);
+    expect(document.querySelector('.battle-fx-claws.crit')).not.toBeNull();
+  });
+
+  it('the start-of-battle specials play one after another; none with animations off', () => {
+    render(<BattleFX gameOverResult={null} />);
+    const openers = [
+      { key: 'p0:0', name: 'Shaman', special: 'Totemic Bond', tone: 'buff' as const, gem: 'defense' as const, delta: 1, targets: ['p0:0'] },
+      { key: 'p1:0', name: 'Reaper', special: 'Aura of Dread', tone: 'debuff' as const, gem: 'defense' as const, delta: -1, targets: ['p0:0'] },
+    ];
+    act(() => { battleOpenersBus.emit(openers); vi.advanceTimersByTime(1000); });
+    expect(made.some(m => m.cls.includes('battle-fx-summon-ring--brass'))).toBe(true);
+    expect(made.some(m => m.cls.includes('battle-fx-summon-ring--debuff'))).toBe(false);
+    act(() => { vi.advanceTimersByTime(1500); });
+    expect(made.some(m => m.cls.includes('battle-fx-summon-ring--debuff'))).toBe(true);
+    made.length = 0;
+    setAnimSpeed('off');
+    act(() => { battleOpenersBus.emit(openers); vi.advanceTimersByTime(5000); });
+    expect(made.filter(m => m.cls.includes('battle-fx'))).toHaveLength(0);
   });
 
   it('an event without taunts, or with animations off, plays none of it', () => {

@@ -20,7 +20,7 @@ import FriendsButton from './components/social/FriendsButton';
 import MessageToast from './components/social/MessageToast';
 import config from './config';
 import { saveSession, restoreSession, clearSession } from './authSession';
-import { battleEventBus, getQuickDice, hackOnlyEvent, onQuickDiceChange, type BattleEvent } from './battleAnimations';
+import { battleEventBus, battleOpenersBus, getQuickDice, hackOnlyEvent, onQuickDiceChange, orderOpeners, type BattleEvent, type BattleOpener } from './battleAnimations';
 import { installAudioUnlock, loadSoundGroup, onAudioUnlocked, playRewardSounds, playSound, setMusicMode, soundForSpecial, startBattleSound } from './sound';
 import { watchedPlayerLeft, spectatorReactionToLeaver } from './spectating';
 import { countdownFrom, deadlinesFromState, staleGameAfterLogin, DisconnectCountdown } from './reconnect';
@@ -779,7 +779,15 @@ function App() {
     });
 
     socket.on('battle-start', (data) => {
-      diceGate.run(data.gameState, { state: gameState => setState(prev => ({ ...prev, gameState })) });
+      // openers: the start-of-battle specials (Totemic Bond, Bless, ...), sent once with the real start. They play
+      // on the board once it shows, my team's first (BattleFX).
+      const openers: BattleOpener[] = Array.isArray(data.openers) ? data.openers : [];
+      diceGate.run(data.gameState, {
+        state: gameState => {
+          setState(prev => ({ ...prev, gameState }));
+          battleOpenersBus.emit(orderOpeners(openers, spectatingPlayerIdRef.current ?? playerIdRef.current));
+        }
+      });
     });
 
     socket.on('turn-timer', (data) => {

@@ -179,9 +179,9 @@ describe('soundsForEvent', () => {
   it('Beast Tamer: Call Beast → summon; command attack → weapon', () => {
     expect(sounds(ev({ name: 'Beast Tamer', kind: 'ability', cast: 'summon', abilityName: 'Call Beast / Command Attack', targets: [] }))).toEqual(['summon']);
     expect(soundsForEvent(ev({ name: 'Beast Tamer', kind: 'ability', cast: 'damage', variant: 'beast_attack', abilityName: 'Call Beast / Command Attack' }), 'normal'))
-      .toEqual([{ sound: 'weapon.hit', delayMs: 200 }]);
+      .toEqual([{ sound: 'weapon.hit', delayMs: 380 }]); // when the claws land (battle/summonFx.ts BEAST_CLAW_MS)
     expect(soundsForEvent(ev({ name: 'Beast Tamer', kind: 'ability', cast: 'damage', variant: 'beast_attack' }), 'fast'))
-      .toEqual([{ sound: 'weapon.hit', delayMs: 120 }]);
+      .toEqual([{ sound: 'weapon.hit', delayMs: 228 }]);
   });
 
   it('Shaman Elemental Strike (server cast summon) → earth.hit', () => {
