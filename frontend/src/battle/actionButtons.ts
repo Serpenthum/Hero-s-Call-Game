@@ -2,7 +2,7 @@
 // BattlePhase draws its buttons from these, and a press remembered while dice roll is checked against the same
 // rules (actionAllowed) once the result has landed. The server enforces everything; this only mirrors it.
 import type { ControlState, GameState, Hero, Player } from '../types';
-import { actionGate, actionLabel, attackGate, attackLabel, blockedByVanish, readFocus, tauntTargetFor, UNKNOWN_TARGETING, type Focus } from './focus';
+import { actionGate, actionLabel, attackGate, attackLabel, blockedByVanish, readFocus, tauntTargetsFor, UNKNOWN_TARGETING, type Focus } from './focus';
 import { boardControl, isHackAbility, sameSeat, type Seat } from './control';
 import { getAttackDisplay } from '../attackDisplay';
 import { isHeroAlive } from '../heroHealth';
@@ -142,12 +142,12 @@ function barFor(gameState: GameState, playerId: string): Bar | null {
     return side === -1 || slot === -1 ? undefined : { side, slot };
   };
   // A taunt on a hero Hacker controls is ignored while it is controlled (rule 15)
-  const tauntTarget = controlling ? null : tauntTargetFor(hero, opponent);
+  const tauntTargets = controlling ? [] : tauntTargetsFor(hero, opponent);
   // An enemy the acting hero could not focus right now (the controlled hero, taunted elsewhere, or untargetable)
   const isEnemyBlocked = (enemy: Hero): boolean => {
     if (!isHeroAlive(enemy)) return false;
     if (!!control && !!opponent && sameSeat(seatOf(opponent, enemy), control.hero)) return true;
-    if (tauntTarget) return tauntTarget !== enemy.name;
+    if (tauntTargets.length > 0) return !tauntTargets.includes(enemy.name);
     return blockedByVanish(enemy.statusEffects, hero);
   };
   const canFocusAny = !!opponent?.team.some(h => isHeroAlive(h) && !isEnemyBlocked(h));

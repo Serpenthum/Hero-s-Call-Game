@@ -35,6 +35,7 @@ import {
   type ImpactKind
 } from '../battle/hpImpact';
 import '../styles/BattleFX.css';
+import '../styles/Taunt.css';
 
 interface BattleFXProps {
   gameOverResult: 'victory' | 'defeat' | 'neutral' | null;
@@ -118,6 +119,13 @@ const SHIELD_HOLD_MAX_MS = 6000;
 const AREA_SNAP_MS = 4500;
 // The status the server adds when the shield blocks a hit (statusEffects.arcaneShieldUsed)
 const SHIELD_USED = 'arcaneShieldUsed';
+// A taunt landing, at Normal (ms, times f). It starts TAUNT_AFTER_MS after the event's impact (the damage number is
+// up by then): the taunter flares and shouts, the line leaves it at TAUNT_LINE_AT and reaches the taunted card at
+// TAUNT_HIT_MS, where the banner stamps on and stays TAUNT_BANNER_MS.
+const TAUNT_AFTER_MS = 250;
+const TAUNT_LINE_AT = 80;
+const TAUNT_HIT_MS = 330;
+const TAUNT_BANNER_MS = 1000;
 // A press on Attack, an ability or End turn while an animation plays: the rest of it takes this share of its time
 const HURRY = 0.3;
 // The parts of a card that HeroCard.css greys when it is defeated
@@ -788,6 +796,108 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     });
   };
 
+  // ---- A taunt lands ----
+  // Says who taunted whom: each taunter's card flares and shouts once, a line of light goes from it to every hero it
+  // taunted, and each of those is stamped "Taunted by <taunter>". Under reduced motion: a glow and the words.
+  const playTaunts = (taunts: NonNullable<BattleEvent['taunts']>, nodes: Map<string, HTMLElement>, f: number) => {
+    const ember = token('--focus-c');
+    const rgb = hexToRgb(ember);
+    const still = reducedMotion();
+    const shouted = new Set<string>();
+    taunts.forEach(({ key, byKey }) => {
+      const taunter = liveCard(nodes.get(byKey), byKey);
+      const target = liveCard(nodes.get(key), key);
+      if (!taunter || !target) return;
+      const name = taunter.dataset.heroName ?? '';
+      if (still) {
+        glow(target, rgb, f);
+        floatText(target, name ? `Taunted by ${name}` : 'Taunted', ember, f);
+        return;
+      }
+      const a = taunter.getBoundingClientRect();
+      if (!shouted.has(byKey)) {
+        shouted.add(byKey);
+        const from = center(taunter);
+        liftAndRestore(taunter, 620 * f);
+        taunter.animate(
+          [
+            { transform: 'scale(1) rotate(0deg)' },
+            { transform: 'scale(1.08) rotate(-1.5deg)', offset: 0.3 },
+            { transform: 'scale(1.04) rotate(0deg)', offset: 0.6 },
+            { transform: 'scale(1) rotate(0deg)' }
+          ],
+          { duration: 600 * f, easing: 'ease-out' }
+        );
+        glow(taunter, rgb, f * 1.4);
+        const ring = a.width * 1.1;
+        effect('battle-fx-taunt-shout', from.x - ring / 2, from.y - ring / 2, ring, ring, 520 * f + 50)?.animate(
+          [
+            { transform: 'scale(0.5)', opacity: 0 },
+            { transform: 'scale(0.7)', opacity: 1, offset: 0.1 },
+            { transform: 'scale(1.9)', opacity: 0 }
+          ],
+          { duration: 520 * f, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }
+        );
+      }
+      // The line: out of the taunter, into the taunted card
+      later(() => {
+        const to = liveCard(target, key);
+        const src = liveCard(taunter, byKey);
+        if (!to || !src) return;
+        const p = center(src);
+        const q = center(to);
+        const length = Math.hypot(q.x - p.x, q.y - p.y);
+        const turn = `rotate(${Math.atan2(q.y - p.y, q.x - p.x)}rad)`;
+        const thick = Math.max(4, a.width * 0.035);
+        const total = (TAUNT_HIT_MS - TAUNT_LINE_AT + 600) * f;
+        const reach = ((TAUNT_HIT_MS - TAUNT_LINE_AT) * f) / total;
+        effect('battle-fx-taunt-line', p.x, p.y - thick / 2, length, thick, total + 50)?.animate(
+          [
+            { transform: `${turn} scaleX(0)`, opacity: 1, offset: 0 },
+            { transform: `${turn} scaleX(1)`, opacity: 1, offset: reach },
+            { transform: `${turn} scaleX(1)`, opacity: 0.9, offset: reach + (1 - reach) * 0.5 },
+            { transform: `${turn} scaleX(1)`, opacity: 0, offset: 1 }
+          ],
+          { duration: total, easing: 'ease-out', fill: 'both' }
+        );
+      }, TAUNT_LINE_AT * f);
+      // It lands: the card jolts and the banner stamps on
+      later(() => {
+        const to = liveCard(target, key);
+        if (!to) return;
+        shake(to, f, false);
+        glow(to, rgb, f * 1.4);
+        const { x, y } = center(to);
+        burst(x, y, [ember, token('--taunt-line'), '#ffffff'], 14, { speed: 190, life: 0.6 });
+        const r = to.getBoundingClientRect();
+        const total = TAUNT_BANNER_MS * f;
+        const banner = effect('battle-fx-taunt-banner', r.left - r.width * 0.08, r.top + r.height * 0.36, r.width * 1.16, r.width * 0.36, total + 50);
+        if (!banner) return;
+        banner.style.fontSize = `${r.width * 0.2}px`;
+        const word = document.createElement('div');
+        word.className = 'battle-fx-taunt-word';
+        word.textContent = 'Taunted';
+        banner.appendChild(word);
+        if (name) {
+          const by = document.createElement('div');
+          by.className = 'battle-fx-taunt-by';
+          by.textContent = `by ${name}`;
+          banner.appendChild(by);
+        }
+        banner.animate(
+          [
+            { transform: 'scaleX(0.2)', opacity: 0, offset: 0 },
+            { transform: 'scaleX(1.06)', opacity: 1, offset: 0.12 },
+            { transform: 'scaleX(1)', opacity: 1, offset: 0.2 },
+            { transform: 'scaleX(1)', opacity: 1, offset: 0.8 },
+            { transform: 'scaleX(1)', opacity: 0, offset: 1 }
+          ],
+          { duration: total, easing: 'ease-out', fill: 'both' }
+        );
+      }, TAUNT_HIT_MS * f);
+    });
+  };
+
   // ---- Event playback ----
   const play = useCallback((ev: BattleEvent) => {
     const currentSpeed = getAnimSpeed();
@@ -1091,6 +1201,14 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
         }
       }
     }, impactDelay);
+
+    // Taunts that landed in this event, once its impact is up
+    if (ev.taunts?.length) {
+      const taunts = ev.taunts;
+      later(() => {
+        if (gen === numbersGen.current) playTaunts(taunts, nodes, f);
+      }, impactDelay + TAUNT_AFTER_MS * f);
+    }
 
     // The area specials, each at its own time after the tick's impact
     plan?.steps.forEach(step => {

@@ -102,6 +102,25 @@
   opacity: 0.55;
 }
 
+/* Taunted, on a hero that ignores Taunt (Barbarian): the picture is faded and struck through. */
+.badge-token.badge-struck .badge-token-btn svg {
+  opacity: 0.5;
+}
+
+.badge-strike {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 50%;
+  height: 0.16em;
+  margin-top: -0.08em;
+  border-radius: 1em;
+  background: var(--bone);
+  box-shadow: 0 0 0 0.05em var(--felt-deep);
+  transform: rotate(-38deg);
+  pointer-events: none;
+}
+
 /* The corner number. Its em is its own (smaller) font size. */
 .badge-count {
   position: absolute;

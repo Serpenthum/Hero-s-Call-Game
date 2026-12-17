@@ -1,6 +1,8 @@
 // Builds compact animation events by diffing team HP/status before and after an action.
 // Purely additive: never mutates the game, so it cannot change gameplay.
 
+const { tauntNames } = require('./taunts');
+
 const heroKey = (playerId, teamIndex) => `${playerId}:${teamIndex}`;
 
 function snapshotBattle(game) {
@@ -14,6 +16,7 @@ function snapshotBattle(game) {
         heroIndex: index,
         name: hero.name,
         hp: hero.currentHP,
+        taunters: tauntNames(hero),
         statuses: Object.keys(effects).filter(k => effects[k])
       };
     });
@@ -122,6 +125,25 @@ function soundFields(game) {
   return fields;
 }
 
+// Taunts that landed during the action: { key: the taunted hero's card, byKey: the taunter's card }. The taunter is
+// the living hero of that name on the other team (a hero is only ever taunted by an enemy). A taunt renewed by the
+// taunter it already had is not new. Left out of the event when there are none.
+function newTaunts(before, after) {
+  const out = [];
+  Object.keys(after).forEach(key => {
+    const prev = before[key];
+    const now = after[key];
+    if (!prev || now.hp <= 0) return;
+    (now.taunters || []).forEach(name => {
+      if ((prev.taunters || []).includes(name)) return;
+      const byKey = Object.keys(after).find(k =>
+        after[k].playerId !== now.playerId && after[k].name === name && after[k].hp > 0);
+      if (byKey) out.push({ key, byKey });
+    });
+  });
+  return out;
+}
+
 /**
  * @param {object} before  result of snapshotBattle() taken before the action
  * @param {object} game    live game after the action
@@ -173,6 +195,8 @@ function buildBattleEvent(before, game, meta) {
     targets
   };
   if (meta.abilityName) event.abilityName = meta.abilityName;
+  const taunts = newTaunts(before, after);
+  if (taunts.length) event.taunts = taunts;
   return Object.assign(event, soundFields(game));
 }
 

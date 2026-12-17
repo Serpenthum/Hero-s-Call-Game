@@ -8,7 +8,11 @@ import {
   focusButtonState,
   readFocus,
   specialTargeting,
-  tauntTargetFor,
+  tauntTargetsFor,
+  tauntersOf,
+  tauntLock,
+  orList,
+  andList,
   turnFocus,
   UNKNOWN_TARGETING,
   type AbilityTargeting,
@@ -153,24 +157,74 @@ describe('turnFocus', () => {
   });
 });
 
-describe('tauntTargetFor', () => {
-  it('returns the living taunter', () => {
-    const opponent = player('p1', [hero('Paladin')]);
-    expect(tauntTargetFor(taunted('Druid', 'Paladin'), opponent)).toBe('Paladin');
+describe('tauntTargetsFor', () => {
+  const both = (extra: Partial<Hero> = {}) => hero('Druid', {
+    statusEffects: { taunt: { target: 'Warden', duration: 1, also: [{ target: 'Mech', duration: 1 }] } } as Hero['statusEffects'],
+    ...extra,
   });
 
-  it('is null for a hero that ignores taunt', () => {
+  it('returns the living taunter', () => {
+    const opponent = player('p1', [hero('Paladin')]);
+    expect(tauntTargetsFor(taunted('Druid', 'Paladin'), opponent)).toEqual(['Paladin']);
+  });
+
+  it('is empty for a hero that ignores taunt', () => {
     const opponent = player('p1', [hero('Paladin')]);
     const barbarian = taunted('Barbarian', 'Paladin', {
       Special: [{ name: 'Rage', description: '', effects: [{ type: 'passive_modifier', effect: 'ignore_taunt' }] }],
     });
-    expect(tauntTargetFor(barbarian, opponent)).toBeNull();
+    expect(tauntTargetsFor(barbarian, opponent)).toEqual([]);
   });
 
-  it('is null when the taunter is dead or the hero is not taunted', () => {
-    expect(tauntTargetFor(taunted('Druid', 'Paladin'), player('p1', [hero('Paladin', { currentHP: 0 })]))).toBeNull();
-    expect(tauntTargetFor(hero('Druid'), player('p1', [hero('Paladin')]))).toBeNull();
-    expect(tauntTargetFor(taunted('Druid', 'Paladin'), null)).toBeNull();
+  it('is empty when the taunter is dead or the hero is not taunted', () => {
+    expect(tauntTargetsFor(taunted('Druid', 'Paladin'), player('p1', [hero('Paladin', { currentHP: 0 })]))).toEqual([]);
+    expect(tauntTargetsFor(hero('Druid'), player('p1', [hero('Paladin')]))).toEqual([]);
+    expect(tauntTargetsFor(taunted('Druid', 'Paladin'), null)).toEqual([]);
+  });
+
+  it('taunted by two: both living taunters, oldest first', () => {
+    expect(tauntersOf(both())).toEqual(['Warden', 'Mech']);
+    expect(tauntTargetsFor(both(), player('p1', [hero('Mech'), hero('Warden'), hero('Cleric')]))).toEqual(['Warden', 'Mech']);
+  });
+
+  it('taunted by two, one fallen: only the living one binds', () => {
+    expect(tauntTargetsFor(both(), player('p1', [hero('Mech'), hero('Warden', { currentHP: 0 })]))).toEqual(['Mech']);
+  });
+
+  it('joins names for the hints', () => {
+    expect(orList(['Warden'])).toBe('Warden');
+    expect(orList(['Warden', 'Mech'])).toBe('Warden or Mech');
+    expect(orList(['Warden', 'Mech', 'Paladin'])).toBe('Warden, Mech or Paladin');
+    expect(andList(['Warden', 'Mech'])).toBe('Warden and Mech');
+  });
+});
+
+describe('tauntLock', () => {
+  const state = (druid: Hero, extra: Partial<GameState> = {}, attacker: Partial<Player> = {}): GameState => ({
+    phase: 'battle',
+    currentTurn: 0,
+    activeHero: { name: 'Druid', playerIndex: 0, heroIndex: 1 },
+    players: [{ ...player('p0', [hero('Monk'), druid]), ...attacker }, player('p1', [hero('Wizard'), hero('Warden'), hero('Mech')])],
+    ...extra,
+  } as unknown as GameState);
+  const two = hero('Druid', {
+    statusEffects: { taunt: { target: 'Warden', duration: 1, also: [{ target: 'Mech', duration: 1 }] } } as Hero['statusEffects'],
+  });
+
+  it('names the taunted hero and its living taunters while no focus is chosen', () => {
+    expect(tauntLock(state(taunted('Druid', 'Warden')))).toEqual({ heroName: 'Druid', heroSide: 0, heroSlot: 1, defenderSide: 1, taunters: ['Warden'] });
+    expect(tauntLock(state(two))?.taunters).toEqual(['Warden', 'Mech']);
+  });
+
+  it('is gone once the focus is chosen', () => {
+    expect(tauntLock(state(two, {}, { selectedTarget: 'Mech' }))).toBeNull();
+    expect(tauntLock(state(two, {}, { focusLocked: true } as Partial<Player>))).toBeNull();
+  });
+
+  it('is null when the acting hero is not bound: not taunted, Hacker controls it, or the battle is over', () => {
+    expect(tauntLock(state(hero('Druid')))).toBeNull();
+    expect(tauntLock(state(two, { activeHero: { name: 'Druid', playerIndex: 0, heroIndex: 1, controlled: true } } as Partial<GameState>))).toBeNull();
+    expect(tauntLock(state(two, { phase: 'ended' } as Partial<GameState>))).toBeNull();
   });
 });
 
@@ -181,7 +235,7 @@ describe('focusButtonState', () => {
     inspected: { hero: hero('Warlock'), side: 'enemy' },
     focus: null,
     focusLocked: false,
-    tauntTarget: null,
+    tauntTargets: [],
     activeHeroName: 'Druid',
   };
 
@@ -232,15 +286,19 @@ describe('focusButtonState', () => {
   });
 
   it('points a taunted hero at its taunter', () => {
-    expect(focusButtonState({ ...base, tauntTarget: 'Paladin' }))
+    expect(focusButtonState({ ...base, tauntTargets: ['Paladin'] }))
       .toEqual({ show: true, enabled: false, label: 'Taunted: focus Paladin' });
-    expect(focusButtonState({ ...base, inspected: { hero: hero('Paladin'), side: 'enemy' }, tauntTarget: 'Paladin' }))
+    expect(focusButtonState({ ...base, tauntTargets: ['Paladin', 'Mech'] }))
+      .toEqual({ show: true, enabled: false, label: 'Taunted: focus Paladin or Mech' });
+    expect(focusButtonState({ ...base, inspected: { hero: hero('Mech'), side: 'enemy' }, tauntTargets: ['Paladin', 'Mech'] }))
+      .toEqual({ show: true, enabled: true, label: 'Focus Mech' });
+    expect(focusButtonState({ ...base, inspected: { hero: hero('Paladin'), side: 'enemy' }, tauntTargets: ['Paladin'] }))
       .toEqual({ show: true, enabled: true, label: 'Focus Paladin' });
   });
 
   it('lets a taunted hero focus its taunter even when the taunter is untargetable (the server forces it)', () => {
     const hidden = hero('Paladin', { statusEffects: { untargetable: true } as Hero['statusEffects'] });
-    expect(focusButtonState({ ...base, inspected: { hero: hidden, side: 'enemy' }, tauntTarget: 'Paladin' }))
+    expect(focusButtonState({ ...base, inspected: { hero: hidden, side: 'enemy' }, tauntTargets: ['Paladin'] }))
       .toEqual({ show: true, enabled: true, label: 'Focus Paladin' });
   });
 });

@@ -81,6 +81,26 @@ describe('getBadges', () => {
     expect(b.count).toBeUndefined();
   });
 
+  it('Taunted by two: both names, and the choice is said', () => {
+    const fighter = hero('Fighter', { taunt: { target: 'Warden', duration: 1, also: [{ target: 'Mech', duration: 1 }] } });
+    const b = only(getBadges(fighter, { enemies: [hero('Warden'), hero('Mech')] }), 'taunted');
+    expect(b).toMatchObject({
+      short: 'Taunted: Warden or Mech',
+      full: 'Must Focus Warden or Mech (its choice) with attacks and abilities on its next turn.',
+    });
+    // One of the two has fallen: only the living one is named
+    const one = only(getBadges(fighter, { enemies: [hero('Warden', {}, { currentHP: 0 }), hero('Mech')] }), 'taunted');
+    expect(one.short).toBe('Taunted: Mech');
+  });
+
+  it('Taunted on a hero that ignores Taunt is struck through and says so', () => {
+    const barbarian = hero('Barbarian', { taunt: { target: 'Warden', duration: 1 } }, {
+      Special: [{ name: 'Break the Line', description: '', effects: [{ type: 'passive_modifier', effect: 'ignore_taunt' }] }],
+    } as never);
+    const b = only(getBadges(barbarian, { enemies: [hero('Warden')] }), 'taunted');
+    expect(b).toMatchObject({ struck: true, short: 'Taunt ignored', full: 'Taunted by Warden, but ignores Taunt: it can Focus any enemy.' });
+  });
+
   it('no Taunted badge when the taunter is dead', () => {
     const fighter = hero('Fighter', { taunt: { target: 'Warden', duration: 1 } });
     // A living Warden on the hero's own side (mirror match) does not count: the taunter is an enemy

@@ -35,7 +35,11 @@ function battleCandidates(gm, game, side) {
   const acting = gm.getActingHero(game, turn);
   const out = [];
   if (!player.focusLocked) {
-    gm.standingTeam(game, 1 - side).filter(alive).forEach(h => out.push({ type: 'focus', target: h.name }));
+    // Taunted by two or more enemies: only those can be focused (one taunter: any focus is turned onto it)
+    const controlled = acting && acting !== turn.hero;
+    const taunters = acting && !controlled && !gm.hasPassiveModifier(acting, 'ignore_taunt') ? gm.livingTaunters(game, acting) : [];
+    const choices = taunters.length > 1 ? taunters : gm.standingTeam(game, 1 - side).filter(alive);
+    choices.forEach(h => out.push({ type: 'focus', target: h.name }));
   }
   if (acting && gm.canHeroAttack(player, acting)) out.push({ type: 'attack' });
   if (acting && gm.canHeroUseAbility(player, acting)) {
