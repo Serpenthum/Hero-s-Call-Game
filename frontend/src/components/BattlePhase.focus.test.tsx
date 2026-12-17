@@ -172,9 +172,59 @@ describe('BattlePhase focus', () => {
     const bar = actionBar(renderToStaticMarkup(
       <BattlePhase gameState={s.gameState} currentPlayer={s.me} opponent={s.them} playerId="me" />
     ));
-    expect(bar).toContain('Taunted: tap Warlock to focus');
+    expect(bar).toContain('Druid is taunted by <strong>Warlock</strong>.');
+    expect(bar).toContain('Tap Warlock to focus');
     expect(bar).not.toContain('No enemy can be focused');
     expect(bar).not.toContain('<button');
+  });
+
+  const lockOn = (html: string, name: string) =>
+    html.match(new RegExp(`data-hero-name="${name}"[\\s\\S]*?(?=data-hero-name=|$)`))?.[0].match(/data-taunt-lock="(\w+)"/)?.[1];
+  const cardClass = (html: string, name: string) =>
+    html.match(new RegExp(`class="([^"]*)"[^>]*data-hero-name="${name}"`))?.[1] ?? '';
+
+  it('taunted by one: a Must focus lock on the taunter, the other enemies greyed, for players and spectators', () => {
+    for (const spectating of [false, true]) {
+      const s = state({ active: 'Druid' });
+      s.me.team[0].statusEffects = { taunt: { target: 'Warlock', duration: 1 } } as any;
+      const html = renderToStaticMarkup(
+        <BattlePhase gameState={s.gameState} currentPlayer={s.me} opponent={s.them} playerId={spectating ? 'watcher' : 'me'} isSpectating={spectating} />
+      );
+      expect(lockOn(html, 'Warlock')).toBe('must');
+      expect(html).toContain('>Must focus<');
+      expect((html.match(/data-taunt-lock=/g) ?? []).length).toBe(1);
+      expect(cardClass(html, 'Warlock')).not.toContain('taunt-out');
+      expect((html.match(/hero-card[^"]* taunt-out/g) ?? []).length).toBe(2);
+    }
+  });
+
+  it('taunted by two: a Focus either lock on both, either can be focused, the third enemy cannot', () => {
+    const s = state({ active: 'Druid' });
+    s.me.team[0].statusEffects = { taunt: { target: 'Warlock', duration: 1, also: [{ target: 'Shroomguard', duration: 1 }] } } as any;
+    const html = renderToStaticMarkup(
+      <BattlePhase gameState={s.gameState} currentPlayer={s.me} opponent={s.them} playerId="me" />
+    );
+    expect((html.match(/data-taunt-lock="either"/g) ?? []).length).toBe(2);
+    expect((html.match(/>Focus either</g) ?? []).length).toBe(2);
+    expect((html.match(/hero-card[^"]* taunt-out/g) ?? []).length).toBe(1);
+    const bar = actionBar(html);
+    expect(bar).toContain('Druid is taunted by <strong>Warlock and Shroomguard</strong>.');
+    expect(bar).toContain('Tap Warlock or Shroomguard to focus');
+    // The un-taunting enemy is blocked, the two taunters are not
+    expect(cardClass(html, 'Plague Spreader')).toContain('target-blocked');
+    expect(cardClass(html, 'Warlock')).not.toContain('target-blocked');
+    expect(cardClass(html, 'Shroomguard')).not.toContain('target-blocked');
+  });
+
+  it('the lock goes once the focus is chosen', () => {
+    const s = state({ active: 'Druid', me: { selectedTarget: 'Warlock', focusLocked: true } });
+    s.me.team[0].statusEffects = { taunt: { target: 'Warlock', duration: 1, also: [{ target: 'Shroomguard', duration: 1 }] } } as any;
+    const html = renderToStaticMarkup(
+      <BattlePhase gameState={s.gameState} currentPlayer={s.me} opponent={s.them} playerId="me" />
+    );
+    expect(html).not.toContain('data-taunt-lock');
+    expect(html).not.toContain('taunt-out');
+    expect(focusedCount(html)).toBe(1);
   });
 
   it('brings back every action with its own label once focused, and marks the card', () => {
@@ -287,7 +337,7 @@ describe('BattlePhase focus', () => {
     const warlock = HEROES.Warlock();
     const base = {
       isMyTurn: true, isSpectating: false, inspected: { hero: warlock, side: 'enemy' as const },
-      focus: null, focusLocked: false, tauntTarget: null, activeHeroName: 'Barbarian',
+      focus: null, focusLocked: false, tauntTargets: [], activeHeroName: 'Barbarian',
     };
     const show = (input: any) => {
       const st = focusButtonState(input);
@@ -300,7 +350,7 @@ describe('BattlePhase focus', () => {
     expect(ready).toContain('>Focus Warlock<');
     expect(isDisabled(ready)).toBe(false);
 
-    const taunted = show({ ...base, tauntTarget: 'Shroomguard' });
+    const taunted = show({ ...base, tauntTargets: ['Shroomguard'] });
     expect(taunted).toContain('>Taunted: focus Shroomguard<');
     expect(isDisabled(taunted)).toBe(true);
 

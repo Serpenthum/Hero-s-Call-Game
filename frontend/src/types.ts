@@ -101,9 +101,12 @@ export interface StatusEffects {
   totem_count?: number;
   turret_count?: number;
   windWallAC?: { bonus: number }; // Elementalist's Wind Wall: Defense until its next turn
+  // Taunted: `target` is the taunting enemy's name. Taunted by more than one enemy at once: the first taunt is
+  // this object and the others are in `also` (the hero may Focus any of them). Read with battle/focus.ts tauntersOf.
   taunt: {
     target: string;
     duration: number;
+    also?: { target: string; duration: number }[];
   } | null;
   silenced: boolean | { active: boolean; duration: number; source?: string; description?: string; tooltip?: string };
   disableAttack: boolean | { active: boolean; duration: number }; // Disarmed: can't make basic attacks

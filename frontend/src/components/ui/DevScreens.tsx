@@ -34,6 +34,8 @@ import type { Message } from '../../types';
 const DevHack = React.lazy(() => import('./DevHack'));
 const DevNumbers = React.lazy(() => import('./DevNumbers'));
 const DevArea = React.lazy(() => import('./DevArea'));
+const DevTaunt = React.lazy(() => import('./DevTaunt'));
+const DevPoison = React.lazy(() => import('./DevPoison'));
 
 // The shop with canned replies, so it can be looked at without signing in: /#screens/shop?coins=12&owned=all
 // coins: the balance (23). shards: the shard balance (60). owned: none, some (default) or all of the pack heroes.
@@ -1041,6 +1043,12 @@ const DevScreens: React.FC = () => {
     // Aura of Death, Endless Burn and Fireball on a battle board with made-up events: /#screens/area (see DevArea.tsx)
     case 'area':
       return <React.Suspense fallback={null}><DevArea query={query} /></React.Suspense>;
+    // Taunt landing, the taunted turn's line and lock (one taunter or two): /#screens/taunt (see DevTaunt.tsx)
+    case 'taunt':
+      return <React.Suspense fallback={null}><DevTaunt query={query} /></React.Suspense>;
+    // Poison landing, an immune hero, and its damage at the turn's end: /#screens/poison (see DevPoison.tsx)
+    case 'poison':
+      return <React.Suspense fallback={null}><DevPoison /></React.Suspense>;
     // The battle numbers with made-up replies through the real dice gate:
     // /#screens/numbers?case=hit|crit|miss|heal|poison|two|final|revive|rush&speed=normal|fast|off&vp=pc|ph&t=<ms>
     // (see DevNumbers.tsx for the options)

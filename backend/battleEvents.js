@@ -1,6 +1,13 @@
 // Builds compact animation events by diffing team HP/status before and after an action.
 // Purely additive: never mutates the game, so it cannot change gameplay.
 
+const { tauntNames } = require('./taunts');
+const { specialsOf, isSpecialOn } = require('./utils');
+
+// A hero whose special lets it ignore Taunt (Barbarian), while that special is on
+const ignoresTaunt = hero => isSpecialOn(hero) && specialsOf(hero).some(special =>
+  (special.effects || []).some(e => e.type === 'passive_modifier' && e.effect === 'ignore_taunt'));
+
 const heroKey = (playerId, teamIndex) => `${playerId}:${teamIndex}`;
 
 function snapshotBattle(game) {
@@ -14,6 +21,10 @@ function snapshotBattle(game) {
         heroIndex: index,
         name: hero.name,
         hp: hero.currentHP,
+        taunters: tauntNames(hero),
+        ignoresTaunt: ignoresTaunt(hero),
+        poison: effects.poison || 0,
+        poisonBlocked: hero.poisonBlocked || 0,
         statuses: Object.keys(effects).filter(k => effects[k])
       };
     });
@@ -122,6 +133,51 @@ function soundFields(game) {
   return fields;
 }
 
+// Taunts that landed during the action: { key: the taunted hero's card, byKey: the taunter's card }. The taunter is
+// the living hero of that name on the other team (a hero is only ever taunted by an enemy). A taunt renewed by the
+// taunter it already had is not new. ignored: the taunted hero ignores Taunt (Barbarian), so the taunt lands and
+// then breaks. Left out of the event when there are none.
+function newTaunts(before, after) {
+  const out = [];
+  Object.keys(after).forEach(key => {
+    const prev = before[key];
+    const now = after[key];
+    if (!prev || now.hp <= 0) return;
+    (now.taunters || []).forEach(name => {
+      if ((prev.taunters || []).includes(name)) return;
+      const byKey = Object.keys(after).find(k =>
+        after[k].playerId !== now.playerId && after[k].name === name && after[k].hp > 0);
+      if (byKey) out.push(now.ignoresTaunt ? { key, byKey, ignored: true } : { key, byKey });
+    });
+  });
+  return out;
+}
+
+// Poison that landed during the action: { key, added, total } for each living hero whose stacks rose, and the
+// card keys of the heroes that were given Poison and are immune to it (Mech).
+function newPoison(before, after) {
+  const poisons = [];
+  const immune = [];
+  Object.keys(after).forEach(key => {
+    const prev = before[key];
+    const now = after[key];
+    if (!prev || now.hp <= 0) return;
+    if (now.poison > prev.poison) poisons.push({ key, added: now.poison - prev.poison, total: now.poison });
+    if (now.poisonBlocked > prev.poisonBlocked) immune.push(key);
+  });
+  return { poisons, immune };
+}
+
+// Living heroes that were taunted before the action and are taunted by no one after it (the taunt ran out at the
+// end of their turn, their last taunter fell, or it was cleansed): their card keys.
+function endedTaunts(before, after) {
+  return Object.keys(after).filter(key => {
+    const prev = before[key];
+    const now = after[key];
+    return !!prev && now.hp > 0 && (prev.taunters || []).length > 0 && (now.taunters || []).length === 0;
+  });
+}
+
 /**
  * @param {object} before  result of snapshotBattle() taken before the action
  * @param {object} game    live game after the action
@@ -173,6 +229,13 @@ function buildBattleEvent(before, game, meta) {
     targets
   };
   if (meta.abilityName) event.abilityName = meta.abilityName;
+  const taunts = newTaunts(before, after);
+  if (taunts.length) event.taunts = taunts;
+  const tauntsEnded = endedTaunts(before, after);
+  if (tauntsEnded.length) event.tauntsEnded = tauntsEnded;
+  const { poisons, immune } = newPoison(before, after);
+  if (poisons.length) event.poisons = poisons;
+  if (immune.length) event.poisonImmune = immune;
   return Object.assign(event, soundFields(game));
 }
 

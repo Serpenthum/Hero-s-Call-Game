@@ -53,6 +53,7 @@
 // heroSide / heroSlot is the stolen hero, hackerSide / hackerSlot the Hacker, acted), pendingTaunts, and each
 // player's isReady and initiativeRoll.
 const { cardOf } = require('./facts');
+const { tauntsOf } = require('../taunts');
 
 const INPUT_VERSION = 2; // bump on any change to the layout below
 
@@ -306,8 +307,7 @@ function createEncoder(heroes) {
     put(flag(sameHero(hero, ctx.hacker)));
     put(flag(sameHero(hero, ctx.stolen) && game.control.acted));
     put(flag(ctx.enemiesOf(side).some(h => Array.isArray(h.damagedEnemyIds) && h.damagedEnemyIds.includes(hero.id))));
-    put(ctx.allHeroes.filter(h => h.statusEffects && h.statusEffects.taunt &&
-      named(hero, h.statusEffects.taunt.target)).length / 3);
+    put(ctx.allHeroes.filter(h => tauntsOf(h).some(t => named(hero, t.target))).length / 3);
     put(flag((game.pendingTaunts || []).some(t => t && t.targetPlayerIndex === side &&
       (t.targetId ? t.targetId === hero.id : t.target === hero.name))));
 

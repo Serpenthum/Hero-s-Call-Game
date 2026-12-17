@@ -52,7 +52,7 @@ const BadgeToken: React.FC<BadgeTokenProps> = ({ badge, open, onToggle, onHoverC
     lastSize.current = size;
   }, [size]);
   return (
-    <span className={`badge-token badge-${badge.rim}${badge.dashed ? ' badge-dashed' : ''}`} data-badge={badge.key}>
+    <span className={`badge-token badge-${badge.rim}${badge.dashed ? ' badge-dashed' : ''}${badge.struck ? ' badge-struck' : ''}`} data-badge={badge.key}>
       <button
         type="button"
         className="badge-token-btn"
@@ -64,6 +64,7 @@ const BadgeToken: React.FC<BadgeTokenProps> = ({ badge, open, onToggle, onHoverC
       >
         {pulse > 0 && <span key={pulse} className="badge-pulse" aria-hidden="true" onAnimationEnd={() => setPulse(0)} />}
         <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><use href={`#${badge.symbol}`} /></svg>
+        {badge.struck && <span className="badge-strike" aria-hidden="true" />}
         {badge.count && <span className="badge-count">{badge.count}</span>}
       </button>
       {open && (

@@ -1,3 +1,4 @@
+const { addTaunt, tickTaunts } = require('./taunts');
 // Utility functions for game mechanics
 
 // Debug mode - set to false in production for better performance
@@ -268,6 +269,8 @@ function weightedShuffle(array, favoredHeroes = []) {
 }
 
 // casterId identifies the source hero for timed stat modifiers (hero names can appear on both teams)
+const isPoisonImmune = hero => Array.isArray(hero && hero.Immunities) && hero.Immunities.includes('poison');
+
 function applyStatusEffect(hero, effect, value, duration = null, stat = null, caster = null, durationUnit = null, abilityName = null, casterId = null) {
   if (!hero.statusEffects) {
     hero.statusEffects = {
@@ -289,6 +292,12 @@ function applyStatusEffect(hero, effect, value, duration = null, stat = null, ca
 
   switch (effect) {
     case 'poison':
+      // A hero immune to Poison (Mech) takes no stacks, whatever gives them. poisonBlocked counts the times it
+      // shrugged Poison off, so the battle event can show it (battleEvents.js).
+      if (isPoisonImmune(hero)) {
+        hero.poisonBlocked = (hero.poisonBlocked || 0) + 1;
+        break;
+      }
       if (value === 'match_damage') {
         // For Plague Spreader's Poison Touch - value will be set by the calling code
         hero.statusEffects.poison += hero.lastDamageDealt || 1;
@@ -297,12 +306,8 @@ function applyStatusEffect(hero, effect, value, duration = null, stat = null, ca
       }
       break;
     case 'taunt':
-      hero.statusEffects.taunt = { 
-        target: value, 
-        duration: duration || 1,
-        appliedBy: caster,
-        source: caster
-      };
+      // A hero can hold several taunts (taunts.js): one from another taunter is added, not replaced
+      addTaunt(hero, { target: value, duration: duration || 1, appliedBy: caster, source: caster });
       break;
     case 'inspiration':
       hero.statusEffects.inspiration += value;
@@ -406,12 +411,9 @@ function processEndOfTurn(hero, dealPoisonDamage = null) {
   }
 
   // Reduce timed effects
-  if (effects.taunt && effects.taunt.duration) {
-    effects.taunt.duration--;
-    if (effects.taunt.duration <= 0) {
-      effects.taunt = null;
-      results.push({ type: 'taunt_expired' });
-    }
+  // Each taunt counts down on its own (taunts.js)
+  if (effects.taunt && tickTaunts(hero) > 0) {
+    results.push({ type: 'taunt_expired' });
   }
 
   // Handle silence duration
@@ -525,6 +527,7 @@ function calculateEffectiveDefense(hero) {
 }
 
 module.exports = {
+  isPoisonImmune,
   rig,
   rollNote,
   random,
