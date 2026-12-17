@@ -2,6 +2,7 @@
 import { speedFactor, SUDDEN_DEATH_AFTER_MS, type AnimSpeed, type BattleEvent } from '../battleAnimations';
 import type { SoundId } from './manifest';
 import { numberLandMs } from '../battle/hpImpact';
+import { areaDeathSlamMs, impactShiftMs } from '../battle/areaFx';
 
 export type Family =
   | 'weapon' | 'bow' | 'fists'
@@ -84,7 +85,8 @@ function impactDelay(ev: BattleEvent): number {
   if (ev.kind === 'attack') return ATTACK_DELAY;
   if (ev.kind === 'tick') return TICK_DELAY + (ev.suddenDeath ? SUDDEN_DEATH_AFTER_MS : 0);
   if (ev.variant === 'beast_attack') return BEAST_ATTACK_DELAY;
-  return ABILITY_DELAY;
+  // Wizard's Fireball lands when its orb does (battle/areaFx.ts)
+  return ABILITY_DELAY + impactShiftMs(ev, ABILITY_DELAY);
 }
 
 // When a defeated hero falls. With numbers flying, BattleFX plays the fall as the dead hero's number lands on its
@@ -94,7 +96,8 @@ function fallDelay(ev: BattleEvent, f: number, numbersFly: boolean): number {
   const dead = (ev.targets ?? []).find(t => t.died);
   if (!numbersFly || !dead) return (impactDelay(ev) + DEATH_GAP) * f;
   const numberF = ev.pace === 'rushed' ? speedFactor('fast') : f;
-  return impactDelay(ev) * f + numberLandMs(ev.crit && !dead.poisoned ? 'crit' : 'hit') * numberF;
+  // areaDeathSlamMs: a hero defeated by Aura of Death or Endless Burn falls when that special's number lands
+  return (impactDelay(ev) + areaDeathSlamMs(ev)) * f + numberLandMs(ev.crit && !dead.poisoned ? 'crit' : 'hit') * numberF;
 }
 
 const isFamily = (s: unknown): s is Family => FAMILIES.includes(s as Family);
@@ -148,7 +151,7 @@ function mainCues(ev: BattleEvent, f: number): Cue[] {
   }
 
   // Ability.
-  const at = ABILITY_DELAY * f;
+  const at = (ABILITY_DELAY + impactShiftMs(ev, ABILITY_DELAY)) * f;
   if (ev.commands && ev.commands.length) {
     return ev.commands.map((c, i) => ({
       sound: commandSound(c.name, c.kind, c.abilityName, c.hit, c.crit),

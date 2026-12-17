@@ -98,6 +98,10 @@ export interface BattleEventTrigger {
   special: string;
   // The hero the special acted on, when it has one (Resurrect: the ally brought back). Absent on older servers.
   targetKey?: string;
+  // An area special (Aura of Death, Endless Burn): the heroes it reached and the HP each lost to it, so it can be
+  // played apart from whatever else changed the same hero's HP in this event (battle/areaFx.ts). Absent on older
+  // servers.
+  hits?: { key: string; lost: number }[];
 }
 
 // How long a sudden-death event waits before its numbers fly (the action it follows plays first)

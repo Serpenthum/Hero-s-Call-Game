@@ -4764,6 +4764,7 @@ class GameManager {
             // Collect targets and their damage results for comprehensive logging
             const damageResults = [];
             const areaRolls = []; // { side, slot, rolls, sides }: the dice each hero took, for the battle log
+            const areaHits = []; // { hero, playerId, lost }: the HP each hero lost to it, for the animation
 
             // Deal damage to all other heroes (both teams, excluding the caster), each with its own roll
             game.players.forEach((otherPlayer, side) => {
@@ -4775,8 +4776,10 @@ class GameManager {
                   // Negation, HP loss, Vanish, Poison Aura and death all happen in dealDamage
                   // (aura kills credit nobody, so a Bomber does not explode)
                   // (System Failure still blames the Plague Spreader: blame, rule 17)
+                  const hpBeforeAura = target.currentHP;
                   const dealt = this.dealDamage(game, target, damage, hero, { source: special.name, killer: null, cause: 'aura_damage', blame: hero });
                   const finalDamage = dealt.final;
+                  areaHits.push({ hero: target, playerId: otherPlayer.id, lost: Math.max(0, hpBeforeAura - target.currentHP) });
                   damageResults.push(...dealt.effects);
                   
                   // Add to damage results for comprehensive logging
@@ -4793,6 +4796,9 @@ class GameManager {
               });
             });
             
+            // The animation's note: who the aura reached and what each lost (battleEvents.js soundFields)
+            if (areaHits.length > 0) noteSound(game, { type: 'trigger', hero, playerId: player.id, special: special.name, hits: areaHits });
+
             // Add comprehensive special log entry for turn start effect
             if (damageResults.length > 0) {
               const turnStartLogEntry = this.createSpecialLogEntry(
@@ -5889,17 +5895,24 @@ class GameManager {
             return roll.total;
           };
           let burnDamage = 0;
+          const burnHits = []; // { hero, playerId, lost }: the HP each hero lost to it, for the animation
 
           for (const enemy of burnOpponent.team.filter(h => h.currentHP > 0)) {
+            const hpBeforeBurn = enemy.currentHP;
             const dealt = this.dealDamage(game, enemy, burnRoll(burnOpponent, enemy), endTurnHero, { source: burnSpecial.name, cause: 'special_damage' });
             burnDamage += dealt.final;
             endTurnEffects.push(...dealt.effects);
+            burnHits.push({ hero: enemy, playerId: burnOpponent.id, lost: Math.max(0, hpBeforeBurn - enemy.currentHP) });
           }
 
           // The Pyromancer's own burn: no attacker, and a death is the Pyromancer's own doing
+          const hpBeforeOwnBurn = endTurnHero.currentHP;
           const ownBurn = this.dealDamage(game, endTurnHero, burnRoll(currentTurnInfo.player, endTurnHero), null, { source: burnSpecial.name, cause: 'self_burn' });
           burnDamage += ownBurn.final;
           endTurnEffects.push(...ownBurn.effects);
+          burnHits.push({ hero: endTurnHero, playerId: currentTurnInfo.player.id, lost: Math.max(0, hpBeforeOwnBurn - endTurnHero.currentHP) });
+          // The animation's note: who burned and what each lost (battleEvents.js soundFields)
+          noteSound(game, { type: 'trigger', hero: endTurnHero, playerId: currentTurnInfo.player.id, special: burnSpecial.name, hits: burnHits });
           
           endTurnEffects.push({
             type: 'special_comprehensive',

@@ -50,7 +50,7 @@ function classifyCast(ability, hero) {
 // Records something the client should hear (a commanded ally, a turret shot, a triggered special).
 // Only collects while withBattleEvent has set game.soundNotes, so other callers cost nothing.
 // note: { type: 'command', hero, playerId, kind, abilityName?, hit, crit }
-//     | { type: 'trigger', hero, playerId, special }
+//     | { type: 'trigger', hero, playerId, special, target?, hits?: [{ hero, playerId, lost }] }
 //     | { type: 'turret', targetHero, targetPlayerId }
 //     | { type: 'special_lost', hero, playerId, special }  (System Failure took hero's special: loseSpecial)
 //     | { type: 'control', kind: 'steal' | 'return' | 'miss', hero, playerId, hacker, hackerPlayerId, reason? }
@@ -90,6 +90,14 @@ function soundFields(game) {
       // targetKey: the hero the special acted on (Resurrect: the revived ally, always on the same side)
       const targetKey = note.target ? noteKey(game, note.playerId, note.target) : null;
       if (targetKey) trigger.targetKey = targetKey;
+      // hits: the heroes an area special reached and the HP each lost to it (Aura of Death, Endless Burn), so the
+      // client can play it apart from whatever else changed the same hero's HP in this event
+      if (Array.isArray(note.hits)) {
+        const hits = note.hits
+          .map(hit => ({ key: noteKey(game, hit.playerId, hit.hero), lost: hit.lost }))
+          .filter(hit => hit.key);
+        if (hits.length) trigger.hits = hits;
+      }
       triggers.push(trigger);
     } else if (note.type === 'turret') {
       const key = noteKey(game, note.targetPlayerId, note.targetHero);

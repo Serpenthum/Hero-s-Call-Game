@@ -11,6 +11,19 @@ import {
 } from '../battleAnimations';
 import { playHackMotion } from '../battle/hackMotion';
 import {
+  FIREBALL_HIT_MS,
+  areaPlan,
+  fireballPlays,
+  leanOut,
+  playAura,
+  playBurn,
+  playFireball,
+  type AreaCard,
+  type AreaCtx,
+  type AreaHit,
+  type AreaStep
+} from '../battle/areaFx';
+import {
   NUMBER_FLIGHT_MS,
   NUMBER_HANG_CRIT_MS,
   NUMBER_HANG_MS,
@@ -100,6 +113,9 @@ const SHIELD_SHARDS = 16;
 const SHIELD_OUT_X = 0.05;
 const SHIELD_OUT_Y = 0.035;
 const SHIELD_HOLD_MAX_MS = 6000;
+// An area special's number (Aura of Death, Endless Burn) is announced when its event arrives and lands up to two
+// seconds into its step: its card waits this long, plus the step's own start, before it gives up and counts
+const AREA_SNAP_MS = 4500;
 // The status the server adds when the shield blocks a hit (statusEffects.arcaneShieldUsed)
 const SHIELD_USED = 'arcaneShieldUsed';
 // A press on Attack, an ability or End turn while an animation plays: the rest of it takes this share of its time
@@ -736,6 +752,42 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     }, numberLandMs(kind) * f);
   };
 
+  // ---- Area specials: Aura of Death and Endless Burn (battle/areaFx.ts draws them) ----
+  // One step: the special's own picture starts now, and each hero's number slams when the picture reaches its card.
+  // A hero whose card is gone, or a step whose source is gone, still lands its numbers so no card is left waiting.
+  const playAreaStep = (
+    step: AreaStep, ctx: AreaCtx, nodes: Map<string, HTMLElement>, flightIds: Map<AreaHit, number>, gen: number, numberF: number
+  ) => {
+    if (gen !== numbersGen.current) return;
+    const source = liveCard(nodes.get(step.sourceKey), step.sourceKey);
+    const cards: AreaCard[] = [];
+    step.hits.forEach(hit => {
+      const el = liveCard(nodes.get(hit.key), hit.key);
+      if (el) cards.push({ key: hit.key, el });
+    });
+    const delays = !source ? new Map<string, number>()
+      : step.kind === 'burn' ? playBurn(ctx, source, cards, step.sourceKey) : playAura(ctx, source, cards);
+    step.hits.forEach(hit => {
+      const flightId = flightIds.get(hit);
+      if (flightId === undefined) return;
+      later(() => {
+        if (gen !== numbersGen.current) return;
+        const el = liveCard(nodes.get(hit.key), hit.key);
+        if (!el) { landFlight(hit.key, flightId, hit.hpAfter, 'hit'); return; }
+        const already = flying.current.get(hit.key) ?? 0;
+        const side = already === 0 ? 0 : already % 2 === 1 ? 1 : -1;
+        flying.current.set(hit.key, already + 1);
+        // Rolled damage: the number is a hit's size, not a tick's
+        flyNumber(el, hit.key, hit.lost, 'hit', numberF, side, landed => {
+          const left = (flying.current.get(hit.key) ?? 1) - 1;
+          if (left > 0) flying.current.set(hit.key, left); else flying.current.delete(hit.key);
+          landFlight(hit.key, flightId, hit.hpAfter, 'hit');
+          if (landed && hit.died) fall(landed, hit.key, ctx.f);
+        }, false);
+      }, (delays.get(hit.key) ?? 0) * ctx.f);
+    });
+  };
+
   // ---- Event playback ----
   const play = useCallback((ev: BattleEvent) => {
     const currentSpeed = getAnimSpeed();
@@ -758,7 +810,19 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     const resurrect = (ev.triggers ?? []).find(t => t.special === 'Resurrect' && !!t.targetKey && nodes.has(t.key) && nodes.has(t.targetKey));
     const lostBeforeRevive = (t: BattleEvent['targets'][number]) =>
       resurrect && t.key === resurrect.targetKey && t.hpAfter > 0 ? Math.max(0, t.hpAfter - t.delta) : 0;
-    const flights = ev.targets.map(t => ((t.delta !== 0 || lostBeforeRevive(t) > 0) && nodes.has(t.key) ? expectFlight(t.key) : null));
+    // Aura of Death and Endless Burn inside this turn change (battle/areaFx.ts): each plays as its own step with its
+    // own numbers, after what else the turn change did. `rows` is then that rest; without a plan, the whole event.
+    const still = reducedMotion();
+    const planned = still ? null : areaPlan(ev);
+    const plan = planned && planned.steps.every(step => nodes.has(step.sourceKey)) ? planned : null;
+    const rows = plan ? plan.rests : ev.targets;
+    const areaCtx: AreaCtx = { f, effect, later, burst, token };
+    const flights = rows.map(t => ((t.delta !== 0 || lostBeforeRevive(t) > 0) && nodes.has(t.key) ? expectFlight(t.key) : null));
+    // The area numbers are announced now too, so each card holds its health until its own number lands
+    const areaFlights = new Map<AreaHit, number>();
+    plan?.steps.forEach(step => step.hits.forEach(hit => {
+      if (hit.lost > 0 && nodes.has(hit.key)) areaFlights.set(hit, expectFlight(hit.key, AREA_SNAP_MS + step.startMs));
+    }));
     // Arcane Shield blocked a hit on these cards: their bubbles are held now and break at the impact
     const bubbles = new Map<string, HTMLElement>();
     ev.targets.forEach(t => {
@@ -788,6 +852,19 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       setLocked(true);
       later(() => setLocked(false), LOCK_MS[ev.kind] * f);
     }
+
+    // Wizard's own Fireball: the cards it is thrown at are every enemy card still standing, hit or missed
+    let fireRow: { key: string; el: HTMLElement }[] = [];
+    if (!still && fireballPlays(ev) && actorEl && ev.actor) {
+      const struck = ev.targets.find(t => t.delta < 0 && t.key !== ev.actor?.key);
+      const side = struck?.playerId ?? (ev.targetKey ? ev.targetKey.split(':')[0] : null);
+      fireRow = Array.from(nodes.entries())
+        .filter(([key, el]) => el !== actorEl && !el.classList.contains('dead')
+          && (side !== null ? key.startsWith(`${side}:`) : !key.startsWith(`${ev.actor?.playerId}:`)))
+        .map(([key, el]) => ({ key, el }));
+    }
+    const fireball = fireRow.length > 0;
+    let blastAt: { x: number; y: number } | null = null;
 
     let impactDelay: number;
 
@@ -819,6 +896,11 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       }
     } else if (ev.kind === 'tick') {
       impactDelay = (80 + (ev.suddenDeath ? SUDDEN_DEATH_AFTER_MS : 0)) * f;
+    } else if (fireball && actorEl) {
+      // The wind-up and the throw; the numbers wait for the orb
+      impactDelay = FIREBALL_HIT_MS * f;
+      liftAndRestore(actorEl, FIREBALL_HIT_MS * f);
+      blastAt = playFireball(areaCtx, actorEl, fireRow.map(c => c.el));
     } else {
       impactDelay = 300 * f;
       if (actorEl) {
@@ -837,7 +919,17 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     later(() => {
       const sparkCount = ev.crit ? 24 : 12;
 
-      if (ev.kind !== 'tick' && !ev.hit && primaryEl) {
+      // Fireball's misses: each enemy with nothing to show for it leans out of the blast
+      if (fireball && blastAt) {
+        const from = blastAt;
+        fireRow.forEach(({ key, el }) => {
+          if (ev.targets.some(t => t.key === key) || !el.isConnected) return;
+          leanOut(el, from, f);
+          floatText(el, 'Miss', '#94a3b8', f);
+        });
+      }
+
+      if (ev.kind !== 'tick' && !ev.hit && primaryEl && !fireball) {
         const { x, y } = center(primaryEl);
         // Target sidesteps and briefly ghosts out of the way.
         primaryEl.animate(
@@ -859,7 +951,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       }
 
       let anyDamage = false;
-      ev.targets.forEach((t, i) => {
+      rows.forEach((t, i) => {
         const flightId = flights[i];
         const el = liveCard(nodes.get(t.key), t.key);
         const bubble = bubbles.get(t.key);
@@ -999,6 +1091,11 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
         }
       }
     }, impactDelay);
+
+    // The area specials, each at its own time after the tick's impact
+    plan?.steps.forEach(step => {
+      later(() => playAreaStep(step, areaCtx, nodes, areaFlights, gen, numberF), impactDelay + step.startMs * f);
+    });
   }, [burst]);
 
   useEffect(() => battleEventBus.subscribe(play), [play]);
