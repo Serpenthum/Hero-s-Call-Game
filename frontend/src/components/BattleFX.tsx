@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BattleEvent,
+  BattleOpener,
   CastType,
   battleEventBus,
+  battleOpenersBus,
   SUDDEN_DEATH_AFTER_MS,
   getAnimSpeed,
   onFxHurry,
@@ -21,8 +23,26 @@ import {
   type AreaCard,
   type AreaCtx,
   type AreaHit,
-  type AreaStep
+  type AreaStep,
+  areaDeathSlamMs,
+  turretHitMs
 } from '../battle/areaFx';
+import {
+  BEAST_ARRIVE_MS,
+  PLAIN_SUMMON_MS,
+  TURRET_BUILD_MS,
+  playBeastArrives,
+  playBeastAttack,
+  playOpeners,
+  playShamanStrike,
+  playSummonMark,
+  playTurretBuilt,
+  playTurretSacrifice,
+  playTurrets,
+  shamanStrike,
+  summonImpactMs,
+  type SummonCtx
+} from '../battle/summonFx';
 import {
   NUMBER_FLIGHT_MS,
   NUMBER_HANG_CRIT_MS,
@@ -36,6 +56,7 @@ import {
 } from '../battle/hpImpact';
 import '../styles/BattleFX.css';
 import '../styles/Taunt.css';
+import '../styles/Summons.css';
 
 interface BattleFXProps {
   gameOverResult: 'victory' | 'defeat' | 'neutral' | null;
@@ -147,6 +168,12 @@ const POISON_IMMUNE_BREAK_MS = 380;
 // at POISON_BITE_MS, where the health drops.
 const POISON_DROP_AT = 140;
 const POISON_BITE_MS = 400;
+// A fallen hero's summons: its badge breaks off SUMMON_LOST_AFTER_MS after the card falls
+const SUMMON_LOST_AFTER_MS = 180;
+// A Turret given up to block a hit jumps out this long before the hit lands on it
+const SACRIFICE_LEAD_MS = 220;
+// The start-of-battle specials wait this long for the board to be drawn
+const OPENERS_AFTER_MS = 500;
 const TAUNT_END_HOLD_MS = 260;
 const TAUNT_END_FALL_MS = 560;
 // A press on Attack, an ability or End turn while an animation plays: the rest of it takes this share of its time
@@ -796,9 +823,13 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       const el = liveCard(nodes.get(hit.key), hit.key);
       if (el) cards.push({ key: hit.key, el });
     });
-    const delays = !source ? new Map<string, number>()
+    // The Turrets' volley: one shot per hit, in order (the same hero may be shot more than once)
+    if (step.kind === 'turret' && source) {
+      playTurrets(ctx as SummonCtx, source, step.hits.map(hit => ({ el: liveCard(nodes.get(hit.key), hit.key), lost: hit.lost })));
+    }
+    const delays = !source || step.kind === 'turret' ? new Map<string, number>()
       : step.kind === 'burn' ? playBurn(ctx, source, cards, step.sourceKey) : playAura(ctx, source, cards);
-    step.hits.forEach(hit => {
+    step.hits.forEach((hit, shot) => {
       const flightId = flightIds.get(hit);
       if (flightId === undefined) return;
       later(() => {
@@ -815,14 +846,14 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
           landFlight(hit.key, flightId, hit.hpAfter, 'hit');
           if (landed && hit.died) fall(landed, hit.key, ctx.f);
         }, false);
-      }, (delays.get(hit.key) ?? 0) * ctx.f);
+      }, (step.kind === 'turret' ? turretHitMs(shot) : delays.get(hit.key) ?? 0) * ctx.f);
     });
   };
 
   // ---- Status marks ----
   // A badge's picture as a large round mark, for the numbers layer: the sprite symbol in the badge's rim colour.
   // count: the corner number (Poison's stacks).
-  const makeMark = (symbol: string, rim: 'debuff' | 'poison', count?: string) => {
+  const makeMark = (symbol: string, rim: 'debuff' | 'poison' | 'buff', count?: string) => {
     const mark = document.createElement('div');
     mark.className = `battle-fx-mark battle-fx-mark--${rim}`;
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -1157,6 +1188,81 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     });
   };
 
+  // ---- A fallen hero's summons go with it ----
+  // Called before the new state draws, while the badge is still on the card: a copy of it stays in its place until
+  // the card has fallen (`wait` ms from now), then swells, rattles, splits in two and drops. Nothing under reduced
+  // motion: the badge just goes with the state.
+  const playSummonsLost = (lost: NonNullable<BattleEvent['summonsLost']>, nodes: Map<string, HTMLElement>, f: number, wait: number) => {
+    if (reducedMotion()) return;
+    const badgeOf = { turret: 'turrets', totem: 'totems', beast: 'beast' } as const;
+    lost.forEach(({ key, kind }) => {
+      const card = nodes.get(key);
+      const badge = card?.querySelector<HTMLElement>(`[data-badge="${badgeOf[kind]}"]`);
+      if (!card || !badge) return;
+      const r = badge.getBoundingClientRect();
+      const fontSize = getComputedStyle(badge).fontSize;
+      const copy = () => {
+        const twin = badge.cloneNode(true) as HTMLElement;
+        twin.querySelector('.badge-tip')?.remove();
+        twin.style.fontSize = fontSize;
+        twin.style.display = 'block';
+        return twin;
+      };
+      const hold = 320 * f;
+      const whole = effect('battle-fx-taunt-piece', r.left, r.top, r.width, r.height, wait + hold);
+      whole?.appendChild(copy());
+      later(() => {
+        whole?.animate(
+          [
+            { transform: 'translate(0, 0) scale(1)' },
+            { transform: 'translate(-2px, 0) scale(1.5)', offset: 0.35 },
+            { transform: 'translate(3px, 0) scale(1.5)', offset: 0.5 },
+            { transform: 'translate(-3px, 0) scale(1.45)', offset: 0.65 },
+            { transform: 'translate(2px, 0) scale(1.4)', offset: 0.8 },
+            { transform: 'translate(0, 0) scale(1.3)' }
+          ],
+          { duration: hold, easing: 'ease-in-out', fill: 'both' }
+        );
+      }, wait);
+      later(() => {
+        shatter(copy, r.left, r.top, r.width, r.height, r.height * 3, TAUNT_END_FALL_MS * f);
+        burst(r.left + r.width / 2, r.top + r.height / 2, [token('--verdigris'), token('--badge-stone'), '#ffffff'], 14, { speed: 150, gravity: 420, life: 0.6 });
+      }, wait + hold);
+    });
+  };
+
+  // ---- The battle starts: every start-of-battle special, one hero at a time (battle/summonFx.ts playOpeners) ----
+  const playBattleOpeners = (openers: BattleOpener[]) => {
+    const speed = getAnimSpeed();
+    if (speed === 'off' || document.hidden) return;
+    const f = speedFactor(speed);
+    const gen = numbersGen.current;
+    later(() => {
+      if (gen !== numbersGen.current) return;
+      if (reducedMotion()) {
+        // No motion: each card it changes says what it got, one special after another
+        openers.forEach((opener, i) => later(() => {
+          const colour = token(opener.tone === 'debuff' ? '--opener-debuff' : '--brass-hi');
+          opener.targets.forEach(key => {
+            const card = liveCard(null, key);
+            if (card) floatText(card, opener.special, colour, f);
+          });
+        }, i * 700 * f));
+        return;
+      }
+      playOpeners(summonCtx(f), openers, key => liveCard(null, key));
+    }, OPENERS_AFTER_MS);
+  };
+
+  // What battle/summonFx.ts draws with: the area effects' tools plus the card shake, glow, marks and the break
+  const summonCtx = (f: number): SummonCtx => ({
+    f, effect, later, burst, token, shatter,
+    shake: (el, strong) => shake(el, f, strong),
+    glow: (el, rgb, long = 1) => glow(el, rgb, f * long),
+    mark: (symbol, count, rim = 'buff') => makeMark(symbol, rim, count),
+    live: liveCard
+  });
+
   // ---- A taunt lands ----
   // Says who taunted whom without words: each taunter's card flares and shouts once, a line of light goes from it
   // to every hero it taunted, and the taunt's mark stamps onto each of those. Under reduced motion: a glow and the
@@ -1310,7 +1416,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     const planned = still ? null : areaPlan(ev);
     const plan = planned && planned.steps.every(step => nodes.has(step.sourceKey)) ? planned : null;
     const rows = plan ? plan.rests : ev.targets;
-    const areaCtx: AreaCtx = { f, effect, later, burst, token };
+    const areaCtx: SummonCtx = summonCtx(f);
     const flights = rows.map(t => ((t.delta !== 0 || lostBeforeRevive(t) > 0) && nodes.has(t.key) ? expectFlight(t.key) : null));
     // The area numbers are announced now too, so each card holds its health until its own number lands
     const areaFlights = new Map<AreaHit, number>();
@@ -1361,9 +1467,21 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     let blastAt: { x: number; y: number } | null = null;
 
     let impactDelay: number;
+    // Elemental Strike and the Beast's attack have their own pictures and their own impact time (battle/summonFx.ts)
+    const ownImpact = summonImpactMs(ev);
+    const strike = ownImpact !== null ? shamanStrike(ev) : null;
+    const primaryKey = primaryEl?.dataset.animKey ?? ev.targetKey ?? null;
 
-    // Beast Tamer's command attack plays like a basic attack lunge toward the target.
-    if (ev.kind === 'attack' || ev.variant === 'beast_attack') {
+    if (ownImpact !== null && strike && actorEl) {
+      impactDelay = ownImpact * f;
+      liftAndRestore(actorEl, impactDelay);
+      playShamanStrike(areaCtx, actorEl, primaryEl ?? null, primaryKey, strike, ev.totemDice ?? [], ev.hit, ev.crit);
+    } else if (ownImpact !== null && ev.variant === 'beast_attack' && actorEl && primaryEl && primaryKey && actorEl !== primaryEl) {
+      impactDelay = ownImpact * f;
+      liftAndRestore(actorEl, 450 * f);
+      playBeastAttack(areaCtx, actorEl, primaryEl, primaryKey, ev.hit, ev.crit);
+    // Without its own picture (reduced motion) the Beast's attack plays like a basic attack lunge toward the target.
+    } else if (ev.kind === 'attack' || ev.variant === 'beast_attack') {
       impactDelay = (ev.kind === 'attack' ? 160 : 200) * f;
       if (actorEl && primaryEl && actorEl !== primaryEl) {
         const a = center(actorEl);
@@ -1592,6 +1710,52 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       }
     }, impactDelay);
 
+    // Summons that arrived: each plays on its summoner's card at the impact, and the badge waits for its mark. A
+    // Totem added by Elemental Strike is the head that drops onto the pole (playShamanStrike), so it has none.
+    (ev.summons ?? []).forEach(({ key, kind, count, added }) => {
+      if (still || (kind === 'totem' && strike && key === ev.actor?.key)) return;
+      const badgeKey = kind === 'turret' ? 'turrets' : kind === 'totem' ? 'totems' : 'beast';
+      const length = kind === 'turret' ? TURRET_BUILD_MS : kind === 'beast' ? BEAST_ARRIVE_MS : PLAIN_SUMMON_MS;
+      // Only a badge that is new hides until then; one that was there already just counts up
+      if ((added ?? count) >= count) hideBadgeFor(key, badgeKey, impactDelay + length * f);
+      later(() => {
+        if (gen !== numbersGen.current) return;
+        const card = liveCard(nodes.get(key), key);
+        if (!card) return;
+        if (kind === 'turret') playTurretBuilt(areaCtx, card, key, count);
+        else if (kind === 'beast') playBeastArrives(areaCtx, card, key);
+        else playSummonMark(areaCtx, card, key, `i-totem${Math.min(3, Math.max(1, count))}`, badgeKey);
+      }, impactDelay);
+    });
+    // Protective Gear: a Turret jumps in front of the Engineer and takes the hit. In a turn change the hit is the
+    // enemy Turret shot that took nothing from the Engineer; otherwise it is the event's impact.
+    if (ev.turretSacrifices?.length && !still) {
+      const seen = new Map<string, number>();
+      ev.turretSacrifices.forEach(key => {
+        const nth = seen.get(key) ?? 0;
+        seen.set(key, nth + 1);
+        let hitAt = impactDelay + nth * 140 * f;
+        const volley = plan?.steps.find(step => step.kind === 'turret' && step.hits.some(hit => hit.key === key && hit.lost === 0));
+        if (volley) {
+          const shots = volley.hits.map((hit, i) => ({ hit, i })).filter(({ hit }) => hit.key === key && hit.lost === 0);
+          const shot = shots[Math.min(nth, shots.length - 1)];
+          hitAt = impactDelay + (volley.startMs + turretHitMs(shot.i)) * f;
+        }
+        const lead = Math.min(hitAt, SACRIFICE_LEAD_MS * f);
+        later(() => {
+          if (gen !== numbersGen.current) return;
+          const card = liveCard(nodes.get(key), key);
+          if (card) playTurretSacrifice(areaCtx, card, key, lead);
+        }, hitAt - lead);
+      });
+    }
+    // A fallen hero's summons: the badge is copied now, while it is on the card, and breaks once the card is down
+    if (ev.summonsLost?.length) {
+      const owner = ev.targets.find(t => ev.summonsLost?.some(lost => lost.key === t.key));
+      const landing = numberLandMs(ev.crit && !owner?.poisoned ? 'crit' : 'hit') * numberF;
+      playSummonsLost(ev.summonsLost, nodes, f, impactDelay + areaDeathSlamMs(ev) * f + landing + (FALL_MS * 0.5 + SUMMON_LOST_AFTER_MS) * f);
+    }
+
     // Taunts that landed in this event, once its impact is up
     // Taunts that ended: now, while each badge is still on its card (the new state draws right after this)
     if (ev.tauntsEnded?.length) playTauntEnds(ev.tauntsEnded, nodes, f);
@@ -1627,6 +1791,8 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   }, [burst]);
 
   useEffect(() => battleEventBus.subscribe(play), [play]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => battleOpenersBus.subscribe(playBattleOpeners), []);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => onFxHurry(hurry), []);
   // A reset (gate flush/clear, battle start/end) drops every flight: take the numbers off the screen too.

@@ -36,6 +36,7 @@ const DevNumbers = React.lazy(() => import('./DevNumbers'));
 const DevArea = React.lazy(() => import('./DevArea'));
 const DevTaunt = React.lazy(() => import('./DevTaunt'));
 const DevPoison = React.lazy(() => import('./DevPoison'));
+const DevSummons = React.lazy(() => import('./DevSummons'));
 
 // The shop with canned replies, so it can be looked at without signing in: /#screens/shop?coins=12&owned=all
 // coins: the balance (23). shards: the shard balance (60). owned: none, some (default) or all of the pack heroes.
@@ -1049,6 +1050,9 @@ const DevScreens: React.FC = () => {
     // Poison landing, an immune hero, and its damage at the turn's end: /#screens/poison (see DevPoison.tsx)
     case 'poison':
       return <React.Suspense fallback={null}><DevPoison /></React.Suspense>;
+    // Turrets, Totems, the Beast and the start-of-battle specials: /#screens/summons (see DevSummons.tsx)
+    case 'summons':
+      return <React.Suspense fallback={null}><DevSummons /></React.Suspense>;
     // The battle numbers with made-up replies through the real dice gate:
     // /#screens/numbers?case=hit|crit|miss|heal|poison|two|final|revive|rush&speed=normal|fast|off&vp=pc|ph&t=<ms>
     // (see DevNumbers.tsx for the options)

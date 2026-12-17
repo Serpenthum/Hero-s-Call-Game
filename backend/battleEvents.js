@@ -25,6 +25,7 @@ function snapshotBattle(game) {
         ignoresTaunt: ignoresTaunt(hero),
         poison: effects.poison || 0,
         poisonBlocked: hero.poisonBlocked || 0,
+        summons: { turret: effects.turret_count || 0, totem: effects.totem_count || 0, beast: effects.beast_active ? 1 : 0 },
         statuses: Object.keys(effects).filter(k => effects[k])
       };
     });
@@ -63,6 +64,8 @@ function classifyCast(ability, hero) {
 // note: { type: 'command', hero, playerId, kind, abilityName?, hit, crit }
 //     | { type: 'trigger', hero, playerId, special, target?, hits?: [{ hero, playerId, lost }] }
 //     | { type: 'turret', targetHero, targetPlayerId }
+//     | { type: 'sacrifice', hero, playerId }  (Protective Gear: the Engineer gave up a Turret to block a hit)
+//     | { type: 'dice', dice: number[] }       (Elemental Strike: what each Totem rolled, in order)
 //     | { type: 'special_lost', hero, playerId, special }  (System Failure took hero's special: loseSpecial)
 //     | { type: 'control', kind: 'steal' | 'return' | 'miss', hero, playerId, hacker, hackerPlayerId, reason? }
 //       (Hack took the enemy hero, it went back, or Hack missed: startControl, endControl, processHackAbility)
@@ -85,6 +88,8 @@ function soundFields(game) {
   const turretKeys = [];
   const control = [];
   const specialLost = [];
+  const turretSacrifices = [];
+  let totemDice = null;
   game.soundNotes.forEach(note => {
     if (note.type === 'command') {
       const key = noteKey(game, note.playerId, note.hero);
@@ -120,6 +125,11 @@ function soundFields(game) {
       const item = { kind: note.kind, heroKey, hackerKey: noteKey(game, note.hackerPlayerId, note.hacker) };
       if (note.reason) item.reason = note.reason;
       control.push(item);
+    } else if (note.type === 'sacrifice') {
+      const key = noteKey(game, note.playerId, note.hero);
+      if (key) turretSacrifices.push(key);
+    } else if (note.type === 'dice') {
+      if (Array.isArray(note.dice) && note.dice.length) totemDice = note.dice.slice();
     } else if (note.type === 'special_lost') {
       const key = noteKey(game, note.playerId, note.hero);
       if (key) specialLost.push({ key, special: note.special });
@@ -130,6 +140,8 @@ function soundFields(game) {
   if (turretKeys.length) fields.turretKeys = turretKeys;
   if (control.length) fields.control = control;
   if (specialLost.length) fields.specialLost = specialLost;
+  if (turretSacrifices.length) fields.turretSacrifices = turretSacrifices;
+  if (totemDice) fields.totemDice = totemDice;
   return fields;
 }
 
@@ -176,6 +188,76 @@ function endedTaunts(before, after) {
     const now = after[key];
     return !!prev && now.hp > 0 && (prev.taunters || []).length > 0 && (now.taunters || []).length === 0;
   });
+}
+
+// Summons that changed during the action (Engineer's Turrets, Shaman's Totems, Beast Tamer's Beast).
+// gained: { key, kind, count, added } for a living hero whose count rose (count: what it has now).
+// lost:   { key, kind, count } for a hero whose summons went away other than by Protective Gear (its owner fell,
+//         or Angel brought it back with nothing): count is how many went.
+// sacrifices: card keys from the Protective Gear notes, one per Turret given up.
+const SUMMON_KINDS = ['turret', 'totem', 'beast'];
+function summonChanges(before, after, sacrifices) {
+  const gained = [];
+  const lost = [];
+  Object.keys(after).forEach(key => {
+    const prev = before[key];
+    const now = after[key];
+    if (!prev || !prev.summons || !now.summons) return;
+    SUMMON_KINDS.forEach(kind => {
+      const was = prev.summons[kind];
+      const is = now.summons[kind];
+      if (is > was && now.hp > 0) gained.push({ key, kind, count: is, added: is - was });
+      if (is < was) {
+        const given = kind === 'turret' ? sacrifices.filter(k => k === key).length : 0;
+        if (was - is - given > 0) lost.push({ key, kind, count: was - is - given });
+      }
+    });
+  });
+  return { gained, lost };
+}
+
+// What plays before the first turn: every living hero whose special is on from the start of the battle and acts
+// on other heroes (Totemic Bond, Bless, Aura of Dread, Dark Pact, Haste, Defend), in seat order.
+// { key, name, special, tone: 'buff' | 'debuff', gem: 'defense' | 'accuracy' | 'attack' | null, delta: number | null,
+//   targets: [card keys] }. gem: the stat gem the special changes on each target; delta: by how much (null when it
+// is not a plain number). targetsOf(hero, targetType) is the engine's own (gameManager.getTargetsForEffect).
+function openingEffects(game, targetsOf) {
+  const out = [];
+  if (!game || !Array.isArray(game.players)) return out;
+  const keyOf = hero => {
+    for (const player of game.players) {
+      const index = (player.team || []).indexOf(hero);
+      if (index !== -1) return heroKey(player.id, index);
+    }
+    return null;
+  };
+  game.players.forEach(player => {
+    (player.team || []).forEach((hero, index) => {
+      if (!(hero.currentHP > 0) || !isSpecialOn(hero)) return;
+      specialsOf(hero).forEach(special => {
+        const atStart = special.category === 'team_aura' || special.trigger === 'battle_start';
+        if (!atStart) return;
+        (special.effects || []).forEach(effect => {
+          let gem = null;
+          let delta = null;
+          const stat = String(effect.stat || '').toLowerCase();
+          if (effect.type === 'stat_modifier' && (stat === 'defense' || stat === 'accuracy')) { gem = stat; delta = effect.value; }
+          else if (effect.effect === 'ac_modifier') { gem = 'defense'; delta = effect.value; }
+          else if (effect.effect === 'damage_modifier') { gem = 'attack'; delta = effect.value; }
+          else if (effect.effect === 'set_defense_to_self') gem = 'defense';
+          else if (effect.type !== 'grant_advantage') return;
+          const targets = (targetsOf(hero, effect.target) || []).filter(t => t && t.currentHP > 0).map(keyOf).filter(Boolean);
+          if (!targets.length) return;
+          out.push({
+            key: heroKey(player.id, index), name: hero.name, special: special.name,
+            tone: typeof delta === 'number' && delta < 0 ? 'debuff' : 'buff',
+            gem, delta: typeof delta === 'number' ? delta : null, targets
+          });
+        });
+      });
+    });
+  });
+  return out;
 }
 
 /**
@@ -236,7 +318,11 @@ function buildBattleEvent(before, game, meta) {
   const { poisons, immune } = newPoison(before, after);
   if (poisons.length) event.poisons = poisons;
   if (immune.length) event.poisonImmune = immune;
-  return Object.assign(event, soundFields(game));
+  const fields = soundFields(game);
+  const summons = summonChanges(before, after, fields.turretSacrifices || []);
+  if (summons.gained.length) event.summons = summons.gained;
+  if (summons.lost.length) event.summonsLost = summons.lost;
+  return Object.assign(event, fields);
 }
 
 // Sudden death at the end of a turn is its own animation step, after the action (or the turn's own end effects)
@@ -284,4 +370,4 @@ function splitSuddenDeath(event, game, notes) {
   return { event: { ...event, targets: kept }, suddenDeathEvent };
 }
 
-module.exports = { snapshotBattle, buildBattleEvent, classifyCast, heroKey, noteSound, splitSuddenDeath };
+module.exports = { snapshotBattle, buildBattleEvent, classifyCast, heroKey, noteSound, splitSuddenDeath, openingEffects };

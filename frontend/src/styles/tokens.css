@@ -196,6 +196,13 @@
   --poison-gas-hi: #c8b2faf2;
   --poison-gas-lo: #825ad7cc;
   --taunt-rage-wash: #ff3b1fb3;
+  /* Summons (styles/Summons.css): the Totems' three elements, the Beast's claws, a start-of-battle debuff */
+  --totem-fire: #ff8a3c;
+  --totem-water: #4fb6ff;
+  --totem-bolt: #ffe066;
+  --beast-claw: #7be08a;
+  --beast-claw-hi: #eafff0;
+  --opener-debuff: #b45cf0;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --dur: 160ms;
 }

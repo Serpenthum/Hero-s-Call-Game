@@ -21,12 +21,14 @@
 // - Under reduced motion none of this plays (motionReduced): the events fall back to the plain glow and numbers.
 import type { BattleEvent, BattleEventTarget } from '../battleAnimations';
 
-export type AreaKind = 'burn' | 'aura';
+export type AreaKind = 'burn' | 'aura' | 'turret';
 
 // The specials this module plays, by the name the server sends
-const AREA_SPECIALS: Record<string, AreaKind> = { 'Endless Burn': 'burn', 'Aura of Death': 'aura' };
-// The engine's order inside one turn change: the hero ending its turn burns, then the next hero's aura goes out
-const ORDER: AreaKind[] = ['burn', 'aura'];
+// 'Turrets' is the Engineer's volley at its turn's end: one hit per Turret, in firing order, and the same hero may
+// be in it more than once. battle/summonFx.ts draws it; it is planned here so every shot has its own number.
+const AREA_SPECIALS: Record<string, AreaKind> = { 'Endless Burn': 'burn', 'Aura of Death': 'aura', Turrets: 'turret' };
+// The engine's order inside one turn change: the hero ending its turn fires or burns, then the next hero's aura goes out
+const ORDER: AreaKind[] = ['turret', 'burn', 'aura'];
 
 // Timing at Normal speed (ms; BattleFX multiplies by the speed factor).
 // The orb reaches the enemy row (the ability's impact, in place of the usual 300 ms)
@@ -34,7 +36,22 @@ export const FIREBALL_HIT_MS = 780;
 // An area special waits this long when the same turn change also did something else (Poison, a heal)
 export const AREA_AFTER_REST_MS = 500;
 // From one area special's start to the next one's in the same turn change
-const NEXT_STEP_MS: Record<AreaKind, number> = { burn: 1300, aura: 1050 };
+const NEXT_STEP_MS: Record<'burn' | 'aura', number> = { burn: 1300, aura: 1050 };
+// The Turrets' volley: the Turret is up and starts to aim at TURRET_RISE_MS, each next shot starts TURRET_SHOT_GAP_MS
+// later; a shot's bolt leaves TURRET_FIRE_AT_MS after its aim starts and arrives TURRET_BOLT_MS after that
+export const TURRET_RISE_MS = 300;
+export const TURRET_SHOT_GAP_MS = 480;
+export const TURRET_FIRE_AT_MS = 230;
+export const TURRET_BOLT_MS = 110;
+export const TURRET_DOWN_MS = 280;
+// With nothing drawn (animations off, reduced motion), the shots still sound one after another, this far apart
+const TURRET_PLAIN_GAP_MS = 150;
+/** When shot number `i` (from 0) leaves the Turret, in ms after its step's start at Normal speed. */
+export const turretShotMs = (i: number) => TURRET_RISE_MS + i * TURRET_SHOT_GAP_MS + TURRET_FIRE_AT_MS;
+/** When that shot arrives: its number slams here. */
+export const turretHitMs = (i: number) => turretShotMs(i) + TURRET_BOLT_MS;
+const stepLengthMs = (kind: AreaKind, shots: number) =>
+  kind === 'turret' ? TURRET_RISE_MS + shots * TURRET_SHOT_GAP_MS + TURRET_DOWN_MS : NEXT_STEP_MS[kind];
 // Endless Burn: the Pyromancer's own number, the first enemy's number, and the gap to each next enemy
 export const BURN_SELF_MS = 150;
 export const BURN_ENEMY_MS = 900;
@@ -136,7 +153,7 @@ export function areaPlan(ev: BattleEvent | null | undefined): AreaPlan | null {
       hits.push({ key: hit.key, lost: hit.lost, hpAfter: after, died: after <= 0 && row.died });
     }
     steps.push({ kind: step.kind, sourceKey: step.sourceKey, startMs, hits });
-    startMs += NEXT_STEP_MS[step.kind];
+    startMs += stepLengthMs(step.kind, hits.length);
   }
   // Every row must end on the HP the server sent
   for (const t of ev.targets) if (hp.get(t.key) !== t.hpAfter) return null;
@@ -157,9 +174,23 @@ export function areaDeathSlamMs(ev: BattleEvent | null | undefined): number {
     const index = step.hits.findIndex(h => h.died);
     if (index === -1) continue;
     if (step.kind === 'aura') return step.startMs + AURA_RING_MS * 0.4;
+    if (step.kind === 'turret') return step.startMs + turretHitMs(index);
     return step.startMs + (step.hits[index].key === step.sourceKey ? BURN_SELF_MS : BURN_ENEMY_MS + BURN_ENEMY_GAP_MS);
   }
   return 0;
+}
+
+/**
+ * For the shot sound: when each Turret shot of this turn change fires, in ms after the tick's impact at Normal speed,
+ * one entry per shot. `drawn`: the volley is animated (BattleFX plays it); otherwise the shots follow each other
+ * closely. Empty when the event has no volley (or comes from an older server, which lists no shots).
+ */
+export function turretShotTimes(ev: BattleEvent | null | undefined, drawn = true): number[] {
+  const shots = (ev?.triggers ?? []).filter(t => t.special === 'Turrets').flatMap(t => t.hits ?? []);
+  if (shots.length === 0) return [];
+  const step = drawn && !motionReduced() ? areaPlan(ev)?.steps.find(s => s.kind === 'turret') : undefined;
+  if (!step) return shots.map((_, i) => i * TURRET_PLAIN_GAP_MS);
+  return step.hits.map((_, i) => step.startMs + turretShotMs(i));
 }
 
 /** How much later than an ability's usual impact (300 ms) this event's impact is, at Normal speed. */
