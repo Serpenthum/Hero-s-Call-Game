@@ -1474,7 +1474,7 @@
     "Special": {
       "category": "activated_aoe",
       "name": "Self Destruct",
-      "description": "Mech can destroy itself to deal 2D6 damage to all heroes, including allies.",
+      "description": "Mech can destroy itself to deal 2D6 damage to all heroes, including allies. Mech is immune to Poison.",
       "effects": [
         {
           "type": "damage",
@@ -1701,7 +1701,7 @@
     "Special": {
       "category": "death_trigger",
       "name": "System Failure",
-      "description": "When Hacker dies, its killer loses its special.",
+      "description": "When Hacker is defeated, the hero that defeated it loses its special.",
       "trigger": "on_death",
       "effects": [
         {

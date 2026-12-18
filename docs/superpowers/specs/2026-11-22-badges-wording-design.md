@@ -232,7 +232,7 @@ Strike, Swordsman Critical Strikes, Pyromancer Endless Burn.
 | Elementalist | Thunderclap | Deal 1D4 damage to the target and 1D4 damage to the enemy on its right. |
 | Elementalist | Wind Wall | Each time Elementalist hits with an attack or ability, it gains +1 Defense until its next turn. |
 | Mech | Charged Fist | Deal 1D6 damage to the target and 1D6 damage to the enemy on its left. Each enemy hit is Taunted: it must Focus Mech on its next turn. |
-| Mech | Self Destruct | Mech can destroy itself to deal 2D6 damage to all heroes, including allies. |
+| Mech | Self Destruct | Mech can destroy itself to deal 2D6 damage to all heroes, including allies. Mech is immune to Poison. |
 | Diplomat | Declare War | Adjacent allies make a basic attack on the target. With only one adjacent ally, it attacks twice. |
 | Diplomat | Peace Treaty | Once per game: Diplomat can heal allies for 2D6 and enemies for 1D6. |
 | Arcane Archer | Volley | Deal 1D4 damage to the target and to each enemy Arcane Archer has already damaged. If there are none, deal 1D6 damage to the target instead. |
@@ -247,7 +247,7 @@ Strike, Swordsman Critical Strikes, Pyromancer Endless Burn.
 | Hoarder | Offer Bribe | Deal 1D6 damage. The target can't use its ability on Hoarder until Hoarder's next turn. |
 | Hoarder | Collect Weapons | When any hero is defeated, Hoarder adds its basic attack dice to its own. |
 | Hacker | Hack | Take control of the enemy hero. It can't attack itself. |
-| Hacker | System Failure | When Hacker dies, its killer loses its special. |
+| Hacker | System Failure | When Hacker is defeated, the hero that defeated it loses its special. |
 
 Hacker joined this table on 29 November 2026 (owner's Hack text; design
 `2026-11-29-hacker-design.md`). Its System Failure text is unchanged from the switched-off list. Hacker stays

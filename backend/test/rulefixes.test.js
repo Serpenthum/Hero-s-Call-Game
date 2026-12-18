@@ -580,3 +580,19 @@ describe('fixes j and l: healers heal the hurt ally with the fewest HP, and ever
     });
   }
 });
+
+describe("Resurrect: a hero killed by Health Link can be revived (David, 2026-12-17)", () => {
+  test("the enemy Angel revives the hero our Angel's Health Link killed", () => {
+    const game = startBattle(gm, ['Angel', 'Fighter', 'Cleric'], ['Wizard', 'Angel', 'Warden']);
+    const ourAngel = hero(game, 0, 'Angel');
+    const wizard = hero(game, 1, 'Wizard');
+    const theirAngel = hero(game, 1, 'Angel');
+    gm.selectTarget('p0', 'Wizard');
+    assert.equal(gm.useAbility('p0', 0, 'Wizard').success, true);
+    assert.equal(wizard.statusEffects.health_link?.sourceId, ourAngel.id, 'precondition: linked');
+    wizard.currentHP = 2;
+    gm.dealDamage(game, ourAngel, 5, hero(game, 1, 'Warden'));
+    assert.equal(theirAngel.statusEffects?.resurrectUsed, true, 'Resurrect used');
+    assert.ok(wizard.currentHP > 0, 'Wizard revived');
+  });
+});

@@ -16,7 +16,7 @@ const RELEASES = [
   { id: '2026-12-balance-4', newHeroes: [], changes: [
     { hero: 'Hacker', before: { HP: 14, Defense: 4, Accuracy: '+3', BasicAttack: '1D8',
       Ability: [{ name: 'Hack', description: 'Take control of the enemy hero. It can\'t attack itself.' }],
-      Special: { name: 'System Failure', description: 'When Hacker dies, its killer loses its special.' } } },
+      Special: { name: 'System Failure', description: 'When Hacker is defeated, the hero that defeated it loses its special.' } } },
     { hero: 'Beast Tamer', before: { HP: 18, Defense: 6, Accuracy: '+2', BasicAttack: '1D6',
       Ability: [{ name: 'Call Beast / Command Attack', description: 'Summon the Beast. If the Beast is already summoned, it deals 2D8 damage to the target instead.' }],
       Special: { name: 'Pack Tactics', description: 'While the Beast is summoned, Beast Tamer\'s attacks have advantage.' } } },

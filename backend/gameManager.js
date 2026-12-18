@@ -2109,8 +2109,8 @@ class GameManager {
     deadHero.deathProcessed = true;
     
     // Check for Angel's Resurrection FIRST - before any death processing
-    // Don't resurrect Angel itself, and exclude certain death causes
-    if (deadHero.name !== 'Angel' && deathCause !== 'health_link_reflection') {
+    // Don't resurrect Angel itself (a hero killed by Health Link can be revived: David, 2026-12-17)
+    if (deadHero.name !== 'Angel') {
       const wasResurrected = this.processAngelResurrection(game, deadHero, killer);
       if (wasResurrected) {
         debugLog(` ${deadHero.name} was resurrected by Angel - aborting death processing`);

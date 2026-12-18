@@ -1,4 +1,4 @@
-// Hacker's System Failure: "When Hacker dies, its killer loses its special." loseSpecial is the one place a special
+// Hacker's System Failure: "When Hacker is defeated, the hero that defeated it loses its special." loseSpecial is the one place a special
 // is turned off; it also takes back what the special is still giving (Table 1 and rule 13 of
 // docs/superpowers/specs/2026-11-29-hacker-design.md). Hacker is still switched off in heros.json, so these tests
 // build him straight from the full hero list (gm.allHeroes holds disabled heroes too).
