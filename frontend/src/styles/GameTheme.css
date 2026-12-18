@@ -80,8 +80,8 @@
 /* Draft and setup */
 
 /* Floating controls in the corners of the battle screen */
-.floating-surrender-button, .spectator-count-button, .spectator-list-modal { position: fixed; z-index: 1000; }
-.floating-surrender-button { right: calc(20px + var(--safe-right)); bottom: calc(20px + var(--safe-bottom)); }
+.battle-settings, .spectator-count-button, .spectator-list-modal { position: fixed; z-index: 1000; }
+.battle-settings { right: calc(20px + var(--safe-right)); bottom: calc(20px + var(--safe-bottom)); }
 .spectator-count-button {
   right: calc(220px + var(--safe-right));
   bottom: calc(20px + var(--safe-bottom));

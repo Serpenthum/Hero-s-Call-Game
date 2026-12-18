@@ -206,12 +206,13 @@
     padding: 6px 3px;
   }
 
-  /* Quick dice: right above the dock the bar's bottom padding keeps for the turn timer and Surrender */
-  .App .battle-layout .action-bar > .battle-quick-dice {
-    margin: auto 0 0;
-    padding: 4px 3px;
-    gap: 3px 6px;
-    font-size: var(--phone-actions-font);
+  /* The bar's bottom padding already keeps the dock (turn timer, settings) clear: no spacer */
+  .App .battle-layout .action-bar::after {
+    display: none;
+  }
+
+  .App .battle-layout .action-buttons > .special-button {
+    margin-top: 12px;
   }
 
   .App .battle-layout .action-buttons,
@@ -331,13 +332,14 @@
     transition-property: border-color, box-shadow, opacity;
   }
 
-  .App:has(.battle-layout) .floating-surrender-button {
+  .App:has(.battle-layout) .battle-settings {
     bottom: max(6px, var(--safe-bottom)) !important;
     right: calc(6px + var(--safe-right)) !important;
-    padding: 7px 5px !important;
-    font-size: var(--phone-actions-font) !important;
-    max-width: calc(var(--phone-actions-width) - 12px);
-    min-height: 30px;
+  }
+
+  .App:has(.battle-layout) .battle-settings-button {
+    width: 34px;
+    height: 34px;
   }
 
   .App:has(.battle-layout) .turn-timer-bar {
@@ -398,14 +400,6 @@
     justify-content: flex-start;
   }
 
-  /* Quick dice stays its own height at the bottom (not one of the scrolling boxes), a 40px tap target */
-  .App .battle-layout .action-bar > .battle-quick-dice {
-    flex: none;
-    min-height: 40px;
-    overflow: visible;
-    justify-content: center;
-  }
-
   /* ...and the buttons in it keep their height instead of squeezing to fit */
   .App .battle-layout .action-bar > :not(h3) > *,
   .App .battle-layout .ability-options > * {
@@ -432,9 +426,13 @@
     font-size: 12px;
   }
 
-  .App:has(.battle-layout) .floating-surrender-button {
+  .App:has(.battle-layout) .battle-settings {
     bottom: var(--phone-dock-bottom) !important;
-    min-height: 40px;
+  }
+
+  .App:has(.battle-layout) .battle-settings-button {
+    width: 40px;
+    height: 40px;
   }
 
   .App:has(.battle-layout) .turn-timer-bar {

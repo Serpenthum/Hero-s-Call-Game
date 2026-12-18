@@ -50,7 +50,8 @@ import {
   type Press,
 } from '../battle/actionButtons';
 import { diceBusy, dropPress, onDiceIdle, rememberPress, takePress } from '../battle/dice/press';
-import { getAnimSpeed, getQuickDice, hurryFx, onQuickDiceChange, setQuickDice } from '../battleAnimations';
+import { hurryFx } from '../battleAnimations';
+import BattleSettings from './BattleSettings';
 import '../styles/Switch.css';
 import '../styles/BattlePhone.css';
 import '../styles/Hack.css';
@@ -135,9 +136,6 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
   const [selectingAllyForAbility, setSelectingAllyForAbility] = useState<{ abilityIndex: number; targetId: string } | null>(null);
   const [showSurrenderConfirm, setShowSurrenderConfirm] = useState<boolean>(false);
   const [showSpectatorList, setShowSpectatorList] = useState<boolean>(false);
-  // Quick dice: this device's switch at the bottom of the action bar (stored with the animation setting)
-  const [quickDice, setQuickDiceShown] = useState<boolean>(getQuickDice);
-  useEffect(() => onQuickDiceChange(setQuickDiceShown), []);
   // A tap on the opponent's name or picture opens Add friend beside it. Not for spectators, and not in the
   // tutorial, whose opponent is no real player.
   const canAddOpponent = !isSpectating && !isTutorial && gameState.mode !== 'tutorial' && !!opponent?.name;
@@ -1080,7 +1078,20 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                   </div>
                 )}
                 
-                {/* Special ability activation button for activated specials like Mech's Self Destruct */}
+                {/* Hack: Return control replaces End Turn while a hero is controlled (rule 20) */}
+                {controlling ? returnControlButton : (
+                <button
+                  className="action-button end-turn-button"
+                  data-tutorial="end-turn"
+                  data-press="end-turn"
+                  onClick={doEndTurn}
+                >
+                  End Turn
+                </button>
+                )}
+
+                {/* Activated specials (Mech's Self Destruct, Diplomat's Peace Treaty) sit below End Turn, set apart, so a slip
+                    meant for Attack or an ability never sets one off (David, 2026-12-17) */}
                 {(() => {
                   // Check if hero has an activated special ability
                   const hasActivatedSpecial = activeHero.hero.Special && 
@@ -1121,35 +1132,9 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                     </button>
                   );
                 })()}
-
-                {/* Hack: Return control replaces End Turn while a hero is controlled (rule 20) */}
-                {controlling ? returnControlButton : (
-                <button
-                  className="action-button end-turn-button"
-                  data-tutorial="end-turn"
-                  data-press="end-turn"
-                  onClick={doEndTurn}
-                >
-                  End Turn
-                </button>
-                )}
               </div>
             );
           })()
-          )}
-          {/* Not in the tutorial (it stays slow so every animation is seen) and not with animations Off (no dice) */}
-          {!isTutorial && gameState.mode !== 'tutorial' && getAnimSpeed() !== 'off' && (
-            <label className="battle-quick-dice">
-              <span className="battle-quick-dice-label">Quick dice</span>
-              <button
-                type="button"
-                className={`sett-switch sett-switch--small${quickDice ? ' on' : ''}`}
-                role="switch"
-                aria-checked={quickDice}
-                aria-label="Quick dice"
-                onClick={() => setQuickDice(!quickDice)}
-              />
-            </label>
           )}
         </div>
 
@@ -1312,21 +1297,17 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
         </div>
       )}
 
-      {/* Turn timer - bottom right above Surrender, active player only */}
+      {/* Turn timer - bottom right above the settings button, active player only */}
       {!isSpectating && turnTimer && turnTimer.playerId === playerId && gameState.phase === 'battle' && !gameState.winner && (
         <TurnTimerBar key={turnTimer.deadline} deadline={turnTimer.deadline} durationMs={turnTimer.durationMs} paused={turnTimer.paused} remainingMs={turnTimer.remainingMs} />
       )}
 
-      {/* Floating Surrender Button - Bottom Right (only for players, not spectators) */}
-      {!isSpectating && !isTutorial && (
-        <button
-          className="ui-btn ui-btn--danger floating-surrender-button"
-          onClick={handleSurrenderClick}
-        >
-          <Icon name="flag" />
-          Surrender
-        </button>
-      )}
+      {/* Settings (bottom right): music, sound, animations, Quick dice and Surrender in one small window */}
+      <BattleSettings
+        canSurrender={!isSpectating && !isTutorial}
+        showQuickDice={!isTutorial && gameState.mode !== 'tutorial'}
+        onSurrender={handleSurrenderClick}
+      />
 
         {showSurrenderConfirm && (
           <div className="game-over-overlay">

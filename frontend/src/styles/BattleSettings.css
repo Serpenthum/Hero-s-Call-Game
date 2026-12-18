@@ -1,0 +1,79 @@
+/* The battle's settings button and its small window (components/BattleSettings.tsx). The corner position is in
+   GameTheme.css (.battle-settings) and BattlePhone.css. */
+.battle-settings {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.battle-settings-button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.battle-settings-button.open {
+  border-color: var(--brass-hi);
+  color: var(--brass-hi);
+}
+
+.battle-settings-window {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: min(280px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(var(--app-height, 100vh) - 80px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--walnut);
+  border: 2px solid var(--brass);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px color-mix(in srgb, black 55%, transparent);
+  font: 500 var(--text-sm) / 1.2 var(--font-ui);
+  color: var(--bone);
+}
+
+.battle-settings-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.battle-settings-row--inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.battle-settings-row .sett-vol {
+  width: 100%;
+}
+
+.battle-settings-row .sett-vol .sett-slider {
+  flex: 1;
+  min-width: 0;
+}
+
+.battle-settings-row .sett-seg {
+  width: 100%;
+}
+
+.battle-settings-row .sett-seg button {
+  flex: 1;
+}
+
+.battle-settings-surrender {
+  margin-top: 4px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}

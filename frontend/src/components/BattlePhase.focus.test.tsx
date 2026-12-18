@@ -11,6 +11,11 @@ vi.mock('../battleAnimations', () => ({
   onQuickDiceChange: () => () => {},
 }));
 vi.mock('./BattleFX', () => ({ default: () => null }));
+// The settings button's window reads the saved sound settings (localStorage, not here)
+vi.mock('../sound/settings', () => ({
+  getSfxEnabled: () => true, setSfxEnabled: () => {}, getSfxVolume: () => 1, setSfxVolume: () => {},
+  getMusicEnabled: () => true, setMusicEnabled: () => {}, getMusicVolume: () => 1, setMusicVolume: () => {},
+}));
 vi.mock('../socketService', () => ({
   socketService: {
     selectTarget: vi.fn(),
@@ -131,10 +136,10 @@ function button(html: string, label: string): string {
 const isDisabled = (b: string) => /<button[^>]*\sdisabled=""/.test(b);
 const focusedCount = (html: string) => (html.match(/data-focused="true"/g) ?? []).length;
 
-// The Actions sidebar only (the floating Surrender button follows it in the markup)
+// The Actions sidebar only (the settings button follows it in the markup)
 const actionBar = (html: string) => {
   const bar = html.slice(html.indexOf('class="action-bar"'));
-  const end = bar.indexOf('<button class="ui-btn ui-btn--danger floating-surrender-button');
+  const end = bar.indexOf('<div class="battle-settings"');
   return end < 0 ? bar : bar.slice(0, end);
 };
 const abilityButton = (html: string) => html.match(/<button[^>]*data-tutorial="ability"[^>]*>[^<]*<\/button>/)![0];
