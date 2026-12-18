@@ -20,6 +20,7 @@ const MIGRATED = [
   'components/GameLobby.tsx',
   'styles/GameScreens.css',
   'styles/BattlePhone.css',
+  'styles/BattleTable.css',
   'styles/TurnTimerBar.css',
   'styles/RewardsDisplay.css',
   'styles/GameTheme.css',

@@ -1234,6 +1234,27 @@
 
 .battle-layout .game-board .hero-layout-card { --hero-card-height-scale: 1; }
 
+/* Shorter screens: a card, the table's rail and a little felt must fit in half the height */
+@media (max-height: 833px) {
+  .battle-layout .game-board .hero-layout-card { --hero-card-height-scale: 0.95; }
+}
+
+@media (max-height: 789px) {
+  .battle-layout .game-board .hero-layout-card { --hero-card-height-scale: 0.9; }
+}
+
+@media (max-height: 755px) {
+  .battle-layout .game-board .hero-layout-card { --hero-card-height-scale: 0.8; }
+}
+
+@media (max-height: 700px) {
+  .battle-layout .game-board .hero-layout-card { --hero-card-height-scale: 0.7; }
+}
+
+@media (max-height: 550px) {
+  .battle-layout .game-board .hero-layout-card { --hero-card-height-scale: 0.5; }
+}
+
 @media (min-height: 1000px) {
   .battle-layout .game-board .hero-layout-card { --hero-card-height-scale: 1.1; }
 }
