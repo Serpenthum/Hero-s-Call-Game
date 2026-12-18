@@ -21,10 +21,10 @@ import '../styles/Taunt.css';
 
 // Horizontal framing of the art (objectPosition x%): 50 = centre, lower = hero further right, higher = further left.
 const ART_X: Record<string, number> = {
-  Ace: 20, Brawler: 20, Champion: 30, Bomber: 20, Druid: 20, Hacker: 30, Mech: 35,
-  Monk: 22, Shaman: 35, Shroomguard: 35, Timekeeper: 22, Warlock: 20,
+  Ace: 20, Brawler: 20, Bomber: 20, Druid: 20, Hacker: 30,
+  Monk: 22, Shaman: 35, Shroomguard: 35, Warlock: 20,
   Piercer: 35, 'Plague Spreader': 35, Reaper: 65,
-  Fighter: 40, Cleric: 40, Crusher: 23, Angel: 40, Elementalist: 40, Warden: 40, Wizard: 40,
+  Cleric: 40, Crusher: 23, Elementalist: 40, Warden: 40, Wizard: 40,
 };
 
 export type HeroCardData = Omit<Hero, 'Ability' | 'Special'> & {

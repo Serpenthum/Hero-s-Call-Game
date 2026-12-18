@@ -80,7 +80,7 @@
     --gut: 48px;
     --arw: 36px;
     --arh: 88px;
-    --iw: 351px;
+    --iw: 340px;
     font-size: 16px;
   }
 }
@@ -883,7 +883,8 @@
 /* Computers 1000x600 and up: the large card grows with the screen, as big as the customize window's (BinderCustomize.css) */
 @container (min-width: 1000px) and (min-height: 600px) {
   .binder-large {
-    --iw: min(40cqw, calc((84cqh - 30px - var(--safe-top) - var(--safe-bottom)) * 260 / 391));
+    /* The art is 512px square and fills the card's height, so a card taller than 512px (340px wide) blurs it. */
+    --iw: min(340px, 40cqw, calc((84cqh - 30px - var(--safe-top) - var(--safe-bottom)) * 260 / 391));
   }
 }
 

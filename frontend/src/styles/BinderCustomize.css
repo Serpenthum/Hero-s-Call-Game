@@ -548,7 +548,8 @@
   }
 
   .custom-win {
-    --custom-card: min(40cqw, calc((84cqh - 30px - var(--safe-top) - var(--safe-bottom)) * 260 / 391));
+    /* The art is 512px square and fills the card's height, so a card taller than 512px (340px wide) blurs it. */
+    --custom-card: min(340px, 40cqw, calc((84cqh - 30px - var(--safe-top) - var(--safe-bottom)) * 260 / 391));
     width: min(94cqw, calc(var(--custom-card) + var(--u) * 46));
     border-radius: calc(var(--u) * 1);
   }
