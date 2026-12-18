@@ -67,19 +67,12 @@
 }
 
 .auth-title {
-  margin: 0;
+  margin: 0 0 var(--space-6);
   text-align: center;
   font: 500 var(--text-3xl) / 1.05 var(--font-display); /* Grenze Gotisch loads at 500 and 600 only */
   letter-spacing: 0.01em;
   color: var(--bone);
 }
-.auth-lede {
-  margin: var(--space-2) 0 var(--space-6);
-  text-align: center;
-  font-size: var(--text-md);
-  color: var(--bone-dim);
-}
-
 .auth-form { display: flex; flex-direction: column; gap: var(--space-5); }
 .auth-actions { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-2); }
 .auth-switch {
@@ -127,8 +120,7 @@
     column-gap: var(--space-7);
     padding: var(--space-6) var(--space-6) var(--space-4);
   }
-  .auth-title { grid-area: 2 / 1; }
-  .auth-lede { grid-area: 3 / 1; margin: var(--space-2) 0 0; }
+  .auth-title { grid-area: 2 / 1; margin: 0; }
   .auth-devtools { grid-area: 4 / 1; margin-top: var(--space-4); padding-top: var(--space-3); gap: var(--space-1); }
   .auth-form { grid-area: 1 / 2 / -1; align-self: center; gap: var(--space-3); }
   .auth-form .ui-field { gap: var(--space-1); }

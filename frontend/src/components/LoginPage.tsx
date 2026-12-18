@@ -174,7 +174,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ notice, onLogin, onShowRegister, 
 
       <main className="auth-book">
         <h1 className="auth-title">Hero's Call</h1>
-        <p className="auth-lede">Sign in to continue your run.</p>
 
         <form className="auth-form" onSubmit={handleSubmit}>
           <div className="ui-field">
@@ -257,7 +256,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ notice, onLogin, onShowRegister, 
             </button>
 
             <div className="auth-switch">
-              <span>New here?</span>
               <button type="button" className="ui-btn ui-btn--quiet ui-btn--sm" onClick={onShowRegister} disabled={isLoading}>
                 Create account
               </button>
@@ -265,16 +263,18 @@ const LoginPage: React.FC<LoginPageProps> = ({ notice, onLogin, onShowRegister, 
           </div>
         </form>
 
-        <div className="auth-devtools">
-          <button type="button" className="ui-btn ui-btn--quiet ui-btn--sm" onClick={handleAdminLogin} disabled={isLoading}>
-            <Icon name="key" />
-            Quick admin login
-          </button>
-          <span className="ui-hint">Uses the next free admin account.</span>
-          <button type="button" className="ui-btn ui-btn--quiet ui-btn--sm" onClick={onStartCardTest}>
-            Open card layout test
-          </button>
-        </div>
+        {import.meta.env.DEV && (
+          <div className="auth-devtools">
+            <button type="button" className="ui-btn ui-btn--quiet ui-btn--sm" onClick={handleAdminLogin} disabled={isLoading}>
+              <Icon name="key" />
+              Quick admin login
+            </button>
+            <span className="ui-hint">Uses the next free admin account.</span>
+            <button type="button" className="ui-btn ui-btn--quiet ui-btn--sm" onClick={onStartCardTest}>
+              Open card layout test
+            </button>
+          </div>
+        )}
       </main>
     </div>
   );

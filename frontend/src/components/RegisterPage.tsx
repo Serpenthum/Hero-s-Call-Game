@@ -94,7 +94,6 @@ const RegisterPage: React.FC<RegisterPageProps> = ({ onRegisterSuccess, onBackTo
 
       <main className="auth-book">
         <h1 className="auth-title">Hero's Call</h1>
-        <p className="auth-lede">Create your account to build a roster.</p>
 
         <form className="auth-form" onSubmit={handleSubmit}>
           <div className="ui-field">
