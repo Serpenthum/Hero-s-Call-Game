@@ -211,12 +211,9 @@
     display: none;
   }
 
+  .App .battle-layout .action-buttons > .special-button,
   .App .battle-layout .action-buttons > .end-turn-button {
-    margin-top: 20px;
-  }
-
-  .App .battle-layout .action-buttons > .special-button {
-    margin-top: 28px;
+    margin-top: 22px;
   }
 
   .App .battle-layout .action-buttons,

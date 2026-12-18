@@ -1078,20 +1078,8 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                   </div>
                 )}
                 
-                {/* Hack: Return control replaces End Turn while a hero is controlled (rule 20) */}
-                {controlling ? returnControlButton : (
-                <button
-                  className="action-button end-turn-button"
-                  data-tutorial="end-turn"
-                  data-press="end-turn"
-                  onClick={doEndTurn}
-                >
-                  End Turn
-                </button>
-                )}
-
-                {/* Activated specials (Mech's Self Destruct, Diplomat's Peace Treaty) sit below End Turn, set apart, so a slip
-                    meant for Attack or an ability never sets one off (David, 2026-12-17) */}
+                {/* Order is always Attack, Ability, Special, End Turn (David, 2026-12-18). Activated specials (Mech's Self
+                    Destruct, Diplomat's Peace Treaty) are set apart from Attack and the abilities so a slip never sets one off */}
                 {(() => {
                   // Check if hero has an activated special ability
                   const hasActivatedSpecial = activeHero.hero.Special && 
@@ -1132,6 +1120,18 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
                     </button>
                   );
                 })()}
+
+                {/* Hack: Return control replaces End Turn while a hero is controlled (rule 20) */}
+                {controlling ? returnControlButton : (
+                <button
+                  className="action-button end-turn-button"
+                  data-tutorial="end-turn"
+                  data-press="end-turn"
+                  onClick={doEndTurn}
+                >
+                  End Turn
+                </button>
+                )}
               </div>
             );
           })()

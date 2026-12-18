@@ -725,14 +725,11 @@
   height: calc(100px + var(--safe-bottom));
 }
 
-/* End Turn (or Return control) set apart from Attack and the abilities, and the activated specials (Self Destruct,
-   Peace Treaty) set further apart below End Turn, so a slip never presses the wrong one (David, 2026-12-18) */
+/* Order is always Attack, Ability, Special, End Turn (David, 2026-12-18). The activated specials (Self Destruct,
+   Peace Treaty) and End Turn (or Return control) are each set apart, so a slip never presses the wrong one */
+.action-buttons > .special-button,
 .action-buttons > .end-turn-button {
-  margin-top: 36px;
-}
-
-.action-buttons > .special-button {
-  margin-top: 48px;
+  margin-top: 40px;
 }
 
 .ability-selection {
