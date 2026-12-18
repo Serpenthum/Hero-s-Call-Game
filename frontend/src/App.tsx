@@ -1313,7 +1313,7 @@ function App() {
         handleLogout();
       } else if (data.message === 'Please log in again') {
         // The saved login expired: back to the login screen (the token is already dead on the server)
-        handleLogout({ notifyServer: false, notice: 'Please sign in again.' });
+        handleLogout({ notifyServer: false });
       } else {
         setState(prev => ({ ...prev, error: data.message || 'Authentication failed' }));
       }

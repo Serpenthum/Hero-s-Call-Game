@@ -34,7 +34,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ notice, onLogin, onShowRegister, 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
-  const [autoFilled, setAutoFilled] = useState(false);
 
   // Load saved credentials on component mount
   useEffect(() => {
@@ -52,7 +51,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ notice, onLogin, onShowRegister, 
         setUsername(savedUsername);
         setPassword(savedPassword);
         setRememberMe(true);
-        setAutoFilled(true);
       } catch (error) {
         console.error('Error loading saved credentials:', error);
         localStorage.removeItem('heroCallRememberMe');
@@ -182,10 +180,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ notice, onLogin, onShowRegister, 
               type="text"
               id="username"
               value={username}
-              onChange={(e) => {
-                setUsername(e.target.value);
-                setAutoFilled(false);
-              }}
+              onChange={(e) => setUsername(e.target.value)}
               placeholder="Your username"
               className="ui-input"
               autoComplete="username"
@@ -199,10 +194,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ notice, onLogin, onShowRegister, 
               type="password"
               id="password"
               value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                setAutoFilled(false);
-              }}
+              onChange={(e) => setPassword(e.target.value)}
               placeholder="Your password"
               className="ui-input"
               autoComplete="current-password"
@@ -221,12 +213,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ notice, onLogin, onShowRegister, 
               />
               Remember my login on this device
             </label>
-            {autoFilled && (
-              <div className="ui-notice ui-notice--info" role="status">
-                <Icon name="check" />
-                Login information loaded from saved data.
-              </div>
-            )}
           </div>
 
           {notice && !error && (
