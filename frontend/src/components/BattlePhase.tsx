@@ -53,6 +53,7 @@ import { diceBusy, dropPress, onDiceIdle, rememberPress, takePress } from '../ba
 import { hurryFx } from '../battleAnimations';
 import BattleSettings from './BattleSettings';
 import '../styles/Switch.css';
+import '../styles/BattleTable.css';
 import '../styles/BattlePhone.css';
 import '../styles/Hack.css';
 
