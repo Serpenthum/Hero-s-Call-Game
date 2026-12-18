@@ -1540,3 +1540,11 @@
 @media (max-height: 500px) {
   body:has(.binder) .friends-icon { visibility: hidden; }
 }
+
+/* Pocket cards are tiny cards (no rules text), but their stat gems are the size a battle card's would be at the same
+   width: normal above 129px, the tiny boost only at 129px and below, as on any HeroCard (HeroCard.css, Tiny mode). */
+@container (min-width: 130px) {
+  .binder-pocket .hero-card.card-tiny .card-stats {
+    font-size: calc(1.15em * var(--gem-scale));
+  }
+}
