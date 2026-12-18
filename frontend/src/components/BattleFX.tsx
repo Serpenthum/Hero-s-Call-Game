@@ -57,6 +57,7 @@ import {
 } from '../battle/decreeFx';
 import { CHRONO_LEAD_MS, chronoPlan, playChronoShift } from '../battle/chronoFx';
 import { SLASH_HIT_MS, playSlash, slashDrawn } from '../battle/slashFx';
+import { HEAL_HIT_MS, healDrawn, healsOf, playHealImpact, playHealRise } from '../battle/healFx';
 import {
   NUMBER_FLIGHT_MS,
   NUMBER_HANG_CRIT_MS,
@@ -104,6 +105,8 @@ const reducedMotion = () =>
 
 // Battle numbers, from the card's width: hit and heal 0.44, crit 0.62, poison and other unrolled ticks 0.32.
 const NUMBER_SIZE: Record<ImpactKind, number> = { hit: 0.44, heal: 0.44, crit: 0.62, poison: 0.32 };
+// A critical heal's number (battle/healFx.ts): this much larger than a heal's
+const HEAL_CRIT_NUMBER = 1.2;
 const TICK_NUMBER_SIZE = 0.32;
 // Timing at Normal (ms): pop at 90 (scale 1.45, crit 1.7), settle at 200, hang until NUMBER_HANG_MS (crit
 // NUMBER_HANG_CRIT_MS), then the NUMBER_FLIGHT_MS flight into the health gem, ending at scale 0.2 (crit 0.16).
@@ -716,15 +719,17 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   // counts). Everything lives in the fixed layer, so the card's clip and shake do not move it and it never takes
   // input. `small`: true for an unrolled tick other than poison (0.32); a number scales the kind's own size. The card is looked up again by its key at the
   // flight's start and at landing if it was replaced; onLand gets the card then, or null when none is left (the
-  // number then lands without flying).
+  // number then lands without flying). `heal`: a heal that plays the rising motes (battle/healFx.ts): the number
+  // reads "+N", and a critical one is as large and hangs as long as a critical hit, green with a gold glow.
   const flyNumber = (
     card: HTMLElement, key: string, amount: number, kind: ImpactKind, f: number, side: -1 | 0 | 1,
-    onLand: (card: HTMLElement | null) => void, small: boolean | number = false
+    onLand: (card: HTMLElement | null) => void, small: boolean | number = false, heal: { crit: boolean } | null = null
   ) => {
     const layer = numbersRef.current;
     if (!layer) { onLand(card); return; }
     const gen = numbersGen.current;
-    const crit = kind === 'crit';
+    const healCrit = !!heal?.crit;
+    const crit = kind === 'crit' || healCrit;
     const cw = card.getBoundingClientRect().width;
     const art = card.querySelector<HTMLElement>('.card-art');
     const start = takeNumberStart(key) ?? center(art || card);
@@ -735,9 +740,9 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${scale}) rotate(${rot}deg)`;
 
     const num = document.createElement('div');
-    num.className = `battle-fx-number ${kind}`;
-    num.textContent = String(amount);
-    num.style.setProperty('--num-size', `${(small === true ? TICK_NUMBER_SIZE : NUMBER_SIZE[kind] * (typeof small === 'number' ? small : 1)) * cw}px`);
+    num.className = `battle-fx-number ${kind}${healCrit ? ' heal-crit' : ''}`;
+    num.textContent = heal ? `+${amount}` : String(amount);
+    num.style.setProperty('--num-size', `${(small === true ? TICK_NUMBER_SIZE * (healCrit ? HEAL_CRIT_NUMBER : 1) : NUMBER_SIZE[kind] * (healCrit ? HEAL_CRIT_NUMBER : 1) * (typeof small === 'number' ? small : 1)) * cw}px`);
     layer.appendChild(num);
 
     // The slam point, kept on the screen so a number on an edge card is never cut off
@@ -761,8 +766,8 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
         { duration: WASH_MS * f, easing: 'ease-out', fill: 'both' }
       );
     }
-    // A critical bursts a gold ring out from the number
-    if (crit) {
+    // A critical bursts a gold ring out from the number (a critical heal has its own rings: battle/healFx.ts)
+    if (kind === 'crit') {
       const d = cw * 0.5;
       const ring = effect('battle-fx-ring', x0 - d / 2, y0 - d / 2, d, d, RING_MS * f + 50);
       if (ring) {
@@ -814,8 +819,9 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       const gem = now?.querySelector<HTMLElement>('.card-gem-hp');
       if (gem) {
         const g = gem.getBoundingClientRect();
-        const d = g.width * 2.6;
-        const spark = effect(`battle-fx-spark ${kind}`, g.left + g.width / 2 - d / 2, g.top + g.height / 2 - d / 2, d, d, SPARK_MS * f + 50);
+        const d = g.width * (healCrit ? 3.6 : 2.6);
+        const spark = effect(`battle-fx-spark ${kind}${healCrit ? ' heal-crit' : ''}`, g.left + g.width / 2 - d / 2, g.top + g.height / 2 - d / 2, d, d, SPARK_MS * f + 50);
+        if (healCrit) burst(g.left + g.width / 2, g.top + g.height / 2, [token('--num-crit'), '#ffffff', token('--num-heal')], 10, { speed: 200 * cw / 220, gravity: 0, life: 0.4 });
         spark?.animate(
           [{ transform: 'scale(0.2)', opacity: 1 }, { transform: 'scale(1.5)', opacity: 0 }],
           { duration: SPARK_MS * f, easing: 'ease-out', fill: 'both' }
@@ -823,7 +829,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
         gem.style.setProperty('--hp-bump-ms', `${BUMP_MS * speedFactor(getAnimSpeed())}ms`);
       }
       onLand(now);
-    }, numberLandMs(kind) * f);
+    }, numberLandMs(crit ? 'crit' : kind) * f);
   };
 
   // ---- Area specials: Aura of Death and Endless Burn (battle/areaFx.ts draws them) ----
@@ -1598,6 +1604,20 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
         };
       }
     }
+    // The heals that play the rising motes (battle/healFx.ts), by card: every heal but Resurrect's and Peace Treaty's.
+    // The motes start up to HEAL_HIT_MS before the impact, so most are in the air when the "+N" slams.
+    // Under reduced motion the plain glow plays, and the number still reads "+N" (`plusKeys`).
+    const healRows = healsOf(ev, arrived.healCrits);
+    const plusKeys = new Set(healRows.map(h => h.key));
+    const heals = new Map(
+      (healDrawn() ? healRows : [])
+        .filter(h => rows.some(t => t.key === h.key && t.delta > 0) && nodes.has(h.key))
+        .map(h => [h.key, h] as const)
+    );
+    const riseHeals = () => heals.forEach(h => {
+      const card = liveCard(nodes.get(h.key), h.key);
+      if (card && gen === numbersGen.current) playHealRise(areaCtx, card, h.key, h.crit);
+    });
     if (chrono && actorEl && arrived.actor) {
       const keeper = nodes.get(arrived.actor.key) as HTMLElement;
       liftAndRestore(keeper, 320 * f);
@@ -1606,6 +1626,10 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       later(begin, lead);
     } else {
       begin();
+    }
+    if (heals.size > 0) {
+      const riseAt = impactDelay - HEAL_HIT_MS * f;
+      if (riseAt > 0) later(riseHeals, riseAt); else riseHeals();
     }
 
     // Declare War: each commanded attack lands on the target at its own time, with its own number or its own miss
@@ -1784,6 +1808,8 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
           anyDamage = true;
           shake(el, f, ev.crit);
           burst(x, y, ev.kind === 'attack' ? ['#ffffff', '#fde68a'] : [color, '#ffffff'], sparkCount, { speed: 220 });
+        } else if (t.delta > 0 && heals.has(t.key)) {
+          if (gen === numbersGen.current) playHealImpact(areaCtx, el, t.key, !!heals.get(t.key)?.crit);
         } else if (t.delta > 0) {
           glow(el, hexToRgb(CAST_COLORS.heal), f);
           burst(x, y + 40, [CAST_COLORS.heal, '#ffffff'], 12, { speed: 80, gravity: -80, up: true, life: 0.9 });
@@ -1805,7 +1831,8 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
             // death sound plays from the battle sound listener (sound/battleSound.ts), so it sounds with animations off.
             if (landed && t.died && t.hpAfter <= 0 && !t.revived) fall(landed, t.key, f);
           // Peace Treaty: the other side's heals are the smaller ones
-          }, ev.kind === 'tick' || (own === 'peace' && t.delta > 0 && t.playerId !== ev.actor?.playerId ? 0.72 : false));
+          }, ev.kind === 'tick' || (own === 'peace' && t.delta > 0 && t.playerId !== ev.actor?.playerId ? 0.72 : false),
+          kind === 'heal' ? heals.get(t.key) ?? (plusKeys.has(t.key) ? { crit: false } : null) : null);
         }
 
         if (cast === 'buff' || cast === 'debuff') {

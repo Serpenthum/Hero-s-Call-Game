@@ -38,6 +38,8 @@ export interface GatedState {
 export interface GateStep<S> {
   // the reply's battle event: lunge, shake, floating numbers, sounds; rushed when its drain was rushed
   event?: (pace: { rushed: boolean }) => void;
+  // the log entries this reply brought that the client had not seen, told at once on run() (before any dice)
+  fresh?: (entries: LogEntry[]) => void;
   state: (gameState: S) => void; // puts this game state on the board
   action?: boolean; // an attack-result or ability-result: may rush dice still playing (keep-up)
 }
@@ -234,6 +236,7 @@ export function createDiceGate(opts: {
       const taken = gameState && gameState.id ? accept(gameState) : { fresh: [], ending: false };
       const groups = taken.fresh.length > 0 && settingNow() !== 'off' ? rollGroups(taken.fresh, gameState?.players || []) : [];
       const gated = step as GateStep<GatedState>;
+      if (taken.fresh.length > 0) safely(() => gated.fresh?.(taken.fresh));
       if (!draining && queue.length === 0 && groups.length === 0 && !taken.ending) {
         gated.event?.({ rushed: false });
         gated.state(gameState as GatedState);

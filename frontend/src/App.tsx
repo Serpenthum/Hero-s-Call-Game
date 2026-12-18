@@ -31,6 +31,7 @@ import SidebarBattleInfo from './components/SidebarBattleInfo';
 import BattleLog from './components/BattleLog';
 import { mergeLog, tutorialEntry } from './battle/log';
 import { createDiceGate } from './battle/dice/gate';
+import { healCritKeys } from './battle/healFx';
 import { bindDiceGate } from './battle/dice/press';
 import { resetFlights, whenAllLanded } from './battle/hpImpact';
 import { ownPicture } from './battle/decreeFx';
@@ -812,6 +813,13 @@ function App() {
       battleEventBus.emit(paced(data.battleEvent, pace));
       battleEventBus.emit(paced(data.suddenDeathEvent, pace));
     };
+    // The heals in a reply's event that rolled their highest (battle/healFx.ts): read from the log entries the
+    // reply brought, noted on its event before it plays
+    const noteHeals = (data: { battleEvent?: BattleEvent | null; gameState?: GameState }, entries: LogEntry[]) => {
+      if (!data.battleEvent) return;
+      const crits = healCritKeys(entries, data.gameState?.players ?? []);
+      if (crits.length) data.battleEvent.healCrits = crits;
+    };
     // Tutorial: once this action reply is on the board and its numbers have landed, release the bot's 'anim' hold.
     // Called right after diceGate.run; idle() resolves at once when the reply went straight through (Off, hidden tab).
     const runAnimRelease = (gameId: string) => {
@@ -836,6 +844,7 @@ function App() {
     socket.on('attack-result', (data) => {
       diceGate.run(data.gameState, {
         event: pace => emitEvents(data, pace),
+        fresh: entries => noteHeals(data, entries),
         state: showState,
         action: true,
       });
@@ -843,6 +852,7 @@ function App() {
     });
 
     socket.on('special-activated', (data) => diceGate.run(data.gameState, {
+      fresh: entries => noteHeals(data, entries),
       event: pace => {
         // Peace Treaty and Self Destruct play as their own event (battle/decreeFx.ts), sound included
         if (ownPicture(data.battleEvent)) {
@@ -863,12 +873,14 @@ function App() {
     // Hack: Return control worked. Like an ability reply: the event (the return) and the new state
     socket.on('control-returned', (data) => diceGate.run(data.gameState, {
       event: pace => emitEvents(data, pace),
+      fresh: entries => noteHeals(data, entries),
       state: showState,
     }));
 
     socket.on('ability-result', (data) => {
       diceGate.run(data.gameState, {
         event: pace => emitEvents(data, pace),
+        fresh: entries => noteHeals(data, entries),
         action: true,
         state: gameState => setState(prev => {
           // Timekeeper's Chrono Shift first asks which of the ally's abilities to trigger
@@ -897,6 +909,7 @@ function App() {
 
     socket.on('turn-ended', (data) => diceGate.run(data.gameState, {
       event: pace => emitEvents(data, pace),
+      fresh: entries => noteHeals(data, entries),
       state: gameState => setState(prev => {
         // Award Victory Points if player won the game
         let newVictoryPoints = prev.victoryPoints;

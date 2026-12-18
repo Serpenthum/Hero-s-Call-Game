@@ -64,6 +64,9 @@ export interface BattleEvent {
   // Client only (never from the server): 'rushed' when the dice gate rushed the drain this event played in.
   // BattleFX then plays its numbers at the Fast factor and skips its input shield.
   pace?: 'rushed';
+  // Client only: the cards whose heal in this event was a critical (every heal die at its highest face), read from
+  // the battle log the reply came with (battle/healFx.ts healCritKeys). BattleFX plays those heals as critical.
+  healCrits?: string[];
   // Client only: this is an ally's ability ordered by Chrono Shift, as the ally's own event (battle/chronoFx.ts).
   ordered?: true;
 }

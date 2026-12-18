@@ -457,3 +457,90 @@ body.battle-dice-busy .battle-layout .action-button[data-press] {
   box-shadow: 0 0 14px 3px color-mix(in srgb, var(--num-crit) 70%, transparent);
   will-change: transform, opacity;
 }
+
+/* A heal (battle/healFx.ts): motes of life rise off the card. All boxes are placed in viewport px by script and
+   only their transform and opacity move. 1em on the rim and the flash = a twentieth of the card's width. */
+.battle-fx-number.heal.heal-crit {
+  --num-glow: color-mix(in srgb, var(--num-crit) 90%, transparent);
+  text-shadow: 0 0.05em 0 var(--num-deep), 0 0 0.16em var(--num-crit), 0 0 0.42em var(--num-glow), 0 0 0.1em var(--card-ink);
+}
+.battle-fx-spark.heal.heal-crit {
+  background: radial-gradient(circle, var(--card-white) 0, color-mix(in srgb, var(--num-crit) 90%, transparent) 22%, color-mix(in srgb, var(--num-heal) 70%, transparent) 42%, transparent 66%);
+}
+/* The glow that wells up from the card's foot */
+.battle-fx-heal-glow {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  transform-origin: 50% 100%;
+  background: radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--heal-hi) 70%, transparent) 0, color-mix(in srgb, var(--num-heal) 50%, transparent) 30%, transparent 70%);
+  will-change: transform, opacity;
+}
+.battle-fx-heal-glow.crit {
+  background: radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--gild-1) 85%, transparent) 0, color-mix(in srgb, var(--num-crit) 45%, transparent) 26%, color-mix(in srgb, var(--num-heal) 40%, transparent) 46%, transparent 72%);
+}
+/* A mote: a soft dot, a plus or a four-point star (the last two are drawn: .o the shape, .i its light middle) */
+.battle-fx-heal-mote {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.battle-fx-heal-mote.dot {
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--card-white) 0, var(--heal-hi) 28%, color-mix(in srgb, var(--num-heal) 75%, transparent) 50%, transparent 72%);
+}
+.battle-fx-heal-mote.dot.gold {
+  background: radial-gradient(circle, var(--card-white) 0, var(--gild-1) 28%, color-mix(in srgb, var(--num-crit) 80%, transparent) 50%, transparent 72%);
+}
+.battle-fx-heal-mote svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 2px var(--num-heal)) drop-shadow(0 0 6px color-mix(in srgb, var(--num-heal) 70%, transparent));
+}
+.battle-fx-heal-mote .o { fill: var(--num-heal); }
+.battle-fx-heal-mote .i { fill: var(--heal-hi); }
+.battle-fx-heal-mote.gold svg {
+  filter: drop-shadow(0 0 2px var(--num-crit)) drop-shadow(0 0 7px color-mix(in srgb, var(--num-crit) 75%, transparent));
+}
+.battle-fx-heal-mote.gold .o { fill: var(--num-crit); }
+.battle-fx-heal-mote.gold .i { fill: var(--card-white); }
+/* At the impact: the card's rim lights, and on a critical the card flashes and two rings go out */
+.battle-fx-heal-rim {
+  --rim-c: var(--num-heal);
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 0.12em solid color-mix(in srgb, var(--rim-c) 85%, var(--card-white));
+  box-shadow: 0 0 0.9em 0.12em color-mix(in srgb, var(--rim-c) 75%, transparent), inset 0 0 1.4em color-mix(in srgb, var(--rim-c) 45%, transparent);
+  will-change: opacity;
+}
+.battle-fx-heal-rim.crit {
+  --rim-c: var(--num-crit);
+  box-shadow: 0 0 1.6em 0.3em color-mix(in srgb, var(--num-crit) 70%, transparent), 0 0 3em 0.5em color-mix(in srgb, var(--num-heal) 45%, transparent), inset 0 0 2em color-mix(in srgb, var(--num-crit) 50%, transparent);
+}
+.battle-fx-heal-flash {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 46%, var(--card-white) 0, var(--gild-1) 36%, color-mix(in srgb, var(--num-heal) 65%, transparent) 100%);
+  will-change: opacity;
+}
+.battle-fx-heal-ring {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: var(--ring-w, 5px) solid var(--num-heal);
+  border-radius: 50%;
+  box-shadow: 0 0 calc(var(--ring-w, 5px) * 4) color-mix(in srgb, var(--num-heal) 70%, transparent), inset 0 0 calc(var(--ring-w, 5px) * 2) color-mix(in srgb, var(--num-heal) 50%, transparent);
+  will-change: transform, opacity;
+}
+.battle-fx-heal-ring.gold {
+  border-color: var(--num-crit);
+  box-shadow: 0 0 calc(var(--ring-w, 5px) * 6) color-mix(in srgb, var(--num-crit) 70%, transparent), 0 0 calc(var(--ring-w, 5px) * 9) color-mix(in srgb, var(--num-heal) 45%, transparent), inset 0 0 calc(var(--ring-w, 5px) * 3) color-mix(in srgb, var(--num-crit) 55%, transparent);
+}
