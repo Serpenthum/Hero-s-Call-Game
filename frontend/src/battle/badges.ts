@@ -2,7 +2,7 @@
 // Spec: docs/superpowers/specs/2026-11-22-badges-wording-design.md, "Every badge". Texts are the spec's, verbatim.
 import type { ControlState, Hero, PendingTaunt } from '../types';
 import { isHeroAlive } from '../heroHealth';
-import { andList, ignoresTaunt, orList, tauntersOf } from './focus';
+import { ignoresTaunt, orList, tauntersOf } from './focus';
 
 export type BadgeRim = 'buff' | 'debuff' | 'poison';
 export type BadgeKey = 'turrets' | 'totems' | 'beast' | 'bloodbath' | 'frenzy' | 'desperateBlows'
@@ -126,7 +126,7 @@ export function getBadges(hero: Hero, ctx: BadgeContext = {}): Badge[] {
     // Barbarian's Break the Line: the taunt is on it and binds nothing
     badges.push({
       key: 'taunted', symbol: 'i-taunt', rim: 'debuff', struck: true, short: 'Taunt ignored',
-      full: `Taunted by ${andList(taunters)}, but ignores Taunt: it can Focus any enemy.`,
+      full: "Can't be taunted.",
     });
   } else if (taunters.length > 0) {
     badges.push({

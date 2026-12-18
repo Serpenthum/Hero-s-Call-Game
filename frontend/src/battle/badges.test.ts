@@ -98,7 +98,7 @@ describe('getBadges', () => {
       Special: [{ name: 'Break the Line', description: '', effects: [{ type: 'passive_modifier', effect: 'ignore_taunt' }] }],
     } as never);
     const b = only(getBadges(barbarian, { enemies: [hero('Warden')] }), 'taunted');
-    expect(b).toMatchObject({ struck: true, short: 'Taunt ignored', full: 'Taunted by Warden, but ignores Taunt: it can Focus any enemy.' });
+    expect(b).toMatchObject({ struck: true, short: 'Taunt ignored', full: "Can't be taunted." });
   });
 
   it('no Taunted badge when the taunter is dead', () => {
