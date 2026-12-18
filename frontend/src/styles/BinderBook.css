@@ -880,6 +880,13 @@
   from { transform: scale(0.6); opacity: 0; }
 }
 
+/* Computers 1000x600 and up: the large card grows with the screen, as big as the customize window's (BinderCustomize.css) */
+@container (min-width: 1000px) and (min-height: 600px) {
+  .binder-large {
+    --iw: min(40cqw, calc((84cqh - 30px - var(--safe-top) - var(--safe-bottom)) * 260 / 391));
+  }
+}
+
 .binder-large-fav {
   height: calc(var(--ctl) + 8px);
   padding: 0 14px;

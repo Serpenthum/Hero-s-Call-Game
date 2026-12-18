@@ -538,6 +538,50 @@
   from { filter: drop-shadow(0 0 0.6em var(--gild-1)) brightness(1.8); }
 }
 
+/* ---- Big screens ---- */
+/* Computers 1000x600 and up: the window grows with the screen. --u is the window's type size (16px at 696 tall,
+   about 21px at 900, up to 30px); every size here is a multiple of it. The card takes the height left after the
+   header (about 6.5 --u) and the paddings, and never more than 40% of the width. */
+@container (min-width: 1000px) and (min-height: 600px) {
+  .binder-large.binder-custom {
+    --u: clamp(16px, 2.3cqh, 30px);
+  }
+
+  .custom-win {
+    --custom-card: min(40cqw, calc((84cqh - 30px - var(--safe-top) - var(--safe-bottom)) * 260 / 391));
+    width: min(94cqw, calc(var(--custom-card) + var(--u) * 46));
+    border-radius: calc(var(--u) * 1);
+  }
+
+  .custom-head { gap: calc(var(--u) * 0.65); padding: calc(var(--u) * 0.6) calc(var(--u) * 0.8) calc(var(--u) * 0.55) calc(var(--u) * 1.15); }
+  .custom-head h3 { font-size: calc(var(--u) * 1.75); }
+  .custom-head h3 small { margin-top: calc(var(--u) * 0.2); font-size: calc(var(--u) * 0.9); }
+  .custom-fav { gap: calc(var(--u) * 0.4); height: calc(var(--u) * 2.15); padding: 0 calc(var(--u) * 0.8); font-size: calc(var(--u) * 0.9); }
+  .custom-fav .binder-icon,
+  .custom-wallet .shard-icon { width: calc(var(--u) * 1); height: calc(var(--u) * 1); }
+  .custom-wallet { gap: calc(var(--u) * 0.3); padding: calc(var(--u) * 0.3) calc(var(--u) * 0.7) calc(var(--u) * 0.3) calc(var(--u) * 0.45); font-size: calc(var(--u) * 0.95); }
+  .binder-custom .binder-large-close.custom-close { width: calc(var(--u) * 2.15); height: calc(var(--u) * 2.15); }
+  .custom-body { gap: calc(var(--u) * 1.4); padding: calc(var(--u) * 1) calc(var(--u) * 1.15) calc(var(--u) * 1.3); }
+  .custom-groups { gap: calc(var(--u) * 1.1); }
+  .custom-group-head { gap: calc(var(--u) * 0.6); margin-bottom: calc(var(--u) * 0.55); }
+  .custom-group h4 { font-size: calc(var(--u) * 1.5); }
+  .custom-craft { gap: calc(var(--u) * 0.35); padding: calc(var(--u) * 0.3) calc(var(--u) * 0.7); font-size: calc(var(--u) * 0.85); }
+  .custom-craft .shard-icon { width: calc(var(--u) * 0.9); height: calc(var(--u) * 0.9); }
+  .custom-opts { grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 7), 1fr)); gap: calc(var(--u) * 0.65); }
+  .custom-opt { gap: calc(var(--u) * 0.12); padding: calc(var(--u) * 0.5) calc(var(--u) * 0.5) calc(var(--u) * 0.55); border-radius: calc(var(--u) * 0.6); }
+  .custom-opt b { font-size: calc(var(--u) * 0.95); }
+  .custom-opt small { font-size: calc(var(--u) * 0.8); }
+  .custom-sw { height: calc(var(--u) * 2.9); margin-bottom: calc(var(--u) * 0.4); border-radius: calc(var(--u) * 0.4); }
+  .custom-ok { top: calc(var(--u) * 0.75); right: calc(var(--u) * 0.75); width: calc(var(--u) * 1.25); height: calc(var(--u) * 1.25); padding: calc(var(--u) * 0.2); }
+  .custom-message { font-size: calc(var(--u) * 0.92); }
+  .custom-preview-tag { padding: calc(var(--u) * 0.4) 0; font-size: calc(var(--u) * 0.9); }
+  .custom-pop { gap: calc(var(--u) * 0.75); width: min(calc(var(--u) * 22), 100%); padding: calc(var(--u) * 1.1) calc(var(--u) * 1.1) calc(var(--u) * 1); border-radius: calc(var(--u) * 0.85); }
+  .custom-pop h4 { font-size: calc(var(--u) * 1.7); }
+  .custom-pop p { font-size: calc(var(--u) * 1); }
+  .custom-pop .custom-fine { font-size: calc(var(--u) * 0.85) !important; }
+  .custom-nw .shard-icon { width: calc(var(--u) * 0.9); height: calc(var(--u) * 0.9); }
+}
+
 /* ---- Small screens ---- */
 /* Short screens (sideways phones): smaller type, compact tiles three or four across */
 @container (max-height: 520px) {
