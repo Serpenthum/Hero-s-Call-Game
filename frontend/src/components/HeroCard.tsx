@@ -19,10 +19,17 @@ import type { StatMark, TextLine, Verdict } from '../lobby/heroNews';
 import '../styles/HeroCard.css';
 import '../styles/Taunt.css';
 
+// Horizontal framing of the art (objectPosition x%): 50 = centre, lower = hero further right, higher = further left.
 const ART_X: Record<string, number> = {
-  Ace: 20, Brawler: 20, Champion: 30, Bomber: 20, Druid: 20, Hacker: 20, Mech: 20,
-  Monk: 30, Shaman: 20, Shroomguard: 35, Timekeeper: 22, Warlock: 20,
+  Ace: 20, Brawler: 20, Champion: 30, Bomber: 20, Druid: 20, Hacker: 30, Mech: 35,
+  Monk: 22, Shaman: 35, Shroomguard: 35, Timekeeper: 22, Warlock: 20,
   Piercer: 35, 'Plague Spreader': 35, Reaper: 65,
+  Fighter: 40, Cleric: 40, Crusher: 23, Angel: 40, Elementalist: 40, Warden: 40, Wizard: 40,
+};
+
+// Zoomed-out art: the picture takes this share of the card's height from the top and fades into the card at the bottom.
+const ART_ZOOM: Record<string, number> = {
+  'Arcane Archer': 0.86, Silencer: 0.86,
 };
 
 export type HeroCardData = Omit<Hero, 'Ability' | 'Special'> & {
@@ -581,6 +588,12 @@ const HeroCard: React.FC<HeroCardProps> = ({
   // The stats sit over the card's left side, so these heroes' pictures are shown further left (the hero sits further
   // right on the card). 50% is centred; a lower number moves the hero right.
   const artX = isDismounted ? undefined : ART_X[hero.name];
+  const artZoom = isDismounted ? undefined : ART_ZOOM[hero.name];
+  const artFade = 'linear-gradient(to bottom, #000 80%, transparent)';
+  const artStyle: React.CSSProperties | undefined = artX === undefined && artZoom === undefined ? undefined : {
+    ...(artX !== undefined ? { objectPosition: `${artX}% 12%` } : {}),
+    ...(artZoom !== undefined ? { height: `${artZoom * 100}%`, bottom: 'auto', maskImage: artFade, WebkitMaskImage: artFade } : {}),
+  };
 
   const getImagePath = () => {
     // Show dismounted version when Dragon Rider's special triggers
@@ -983,7 +996,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
         loading={eagerArt ? "eager" : "lazy"}
         alt={hero.name}
         className={`card-art ${isFlipping ? 'card-flip' : ''}`}
-        style={artX !== undefined ? { objectPosition: `${artX}% 12%` } : undefined}
+        style={artStyle}
         onError={(e) => {
           // Fallback to a placeholder if image doesn't exist
           (e.target as HTMLImageElement).src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjEyMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZGRkIi8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNCIgZmlsbD0iIzk5OSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPk5vIEltYWdlPC90ZXh0Pjwvc3ZnPg==';
