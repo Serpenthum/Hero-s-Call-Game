@@ -6,11 +6,12 @@
 //
 // Which heals: every hero whose health went up in an event (healsOf), whatever healed it: an ability, a special, a
 // lifesteal, a turn change. Keyed on the heal itself, never on a hero's name. Two heals have their own pictures and
-// are left alone: Angel's Resurrect (BattleFX pillarOfLight) and Diplomat's Peace Treaty (battle/decreeFx.ts).
+// get none of this (their numbers still read "+N"): Angel's Resurrect (BattleFX pillarOfLight) and Diplomat's Peace Treaty (battle/decreeFx.ts).
 //
 // A critical heal (healCritKeys): every die the heal rolled shows its highest face. A lifesteal (Vitality Drain,
-// Sanguine Renewal) heals by the damage it drained, so its dice are that damage's dice. A heal that rolled nothing
-// (Soul Harvest's heal to full, a flat heal) is never a critical. The dice come with the battle log (LogRow.dice
+// Sanguine Renewal) heals by the damage it drained, so its dice are that damage's dice. A heal to full on a kill
+// (Reaper's Soul Harvest: the log row marked 'healed to full', with no dice) is always a critical. Any other heal
+// that rolled nothing (a flat heal) never is. The dice come with the battle log (LogRow.dice
 // and .sides, on the reply the event came with); App notes the cards on the event (BattleEvent.healCrits).
 //
 // How it plugs in (the same way as battle/slashFx.ts):
@@ -55,14 +56,19 @@ export interface HealPlay {
   crit: boolean;
 }
 
-const maxRoll = (row: LogRow) => {
+// The log's mark on a hero that defeated its target and was healed to full for it (backend/battleLog.js)
+const TO_FULL = 'healed to full';
+
+// A heal's verdict: its dice all at their highest face; or, with no dice at all, a heal to full on a kill
+const critRow = (row: LogRow) => {
   const { dice, sides } = row;
-  return !!dice && dice.length > 0 && !!sides && sides.length === dice.length && dice.every((d, i) => d === sides[i]);
+  if (!dice || dice.length === 0) return (row.chips ?? []).some(chip => chip.text === TO_FULL);
+  return !!sides && sides.length === dice.length && dice.every((d, i) => d === sides[i]);
 };
 
 /**
- * The cards whose heal in these log entries was a critical: every heal on the card rolled dice, and every die shows
- * its highest face. `entries`: the entries one reply brought; `players`: the game's, by side.
+ * The cards whose heal in these log entries was a critical: every heal on the card rolled its dice's highest faces,
+ * or was a heal to full on a kill (Soul Harvest). `entries`: the entries one reply brought; `players`: the game's, by side.
  */
 export function healCritKeys(entries: LogEntry[] | null | undefined, players: DicePlayer[]): string[] {
   const byKey = new Map<string, boolean>();
@@ -72,7 +78,7 @@ export function healCritKeys(entries: LogEntry[] | null | undefined, players: Di
       if (row.outcome !== 'heal' || !row.amount || row.amount <= 0) return;
       const key = keyOf(row.target, players);
       if (!key) return;
-      byKey.set(key, (byKey.get(key) ?? true) && maxRoll(row));
+      byKey.set(key, (byKey.get(key) ?? true) && critRow(row));
     });
   });
   return Array.from(byKey.entries()).filter(([, crit]) => crit).map(([key]) => key);

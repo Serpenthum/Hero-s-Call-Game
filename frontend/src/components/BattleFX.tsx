@@ -719,7 +719,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
   // counts). Everything lives in the fixed layer, so the card's clip and shake do not move it and it never takes
   // input. `small`: true for an unrolled tick other than poison (0.32); a number scales the kind's own size. The card is looked up again by its key at the
   // flight's start and at landing if it was replaced; onLand gets the card then, or null when none is left (the
-  // number then lands without flying). `heal`: a heal that plays the rising motes (battle/healFx.ts): the number
+  // number then lands without flying). `heal`: a healing number (the motes are battle/healFx.ts): it
   // reads "+N", and a critical one is as large and hangs as long as a critical hit, green with a gold glow.
   const flyNumber = (
     card: HTMLElement, key: string, amount: number, kind: ImpactKind, f: number, side: -1 | 0 | 1,
@@ -1606,11 +1606,9 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
     }
     // The heals that play the rising motes (battle/healFx.ts), by card: every heal but Resurrect's and Peace Treaty's.
     // The motes start up to HEAL_HIT_MS before the impact, so most are in the air when the "+N" slams.
-    // Under reduced motion the plain glow plays, and the number still reads "+N" (`plusKeys`).
-    const healRows = healsOf(ev, arrived.healCrits);
-    const plusKeys = new Set(healRows.map(h => h.key));
+    // Under reduced motion the plain glow plays. Every healing number reads "+N", Resurrect's and Peace Treaty's too.
     const heals = new Map(
-      (healDrawn() ? healRows : [])
+      (healDrawn() ? healsOf(ev, arrived.healCrits) : [])
         .filter(h => rows.some(t => t.key === h.key && t.delta > 0) && nodes.has(h.key))
         .map(h => [h.key, h] as const)
     );
@@ -1765,7 +1763,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
               flyNumber(now, t.key, t.hpAfter, 'heal', numberF, 0, () => {
                 landed();
                 landFlight(t.key, healId, t.hpAfter, 'heal');
-              });
+              }, false, { crit: false });
             };
             if (!card) { heal(null); return; }
             // The damage is in. Once the card has counted down and stands grey at 0, Angel answers; then the light falls
@@ -1832,7 +1830,7 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
             if (landed && t.died && t.hpAfter <= 0 && !t.revived) fall(landed, t.key, f);
           // Peace Treaty: the other side's heals are the smaller ones
           }, ev.kind === 'tick' || (own === 'peace' && t.delta > 0 && t.playerId !== ev.actor?.playerId ? 0.72 : false),
-          kind === 'heal' ? heals.get(t.key) ?? (plusKeys.has(t.key) ? { crit: false } : null) : null);
+          kind === 'heal' ? heals.get(t.key) ?? { crit: false } : null);
         }
 
         if (cast === 'buff' || cast === 'debuff') {

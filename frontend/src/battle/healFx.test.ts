@@ -58,7 +58,16 @@ describe('healCritKeys', () => {
     expect(healCritKeys([entry([row(0, 0, { amount: 5, dice: [5], sides: [6], drainedFrom: from })])], players)).toEqual([]);
   });
 
-  it('a heal that rolled nothing (heal to full, a flat heal) or has no die sizes is never a critical', () => {
+  it('a heal to full on a kill (Soul Harvest) is always a critical; a lifesteal that tops up goes by its dice', () => {
+    const full = [{ text: 'healed to full', tone: 'good' as const }];
+    const from = { name: 'Y', side: 1, slot: 2 };
+    expect(healCritKeys([entry([row(1, 0, { outcome: 'hit', amount: -5, dice: [5], sides: [8], killed: true }), row(0, 0, { amount: 12, chips: full })])], players)).toEqual(['a:0']);
+    expect(healCritKeys([entry([row(0, 0, { amount: 1, chips: full })])], players)).toEqual(['a:0']);
+    expect(healCritKeys([entry([row(0, 0, { amount: 3, dice: [3], sides: [6], drainedFrom: from, chips: full })])], players)).toEqual([]);
+    expect(healCritKeys([entry([row(0, 0, { amount: 3, chips: [{ text: 'self heal', tone: 'good' }] })])], players)).toEqual([]);
+  });
+
+  it('any other heal that rolled nothing (a flat heal) or has no die sizes is never a critical', () => {
     expect(healCritKeys([entry([row(0, 0, { amount: 12 })])], players)).toEqual([]);
     expect(healCritKeys([entry([row(0, 0, { dice: [], sides: [] })])], players)).toEqual([]);
     expect(healCritKeys([entry([row(0, 0, { dice: [4], sides: null })])], players)).toEqual([]);
