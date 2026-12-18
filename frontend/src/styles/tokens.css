@@ -203,6 +203,9 @@
   --beast-claw: #7be08a;
   --beast-claw-hi: #eafff0;
   --opener-debuff: #b45cf0;
+  /* Swordsman's Colossal Strike (styles/BattleFX.css): the blade's steel and the dim cut of a miss */
+  --slash-steel: #bfe0ff;
+  --slash-steel-deep: #5b9be0;
   /* Declare War, Peace Treaty and Self Destruct (styles/Decree.css): parchment and its ink, the wax seal, the olive
      sprig on the treaty's seal, a blast's scorch mark and smoke */
   --parchment: #f1e5c2;

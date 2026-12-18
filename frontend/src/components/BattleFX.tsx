@@ -56,6 +56,7 @@ import {
   type WarHit
 } from '../battle/decreeFx';
 import { CHRONO_LEAD_MS, chronoPlan, playChronoShift } from '../battle/chronoFx';
+import { SLASH_HIT_MS, playSlash, slashDrawn } from '../battle/slashFx';
 import {
   NUMBER_FLIGHT_MS,
   NUMBER_HANG_CRIT_MS,
@@ -1572,6 +1573,14 @@ const BattleFX: React.FC<BattleFXProps> = ({ gameOverResult }) => {
       begin = () => {
         liftAndRestore(actorEl, FIREBALL_HIT_MS * f);
         blastAt = playFireball(areaCtx, actorEl, fireRow.map(c => c.el));
+      };
+    } else if (slashDrawn(ev) && actorEl && primaryEl && primaryKey && actorEl !== primaryEl) {
+      // Swordsman's Colossal Strike (battle/slashFx.ts): the cut is done at the ability's usual impact
+      impactDelay = SLASH_HIT_MS * f;
+      const target = primaryEl;
+      begin = () => {
+        liftAndRestore(actorEl, 450 * f);
+        playSlash(areaCtx, actorEl, target, primaryKey, ev.hit, ev.crit);
       };
     } else {
       impactDelay = 300 * f;

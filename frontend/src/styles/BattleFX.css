@@ -404,3 +404,56 @@ body.battle-dice-busy .battle-layout .action-button[data-press] {
   border-radius: 999px;
   background: linear-gradient(to top, transparent, var(--gild-1));
 }
+
+/* Swordsman's Colossal Strike (battle/slashFx.ts): a cut across the target's picture. The box is turned to the
+   cut's slope; the crescent inside is drawn end to end with clip-path, then thins out. A critical is gold-edged */
+.battle-fx-slash {
+  --slash-edge: var(--slash-steel);
+  --slash-glow: var(--slash-steel-deep);
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+}
+.battle-fx-slash svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 50% 46%;
+  filter: drop-shadow(0 0 4px var(--slash-edge)) drop-shadow(0 0 10px var(--slash-glow));
+  will-change: clip-path, transform, opacity;
+}
+.battle-fx-slash .swoosh { fill: var(--slash-edge); opacity: 0.22; }
+.battle-fx-slash .edge { fill: var(--slash-edge); }
+.battle-fx-slash .core { fill: var(--card-white); }
+.battle-fx-slash.crit {
+  --slash-edge: var(--num-crit);
+  --slash-glow: var(--ember);
+}
+.battle-fx-slash.crit .swoosh { opacity: 0.34; }
+.battle-fx-slash.miss {
+  --slash-edge: var(--bone-dim);
+  --slash-glow: transparent;
+  opacity: 0.55;
+}
+.battle-fx-slash.miss .core { fill: var(--bone-dim); }
+
+/* A critical's flash on the picture and the ring from where the two cuts cross */
+.battle-fx-slash-flash {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 46%, var(--card-white), color-mix(in srgb, var(--num-crit) 75%, transparent) 70%, transparent);
+  mix-blend-mode: screen;
+  will-change: opacity;
+}
+.battle-fx-slash-ring {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 3px solid var(--num-crit);
+  border-radius: 50%;
+  box-shadow: 0 0 14px 3px color-mix(in srgb, var(--num-crit) 70%, transparent);
+  will-change: transform, opacity;
+}

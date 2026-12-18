@@ -39,6 +39,7 @@ const DevPoison = React.lazy(() => import('./DevPoison'));
 const DevSummons = React.lazy(() => import('./DevSummons'));
 const DevDecree = React.lazy(() => import('./DevDecree'));
 const DevChrono = React.lazy(() => import('./DevChrono'));
+const DevSlash = React.lazy(() => import('./DevSlash'));
 
 // The shop with canned replies, so it can be looked at without signing in: /#screens/shop?coins=12&owned=all
 // coins: the balance (23). shards: the shard balance (60). owned: none, some (default) or all of the pack heroes.
@@ -1061,6 +1062,9 @@ const DevScreens: React.FC = () => {
     // Timekeeper's Chrono Shift: /#screens/chrono (see DevChrono.tsx)
     case 'chrono':
       return <React.Suspense fallback={null}><DevChrono /></React.Suspense>;
+    // Swordsman's Colossal Strike, a hit, a critical and a miss: /#screens/slash (see DevSlash.tsx)
+    case 'slash':
+      return <React.Suspense fallback={null}><DevSlash query={query} /></React.Suspense>;
     // The battle numbers with made-up replies through the real dice gate:
     // /#screens/numbers?case=hit|crit|miss|heal|poison|two|final|revive|rush&speed=normal|fast|off&vp=pc|ph&t=<ms>
     // (see DevNumbers.tsx for the options)
@@ -1077,7 +1081,7 @@ const DevScreens: React.FC = () => {
     case 'tutorial':
       return <TutorialOverlay step={{ key: 'dev', text: 'This is your Binder. Every hero you own lives here.', showNext: true, nextLabel: 'Got it', anchor: 'center' }} onNext={noop} />;
     default:
-      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, profile, picture, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, survival, hack, area, numbers, hero-news, friends, tutorial</div>;
+      return <div style={{ padding: 'var(--space-7)', color: 'var(--bone)' }}>Screens: quest-reveal, achievement-reveal, reveals, day-one, battle-end, requirement, profile, picture, settings, how-to-play, pack-opening, pack-opening-holo, pack-one, shop, binder, achievements, badges, survival, hack, area, slash, numbers, hero-news, friends, tutorial</div>;
   }
 };
 
