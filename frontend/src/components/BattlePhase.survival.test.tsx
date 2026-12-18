@@ -51,14 +51,15 @@ describe('BattlePhase end screen', () => {
     const html = ended(true);
     expect(html).not.toContain('Return to Survival');
     expect(html).not.toContain('game-over-overlay');
-    expect(html).not.toContain('Battle Rewards');
+    expect(html).not.toContain('be-purse');
   });
 
-  it('outside Survival still shows the end screen with its rewards box and Return to Lobby', () => {
+  it('outside Survival still shows the end screen with its rewards and Return to Lobby', () => {
     const html = ended(false);
     expect(html).toContain('game-over-overlay');
-    expect(html).toContain('You win!');
+    expect(html).toContain('>Victory<');
     expect(html).toContain('Return to Lobby');
-    expect(html).toContain('Battle Rewards');
+    expect(html).toContain('be-purse');
+    expect(html).not.toContain('Play again');
   });
 });

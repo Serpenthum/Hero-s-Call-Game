@@ -4,7 +4,7 @@ import RequirementModal from '../RequirementModal';
 import SettingsModal from '../SettingsModal';
 import HowToPlayModal from '../HowToPlayModal';
 import ProfileModal from '../ProfileModal';
-import RewardsDisplay from '../RewardsDisplay';
+import BattleEnd from '../BattleEnd';
 import PackOpening from '../packs/PackOpening';
 import type { PackCardKind, PackResult } from '../packs/packTypes';
 import TutorialOverlay from '../tutorial/TutorialOverlay';
@@ -19,7 +19,7 @@ import type { AchievementStrength, AchievementView, AchievementsView, LegacyAchi
 import type { AchievementsTab } from '../binder/AchievementsBook';
 import SurvivalTable from '../survival/SurvivalTable';
 import type { SurvivalResult, SurvivalRun } from '../../survival/useSurvivalRun';
-import type { Hero, SurvivalBattleXP, SurvivalPackCard, SurvivalRunState, SurvivalSettlement } from '../../types';
+import type { CoinLine, Hero, SurvivalBattleXP, SurvivalPackCard, SurvivalRunState, SurvivalSettlement } from '../../types';
 import '../../styles/HeroCard.css';
 import HeroNewsPopup from '../lobby/HeroNewsPopup';
 import { newsPages, type NewsRelease, type OldCard } from '../../lobby/heroNews';
@@ -532,45 +532,96 @@ const DEV_WIN_LINES = [
   { label: 'First win of the day', coins: 5, bonus: true },
   { label: '3 wins in a row', coins: 2, bonus: true },
 ];
+// The cases the end of a battle can be in. The amounts are sample server messages (backend/economy.js: a Random win
+// pays 2 and a Draft win 3, plus 1 for each hero alive; a loss or a tie 2; a win by surrender 3).
+const DEV_END_CASES = ['win', 'level', 'loss', 'draft', 'tie', 'sudden', 'disconnect', 'surrender', 'friend-left', 'tutorial', 'spectator', 'spectator-tie', 'old', 'late', 'none'];
 const DevBattleEnd: React.FC<{ query: string }> = ({ query }) => {
   const params = new URLSearchParams(query);
-  const kind = params.get('case');
-  // survival-late: the run's level-up coins show first, and the Survival bonus joins the box 2.5 s in
-  const [late, setLate] = useState(kind === 'survival-late');
+  const kind = params.get('case') ?? 'win';
+  // late: the XP shows first, and the coin lines join 3.5 s in (while the first rewards are playing)
+  const [late, setLate] = useState(kind === 'late');
   useEffect(() => {
-    if (kind !== 'survival-late') return;
-    const timer = setTimeout(() => setLate(false), 2500);
+    if (kind !== 'late') return;
+    const timer = setTimeout(() => setLate(false), 3500);
     return () => clearTimeout(timer);
   }, [kind]);
   const noop = () => undefined;
-  const xp = { oldXP: 95, newXP: 120, xpGained: 25, oldLevel: 7, newLevel: 7, leveledUp: false };
-  const levelUp = { oldXP: 150, newXP: 5, xpGained: 30, oldLevel: 7, newLevel: 8, leveledUp: true };
-  let won = true;
-  let rewards: React.ComponentProps<typeof RewardsDisplay>;
-  if (kind === 'loss') {
-    won = false;
-    rewards = { ...xp, newXP: 105, xpGained: 10, oldVictoryPoints: 135, newVictoryPoints: 137, victoryPointsGained: 2,
-      coinLines: [{ label: 'Good fight', coins: 2, bonus: false }] };
-  } else if (kind === 'level') {
-    rewards = { ...levelUp, oldVictoryPoints: 135, newVictoryPoints: 166, victoryPointsGained: 31, coinLines: DEV_WIN_LINES };
-  } else if (kind === 'survival' || kind === 'survival-late') {
-    rewards = late
-      ? { ...levelUp, oldVictoryPoints: 273, newVictoryPoints: 293, victoryPointsGained: 20 }
-      : { ...levelUp, oldVictoryPoints: 273, newVictoryPoints: 300, victoryPointsGained: 27, coinLines: DEV_WIN_LINES.slice(1) };
-  } else {
-    rewards = { ...xp, oldVictoryPoints: 135, newVictoryPoints: 146, victoryPointsGained: 11,
-      coinLines: params.get('lines') === 'none' ? undefined : DEV_WIN_LINES };
+  const names = ['Swordsman', 'Angel', 'Dragon Rider'];
+  // ?alive=101: which of the three heroes still stand
+  const aliveParam = params.get('alive');
+  const team = (alive: string) => names.map((name, i) => ({ name, alive: (aliveParam ?? alive)[i] === '1' }));
+  const living = (aliveParam ?? '101').split('').filter(c => c === '1').length;
+  const xp = { oldXP: 95, newXP: 105, xpGained: 10, oldLevel: 7, newLevel: 7, leveledUp: false };
+  const levelUp = { oldXP: 168, newXP: 3, xpGained: 10, oldLevel: 7, newLevel: 8, leveledUp: true };
+  const pay = (base: typeof xp, lines: CoinLine[] | undefined, extra = 0) => {
+    const gained = (lines ?? []).reduce((sum, line) => sum + line.coins, 0) + extra;
+    return { ...base, oldVictoryPoints: 135, newVictoryPoints: 135 + gained, victoryPointsGained: gained, coinLines: lines };
+  };
+  const winLine = (base: number): CoinLine => ({ label: `Win, ${living} ${living === 1 ? 'hero' : 'heroes'} alive`, coins: base + living, bonus: false });
+  const bonuses = DEV_WIN_LINES.slice(1);
+  let end: React.ComponentProps<typeof BattleEnd>;
+  switch (kind) {
+    case 'loss':
+      end = { tone: 'loss', title: 'Defeat', team: team('000'), rewards: pay({ ...xp, newXP: 100, xpGained: 5 }, [{ label: 'Good fight', coins: 2, bonus: false }]) };
+      break;
+    case 'level':
+      end = { tone: 'win', title: 'Victory', team: team('101'), rewards: pay(levelUp, [winLine(2), ...bonuses], 20) };
+      break;
+    case 'draft':
+      end = { tone: 'win', title: 'Victory', team: team('101'), mode: 'draft', rewards: pay(xp, [winLine(3), bonuses[1]]) };
+      break;
+    case 'tie':
+      end = { tone: 'tie', title: 'Tie', message: 'Both teams fell at the same time. Nobody wins this one.', team: team('000'),
+        rewards: pay(xp, [{ label: 'Tie', coins: 2, bonus: false }]) };
+      break;
+    case 'sudden':
+      end = { tone: 'win', title: 'Victory', message: 'Both teams fell. You had more health (12 to 9) and win.', team: team('000'),
+        rewards: pay(xp, [{ label: 'Win, 0 heroes alive', coins: 2, bonus: false }]) };
+      break;
+    case 'disconnect':
+      end = { tone: 'win', title: 'Victory', message: 'Your opponent disconnected and did not come back in time.', team: team('111'),
+        rewards: pay(xp, [{ label: 'Win by surrender', coins: 3, bonus: false }, bonuses[0]]) };
+      break;
+    case 'surrender':
+      end = { tone: 'win', title: 'Victory', team: team('110'), rewards: pay(xp, [{ label: 'Win by surrender', coins: 3, bonus: false }]) };
+      break;
+    // A friendly room whose friend left before any hero fell: no coins, no XP
+    case 'friend-left':
+      end = { tone: 'win', title: 'Victory', team: team('111'), mode: 'friendly', rewards: pay({ ...xp, newXP: 95, xpGained: 0 }, []) };
+      break;
+    case 'tutorial':
+      end = { tone: 'win', title: 'Tutorial complete', message: 'You defeated the skeleton scout and completed the tutorial!', team: team('111'),
+        mode: 'tutorial', rewards: { oldXP: 0, newXP: 5, xpGained: 30, oldLevel: 1, newLevel: 2, leveledUp: true, oldVictoryPoints: 0, newVictoryPoints: 100, victoryPointsGained: 100 } };
+      break;
+    case 'spectator':
+      end = { tone: 'plain', title: 'Ana wins', team: team('101') };
+      break;
+    case 'spectator-tie':
+      end = { tone: 'tie', title: 'Tie', message: 'Both teams fell with the same health (3 to 3).', team: team('000') };
+      break;
+    // An old server's single amount, with no lines
+    case 'old':
+      end = { tone: 'win', title: 'Victory', team: team('101'), rewards: pay(xp, undefined, 11) };
+      break;
+    case 'late':
+      end = { tone: 'win', title: 'Victory', team: team('101'), rewards: late ? pay(levelUp, undefined, 20) : pay(levelUp, [winLine(2), ...bonuses], 20) };
+      break;
+    // The rewards never arrive
+    case 'none':
+      end = { tone: 'win', title: 'Victory', team: team('101') };
+      break;
+    default:
+      end = { tone: 'win', title: 'Victory', team: team('101'), rewards: pay(xp, [winLine(2), ...bonuses]) };
   }
   return (
-    <div className="game-over-overlay">
-      <div className="game-over-modal">
-        <div className="game-over-content">
-          <h2 className={`game-over-title ${won ? 'winner' : 'loser'}`}>{won ? 'You win!' : 'You lose!'}</h2>
-          <p className="game-over-message">{won ? 'Congratulations! You have defeated your opponent!' : 'Better luck next time!'}</p>
-          <RewardsDisplay {...rewards} />
-          <button className="return-to-lobby-button" onClick={noop}>Return to Lobby</button>
-        </div>
-      </div>
+    <div style={{ position: 'fixed', inset: 0, background: 'var(--felt-surface)' }}>
+      <BattleEnd key={kind} {...end} onReturn={noop} />
+      <nav style={{ position: 'fixed', left: 0, bottom: 0, zIndex: 3000, display: 'flex', flexWrap: 'wrap', gap: 'var(--space-1)', padding: 'var(--space-1)', opacity: params.get('bare') ? 0 : 0.7 }}>
+        {DEV_END_CASES.map(name => (
+          <a key={name} href={`#screens/battle-end?case=${name}`} onClick={() => setTimeout(() => window.location.reload(), 0)}
+            style={{ color: name === kind ? 'var(--brass-hi)' : 'var(--bone-dim)', font: '700 12px/1 var(--font-ui)' }}>{name}</a>
+        ))}
+      </nav>
     </div>
   );
 };
@@ -986,9 +1037,9 @@ const DevScreens: React.FC = () => {
         : { id: 21, kind: 'summary', steps: lines.length, shards, lines, totalsBefore: { shards: 40 } };
       return <DevRevealLobby reveals={[reveal]} live={{ ...DEV_LIVE, xp: 60 }} />;
     }
-    // The end of a battle with its coin lines (the mockup's battle-end): /#screens/battle-end, with ?case=loss,
-    // level (a level up), survival (a Survival win with its bonus lines) or survival-late (the bonus arrives
-    // while the lines are coming in); ?lines=none for an old server's single amount
+    // The end of a battle: /#screens/battle-end?case=win|level|loss|draft|tie|sudden|disconnect|surrender|
+    // friend-left|tutorial|spectator|spectator-tie|old|late|none (the links along the bottom switch; &bare=1 hides
+    // them), &alive=101 for which heroes stand. "Battle animations: off" or reduced motion shows the still version.
     case 'battle-end':
       return <DevBattleEnd query={query} />;
     case 'requirement':

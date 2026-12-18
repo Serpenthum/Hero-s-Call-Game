@@ -97,6 +97,8 @@
 /* The site's buttons lift and cast a shadow on hover; the shop's stay put */
 .shop--b button:hover { transform: none; box-shadow: var(--shop-button-shadow, none); }
 .shop--b .coin-icon { display: block; flex: none; width: 18px; height: 18px; }
+/* The balance coin's soft shadow (it came from the old battle rewards box's stylesheet) */
+.shop--b .vp-icon { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--felt-deep) 80%, transparent)); }
 
 /* The close button sits in the top right corner of the leather column, as if it were in its heading row */
 .shop--b .shop-close {

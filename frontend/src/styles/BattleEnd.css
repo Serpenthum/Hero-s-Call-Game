@@ -1,0 +1,448 @@
+/*
+ * The end of a battle (components/BattleEnd.tsx): no box. The title lands on the dimmed battlefield, the team lines
+ * up, the plaques and each living hero pay their coins into the coin pill, the XP bar fills.
+ * Everything is sized in --u: a hundredth of the widest 16:9 frame that fits the screen (upright screens: wider).
+ */
+.game-over-overlay.battle-end {
+  --u: min(1vw, 1.7778vh);
+  --be-spring: cubic-bezier(0.2, 1.5, 0.4, 1);
+  --be-acc: var(--brass-hi);
+  --be-wash: color-mix(in srgb, var(--walnut) 62%, transparent);
+  --be-edge: color-mix(in srgb, var(--card-ink) 93%, transparent);
+  --be-drop: color-mix(in srgb, var(--card-black) 60%, transparent);
+  align-items: stretch;
+  justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 30%, var(--be-wash), var(--be-edge) 70%);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  color: var(--bone);
+  font-family: var(--font-ui);
+  font-variant-numeric: lining-nums tabular-nums;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: be-fade 0.5s both;
+}
+@supports (height: 1dvh) {
+  .game-over-overlay.battle-end { --u: min(1vw, 1.7778dvh); }
+}
+@media (max-aspect-ratio: 4/5) {
+  .game-over-overlay.battle-end { --u: min(2.1vw, 1.1vh); }
+  @supports (height: 1dvh) {
+    .game-over-overlay.battle-end { --u: min(2.1vw, 1.1dvh); }
+  }
+}
+.battle-end--win { --be-wash: color-mix(in srgb, color-mix(in srgb, var(--verdigris) 30%, var(--felt-deep)) 58%, transparent); }
+.battle-end--loss {
+  --be-acc: var(--ember-hi);
+  --be-wash: color-mix(in srgb, color-mix(in srgb, var(--ember) 20%, var(--felt-deep)) 62%, transparent);
+}
+
+@keyframes be-fade { from { opacity: 0; } }
+@keyframes be-spin { to { transform: rotate(360deg); } }
+@keyframes be-bump { 50% { transform: scale(1.3); } }
+
+.battle-end .coin-icon { width: 1em; height: 1em; flex: none; display: block; }
+
+/* Rays behind a win's title */
+.be-rays {
+  position: absolute;
+  left: 50%;
+  top: 26%;
+  width: calc(var(--u) * 130);
+  height: calc(var(--u) * 130);
+  margin: calc(var(--u) * -65);
+  border-radius: 50%;
+  pointer-events: none;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--pack-glow) 17%, transparent) 0 6deg, transparent 6deg 18deg);
+  -webkit-mask: radial-gradient(circle, var(--card-black) 6%, transparent 58%);
+  mask: radial-gradient(circle, var(--card-black) 6%, transparent 58%);
+  animation: be-spin 60s linear infinite, be-fade 1.4s 0.2s both;
+}
+
+/* Embers rise over a win; ash falls over a loss */
+.be-motes { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.be-motes i {
+  position: absolute;
+  bottom: -2%;
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: var(--ember-spark);
+  box-shadow: 0 0 6px 1px var(--ember-glow);
+  opacity: 0;
+  animation: be-rise var(--d) var(--w) linear infinite;
+}
+@keyframes be-rise {
+  0% { opacity: 0; transform: translate(0, 0); }
+  10% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(calc(var(--u) * var(--x)), calc(var(--u) * -58)); }
+}
+.battle-end--loss .be-motes i { bottom: auto; top: -2%; background: var(--bone-dim); box-shadow: none; animation-name: be-fall; }
+@keyframes be-fall {
+  0% { opacity: 0; transform: translate(0, 0); }
+  15% { opacity: 0.4; }
+  100% { opacity: 0; transform: translate(calc(var(--u) * var(--x)), calc(var(--u) * 58)); }
+}
+
+.be-col {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(var(--u) * 1.6) calc(var(--u) * 2) calc(var(--u) * 2.2);
+}
+
+/* The coin pill the coins fly to */
+.be-purse {
+  position: absolute;
+  top: calc(var(--u) * 1.6);
+  right: calc(var(--u) * 1.8);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.be-purse.in { opacity: 1; }
+.be-purse-in {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.7);
+  padding: calc(var(--u) * 0.5) calc(var(--u) * 1.4) calc(var(--u) * 0.5) calc(var(--u) * 0.7);
+  border-radius: 999px;
+  background: var(--felt-deep);
+  border: 1px solid var(--brass-dim);
+  font: 700 max(15px, calc(var(--u) * 2.2)) / 1 var(--font-ui);
+  color: var(--bone);
+}
+.be-purse-in .coin-icon { font-size: max(18px, calc(var(--u) * 2.6)); }
+.be-purse-in.hit { animation: be-bump 0.22s; }
+.be-fly {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 50;
+  pointer-events: none;
+  will-change: transform;
+  filter: drop-shadow(0 2px 2px var(--shade));
+}
+.be-fly .coin-icon { width: 100%; height: 100%; }
+
+/* The title */
+.be-head { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
+.be-title {
+  margin: 0;
+  max-width: 100%;
+  font: 600 max(44px, calc(var(--u) * 9.6)) / 0.95 var(--font-display);
+  letter-spacing: 0.02em;
+  text-align: center;
+  background: linear-gradient(180deg, var(--pack-light) 8%, var(--brass-hi) 52%, color-mix(in srgb, var(--brass) 75%, var(--card-black)) 96%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 calc(var(--u) * 0.35) 0 var(--card-black))
+    drop-shadow(0 0 calc(var(--u) * 2.2) color-mix(in srgb, var(--ember-glow) 50%, transparent));
+  animation: be-slam 0.75s 0.15s cubic-bezier(0.2, 1.2, 0.3, 1) both;
+}
+.battle-end--loss .be-title {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--ember-hi) 55%, var(--bone)) 8%, var(--ember) 55%, color-mix(in srgb, var(--ember) 48%, var(--card-black)) 96%);
+  filter: drop-shadow(0 calc(var(--u) * 0.35) 0 var(--card-black))
+    drop-shadow(0 0 calc(var(--u) * 1.6) color-mix(in srgb, var(--ember) 35%, transparent));
+  animation: be-sink 1.3s 0.15s var(--ease) both;
+}
+.battle-end--tie .be-title,
+.battle-end--plain .be-title {
+  filter: drop-shadow(0 calc(var(--u) * 0.35) 0 var(--card-black));
+  animation: be-sink 1.1s 0.15s var(--ease) both;
+}
+.battle-end--note .be-title { font-size: max(38px, calc(var(--u) * 8)); }
+.battle-end--long .be-title { font-size: max(30px, calc(var(--u) * 6.2)); line-height: 1; overflow-wrap: anywhere; }
+@keyframes be-slam {
+  0% { opacity: 0; transform: scale(3.2); }
+  55% { opacity: 1; transform: scale(0.94); }
+  75% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+@keyframes be-sink {
+  from { opacity: 0; transform: translateY(calc(var(--u) * -3)) scale(1.08); letter-spacing: 0.14em; }
+}
+.be-flare {
+  width: calc(var(--u) * 46);
+  max-width: 90%;
+  height: 1px;
+  margin-top: calc(var(--u) * -0.4);
+  background: linear-gradient(90deg, transparent, var(--be-acc), transparent);
+  animation: be-flare 0.9s 0.7s var(--ease) both;
+}
+@keyframes be-flare { from { transform: scaleX(0); opacity: 0; } }
+.be-message {
+  margin: calc(var(--u) * 1) 0 0;
+  max-width: calc(var(--u) * 70);
+  font: 400 max(13px, calc(var(--u) * 1.9)) / 1.25 var(--font-ui);
+  color: var(--bone);
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 1px 2px var(--card-black);
+  animation: be-fade 0.5s 0.9s both;
+}
+
+/* The team: the hero's picture and name, nothing else */
+.be-team { --cw: 12; display: flex; gap: calc(var(--u) * 2.6); align-items: flex-end; padding-top: calc(var(--u) * 3.4); }
+.be-slot { position: relative; opacity: 0; transform: translateY(calc(var(--u) * 6)); }
+.be-slot.in { opacity: 1; transform: none; transition: opacity 0.4s, transform 0.6s var(--be-spring); }
+.be-card {
+  position: relative;
+  display: block;
+  width: calc(var(--u) * var(--cw));
+  aspect-ratio: 260 / 391;
+  overflow: hidden;
+  border-radius: calc(var(--u) * 0.9);
+  border: max(2px, calc(var(--u) * 0.26)) solid var(--brass-hi);
+  background: var(--felt-deep);
+  box-shadow: inset 0 0 0 1px var(--card-ink), 0 calc(var(--u) * 1) calc(var(--u) * 2.4) var(--be-drop);
+}
+.be-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
+.be-card::after {
+  content: "";
+  position: absolute;
+  inset: 55% 0 0;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--card-black) 85%, transparent));
+}
+.be-name {
+  position: absolute;
+  z-index: 1;
+  left: 5%;
+  right: 5%;
+  bottom: 5%;
+  /* --fit shrinks a name whose longest word would not fit the card */
+  font: 500 max(9px, calc(var(--u) * var(--cw) / 6 * var(--fit, 1))) / 1 var(--font-display);
+  text-align: center;
+  color: var(--card-text);
+  text-shadow: 0 1px 2px var(--card-black), 0 0 6px var(--card-black);
+}
+.be-slot.alive .be-card {
+  box-shadow: inset 0 0 0 1px var(--card-ink), 0 calc(var(--u) * 1) calc(var(--u) * 2.4) var(--be-drop),
+    0 0 calc(var(--u) * 2.4) color-mix(in srgb, var(--pack-glow) 50%, transparent);
+}
+.be-slot.dead .be-card {
+  filter: grayscale(1) brightness(0.5);
+  transform: rotate(var(--tilt)) translateY(calc(var(--u) * 0.7));
+  border-color: var(--brass-dim);
+}
+.be-slot.pay .be-card { animation: be-pay 0.45s var(--be-spring); }
+@keyframes be-pay { 40% { transform: scale(1.09) translateY(calc(var(--u) * -0.6)); filter: brightness(1.35); } }
+.be-plus {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--u) * -3.2);
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: calc(var(--u) * 0.35) calc(var(--u) * 0.9) calc(var(--u) * 0.35) calc(var(--u) * 0.6);
+  border-radius: 999px;
+  white-space: nowrap;
+  font: 800 max(12px, calc(var(--u) * 1.7)) / 1 var(--font-ui);
+  color: var(--pack-light);
+  background: linear-gradient(var(--leather), var(--draft-bar-bottom));
+  border: 1px solid var(--brass-hi);
+  box-shadow: 0 0 0 2px var(--draft-bar-bottom), 0 0 16px color-mix(in srgb, var(--ember-glow) 35%, transparent);
+  opacity: 0;
+  transform: translate(-50%, calc(var(--u) * 2)) scale(0.4);
+}
+.be-slot.pay .be-plus { opacity: 1; transform: translate(-50%, 0) scale(1); transition: opacity 0.2s, transform 0.4s var(--be-spring); }
+
+/* The plaques: the win, then each bonus stamped in gold */
+.be-spoils {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(var(--u) * 1.2) calc(var(--u) * 1.6);
+  min-height: calc(var(--u) * 5.4);
+}
+.be-plaque {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 1);
+  padding: calc(var(--u) * 0.7) calc(var(--u) * 1.3) calc(var(--u) * 0.7) calc(var(--u) * 0.8);
+  border-radius: 6px;
+  border: 1px solid var(--brass-dim);
+  white-space: nowrap;
+  background: linear-gradient(var(--leather), var(--draft-bar-bottom));
+  box-shadow: 0 0 0 2px var(--draft-bar-bottom), 0 6px 16px var(--be-drop);
+  opacity: 0;
+}
+.be-plaque.in { opacity: 1; animation: be-plaque 0.4s var(--ease) both; }
+.be-plaque.bonus { border-color: var(--brass-hi); }
+.be-plaque.bonus.in {
+  animation: be-stamp 0.5s cubic-bezier(0.3, 1.3, 0.4, 1) both;
+  box-shadow: 0 0 0 2px var(--draft-bar-bottom), 0 6px 16px var(--be-drop), 0 0 18px color-mix(in srgb, var(--ember-glow) 40%, transparent);
+}
+@keyframes be-plaque { from { opacity: 0; transform: translateY(calc(var(--u) * 1.6)); } }
+@keyframes be-stamp {
+  0% { opacity: 0; transform: scale(2.6) rotate(-9deg); }
+  60% { opacity: 1; transform: scale(0.93) rotate(0); }
+  100% { transform: scale(1); }
+}
+.be-plaque-icon {
+  width: max(22px, calc(var(--u) * 3.3));
+  height: max(22px, calc(var(--u) * 3.3));
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--leather-hi), var(--draft-bar-bottom));
+  border: 1px solid var(--brass);
+  color: var(--brass-hi);
+}
+.be-plaque.bonus .be-plaque-icon {
+  background: radial-gradient(circle at 35% 30%, var(--pack-glow), var(--brass) 60%, var(--fav-gold-edge));
+  border-color: var(--pack-light);
+  color: var(--mode-ink);
+}
+.be-plaque-icon svg { width: 62%; height: 62%; stroke-width: 2.2; }
+.be-plaque-label { font: 700 max(12px, calc(var(--u) * 1.65)) / 1 var(--font-ui); color: var(--bone); }
+.be-plaque.bonus .be-plaque-label { color: var(--pack-glow); }
+.be-plaque-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  font: 800 max(13px, calc(var(--u) * 1.9)) / 1 var(--font-ui);
+  color: var(--pack-light);
+}
+
+/* The XP bar, and the level up */
+.be-xpbox { width: calc(var(--u) * 54); max-width: 100%; opacity: 0; transform: translateY(calc(var(--u) * 1.5)); }
+.be-xpbox.in { opacity: 1; transform: none; transition: opacity 0.35s, transform 0.45s var(--ease); }
+.be-xp { position: relative; }
+.be-xp-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: calc(var(--u) * 0.6); }
+.be-xp-level { font: 600 max(15px, calc(var(--u) * 2.5)) / 1 var(--font-display); color: var(--brass-hi); letter-spacing: 0.01em; }
+.be-xp-level i { font-style: normal; display: inline-block; }
+.be-xp.up .be-xp-level i { animation: be-level 0.6s var(--be-spring); }
+@keyframes be-level { from { transform: scale(2.2); color: var(--pack-light); } }
+.be-xp-gain {
+  font: 800 max(12px, calc(var(--u) * 1.7)) / 1 var(--font-ui);
+  color: var(--verdigris);
+  opacity: 0;
+  transform: translateY(calc(var(--u) * 0.8));
+  transition: opacity 0.3s, transform 0.3s var(--be-spring);
+}
+.be-xp-gain.in { opacity: 1; transform: none; }
+.be-xp-bar {
+  position: relative;
+  height: max(16px, calc(var(--u) * 2.2));
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--felt-deep);
+  border: 1px solid var(--brass-dim);
+  box-shadow: inset 0 2px 4px var(--shade);
+}
+.be-xp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--brass-dim), var(--brass-hi));
+  box-shadow: inset 0 1px 0 var(--pack-glow);
+  transition: width 0s var(--ease);
+}
+.be-xp-flash { position: absolute; inset: 0; background: var(--pack-light); opacity: 0; }
+.be-xp.up .be-xp-flash { animation: be-flash 0.7s ease-out; }
+@keyframes be-flash { 15% { opacity: 0.95; } to { opacity: 0; } }
+.be-xp-num {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 max(11px, calc(var(--u) * 1.4)) / 1 var(--font-ui);
+  color: var(--bone);
+  text-shadow: 0 0 3px var(--felt-deep), 0 0 3px var(--felt-deep);
+}
+/* The level-up ribbon bursts in big, then rests small over the bar so the level's coins stay accounted for */
+.be-ribbon {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--u) * 1.2);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 1.2);
+  padding: calc(var(--u) * 0.8) calc(var(--u) * 2);
+  font: 600 max(22px, calc(var(--u) * 4.2)) / 1 var(--font-display);
+  color: var(--mode-ink);
+  white-space: nowrap;
+  background: linear-gradient(var(--draft-act-top), var(--draft-act-bottom));
+  border: 1px solid var(--pack-light);
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px var(--draft-bar-bottom), 0 8px 18px color-mix(in srgb, var(--card-black) 70%, transparent),
+    0 0 22px color-mix(in srgb, var(--ember-glow) 55%, transparent);
+  transform: translate(-50%, -50%) scale(0.58);
+  animation: be-ribbon 2.4s var(--ease) both;
+}
+.be-ribbon-coins { display: inline-flex; align-items: center; gap: 0.2em; font: 800 0.62em / 1 var(--font-ui); }
+@keyframes be-ribbon {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3); }
+  12% { opacity: 1; transform: translate(-50%, -50%) scale(1.25); }
+  20%, 80% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(0.58); }
+}
+.be-ring {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  width: calc(var(--u) * 8);
+  height: calc(var(--u) * 8);
+  margin: calc(var(--u) * -4);
+  border-radius: 50%;
+  border: 2px solid var(--pack-glow);
+  box-shadow: 0 0 12px var(--pack-glow);
+  opacity: 0;
+  pointer-events: none;
+  animation: be-ring 0.8s ease-out;
+}
+@keyframes be-ring { from { opacity: 0.9; transform: scale(0.3); } to { opacity: 0; transform: scale(7); } }
+
+/* The one way on: back to the lobby */
+.be-btns { display: flex; opacity: 0; transform: translateY(calc(var(--u) * 1)); pointer-events: none; }
+.be-btns.in { opacity: 1; transform: none; pointer-events: auto; transition: opacity 0.35s, transform 0.4s var(--ease); }
+.be-btns .return-to-lobby-button {
+  min-width: calc(var(--u) * 20);
+  min-height: max(40px, calc(var(--u) * 4.4));
+  margin: 0;
+  padding: 0 calc(var(--u) * 2.6);
+  font-size: max(13px, calc(var(--u) * 1.8));
+}
+
+/* Upright screens: the plaques stack */
+@media (max-aspect-ratio: 4/5) {
+  .be-col { padding: calc(var(--u) * 2) calc(var(--u) * 1.4) calc(var(--u) * 2.6); }
+  .be-head { margin-top: calc(var(--u) * 5); }
+  .be-spoils { flex-direction: column; align-items: center; flex-wrap: nowrap; gap: calc(var(--u) * 0.9); }
+  .be-xpbox { width: calc(var(--u) * 44); }
+  .be-btns .return-to-lobby-button { min-width: calc(var(--u) * 17); }
+}
+
+/* Sideways phones: smaller cards leave room for the rest */
+@media (max-height: 430px) and (min-aspect-ratio: 4/5) {
+  .be-team { --cw: 10.5; padding-top: calc(var(--u) * 3); }
+}
+
+/* A tap ended the motion, or "Battle animations" is off: everything stands at its final value */
+.battle-end--still,
+.battle-end--still *,
+.battle-end--still *::before,
+.battle-end--still *::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0s !important;
+  transition-duration: 1ms !important;
+  transition-delay: 0s !important;
+}
+.battle-end--still .be-motes i { animation-duration: var(--d) !important; animation-delay: var(--w) !important; }
+.battle-end--still .be-rays { animation-duration: 60s, 1ms !important; }
+/* Animations off: nothing drifts or turns either */
+.battle-end--off .be-motes { display: none; }
+.battle-end--off .be-rays { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .battle-end .be-motes { display: none; }
+  .battle-end .be-rays { animation: none !important; }
+}

@@ -932,8 +932,7 @@
 
 /*
  * Sideways phone (short screen): the starting roll and the game-over / surrender dialogs fit the screen
- * without scrolling. With rewards, game over sits side by side: the result and Return on the left, the
- * rewards on the right.
+ * without scrolling. (The end of a battle is its own screen: styles/BattleEnd.css.)
  */
 @media (max-height: 500px) {
   .battle-with-overlay {
@@ -996,24 +995,6 @@
     padding: var(--space-3) var(--space-4);
   }
 
-  .game-over-content:has(> .rewards-display) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-    column-gap: var(--space-4);
-    align-items: center;
-  }
-
-  .game-over-content:has(> .rewards-display) > * {
-    grid-column: 1;
-  }
-
-  .game-over-content > .rewards-display {
-    grid-column: 2;
-    grid-row: 1 / span 3;
-    margin: 0;
-    padding: var(--space-2) var(--space-3);
-  }
-
   .game-over-title {
     font-size: var(--text-xl);
   }
@@ -1033,50 +1014,5 @@
   .game-over-content > .return-to-lobby-button,
   .game-over-content .button-group {
     margin-top: var(--space-2);
-  }
-
-  .rewards-title {
-    margin: 0 0 var(--space-2);
-    font-size: 18px;
-  }
-
-  .rewards-content {
-    gap: var(--space-2);
-  }
-
-  .reward-section {
-    padding: var(--space-2) var(--space-3);
-  }
-
-  .reward-label {
-    margin-bottom: var(--space-1);
-  }
-
-  .label-text,
-  .level-indicator {
-    font-size: 14px;
-  }
-
-  .reward-gain {
-    font-size: 14px;
-    padding: 2px 10px;
-  }
-
-  .rewards-display .xp-text {
-    font-size: 12px;
-  }
-
-  .vp-display {
-    padding: 0;
-  }
-
-  .vp-counter {
-    gap: var(--space-2);
-    padding: var(--space-1) var(--space-4);
-    font-size: 22px;
-  }
-
-  .vp-icon {
-    font-size: 28px;
   }
 }

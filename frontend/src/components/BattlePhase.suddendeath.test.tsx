@@ -47,31 +47,32 @@ describe('BattlePhase end screen after sudden death', () => {
 
   it('the winner reads why they won', () => {
     const html = screen('me', 'ana', won);
-    expect(html).toContain('You win!');
+    expect(html).toContain('>Victory<');
     expect(html).toContain('Both teams fell. You had more health (12 to 9) and win.');
   });
 
   it('the other player reads who had more health', () => {
     const html = screen('them', 'ana', won);
-    expect(html).toContain('You lose!');
+    expect(html).toContain('>Defeat<');
     expect(html).toContain('Both teams fell. Ana had more health (12 to 9) and wins.');
   });
 
   it('a spectator reads it too', () => {
     const html = screen('spectator', 'ana', won);
-    expect(html).toContain('Ana Wins!');
+    expect(html).toContain('>Ana wins<');
     expect(html).toContain('Both teams fell. Ana had more health (12 to 9) and wins.');
   });
 
   it('equal health: the tie screen gives the count', () => {
     const html = screen('me', 'TIE', { health: [3, 3], winnerSide: null });
-    expect(html).toContain("It's a tie!");
+    expect(html).toContain('>Tie<');
     expect(html).toContain('Both teams fell with the same health (3 to 3).');
     expect(screen('spectator', 'TIE', { health: [3, 3], winnerSide: null })).toContain('Both teams fell with the same health (3 to 3).');
   });
 
-  it('any other ending reads as before', () => {
-    expect(screen('me', 'ana', null)).toContain('Congratulations! You have defeated your opponent!');
+  it('a plain win is its title alone; a tie still says why', () => {
+    expect(screen('me', 'ana', null)).toContain('>Victory<');
+    expect(screen('me', 'ana', null)).not.toContain('be-message');
     expect(screen('me', 'TIE', null)).toContain('Both teams fell at the same time. Nobody wins this one.');
   });
 });

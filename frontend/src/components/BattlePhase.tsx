@@ -21,7 +21,7 @@ import {
 } from '../battle/focus';
 import type { FocusButtonState } from '../battle/focus';
 import Icon from './ui/Icon';
-import RewardsDisplay from './RewardsDisplay';
+import BattleEnd from './BattleEnd';
 import BattleFX from './BattleFX';
 import TauntTether from './TauntTether';
 import TurnTimerBar from './TurnTimerBar';
@@ -1151,6 +1151,9 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
     }
   };
 
+  // The heroes the end screen lines up: the team's own, in their places
+  const endTeam = (player: Player) => player.team.map(hero => ({ name: hero.name, alive: isHeroAlive(hero) }));
+
   const renderGameOverOverlay = () => {
     // A Survival battle has no end screen: the app goes back to the Survival table, which plays the result
     if (isSurvivalMode && !isSpectating) return null;
@@ -1162,80 +1165,44 @@ const BattlePhaseView: React.FC<BattlePhaseProps> = ({
       ? tieBreakEndText(gameState.suddenDeathResult, names, isSpectating ? null : gameState.players.findIndex(p => p.id === playerId))
       : null;
     if (isSpectating) {
-      // Spectator view - just show who won
+      // Spectator view: who won, and the winner's team (in a tie, the watched player's)
       const winnerPlayer = gameState.players.find(p => p.id === gameState.winner);
       const winnerName = winnerPlayer?.name || 'Unknown';
       const leaver = gameState.endReason === 'disconnect' ? gameState.players.find(p => p.id !== gameState.winner) : null;
-      
       return (
-        <div className="game-over-overlay">
-          <div className="game-over-modal">
-            <div className="game-over-content">
-              <h2 className="game-over-title">{isTie ? "It's a tie!" : `${winnerName} Wins!`}</h2>
-              <p className="game-over-message">
-                {healthCount ? healthCount : isTie ? 'Both teams fell at the same time.' : leaver ? `${leaver.name} disconnected and did not come back in time.` : 'The battle has ended.'}
-              </p>
-              <button 
-                className="return-to-lobby-button"
-                onClick={onStopSpectating}
-              >
-                Return to Lobby
-              </button>
-            </div>
-          </div>
-        </div>
+        <BattleEnd
+          tone={isTie ? 'tie' : 'plain'}
+          title={isTie ? 'Tie' : `${winnerName} wins`}
+          message={healthCount ? healthCount : isTie ? 'Both teams fell at the same time.' : leaver ? `${leaver.name} disconnected and did not come back in time.` : null}
+          team={endTeam(isTie ? currentPlayer : winnerPlayer || currentPlayer)}
+          onReturn={onStopSpectating}
+        />
       );
     }
-    
+
     // Normal player view
     const isWinner = gameState.winner === playerId;
-    
+    // The ending says itself only when it needs to: a plain win or loss is its title
+    const message = isTutorial
+      ? (isWinner ? 'You defeated the skeleton scout and completed the tutorial!' : 'You were defeated, but you completed the tutorial!')
+      : healthCount
+      ? healthCount
+      : isTie
+      ? 'Both teams fell at the same time. Nobody wins this one.'
+      : isWinner && gameState.endReason === 'disconnect'
+      ? 'Your opponent disconnected and did not come back in time.'
+      : null;
+
     return (
-      <div className="game-over-overlay">
-        <div className="game-over-modal">
-          <div className="game-over-content">
-            <h2 className={`game-over-title ${isTie ? 'tie' : isWinner ? 'winner' : 'loser'}`}>
-              {isTutorial ? 'Tutorial complete!' : isTie ? "It's a tie!" : isWinner ? 'You win!' : 'You lose!'}
-            </h2>
-            <p className="game-over-message">
-              {isTutorial
-                ? (isWinner ? 'You defeated the skeleton scout and completed the tutorial!' : 'You were defeated, but you completed the tutorial!')
-                : healthCount
-                ? healthCount
-                : isTie
-                ? 'Both teams fell at the same time. Nobody wins this one.'
-                : isWinner && gameState.endReason === 'disconnect'
-                ? 'Your opponent disconnected and did not come back in time.'
-                : isWinner 
-                ? 'Congratulations! You have defeated your opponent!' 
-                : 'Better luck next time! Your opponent was victorious.'}
-            </p>
-            
-            {/* Rewards Display */}
-            {rewardsData && (
-              <RewardsDisplay
-                oldXP={rewardsData.oldXP}
-                newXP={rewardsData.newXP}
-                xpGained={rewardsData.xpGained}
-                oldLevel={rewardsData.oldLevel}
-                newLevel={rewardsData.newLevel}
-                oldVictoryPoints={rewardsData.oldVictoryPoints}
-                newVictoryPoints={rewardsData.newVictoryPoints}
-                victoryPointsGained={rewardsData.victoryPointsGained}
-                leveledUp={rewardsData.leveledUp}
-                coinLines={rewardsData.coinLines}
-              />
-            )}
-            
-            <button
-              className="return-to-lobby-button"
-              onClick={handleReturnToLobby}
-            >
-              Return to Lobby
-            </button>
-          </div>
-        </div>
-      </div>
+      <BattleEnd
+        tone={isTie ? 'tie' : isWinner ? 'win' : 'loss'}
+        title={isTutorial ? 'Tutorial complete' : isTie ? 'Tie' : isWinner ? 'Victory' : 'Defeat'}
+        message={message}
+        team={endTeam(currentPlayer)}
+        rewards={rewardsData}
+        mode={gameState.mode}
+        onReturn={handleReturnToLobby}
+      />
     );
   };
 
