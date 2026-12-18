@@ -420,12 +420,15 @@ export interface AchievementsView {
 export interface OnlinePlayer {
   id: number;
   username: string;
+  // Their profile hero (the picture beside their name); null when the server does not say
+  icon?: string | null;
   isInGame: boolean;
 }
 
 export interface FriendRequest {
   id: number;
   username: string;
+  profile_icon?: string | null;
   created_at: string;
 }
 

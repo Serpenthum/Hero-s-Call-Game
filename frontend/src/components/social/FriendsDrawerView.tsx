@@ -3,6 +3,7 @@ import type { FriendRequest, Message } from '../../types';
 import type { FriendRow } from '../../social/friendSections';
 import { timeLabel, withDayBreaks } from '../../social/chatTime';
 import Icon from '../ui/Icon';
+import FriendAvatar from './FriendAvatar';
 
 const QUICK_MESSAGES = ['Good game', 'Nice roll!', 'One more?'];
 const MAX_MESSAGE = 500;
@@ -10,7 +11,7 @@ const MAX_MESSAGE = 500;
 export type FriendStatus = 'lobby' | 'battle' | 'offline';
 
 export interface DrawerChat {
-  friend: { id: number; username: string };
+  friend: { id: number; username: string; icon?: string | null };
   status: FriendStatus;
   messages: Message[];
 }
@@ -38,13 +39,6 @@ export interface FriendsDrawerViewProps {
   onBack(): void;
   onSend(text: string): void;
 }
-
-const Avatar: React.FC<{ name: string; online?: boolean }> = ({ name, online }) => (
-  <span className={`fd-av${online ? ' fd-av--on' : ''}`} aria-hidden="true">
-    {name.charAt(0).toUpperCase()}
-    {online && <i className="fd-dot" />}
-  </span>
-);
 
 const STATUS_LABEL: Record<FriendStatus, string> = { lobby: 'In lobby', battle: 'In battle', offline: 'Offline' };
 const StatusChip: React.FC<{ status: FriendStatus }> = ({ status }) => (
@@ -79,7 +73,7 @@ const Conversation: React.FC<Pick<FriendsDrawerViewProps, 'currentUserId' | 'onB
     <>
       <div className="fd-head">
         <button type="button" className="fd-ib fd-back" onClick={onBack} aria-label="Back to friends"><Icon name="back" size={20} /></button>
-        <Avatar name={chat.friend.username} online={chat.status !== 'offline'} />
+        <FriendAvatar name={chat.friend.username} icon={chat.friend.icon} online={chat.status !== 'offline'} />
         <h2 className="fd-title fd-title--name">{chat.friend.username}</h2>
         <StatusChip status={chat.status} />
         <span className="fd-grow" />
@@ -147,7 +141,7 @@ const FriendsDrawerView: React.FC<FriendsDrawerViewProps> = (props) => {
       <React.Fragment key={friend.id}>
         <div className={`fd-row${open ? ' fd-row--open' : ''}${friend.online ? '' : ' fd-row--off'}`}>
           <button type="button" className="fd-rb" aria-expanded={open} onClick={() => setOpenRow(open ? null : friend.id)}>
-            <Avatar name={friend.username} online={friend.online} />
+            <FriendAvatar name={friend.username} icon={friend.icon} online={friend.online} />
             <span className="fd-nm">{friend.username}</span>
             {friend.online && <StatusChip status={friend.inBattle ? 'battle' : 'lobby'} />}
             {friend.unread > 0 && <span className="fd-un" aria-label={`${friend.unread} unread`}>{friend.unread > 9 ? '9+' : friend.unread}</span>}
@@ -183,7 +177,7 @@ const FriendsDrawerView: React.FC<FriendsDrawerViewProps> = (props) => {
                     <Section title="Requests" count={requests.length} />
                     {requests.map(request => (
                       <div key={request.id} className="fd-row">
-                        <Avatar name={request.username} />
+                        <FriendAvatar name={request.username} icon={request.profile_icon} />
                         <span className="fd-nm fd-grow">{request.username}</span>
                         <button type="button" className="fd-btn fd-btn--ok fd-btn--sq" aria-label={`Accept ${request.username}`} onClick={() => onRespond(request.id, true)}>
                           <Icon name="check" size={20} />

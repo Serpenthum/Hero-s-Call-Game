@@ -265,7 +265,7 @@ function App() {
   const [challengeNotice, setChallengeNotice] = useState<{ text: string; cancellable: boolean } | null>(null);
   const challengeNoticeTimeoutRef = useRef<number | null>(null);
   // A message that arrived while Friends was closed: shown as a pill at the top for a few seconds
-  const [messageToast, setMessageToast] = useState<{ id: number; username: string; text: string } | null>(null);
+  const [messageToast, setMessageToast] = useState<{ id: number; username: string; icon: string | null; text: string } | null>(null);
   const messageToastTimeoutRef = useRef<number | null>(null);
   // Socket listeners are registered once, so they read these through refs (not stale state)
   const friendsOpenRef = useRef(false);
@@ -599,9 +599,10 @@ function App() {
     });
 
     socket.on('game-start', (data) => {
-      // A match from the Random or Draft queue gets the "Match found" moment. It only covers the game
+      // A match from the Random, Draft or Survival queue gets the "Match found" moment. It only covers the game
       // screen: the state update below is not held back, and the draft clock is already running.
-      const fromQueue = queuedMatchRef.current;
+      // Survival's battles all come from its queue
+      const fromQueue = queuedMatchRef.current || data.mode === 'gauntlet';
       queuedMatchRef.current = false;
       if (fromQueue) {
         const found = matchFoundPlayers(data.gameState?.players ?? data.players ?? [], playerIdRef.current);
@@ -1388,7 +1389,7 @@ function App() {
       }
       // Friends is closed: the message shows as a pill for a few seconds (never during the tutorial)
       if (!friendsOpenRef.current && tutorialStageRef.current === null) {
-        setMessageToast({ id: message.sender_id, username: message.sender_username, text: message.message });
+        setMessageToast({ id: message.sender_id, username: message.sender_username, icon: message.sender_icon ?? null, text: message.message });
         if (messageToastTimeoutRef.current) window.clearTimeout(messageToastTimeoutRef.current);
         messageToastTimeoutRef.current = window.setTimeout(() => setMessageToast(null), MESSAGE_TOAST_MS);
       }
@@ -2244,6 +2245,7 @@ function App() {
             <MessageToast
               key={messageToast.id}
               username={messageToast.username}
+              icon={messageToast.icon}
               text={messageToast.text}
               onOpen={() => handleOpenFriendsChat(messageToast.id, messageToast.username)}
             />

@@ -207,6 +207,12 @@
   border: 1px solid var(--brass-dim);
   border-radius: 50%;
 }
+.fd-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
 .fd-dot {
   position: absolute;
   right: -2px;

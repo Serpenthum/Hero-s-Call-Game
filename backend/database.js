@@ -1009,7 +1009,8 @@ class Database {
   async getFriends(userId) {
     return new Promise((resolve, reject) => {
       const query = `
-        SELECT u.id, u.username, f.status, f.user_id as requester_id
+        SELECT u.id, u.username, f.status, f.user_id as requester_id,
+          (SELECT ps.profile_icon FROM player_stats ps WHERE ps.user_id = u.id LIMIT 1) AS profile_icon
         FROM friends f
         JOIN users u ON (
           CASE 
@@ -1033,7 +1034,8 @@ class Database {
   async getFriendRequests(userId) {
     return new Promise((resolve, reject) => {
       const query = `
-        SELECT u.id, u.username, f.created_at
+        SELECT u.id, u.username, f.created_at,
+          (SELECT ps.profile_icon FROM player_stats ps WHERE ps.user_id = u.id LIMIT 1) AS profile_icon
         FROM friends f
         JOIN users u ON u.id = f.user_id
         WHERE f.friend_id = ? AND f.status = 'pending'

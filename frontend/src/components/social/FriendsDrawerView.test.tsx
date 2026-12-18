@@ -4,7 +4,7 @@ import FriendsDrawerView, { type FriendsDrawerViewProps } from './FriendsDrawerV
 import type { FriendRow } from '../../social/friendSections';
 import { buttonByText, cleanup, click, render } from '../../testing/dom';
 
-const friend = (id: number, username: string, online: boolean, inBattle = false, unread = 0): FriendRow => ({ id, username, online, inBattle, unread });
+const friend = (id: number, username: string, online: boolean, inBattle = false, unread = 0): FriendRow => ({ id, username, icon: null, online, inBattle, unread });
 const mira = friend(2, 'Mira', true, false, 2);
 const thorn = friend(3, 'Thorn', true, true);
 const bex = friend(5, 'Bex', false);

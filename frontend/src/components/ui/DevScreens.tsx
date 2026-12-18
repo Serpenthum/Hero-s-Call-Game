@@ -891,7 +891,8 @@ const DevHeroNews: React.FC<{ query: string }> = ({ query }) => {
 // opened), chat (the conversation with Mira), empty (no friends yet), error (a failed action's line) or closed
 // (the round Friends button and a message toast; a tap on either opens the drawer). The buttons work on the sample.
 const DEV_ME = 1;
-const devFriend = (id: number, username: string, online: boolean, inBattle = false, unread = 0): FriendRow => ({ id, username, online, inBattle, unread });
+const DEV_ICONS = ['Druid', 'Wizard', 'Beast Tamer', 'Sorcerer'];
+const devFriend = (id: number, username: string, online: boolean, inBattle = false, unread = 0): FriendRow => ({ id, username, icon: DEV_ICONS[id % DEV_ICONS.length], online, inBattle, unread });
 const devMessage = (id: number, mine: boolean, message: string, daysAgo: number, hour: number, minute: number): Message => {
   const at = new Date();
   at.setDate(at.getDate() - daysAgo);
@@ -927,7 +928,7 @@ const DevFriends: React.FC<{ query: string }> = ({ query }) => {
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'var(--felt-surface)' }}>
       <FriendsButton onClick={() => setOpen(o => !o)} isOpen={open} count={which === 'closed' ? 1 : 0} />
-      {which === 'closed' && !open && <MessageToast username="Mira" text="gg!" onOpen={() => openChat(devFriend(2, 'Mira', true))} />}
+      {which === 'closed' && !open && <MessageToast username="Mira" icon="Wizard" text="gg!" onOpen={() => openChat(devFriend(2, 'Mira', true))} />}
       {open && (
         <FriendsDrawerView
           currentUserId={DEV_ME}

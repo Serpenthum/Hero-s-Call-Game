@@ -2931,7 +2931,9 @@ io.on('connection', (socket) => {
     // The battle copies of the heroes show the player's own holographics
     const userId = userSessions.get(socket.id);
     const user = userId ? await database.getUserById(userId).catch(() => null) : null;
-    const result = gameManager.queueForGauntletTrial(socket.id, user || []);
+    // Their profile hero, for the "Match found" screen and the badge beside their team
+    const profileIcon = userId ? await getProfileIconForUser(userId) : 'Sorcerer';
+    const result = gameManager.queueForGauntletTrial(socket.id, user || [], profileIcon);
     
     if (result.success && result.matched) {
       // Match found - emit to both players
@@ -3044,7 +3046,7 @@ io.on('connection', (socket) => {
       const friends = await database.getFriends(currentUserId);
       const onlinePlayers = friends
         .filter(f => loggedInUsers.has(f.id))
-        .map(f => ({ id: f.id, username: f.username, isInGame: gameManager.isPlayerInActiveGame(loggedInUsers.get(f.id)) }));
+        .map(f => ({ id: f.id, username: f.username, icon: f.profile_icon || null, isInGame: gameManager.isPlayerInActiveGame(loggedInUsers.get(f.id)) }));
 
       socket.emit('online-players-response', {
         success: true,
@@ -3052,7 +3054,7 @@ io.on('connection', (socket) => {
         totalOnline: loggedInUsers.size,
         friendIds: friends.map(f => f.id),
         // The Friends list also shows friends who are not signed in
-        offlineFriends: friends.filter(f => !loggedInUsers.has(f.id)).map(f => ({ id: f.id, username: f.username }))
+        offlineFriends: friends.filter(f => !loggedInUsers.has(f.id)).map(f => ({ id: f.id, username: f.username, icon: f.profile_icon || null }))
       });
     } catch (error) {
       console.error('❌ Error getting online players:', error);
@@ -3196,7 +3198,8 @@ io.on('connection', (socket) => {
       if (targetSocketId) {
         io.to(targetSocketId).emit('message-received', {
           ...message,
-          sender_username: sender.username
+          sender_username: sender.username,
+          sender_icon: await getProfileIconForUser(senderId)
         });
       }
     } catch (error) {

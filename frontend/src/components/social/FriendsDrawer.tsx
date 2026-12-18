@@ -18,7 +18,7 @@ interface FriendsDrawerProps {
 interface Presence {
   onlinePlayers: OnlinePlayer[];
   friendIds: number[];
-  offlineFriends: { id: number; username: string }[];
+  offlineFriends: { id: number; username: string; icon?: string | null }[];
 }
 
 const NOBODY: Presence = { onlinePlayers: [], friendIds: [], offlineFriends: [] };
@@ -187,12 +187,14 @@ const FriendsDrawer: React.FC<FriendsDrawerProps> = ({ currentUserId, unread, ch
     const onStatus: Listener = ({ userId, username, online }) => {
       setPresence(prev => {
         const others = prev.onlinePlayers.filter(p => p.id !== userId);
-        if (online) return { ...prev, onlinePlayers: [...others, { id: userId, username, isInGame: false }] };
+        // The status change does not carry their picture: keep the one already known
+        const icon = [...prev.onlinePlayers, ...prev.offlineFriends].find(p => p.id === userId)?.icon ?? null;
+        if (online) return { ...prev, onlinePlayers: [...others, { id: userId, username, icon, isInGame: false }] };
         const friend = prev.friendIds.includes(userId) && !prev.offlineFriends.some(f => f.id === userId);
         return {
           ...prev,
           onlinePlayers: others,
-          offlineFriends: friend ? [...prev.offlineFriends, { id: userId, username }] : prev.offlineFriends,
+          offlineFriends: friend ? [...prev.offlineFriends, { id: userId, username, icon }] : prev.offlineFriends,
         };
       });
     };
@@ -229,6 +231,7 @@ const FriendsDrawer: React.FC<FriendsDrawerProps> = ({ currentUserId, unread, ch
     const row = online.find(f => f.id === id);
     return row ? (row.inBattle ? 'battle' : 'lobby') : 'offline';
   };
+  const iconOf = (id: number) => [...online, ...offline].find(f => f.id === id)?.icon ?? null;
 
   return (
     <FriendsDrawerView
@@ -238,7 +241,7 @@ const FriendsDrawer: React.FC<FriendsDrawerProps> = ({ currentUserId, unread, ch
       offline={offline}
       error={error}
       addSent={addSent}
-      chat={chatWith ? { friend: chatWith, status: statusOf(chatWith.id), messages } : null}
+      chat={chatWith ? { friend: { ...chatWith, icon: iconOf(chatWith.id) }, status: statusOf(chatWith.id), messages } : null}
       onClose={onClose}
       onRespond={(requesterId, accept) => socketService.respondToFriendRequest(requesterId, accept)}
       onAddFriend={username => {

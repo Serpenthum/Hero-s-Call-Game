@@ -9990,7 +9990,7 @@ class GameManager {
   /**
    * Queue for Gauntlet trial matchmaking
    */
-  queueForGauntletTrial(playerId, holoHeroes = []) {
+  queueForGauntletTrial(playerId, holoHeroes = [], profileIcon = 'Sorcerer') {
     const runState = this.gauntletRuns.get(playerId);
     if (!runState) {
       return { success: false, error: 'No active Gauntlet run' };
@@ -10025,6 +10025,7 @@ class GameManager {
       currentTrial: runState.current_trial,
       bracket,
       holoHeroes,
+      profileIcon,
       timestamp: Date.now()
     });
 
@@ -10086,6 +10087,7 @@ class GameManager {
     const player1 = {
       id: player1Data.playerId,
       name: player1Data.playerName,
+      profile_icon: player1Data.profileIcon || 'Sorcerer',
       connected: true,
       team: player1Team,
       attackOrder: player1Team.map(h => h.name),
@@ -10101,6 +10103,7 @@ class GameManager {
     const player2 = {
       id: player2Data.playerId,
       name: player2Data.playerName,
+      profile_icon: player2Data.profileIcon || 'Sorcerer',
       connected: true,
       team: player2Team,
       attackOrder: player2Team.map(h => h.name),
