@@ -27,11 +27,6 @@ const ART_X: Record<string, number> = {
   Fighter: 40, Cleric: 40, Crusher: 23, Angel: 40, Elementalist: 40, Warden: 40, Wizard: 40,
 };
 
-// Zoomed-out art: the picture takes this share of the card's height from the top and fades into the card at the bottom.
-const ART_ZOOM: Record<string, number> = {
-  'Arcane Archer': 0.86, Silencer: 0.86,
-};
-
 export type HeroCardData = Omit<Hero, 'Ability' | 'Special'> & {
   Ability: Pick<Ability, 'name' | 'description'>[];
   Special?: Pick<Ability, 'name' | 'description'> | Pick<Ability, 'name' | 'description'>[];
@@ -588,12 +583,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
   // The stats sit over the card's left side, so these heroes' pictures are shown further left (the hero sits further
   // right on the card). 50% is centred; a lower number moves the hero right.
   const artX = isDismounted ? undefined : ART_X[hero.name];
-  const artZoom = isDismounted ? undefined : ART_ZOOM[hero.name];
-  const artFade = 'linear-gradient(to bottom, #000 80%, transparent)';
-  const artStyle: React.CSSProperties | undefined = artX === undefined && artZoom === undefined ? undefined : {
-    ...(artX !== undefined ? { objectPosition: `${artX}% 12%` } : {}),
-    ...(artZoom !== undefined ? { height: `${artZoom * 100}%`, bottom: 'auto', maskImage: artFade, WebkitMaskImage: artFade } : {}),
-  };
+  const artStyle: React.CSSProperties | undefined = artX !== undefined ? { objectPosition: `${artX}% 12%` } : undefined;
 
   const getImagePath = () => {
     // Show dismounted version when Dragon Rider's special triggers
