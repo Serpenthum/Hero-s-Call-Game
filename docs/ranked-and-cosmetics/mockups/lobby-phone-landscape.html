@@ -1,0 +1,360 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="font-family:sans-serif;margin:24px">
+
+<style>
+
+@import url('https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@400;500;600&family=IM+Fell+English:ital@0;1&family=Alegreya+Sans:wght@400;500;700;800&display=swap');
+@property --hc-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.hc-root {
+  --felt:#101b18; --felt-deep:#0b1311; --walnut:#241a14; --leather:#33261d; --leather-hi:#40322a;
+  --brass:#b08a45; --brass-hi:#cfa95f; --brass-dim:#6e5629; --bone:#e6dfcf; --bone-dim:#a89f8c;
+  --ember:#c4482f; --ember-hi:#dc6246; --verdigris:#5fa08a; --shade:rgb(0 0 0 / .45);
+  --disp:'Grenze Gotisch',Georgia,serif; --lab:'IM Fell English',Georgia,serif; --ui:'Alegreya Sans','Segoe UI',system-ui,sans-serif;
+}
+.hc-t-wood    { --tc:#b97f45; --mat:linear-gradient(175deg,#9a6636,#7a4d25 45%,#8b5a2d 70%,#5f3a1a); }
+.hc-t-stone   { --tc:#a9aba3; --mat:linear-gradient(160deg,#b3b5ac,#8a8c85 50%,#6c6e68); }
+.hc-t-iron    { --tc:#939ca7; --mat:linear-gradient(155deg,#565b62,#2a2c30 45%,#3f4349 70%,#1c1d20); }
+.hc-t-steel   { --tc:#d3dde6; --mat:linear-gradient(135deg,#fbfdfe 0%,#98a5b1 20%,#eef3f6 42%,#74818e 64%,#dbe3e9 84%,#8b97a3 100%); }
+.hc-t-mithril { --tc:#a9eeff; --mat:linear-gradient(135deg,#ffffff,#bfefff 30%,#f6feff 50%,#93d9f0 76%,#eafcff); }
+.hc-t-adamant { --tc:#a274ff; --mat:conic-gradient(from 40deg,#1b0f2c,#45207a,#0c0615,#5a2aa3,#140a22,#34175e,#0c0615,#4b2287,#1b0f2c); }
+.hc-t-mythic  { --tc:#ffd76a; --mat:conic-gradient(from var(--hc-a),#fff6c2,#ffb347,#ff6fb5,#b98cff,#6fe0ff,#8dffcf,#fff6c2); }
+
+.hc-fr { position:relative; display:inline-block; flex:none; width:var(--fs); height:var(--fs); font-size:calc(var(--fs) / 10); isolation:isolate; line-height:0; }
+.hc-fr-m { position:absolute; inset:0; border-radius:.6em; background:var(--mat);
+  box-shadow: inset 0 0 0 .1em rgb(0 0 0 / .6), inset 0 .28em .2em rgb(255 255 255 / .28), inset 0 -.32em .25em rgb(0 0 0 / .45); }
+.hc-fr-m::after { content:''; position:absolute; inset:0; border-radius:inherit; background-size:100% 100%; }
+.hc-fr-p { position:absolute; inset:1.2em; border-radius:.25em; background:#0b1311 50% 20% / 210% no-repeat;
+  box-shadow: 0 0 0 .1em rgb(0 0 0 / .75), inset 0 .3em .6em rgb(0 0 0 / .55); }
+.hc-fr-o { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+
+.hc-fr.hc-t-wood .hc-fr-m { border-radius:.35em; }
+.hc-fr.hc-t-wood .hc-fr-m::after { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .55' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .12 0 0 0 0 .05 0 0 0 0 0 2.4 0 0 0 -.95'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.hc-fr.hc-t-stone .hc-fr-m { border-radius:0; box-shadow: inset 0 .3em .25em rgb(255 255 255 / .22), inset 0 -.35em .3em rgb(0 0 0 / .5);
+  clip-path:polygon(2% 3%,14% 0,30% 2%,47% 0,63% 2.5%,80% 0,97% 2%,100% 16%,98% 33%,100% 52%,97.5% 70%,100% 86%,97% 98%,82% 100%,66% 97.5%,48% 100%,31% 98%,15% 100%,2% 97%,0 83%,2.5% 66%,0 49%,2% 31%,0 15%); }
+.hc-fr.hc-t-stone .hc-fr-m::after { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .1 2.6 0 0 0 -1.15'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.5' numOctaves='2' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 2.2 0 0 -1.1'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E"); background-size:100% 100%, 100% 100%; }
+.hc-fr.hc-t-stone .hc-fr-p { border-radius:.1em; }
+.hc-fr.hc-t-iron .hc-fr-m { border-radius:.2em; box-shadow: inset 0 0 0 .14em #0b0b0c, inset 0 .3em .2em rgb(255 255 255 / .2), inset 0 -.35em .3em rgb(0 0 0 / .6), 0 .15em .3em rgb(0 0 0 / .6); }
+.hc-fr.hc-t-iron .hc-fr-m::after { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.22' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.8 0 0 0 -.75'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.hc-fr.hc-t-iron .hc-fr-p { border-radius:.1em; }
+.hc-fr.hc-t-steel { filter:drop-shadow(0 .1em .25em rgb(0 0 0 / .6)); }
+.hc-fr.hc-t-steel .hc-fr-m { border-radius:0; clip-path:polygon(9% 0,91% 0,100% 9%,100% 91%,91% 100%,9% 100%,0 91%,0 9%);
+  box-shadow: inset 0 0 0 .1em #3f4852, inset 0 .3em .15em rgb(255 255 255 / .7), inset 0 -.3em .25em rgb(20 30 40 / .5); }
+.hc-fr.hc-t-steel .hc-fr-p { border-radius:.1em; box-shadow: 0 0 0 .1em #2c333b, 0 0 0 .22em #f3f7fa, inset 0 .3em .6em rgb(0 0 0 / .55); }
+.hc-fr.hc-t-mithril { filter:drop-shadow(0 0 .45em rgb(127 227 255 / .85)) drop-shadow(0 0 1.1em rgb(127 227 255 / .35)); }
+.hc-fr.hc-t-mithril .hc-fr-m { border-radius:1em; box-shadow: inset 0 0 0 .08em #6fc3dc, inset 0 .3em .2em #fff, inset 0 -.3em .3em rgb(60 150 180 / .5); }
+.hc-fr.hc-t-mithril .hc-fr-p { border-radius:.55em; box-shadow: 0 0 0 .08em #3f9fbb, 0 0 0 .2em #fff, inset 0 .3em .6em rgb(0 0 0 / .5); }
+.hc-fr.hc-t-adamant { filter:drop-shadow(0 0 .4em rgb(150 90 255 / .9)) drop-shadow(0 0 1.2em rgb(120 50 255 / .45)); }
+.hc-fr.hc-t-adamant .hc-fr-m { border-radius:.15em; box-shadow: inset 0 0 0 .1em #b68cff, inset 0 0 0 .22em #0a0512, inset 0 .4em .3em rgb(190 150 255 / .35), inset 0 -.35em .3em rgb(0 0 0 / .7); }
+.hc-fr.hc-t-adamant .hc-fr-p { border-radius:.05em; box-shadow: 0 0 0 .1em #0a0512, 0 0 0 .2em #9a5cff, inset 0 .3em .6em rgb(0 0 0 / .6); }
+.hc-fr.hc-t-mythic { filter:drop-shadow(0 0 .5em rgb(255 215 110 / .95)) drop-shadow(0 0 1.4em rgb(255 140 200 / .55)); animation:hc-pulse 2.4s ease-in-out infinite; }
+.hc-fr.hc-t-mythic::before { content:''; position:absolute; inset:-4em; z-index:-1; border-radius:50%;
+  background:repeating-conic-gradient(from 0deg, rgb(255 226 140 / .7) 0 5deg, transparent 5deg 15deg);
+  -webkit-mask:radial-gradient(closest-side,#000 30%,transparent 96%); mask:radial-gradient(closest-side,#000 30%,transparent 96%);
+  animation:hc-spin 18s linear infinite; }
+.hc-fr.hc-t-mythic .hc-fr-m { border-radius:.5em; animation:hc-turn 3.5s linear infinite;
+  box-shadow: inset 0 0 0 .1em #fff8d6, inset 0 .3em .25em rgb(255 255 255 / .7), inset 0 -.3em .3em rgb(160 80 20 / .45); }
+.hc-fr.hc-t-mythic .hc-fr-p { box-shadow: 0 0 0 .1em #7a5a12, 0 0 0 .22em #fff3b0, inset 0 .3em .6em rgb(0 0 0 / .5); }
+.hc-fr.hc-t-mythic .hc-spark { animation:hc-twinkle 1.8s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
+.hc-fr.hc-t-mythic .hc-spark:nth-of-type(2n) { animation-delay:.6s; }
+.hc-fr.hc-t-mythic .hc-spark:nth-of-type(3n) { animation-delay:1.1s; }
+@keyframes hc-turn { to { --hc-a:360deg; } }
+@keyframes hc-spin { to { transform:rotate(360deg); } }
+@keyframes hc-pulse { 50% { filter:drop-shadow(0 0 .8em rgb(255 225 130 / 1)) drop-shadow(0 0 2em rgb(255 140 200 / .75)); } }
+@keyframes hc-twinkle { 0%,100% { opacity:.15; transform:scale(.5); } 50% { opacity:1; transform:scale(1.15); } }
+
+.hc-bar { display:block; overflow:hidden; background:#0e0a08; border:1px solid var(--brass-dim); border-radius:99px; }
+.hc-bar > i { display:block; height:100%; border-radius:99px; background:linear-gradient(90deg, color-mix(in srgb, var(--tc) 45%, #000), var(--tc)); box-shadow:inset 0 1px 0 rgb(255 255 255 / .35); }
+.hc-tn { font-family:var(--disp); font-weight:500; color:var(--tc); }
+
+
+.card-image.lp-ci { aspect-ratio:auto; display:block; padding:16px; background:#0c0c0d; }
+.lp-fit { container-type:inline-size; width:100%; }
+.lp-phone { --u:min(1px, calc((100cqw - 14px) / 844)); --W:calc(844*var(--u)); --H:calc(390*var(--u)); --PH:var(--H); --safe:calc(47*var(--u)); --gap:calc(10*var(--u)); --barh:calc(50*var(--u));
+  position:relative; width:var(--W); height:var(--PH); margin:calc(7*var(--u)) auto; overflow:hidden; border-radius:calc(36*var(--u)); text-align:left;
+  background:var(--felt-deep); box-shadow:0 0 0 calc(5*var(--u)) #050505, 0 0 0 calc(6*var(--u)) #3a3a3d;
+  color:var(--bone); font:400 calc(13*var(--u))/1.3 var(--ui); font-variant-numeric:lining-nums; }
+.lp-phone.lp-se { --W:calc(667*var(--u)); --H:calc(375*var(--u)); --safe:calc(0*var(--u)); --gap:calc(8*var(--u)); border-radius:calc(8*var(--u)); }
+.lp-phone.lp-xs { --W:calc(640*var(--u)); --H:calc(360*var(--u)); }
+.lp-phone.lp-hb { --H:calc(369*var(--u)); --PH:calc(390*var(--u)); }
+.lp-phone * { box-sizing:border-box; }
+.lp-phone h1, .lp-phone h3, .lp-phone h4, .lp-phone ul { margin:0; padding:0; font-weight:500; color:inherit; list-style:none; }
+.lp-notch { position:absolute; z-index:5; left:0; top:50%; width:calc(30*var(--u)); height:calc(150*var(--u)); transform:translateY(-50%); background:#050505; border-radius:0 calc(18*var(--u)) calc(18*var(--u)) 0; }
+.lp-home { position:absolute; z-index:5; left:50%; bottom:calc(5*var(--u)); width:calc(150*var(--u)); height:calc(4*var(--u)); transform:translateX(-50%); background:rgb(255 255 255 / .35); border-radius:9px; }
+.lp-se .lp-notch, .lp-se .lp-home { display:none; }
+.lp-scr { position:absolute; inset:0 var(--safe); height:var(--H); display:flex; flex-direction:column; overflow:hidden;
+  background:radial-gradient(ellipse at 62% 40%, color-mix(in srgb, var(--verdigris) 22%, var(--felt)), var(--felt) 55%, var(--felt-deep)); }
+.lp-scr::before { content:''; position:absolute; inset:0; background:radial-gradient(ellipse at 62% 45%, transparent 40%, rgb(0 0 0 / .55)); pointer-events:none; }
+
+.lp-bar { position:relative; z-index:2; flex:none; display:flex; align-items:center; gap:calc(10*var(--u)); height:calc(var(--barh) + 1px); padding:0 calc(12*var(--u));
+  background:linear-gradient(color-mix(in srgb, var(--leather) 45%, var(--walnut)), color-mix(in srgb, var(--walnut) 78%, #000)); border-bottom:1px solid var(--brass-dim); }
+.lp-bar h1 { flex:1; font:500 calc(22*var(--u))/1 var(--disp); color:color-mix(in srgb, var(--bone) 70%, var(--brass-hi)); text-shadow:0 calc(2*var(--u)) 0 #000; white-space:nowrap; }
+.lp-se .lp-bar h1 { font-size:calc(19*var(--u)); }
+.lp-bar h1 span { margin:0 .35em; font-size:.7em; color:var(--brass); text-shadow:none; } .lp-bar h1 span:first-child { margin-left:0; }
+.lp-coins { display:flex; align-items:center; gap:calc(7*var(--u)); padding:calc(4*var(--u)) calc(12*var(--u)) calc(4*var(--u)) calc(6*var(--u)); font:700 calc(16*var(--u))/1.2 var(--ui); background:color-mix(in srgb, var(--walnut) 55%, #000); border:1px solid var(--brass-dim); border-radius:99px; }
+.lp-coins .lp-coin { width:calc(20*var(--u)); height:calc(20*var(--u)); }
+.lp-coin { flex:none; }
+.lp-level { min-width:calc(110*var(--u)); } .lp-level small { display:block; font-size:calc(13*var(--u)); line-height:1; color:var(--bone-dim); white-space:nowrap; }
+.lp-level .lp-qbar { height:calc(12*var(--u)); margin-top:calc(3*var(--u)); }
+.lp-barbtn { display:flex; align-items:center; justify-content:center; width:calc(40*var(--u)); height:calc(40*var(--u)); color:var(--bone-dim); } .lp-barbtn svg { width:calc(20*var(--u)); height:calc(20*var(--u)); }
+.lp-qbar { display:block; height:calc(5*var(--u)); overflow:hidden; background:color-mix(in srgb, var(--walnut) 55%, #000); border-radius:9px; }
+.lp-qbar > i { display:block; height:100%; background:linear-gradient(90deg, var(--brass-dim), var(--brass-hi)); }
+
+.lp-main { position:relative; z-index:1; flex:1; min-height:0; display:grid; gap:var(--gap); padding:var(--gap); }
+.lp-panel { min-width:0; min-height:0; display:flex; flex-direction:column; gap:calc(6*var(--u)); padding:calc(9*var(--u)); overflow:hidden;
+  background:linear-gradient(color-mix(in srgb, var(--leather) 45%, var(--walnut)), color-mix(in srgb, var(--walnut) 85%, #000));
+  border:1px solid var(--brass-dim); border-radius:calc(8*var(--u)); box-shadow:inset 0 0 0 calc(4*var(--u)) var(--walnut), inset 0 0 0 calc(5*var(--u)) var(--brass-dim), 0 calc(10*var(--u)) calc(22*var(--u)) var(--shade); }
+.lp-sec { flex:none; display:flex; align-items:baseline; justify-content:space-between; gap:calc(8*var(--u)); padding-bottom:calc(2*var(--u)); border-bottom:1px solid var(--brass-dim); }
+.lp-sec h4 { font:500 calc(17*var(--u))/1.1 var(--disp); } .lp-sec small { font-size:calc(13*var(--u)); color:var(--bone-dim); white-space:nowrap; }
+
+.lp-who { flex:none; display:flex; align-items:center; gap:calc(9*var(--u)); } .lp-who h3 { font:500 calc(18*var(--u))/1 var(--disp); }
+.lp-quests { flex:none; display:flex; flex-direction:column; gap:calc(4*var(--u)); }
+.lp-quest { position:relative; padding:calc(4*var(--u)) calc(8*var(--u)); font-size:calc(13*var(--u)); line-height:1.2; background:var(--leather); border:1px solid var(--brass-dim); border-radius:calc(5*var(--u)); }
+.lp-quest-top { display:flex; justify-content:space-between; gap:calc(8*var(--u)); font-weight:500; white-space:nowrap; } .lp-quest-top b { color:var(--brass-hi); font-weight:700; }
+.lp-quest-foot { display:flex; align-items:center; gap:calc(8*var(--u)); margin-top:calc(2*var(--u)); } .lp-quest-foot .lp-qbar { flex:1; }
+.lp-rew { flex:none; display:flex; align-items:center; gap:calc(3*var(--u)); font-size:calc(13*var(--u)); line-height:1; color:var(--bone-dim); white-space:nowrap; } .lp-rew .lp-coin { width:calc(13*var(--u)); height:calc(13*var(--u)); }
+.lp-done { border-color:var(--verdigris); } .lp-done .lp-quest-top b { color:var(--verdigris); } .lp-done .lp-qbar > i { background:var(--verdigris); } .lp-done .lp-quest-top span { color:var(--bone-dim); } .lp-done .lp-rew { opacity:.55; }
+.lp-weekly { margin-top:calc(7*var(--u)); padding-top:calc(7*var(--u)); border-color:var(--brass); }
+.lp-when { position:absolute; top:calc(-9*var(--u)); left:calc(6*var(--u)); padding:0 calc(4*var(--u)); font:italic 400 calc(12*var(--u))/1.2 var(--lab); color:var(--brass-hi); white-space:nowrap; background:color-mix(in srgb, var(--leather) 40%, var(--walnut)); border-radius:calc(3*var(--u)); }
+.lp-tiles { flex:none; margin-top:auto; display:grid; grid-template-columns:1fr 1fr; gap:calc(6*var(--u)); }
+.lp-tile { display:flex; align-items:center; justify-content:center; gap:calc(5*var(--u)); height:calc(40*var(--u)); font:500 calc(15*var(--u))/1 var(--disp); background:linear-gradient(var(--leather), color-mix(in srgb, var(--walnut) 85%, #000)); border:1px solid var(--brass-dim); border-radius:calc(6*var(--u)); }
+.lp-tile-ico { width:calc(22*var(--u)); height:calc(22*var(--u)); }
+
+.lp-modes { display:grid; gap:calc(8*var(--u)); min-width:0; }
+.lp-mode { --acc:var(--brass); position:relative; padding:calc(9*var(--u)) calc(6*var(--u)) calc(6*var(--u)); background:linear-gradient(color-mix(in srgb, var(--leather) 70%, var(--walnut)), color-mix(in srgb, var(--walnut) 80%, #000));
+  border:1px solid var(--brass-dim); border-radius:calc(8*var(--u)); box-shadow:inset 0 calc(3*var(--u)) 0 var(--acc), 0 calc(8*var(--u)) calc(16*var(--u)) var(--shade); }
+.lp-mode-random { --acc:#cfa95f; } .lp-mode-draft { --acc:#c9705a; } .lp-mode-survival { --acc:#d98a3d; }
+.lp-mode-main { border-color:var(--brass); }
+.lp-go { display:flex; align-items:center; justify-content:center; gap:calc(6*var(--u)); height:calc(40*var(--u)); font:700 calc(15*var(--u))/1.1 var(--ui); white-space:nowrap; border:1px solid var(--acc); border-radius:calc(4*var(--u)); }
+.lp-go-ico { width:calc(22*var(--u)); height:calc(22*var(--u)); color:var(--acc); } .lp-go-ico svg { display:block; width:100%; height:100%; }
+.lp-mode-main .lp-go { background:var(--acc); color:#17110b; } .lp-mode-main .lp-go-ico { color:inherit; }
+.lp-tag { position:absolute; z-index:2; top:calc(-8*var(--u)); right:calc(8*var(--u)); padding:calc(1*var(--u)) calc(6*var(--u)); font:700 calc(11*var(--u))/1.3 var(--ui); color:var(--bone); background:var(--walnut); border:1px solid var(--acc); border-radius:calc(3*var(--u)); }
+
+.lp-hero { min-width:0; }
+.lp-hero-card { position:relative; width:100%; height:calc(100% + var(--gap)); overflow:hidden; border-radius:calc(10*var(--u)); background:#17110b; border:calc(2*var(--u)) solid var(--brass); box-shadow:0 0 0 1px #000, 0 calc(10*var(--u)) calc(20*var(--u)) rgb(0 0 0 / .6); }
+.lp-hero-art { position:absolute; inset:0; background:center / cover no-repeat; }
+.lp-hero-card b { position:absolute; left:0; right:0; bottom:0; padding:calc(30*var(--u)) calc(10*var(--u)) calc(12*var(--u)); font:500 calc(26*var(--u))/1 var(--disp); background:linear-gradient(transparent, rgb(0 0 0 / .88) 55%); }
+.lp-stats { position:absolute; left:calc(7*var(--u)); top:calc(9*var(--u)); display:flex; flex-direction:column; gap:calc(6*var(--u)); }
+.lp-stat { display:flex; align-items:center; justify-content:center; width:calc(38*var(--u)); height:calc(30*var(--u)); font:700 calc(12*var(--u))/1 var(--ui); font-style:normal; color:var(--bone); background:rgb(0 0 0 / .72); border:1px solid var(--sc); border-radius:calc(6*var(--u)); }
+
+.lp-season { font:italic 400 calc(13*var(--u))/1.2 var(--lab); color:var(--brass-hi); white-space:nowrap; }
+.lp-pip { flex:none; display:block; width:calc(10*var(--u)); height:calc(10*var(--u)); margin:0 calc(3*var(--u)) 0 calc(1*var(--u)); transform:rotate(45deg); background:var(--mat); border:1px solid rgb(0 0 0 / .7); box-shadow:0 0 0 1px color-mix(in srgb, var(--tc) 70%, transparent), 0 0 calc(6*var(--u)) color-mix(in srgb, var(--tc) 55%, transparent); }
+.lp-rank { flex:none; display:flex; align-items:center; gap:calc(11*var(--u)); padding:calc(7*var(--u)) calc(8*var(--u)) calc(7*var(--u)) calc(9*var(--u)); background:var(--leather); border:1px solid var(--brass); border-radius:calc(6*var(--u)); }
+.lp-rank-t { flex:1; min-width:0; display:flex; flex-direction:column; gap:calc(7*var(--u)); }
+.lp-rank-top { display:flex; align-items:baseline; justify-content:space-between; gap:calc(6*var(--u)); }
+.lp-rank-name { font-size:calc(28*var(--u)); line-height:.9; text-shadow:0 calc(2*var(--u)) 0 #000; }
+.lp-rank-user { font:500 calc(18*var(--u))/1.25 var(--disp); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lp-rank-bar { display:flex; align-items:center; gap:calc(7*var(--u)); } .lp-rank-bar .hc-bar { flex:1; height:calc(11*var(--u)); }
+.lp-rank-who { padding:calc(5*var(--u)) calc(7*var(--u)) calc(5*var(--u)) calc(8*var(--u)); gap:calc(10*var(--u)); } .lp-rank-who .lp-rank-t { gap:calc(5*var(--u)); } .lp-rank-who .lp-rank-name { font-size:calc(20*var(--u)); } .lp-rank-who .lp-rank-bar .hc-bar { height:calc(9*var(--u)); }
+
+.lp-rows { flex:none; display:flex; flex-direction:column; gap:calc(3*var(--u)); }
+.lp-row { flex:none; display:flex; align-items:center; gap:calc(7*var(--u)); height:calc(28*var(--u)); padding:0 calc(8*var(--u)) 0 calc(7*var(--u)); background:color-mix(in srgb, var(--leather) 70%, transparent); border:1px solid color-mix(in srgb, var(--brass-dim) 55%, transparent); border-radius:calc(5*var(--u)); }
+.lp-rn { flex:1; min-width:0; font:700 calc(14*var(--u))/1.1 var(--ui); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lp-rt { flex:none; position:relative; top:calc(-2*var(--u)); font-size:calc(15*var(--u)); line-height:1; text-align:right; }
+.lp-rb { flex:none; width:calc(40*var(--u)); height:calc(7*var(--u)); }
+.lp-rk { flex:none; position:relative; top:calc(-2*var(--u)); width:calc(40*var(--u)); text-align:right; font:600 calc(18*var(--u))/1 var(--disp); color:#ffd76a; text-shadow:0 0 calc(8*var(--u)) rgb(255 190 80 / .7); }
+.lp-row.lp-me { background:color-mix(in srgb, var(--brass) 26%, var(--leather)); border-color:var(--brass-hi); box-shadow:inset calc(3*var(--u)) 0 0 var(--brass-hi); }
+.lp-dots { display:flex; justify-content:center; gap:calc(4*var(--u)); height:calc(4*var(--u)); } .lp-dots i { width:calc(4*var(--u)); height:calc(4*var(--u)); border-radius:50%; background:var(--bone-dim); }
+
+/* ---- Hero stays: hero | quests + ladder over one row of mode buttons ---- */
+.lp-o-hero .lp-main { grid-template-columns:calc((var(--H) - var(--barh) - 1px - calc(10*var(--u))) * 260 / 391) minmax(0,1fr) minmax(0,1.06fr); grid-template-rows:minmax(0,1fr) auto;
+  grid-template-areas:"hero quests ladder" "hero modes modes"; }
+.lp-o-hero .lp-hero { grid-area:hero; } .lp-o-hero .lp-ledger { grid-area:quests; } .lp-o-hero .lp-ladder { grid-area:ladder; }
+.lp-o-hero .lp-modes { grid-area:modes; grid-template-columns:1.12fr 1fr 1fr; }
+.lp-o-hero .lp-mode { padding:calc(8*var(--u)) calc(5*var(--u)) calc(5*var(--u)); }
+.lp-o-hero .lp-go { font-size:calc(14*var(--u)); gap:calc(5*var(--u)); } .lp-o-hero .lp-go-ico { width:calc(20*var(--u)); height:calc(20*var(--u)); }
+.lp-o-hero .lp-panel { gap:calc(4*var(--u)); padding:calc(8*var(--u)); }
+.lp-o-hero .lp-sec h4 { font-size:calc(15*var(--u)); } .lp-o-hero .lp-sec small { font-size:calc(12*var(--u)); }
+.lp-o-hero .lp-quests { gap:calc(3*var(--u)); }
+.lp-o-hero .lp-quest { padding:calc(3*var(--u)) calc(7*var(--u)); font-size:calc(12*var(--u)); }
+.lp-o-hero .lp-quest-foot { margin-top:calc(1*var(--u)); gap:calc(6*var(--u)); } .lp-o-hero .lp-quest-foot .lp-qbar { height:calc(4*var(--u)); }
+.lp-o-hero .lp-rew { font-size:calc(12*var(--u)); } .lp-o-hero .lp-rew .lp-coin { width:calc(12*var(--u)); height:calc(12*var(--u)); }
+.lp-o-hero .lp-weekly { margin-top:calc(6*var(--u)); padding-top:calc(6*var(--u)); } .lp-o-hero .lp-when { top:calc(-8*var(--u)); font-size:calc(11*var(--u)); }
+.lp-o-hero .lp-tile { font-size:calc(14*var(--u)); } .lp-o-hero .lp-tile-ico { width:calc(20*var(--u)); height:calc(20*var(--u)); }
+.lp-o-hero .lp-season { font-size:calc(12*var(--u)); }
+.lp-o-hero .lp-row { height:calc(26*var(--u)); gap:calc(6*var(--u)); padding:0 calc(7*var(--u)) 0 calc(6*var(--u)); } .lp-o-hero .lp-rn { font-size:calc(13*var(--u)); } .lp-o-hero .lp-rt { font-size:calc(14*var(--u)); } .lp-o-hero .lp-rb, .lp-o-hero .lp-rk { width:calc(36*var(--u)); } .lp-o-hero .lp-rk { font-size:calc(17*var(--u)); }
+
+/* ---- No hero: ladder | mode buttons | quests ---- */
+.lp-o-nohero .lp-main { grid-template-columns:minmax(0,252fr) minmax(calc(136*var(--u)),150fr) minmax(0,308fr); grid-template-rows:minmax(0,1fr); }
+.lp-o-nohero .lp-modes { grid-template-columns:minmax(0,1fr); align-content:center; gap:calc(14*var(--u)); }
+.lp-o-nohero .lp-go { height:calc(46*var(--u)); }
+.lp-o-nohero .lp-ledger { gap:calc(5*var(--u)); }
+.lp-o-nohero.lp-se .lp-panel { gap:calc(4*var(--u)); padding:calc(7*var(--u)); }
+.lp-o-nohero.lp-se .lp-who .hc-fr { --fs:calc(28*var(--u)) !important; } .lp-o-nohero.lp-se .lp-who h3 { font-size:calc(16*var(--u)); }
+.lp-o-nohero.lp-se .lp-sec h4 { font-size:calc(15*var(--u)); }
+.lp-o-nohero.lp-se .lp-quest { padding:calc(3*var(--u)) calc(8*var(--u)); }
+.lp-o-hero.lp-se .lp-panel { padding:calc(7*var(--u)); }
+.lp-o-hero.lp-se .lp-row { height:calc(25*var(--u)); } .lp-o-hero.lp-se .lp-rank .hc-fr { --fs:calc(40*var(--u)) !important; }
+.lp-o-nohero.lp-se .lp-go { font-size:calc(14*var(--u)); gap:calc(5*var(--u)); }
+
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <radialGradient id="hc-g-rivet" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#b9c0c8"/><stop offset=".45" stop-color="#5a6068"/><stop offset="1" stop-color="#17181a"/></radialGradient>
+  <linearGradient id="hc-g-steel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#aab5c0"/><stop offset="1" stop-color="#e8eef2"/></linearGradient>
+  <linearGradient id="hc-g-mgem" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#5fe0ff"/><stop offset="1" stop-color="#1c8fb5"/></linearGradient>
+  <linearGradient id="hc-g-mleaf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#a5e6f7"/></linearGradient>
+  <linearGradient id="hc-g-ada" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9a6ff"/><stop offset=".35" stop-color="#5a2aa3"/><stop offset="1" stop-color="#0c0615"/></linearGradient>
+  <linearGradient id="hc-g-agem" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe3ff"/><stop offset=".4" stop-color="#d24dff"/><stop offset="1" stop-color="#4a0f8f"/></linearGradient>
+  <linearGradient id="hc-g-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffbe0"/><stop offset=".5" stop-color="#ffd257"/><stop offset="1" stop-color="#d98a1f"/></linearGradient>
+  <linearGradient id="hc-g-wing" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffd257"/><stop offset=".6" stop-color="#fff6d0"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+
+  <g id="hc-o-wood" fill="none" stroke-linecap="round">
+    <g transform="rotate(0 50 50)"><path d="M1,1 L12,12" stroke="#2c1708" stroke-width="1.1" opacity=".75"/></g><g transform="rotate(90 50 50)"><path d="M1,1 L12,12" stroke="#2c1708" stroke-width="1.1" opacity=".75"/></g><g transform="rotate(180 50 50)"><path d="M1,1 L12,12" stroke="#2c1708" stroke-width="1.1" opacity=".75"/></g><g transform="rotate(270 50 50)"><path d="M1,1 L12,12" stroke="#2c1708" stroke-width="1.1" opacity=".75"/></g>
+    <path d="M18,4 q20,3 40,0 M30,8 q22,-3 44,0 M22,93 q24,3 50,0 M40,97 q14,-2 30,0" stroke="#3a1f0b" stroke-width=".8" opacity=".55"/>
+    <path d="M4,22 q3,20 0,42 M8,40 q-3,18 0,36 M93,18 q3,26 0,50 M96.5,44 q-2,14 0,30" stroke="#3a1f0b" stroke-width=".8" opacity=".55"/>
+    <ellipse cx="72" cy="5.5" rx="3.4" ry="1.7" stroke="#3a1f0b" stroke-width=".8" opacity=".6"/>
+  </g>
+  <g id="hc-o-stone" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M22,1 l3,4 l-2,3 l3,4 M70,99 l-2,-4 l3,-3 l-2,-4 M1,62 l4,2 l2,-3 l5,2 M99,30 l-4,3 l-2,-2 l-5,3" stroke="#35372f" stroke-width="1.1" opacity=".85"/>
+    <path d="M58,2 l2,5 M2,24 l5,2 M97,74 l-5,1 M36,98 l1,-5" stroke="#35372f" stroke-width=".8" opacity=".6"/>
+    <path d="M40,3.5 h9 M84,96 h8 M3.5,78 v8" stroke="#d9dbd2" stroke-width=".9" opacity=".5"/>
+  </g>
+  <g id="hc-o-iron">
+    <circle cx="6" cy="6" r="2.7" fill="url(#hc-g-rivet)" stroke="#0a0a0b" stroke-width=".7"/><circle cx="94" cy="6" r="2.7" fill="url(#hc-g-rivet)" stroke="#0a0a0b" stroke-width=".7"/><circle cx="6" cy="94" r="2.7" fill="url(#hc-g-rivet)" stroke="#0a0a0b" stroke-width=".7"/><circle cx="94" cy="94" r="2.7" fill="url(#hc-g-rivet)" stroke="#0a0a0b" stroke-width=".7"/><circle cx="50" cy="6" r="2.2" fill="url(#hc-g-rivet)" stroke="#0a0a0b" stroke-width=".7"/><circle cx="50" cy="94" r="2.2" fill="url(#hc-g-rivet)" stroke="#0a0a0b" stroke-width=".7"/><circle cx="6" cy="50" r="2.2" fill="url(#hc-g-rivet)" stroke="#0a0a0b" stroke-width=".7"/><circle cx="94" cy="50" r="2.2" fill="url(#hc-g-rivet)" stroke="#0a0a0b" stroke-width=".7"/>
+    <path d="M0,24 h12 M0,76 h12 M88,24 h12 M88,76 h12 M24,0 v12 M76,0 v12 M24,88 v12 M76,88 v12" stroke="#0c0c0d" stroke-width="1" opacity=".7"/>
+  </g>
+  <g id="hc-o-steel">
+    <g transform="rotate(0 50 50)"><path d="M9,-1.5 L31,-1.5 L27,5 L10,5 L5,10 L5,27 L-1.5,31 L-1.5,9 Z" fill="url(#hc-g-steel)" stroke="#3f4852" stroke-width=".8" stroke-linejoin="round"/><circle cx="8.5" cy="8.5" r="1.5" fill="#56616c"/></g><g transform="rotate(90 50 50)"><path d="M9,-1.5 L31,-1.5 L27,5 L10,5 L5,10 L5,27 L-1.5,31 L-1.5,9 Z" fill="url(#hc-g-steel)" stroke="#3f4852" stroke-width=".8" stroke-linejoin="round"/><circle cx="8.5" cy="8.5" r="1.5" fill="#56616c"/></g><g transform="rotate(180 50 50)"><path d="M9,-1.5 L31,-1.5 L27,5 L10,5 L5,10 L5,27 L-1.5,31 L-1.5,9 Z" fill="url(#hc-g-steel)" stroke="#3f4852" stroke-width=".8" stroke-linejoin="round"/><circle cx="8.5" cy="8.5" r="1.5" fill="#56616c"/></g><g transform="rotate(270 50 50)"><path d="M9,-1.5 L31,-1.5 L27,5 L10,5 L5,10 L5,27 L-1.5,31 L-1.5,9 Z" fill="url(#hc-g-steel)" stroke="#3f4852" stroke-width=".8" stroke-linejoin="round"/><circle cx="8.5" cy="8.5" r="1.5" fill="#56616c"/></g>
+    <path d="M42,-3.5 L58,-3.5 L55,6 L45,6 Z" fill="url(#hc-g-steel)" stroke="#3f4852" stroke-width=".8" stroke-linejoin="round"/>
+    <path d="M35,5.8 h30 M35,94.2 h30 M5.8,35 v30 M94.2,35 v30" stroke="#55606b" stroke-width=".7" opacity=".7"/>
+  </g>
+  <g id="hc-o-mithril">
+    <rect x="4.5" y="4.5" width="91" height="91" rx="7" fill="none" stroke="#4eb1cf" stroke-width=".6" opacity=".8"/>
+    <path id="hc-leaf" d="M44,3 C36,-7 22,-6 14,3 C23,-1 33,2 41,8 Z" fill="url(#hc-g-mleaf)" stroke="#4eb1cf" stroke-width=".6" stroke-linejoin="round"/>
+    <use href="#hc-leaf" transform="translate(100,0) scale(-1,1)"/>
+    <path d="M50,-9 L57.5,3 L50,15 L42.5,3 Z" fill="url(#hc-g-mgem)" stroke="#fff" stroke-width="1" stroke-linejoin="round"/>
+    <path d="M50,-9 L50,15 M42.5,3 L57.5,3" stroke="#fff" stroke-width=".5" opacity=".7"/>
+    <path d="M50,92 L54,98 L50,104 L46,98 Z" fill="url(#hc-g-mgem)" stroke="#fff" stroke-width=".8" stroke-linejoin="round"/>
+    <path d="M40,98 C32,103 24,101 20,97 C27,99 34,97 40,94 Z" fill="url(#hc-g-mleaf)" stroke="#4eb1cf" stroke-width=".5"/>
+    <path d="M60,98 C68,103 76,101 80,97 C73,99 66,97 60,94 Z" fill="url(#hc-g-mleaf)" stroke="#4eb1cf" stroke-width=".5"/>
+    <circle cx="6" cy="50" r="1.8" fill="#fff"/><circle cx="94" cy="50" r="1.8" fill="#fff"/>
+  </g>
+  <g id="hc-o-adamant" stroke-linejoin="round">
+    <g transform="rotate(0 50 50)"><path d="M-10,-10 L19,1 L8,8 L1,19 Z" fill="url(#hc-g-ada)" stroke="#c9a6ff" stroke-width=".8"/><path d="M-10,-10 L8,8" stroke="#e3c8ff" stroke-width=".6" opacity=".8"/></g><g transform="rotate(90 50 50)"><path d="M-10,-10 L19,1 L8,8 L1,19 Z" fill="url(#hc-g-ada)" stroke="#c9a6ff" stroke-width=".8"/><path d="M-10,-10 L8,8" stroke="#e3c8ff" stroke-width=".6" opacity=".8"/></g><g transform="rotate(180 50 50)"><path d="M-10,-10 L19,1 L8,8 L1,19 Z" fill="url(#hc-g-ada)" stroke="#c9a6ff" stroke-width=".8"/><path d="M-10,-10 L8,8" stroke="#e3c8ff" stroke-width=".6" opacity=".8"/></g><g transform="rotate(270 50 50)"><path d="M-10,-10 L19,1 L8,8 L1,19 Z" fill="url(#hc-g-ada)" stroke="#c9a6ff" stroke-width=".8"/><path d="M-10,-10 L8,8" stroke="#e3c8ff" stroke-width=".6" opacity=".8"/></g>
+    <path d="M-7,50 L4,43 L4,57 Z M107,50 L96,43 L96,57 Z M50,108 L43,96 L57,96 Z" fill="url(#hc-g-ada)" stroke="#c9a6ff" stroke-width=".8"/>
+    <path d="M50,-12 L60,-4 L60,8 L50,16 L40,8 L40,-4 Z" fill="url(#hc-g-agem)" stroke="#f1dcff" stroke-width="1"/>
+    <path d="M50,-12 L50,16 M40,-4 L60,8 M60,-4 L40,8" stroke="#f6e6ff" stroke-width=".5" opacity=".6"/>
+    <path d="M26,5.8 h12 M62,5.8 h12 M26,94.2 h48 M5.8,26 v12 M5.8,62 v12 M94.2,26 v12 M94.2,62 v12" stroke="#b68cff" stroke-width=".8" opacity=".9"/>
+  </g>
+  <g id="hc-o-mythic" stroke-linejoin="round">
+    <path id="hc-wing" d="M12,8 C-4,2 -16,-10 -20,-26 C-12,-16 -6,-12 2,-10 C-5,-17 -9,-25 -9,-34 C-2,-22 7,-14 16,-9 C12,-15 11,-21 13,-28 C16,-17 22,-8 30,-2 L30,6 Z" fill="url(#hc-g-wing)" stroke="#a8730f" stroke-width=".9"/>
+    <use href="#hc-wing" transform="translate(100,0) scale(-1,1)"/>
+    <path d="M30,6 L27,-14 L39,-5 L50,-22 L61,-5 L73,-14 L70,6 Z" fill="url(#hc-g-gold)" stroke="#7a5a12" stroke-width="1"/>
+    <path d="M30,6 H70" stroke="#7a5a12" stroke-width="1"/>
+    <circle cx="50" cy="-22" r="3" fill="#fff" stroke="#ff6fb5" stroke-width="1"/><circle cx="27" cy="-14" r="2.2" fill="#6fe0ff" stroke="#fff" stroke-width=".6"/><circle cx="73" cy="-14" r="2.2" fill="#6fe0ff" stroke="#fff" stroke-width=".6"/>
+    <path d="M50,-6 L54,-1 L50,4 L46,-1 Z" fill="#ff4f9a" stroke="#fff" stroke-width=".7"/>
+    <g transform="rotate(0 50 50)"><path d="M-3,-3 L12,1 L1,12 Z" fill="url(#hc-g-gold)" stroke="#7a5a12" stroke-width=".8" transform="rotate(0)"/></g><g transform="rotate(90 50 50)"><path d="M-3,-3 L12,1 L1,12 Z" fill="url(#hc-g-gold)" stroke="#7a5a12" stroke-width=".8" transform="rotate(0)"/></g><g transform="rotate(180 50 50)"><path d="M-3,-3 L12,1 L1,12 Z" fill="url(#hc-g-gold)" stroke="#7a5a12" stroke-width=".8" transform="rotate(0)"/></g><g transform="rotate(270 50 50)"><path d="M-3,-3 L12,1 L1,12 Z" fill="url(#hc-g-gold)" stroke="#7a5a12" stroke-width=".8" transform="rotate(0)"/></g>
+    <path d="M50,90 L57,98 L50,108 L43,98 Z" fill="url(#hc-g-gold)" stroke="#7a5a12" stroke-width=".9"/>
+    <path d="M-5,50 L5,45 L5,55 Z M105,50 L95,45 L95,55 Z" fill="url(#hc-g-gold)" stroke="#7a5a12" stroke-width=".8"/>
+    <path class="hc-spark" d="M-8,65 L-6.75,68.75 L-3,70 L-6.75,71.25 L-8,75 L-9.25,71.25 L-13,70 L-9.25,68.75Z" fill="#fff"/><path class="hc-spark" d="M108,24 L109,27 L112,28 L109,29 L108,32 L107,29 L104,28 L107,27Z" fill="#fff"/><path class="hc-spark" d="M86,-15.5 L86.875,-12.875 L89.5,-12 L86.875,-11.125 L86,-8.5 L85.125,-11.125 L82.5,-12 L85.125,-12.875Z" fill="#fff"/><path class="hc-spark" d="M104,83.5 L105.125,86.875 L108.5,88 L105.125,89.125 L104,92.5 L102.875,89.125 L99.5,88 L102.875,86.875Z" fill="#fff"/><path class="hc-spark" d="M14,100.5 L14.875,103.125 L17.5,104 L14.875,104.875 L14,107.5 L13.125,104.875 L10.5,104 L13.125,103.125Z" fill="#fff"/><path class="hc-spark" d="M-10,19 L-9.25,21.25 L-7,22 L-9.25,22.75 L-10,25 L-10.75,22.75 L-13,22 L-10.75,21.25Z" fill="#fff"/>
+  </g>
+</defs></svg>
+<h2>Ranked on a sideways phone</h2>
+<p class="subtitle">Option A's rank card and mini leaderboard, drawn on a real phone screen (844 × 390, notch on the left). Click the one you like.</p>
+<div class="cards" style="grid-template-columns:1fr">
+
+  <div class="card" data-choice="hero" onclick="toggleSelect(this)">
+    <div class="card-image lp-ci"><div class="hc-root">
+  <div class="lp-fit"><div class="lp-phone lp-o-hero"><i class="lp-notch"></i>
+    <div class="lp-scr">
+  <header class="lp-bar">
+    <h1><span>◆</span>Hero's Call<span>◆</span></h1>
+    <span class="lp-coins"><svg class="lp-coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#cfa95f" stroke="#6e5629" stroke-width="1.5"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#6e5629" stroke-width="1.2"/></svg>1240</span>
+    <span class="lp-level"><small>Level 12 · 340 / 600 XP</small><span class="lp-qbar"><i style="width:57%"></i></span></span>
+    <span class="lp-barbtn"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7.5" cy="7" r="3"/><path d="M2,17 c0,-4 2.5,-6 5.5,-6 s5.5,2 5.5,6"/><circle cx="14.5" cy="7.5" r="2.3"/><path d="M14.5,11.5 c2.5,0 4,1.8 4,5"/></svg></span>
+    <span class="lp-barbtn"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8,3 H4 V17 H8 M12,6.5 L16,10 L12,13.5 M16,10 H8"/></svg></span>
+  </header><div class="lp-main">
+  
+  <div class="lp-hero"><div class="lp-hero-card"><i class="lp-hero-art" style="background-image:url(ranger.webp)"></i>
+    <div class="lp-stats"><i class="lp-stat" style="--sc:#c4482f">18/18</i><i class="lp-stat" style="--sc:#5f86b0">5</i><i class="lp-stat" style="--sc:#5fa08a">+4</i><i class="lp-stat" style="--sc:#cfa95f">1D8</i></div>
+    <b>Ranger</b></div></div>
+  <aside class="lp-panel lp-ledger"><div class="lp-sec"><h4>Quests</h4><small>New in 6h 58m</small></div>
+  <ul class="lp-quests">
+    
+  <li class="lp-quest">
+    <div class="lp-quest-top"><span>Play 3 battles</span><b>1/3</b></div>
+    <div class="lp-quest-foot"><span class="lp-qbar"><i style="width:33%"></i></span><span class="lp-rew"><svg class="lp-coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#cfa95f" stroke="#6e5629" stroke-width="1.5"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#6e5629" stroke-width="1.2"/></svg>10 · 15 XP</span></div></li>
+    
+  <li class="lp-quest lp-done">
+    <div class="lp-quest-top"><span>Win 2 battles</span><b>✓</b></div>
+    <div class="lp-quest-foot"><span class="lp-qbar"><i style="width:100%"></i></span><span class="lp-rew"><svg class="lp-coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#cfa95f" stroke="#6e5629" stroke-width="1.5"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#6e5629" stroke-width="1.2"/></svg>10 · 15 XP</span></div></li>
+    
+  <li class="lp-quest">
+    <div class="lp-quest-top"><span>Deal 40 damage</span><b>26/40</b></div>
+    <div class="lp-quest-foot"><span class="lp-qbar"><i style="width:65%"></i></span><span class="lp-rew"><svg class="lp-coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#cfa95f" stroke="#6e5629" stroke-width="1.5"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#6e5629" stroke-width="1.2"/></svg>10 · 15 XP</span></div></li>
+    
+  <li class="lp-quest lp-weekly"><em class="lp-when">This week · 6 days left</em>
+    <div class="lp-quest-top"><span>Win 10 battles</span><b>7/10</b></div>
+    <div class="lp-quest-foot"><span class="lp-qbar"><i style="width:70%"></i></span><span class="lp-rew"><svg class="lp-coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#cfa95f" stroke="#6e5629" stroke-width="1.5"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#6e5629" stroke-width="1.2"/></svg>50 · 50 XP</span></div></li>
+  </ul>
+  <div class="lp-tiles"><span class="lp-tile"><svg class="lp-tile-ico" viewBox="0 0 24 24"><path d="M3,9 L5,3 H19 L21,9 Z" fill="#c4482f" stroke="#0b1311"/><rect x="4.5" y="9" width="15" height="11" fill="#33261d" stroke="#6e5629"/><rect x="10" y="13" width="4" height="7" fill="#cfa95f"/></svg>Shop</span><span class="lp-tile"><svg class="lp-tile-ico" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2" fill="#c4482f" stroke="#0b1311"/><rect x="4" y="3" width="4" height="18" fill="#7c2f22"/><rect x="11" y="8" width="6" height="5" fill="#cfa95f" stroke="#6e5629"/></svg>Binder</span></div></aside>
+  <aside class="lp-panel lp-ladder">
+  <div class="lp-rank hc-t-steel lp-rank-who">
+    <span class="hc-fr hc-t-steel" style="--fs:calc(42*var(--u))"><i class="hc-fr-m"></i><i class="hc-fr-p" style="background-image:url(paladin.webp)"></i><svg class="hc-fr-o" viewBox="0 0 100 100"><use href="#hc-o-steel"/></svg></span>
+    <div class="lp-rank-t">
+      <div class="lp-rank-top"><b class="lp-rank-user">Tavros</b><em class="lp-season">Trial season</em></div>
+      <div class="lp-rank-bar"><span class="hc-tn lp-rank-name">Steel</span><span class="hc-bar"><i style="width:60%"></i></span><i class="lp-pip hc-t-mithril"></i></div>
+    </div>
+  </div><div class="lp-sec"><h4>Leaderboard</h4></div><div class="lp-rows"><div class="lp-row hc-t-mythic"><span class="hc-fr hc-t-mythic" style="--fs:calc(20*var(--u))"><i class="hc-fr-m"></i><i class="hc-fr-p" style="background-image:url(reaper.webp)"></i><svg class="hc-fr-o" viewBox="0 0 100 100"><use href="#hc-o-mythic"/></svg></span><b class="lp-rn">Vexo</b><span class="hc-tn lp-rt">Mythic</span><span class="lp-rk">#1</span></div><div class="lp-row hc-t-mythic"><span class="hc-fr hc-t-mythic" style="--fs:calc(20*var(--u))"><i class="hc-fr-m"></i><i class="hc-fr-p" style="background-image:url(angel.webp)"></i><svg class="hc-fr-o" viewBox="0 0 100 100"><use href="#hc-o-mythic"/></svg></span><b class="lp-rn">Kyrah</b><span class="hc-tn lp-rt">Mythic</span><span class="lp-rk">#2</span></div><div class="lp-row hc-t-mythic"><span class="hc-fr hc-t-mythic" style="--fs:calc(20*var(--u))"><i class="hc-fr-m"></i><i class="hc-fr-p" style="background-image:url(ninja.webp)"></i><svg class="hc-fr-o" viewBox="0 0 100 100"><use href="#hc-o-mythic"/></svg></span><b class="lp-rn">Dusk</b><span class="hc-tn lp-rt">Mythic</span><span class="lp-rk">#3</span></div><div class="lp-row hc-t-adamant"><span class="hc-fr hc-t-adamant" style="--fs:calc(20*var(--u))"><i class="hc-fr-m"></i><i class="hc-fr-p" style="background-image:url(warden.webp)"></i><svg class="hc-fr-o" viewBox="0 0 100 100"><use href="#hc-o-adamant"/></svg></span><b class="lp-rn">Zantor</b><span class="hc-tn lp-rt">Adamant</span><span class="hc-bar lp-rb"><i style="width:82%"></i></span></div><div class="lp-dots"><i></i><i></i><i></i></div><div class="lp-row hc-t-steel lp-me"><span class="hc-fr hc-t-steel" style="--fs:calc(20*var(--u))"><i class="hc-fr-m"></i><i class="hc-fr-p" style="background-image:url(paladin.webp)"></i><svg class="hc-fr-o" viewBox="0 0 100 100"><use href="#hc-o-steel"/></svg></span><b class="lp-rn">Tavros</b><span class="hc-tn lp-rt">Steel</span><span class="hc-bar lp-rb"><i style="width:60%"></i></span></div></div></aside>
+  <div class="lp-modes">
+  
+  <div class="lp-mode lp-mode-random lp-mode-main"><span class="lp-tag">Normal</span><span class="lp-go"><span class="lp-go-ico"><svg viewBox="0 0 30 30"><rect x="4" y="4" width="22" height="22" rx="4" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="10.5" cy="10.5" r="2" fill="currentColor"/><circle cx="19.5" cy="19.5" r="2" fill="currentColor"/><circle cx="15" cy="15" r="2" fill="currentColor"/><circle cx="19.5" cy="10.5" r="2" fill="currentColor"/><circle cx="10.5" cy="19.5" r="2" fill="currentColor"/></svg></span>Play random</span></div>
+  
+  <div class="lp-mode lp-mode-draft"><span class="lp-tag">Ranked</span><span class="lp-go"><span class="lp-go-ico"><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5,5 L22,22 M25,5 L8,22 M4,19 l7,7 M26,19 l-7,7"/></svg></span>Play draft</span></div>
+  
+  <div class="lp-mode lp-mode-survival"><span class="lp-go"><span class="lp-go-ico"><svg viewBox="0 0 30 30"><path d="M15,3 C17,9 23,11 23,18 A8,8 0 0 1 7,18 C7,14 10,13 10.5,9 C13,10 14.5,7 15,3Z" fill="currentColor"/><path d="M15,14 C16,17 18.5,17.5 18.5,20.5 A3.5,3.5 0 0 1 11.5,20.5 C11.5,18 14,17 15,14Z" fill="#ffd27a"/></svg></span>Enter survival</span></div>
+</div></div></div>
+  </div></div></div></div>
+    <div class="card-body"><h3>Hero stays</h3><p>Quests box and mode buttons shrunk; the buttons move to one row along the bottom. Top 4 and your row.</p></div>
+  </div>
+
+  <div class="card" data-choice="nohero" onclick="toggleSelect(this)">
+    <div class="card-image lp-ci"><div class="hc-root">
+  <div class="lp-fit"><div class="lp-phone lp-o-nohero"><i class="lp-notch"></i>
+    <div class="lp-scr">
+  <header class="lp-bar">
+    <h1><span>◆</span>Hero's Call<span>◆</span></h1>
+    <span class="lp-coins"><svg class="lp-coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#cfa95f" stroke="#6e5629" stroke-width="1.5"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#6e5629" stroke-width="1.2"/></svg>1240</span>
+    <span class="lp-level"><small>Level 12 · 340 / 600 XP</small><span class="lp-qbar"><i style="width:57%"></i></span></span>
+    <span class="lp-barbtn"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7.5" cy="7" r="3"/><path d="M2,17 c0,-4 2.5,-6 5.5,-6 s5.5,2 5.5,6"/><circle cx="14.5" cy="7.5" r="2.3"/><path d="M14.5,11.5 c2.5,0 4,1.8 4,5"/></svg></span>
+    <span class="lp-barbtn"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8,3 H4 V17 H8 M12,6.5 L16,10 L12,13.5 M16,10 H8"/></svg></span>
+  </header><div class="lp-main">
+  <aside class="lp-panel lp-ladder">
+  <div class="lp-rank hc-t-steel">
+    <span class="hc-fr hc-t-steel" style="--fs:calc(54*var(--u))"><i class="hc-fr-m"></i><i class="hc-fr-p" style="background-image:url(paladin.webp)"></i><svg class="hc-fr-o" viewBox="0 0 100 100"><use href="#hc-o-steel"/></svg></span>
+    <div class="lp-rank-t">
+      <div class="lp-rank-top"><span class="hc-tn lp-rank-name">Steel</span><em class="lp-season">Trial season</em></div>
+      <div class="lp-rank-bar"><span class="hc-bar"><i style="width:60%"></i></span><i class="lp-pip hc-t-mithril"></i></div>
+    </div>
+  </div><div class="lp-sec"><h4>Leaderboard</h4></div><div class="lp-rows"><div class="lp-row hc-t-mythic"><span class="hc-fr hc-t-mythic" style="--fs:calc(22*var(--u))"><i class="hc-fr-m"></i><i class="hc-fr-p" style="background-image:url(reaper.webp)"></i><svg class="hc-fr-o" viewBox="0 0 100 100"><use href="#hc-o-mythic"/></svg></span><b class="lp-rn">Vexo</b><span class="hc-tn lp-rt">Mythic</span><span class="lp-rk">#1</span></div><div class="lp-row hc-t-mythic"><span class="hc-fr hc-t-mythic" style="--fs:calc(22*var(--u))"><i class="hc-fr-m"></i><i class="hc-fr-p" style="background-image:url(angel.webp)"></i><svg class="hc-fr-o" viewBox="0 0 100 100"><use href="#hc-o-mythic"/></svg></span><b class="lp-rn">Kyrah</b><span class="hc-tn lp-rt">Mythic</span><span class="lp-rk">#2</span></div><div class="lp-row hc-t-mythic"><span class="hc-fr hc-t-mythic" style="--fs:calc(22*var(--u))"><i class="hc-fr-m"></i><i class="hc-fr-p" style="background-image:url(ninja.webp)"></i><svg class="hc-fr-o" viewBox="0 0 100 100"><use href="#hc-o-mythic"/></svg></span><b class="lp-rn">Dusk</b><span class="hc-tn lp-rt">Mythic</span><span class="lp-rk">#3</span></div><div class="lp-row hc-t-adamant"><span class="hc-fr hc-t-adamant" style="--fs:calc(22*var(--u))"><i class="hc-fr-m"></i><i class="hc-fr-p" style="background-image:url(warden.webp)"></i><svg class="hc-fr-o" viewBox="0 0 100 100"><use href="#hc-o-adamant"/></svg></span><b class="lp-rn">Zantor</b><span class="hc-tn lp-rt">Adamant</span><span class="hc-bar lp-rb"><i style="width:82%"></i></span></div><div class="lp-row hc-t-adamant"><span class="hc-fr hc-t-adamant" style="--fs:calc(22*var(--u))"><i class="hc-fr-m"></i><i class="hc-fr-p" style="background-image:url(assassin.webp)"></i><svg class="hc-fr-o" viewBox="0 0 100 100"><use href="#hc-o-adamant"/></svg></span><b class="lp-rn">Nyx</b><span class="hc-tn lp-rt">Adamant</span><span class="hc-bar lp-rb"><i style="width:47%"></i></span></div><div class="lp-dots"><i></i><i></i><i></i></div><div class="lp-row hc-t-steel lp-me"><span class="hc-fr hc-t-steel" style="--fs:calc(22*var(--u))"><i class="hc-fr-m"></i><i class="hc-fr-p" style="background-image:url(paladin.webp)"></i><svg class="hc-fr-o" viewBox="0 0 100 100"><use href="#hc-o-steel"/></svg></span><b class="lp-rn">Tavros</b><span class="hc-tn lp-rt">Steel</span><span class="hc-bar lp-rb"><i style="width:60%"></i></span></div></div></aside>
+  <div class="lp-modes">
+  
+  <div class="lp-mode lp-mode-random lp-mode-main"><span class="lp-tag">Normal</span><span class="lp-go"><span class="lp-go-ico"><svg viewBox="0 0 30 30"><rect x="4" y="4" width="22" height="22" rx="4" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="10.5" cy="10.5" r="2" fill="currentColor"/><circle cx="19.5" cy="19.5" r="2" fill="currentColor"/><circle cx="15" cy="15" r="2" fill="currentColor"/><circle cx="19.5" cy="10.5" r="2" fill="currentColor"/><circle cx="10.5" cy="19.5" r="2" fill="currentColor"/></svg></span>Play random</span></div>
+  
+  <div class="lp-mode lp-mode-draft"><span class="lp-tag">Ranked</span><span class="lp-go"><span class="lp-go-ico"><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5,5 L22,22 M25,5 L8,22 M4,19 l7,7 M26,19 l-7,7"/></svg></span>Play draft</span></div>
+  
+  <div class="lp-mode lp-mode-survival"><span class="lp-go"><span class="lp-go-ico"><svg viewBox="0 0 30 30"><path d="M15,3 C17,9 23,11 23,18 A8,8 0 0 1 7,18 C7,14 10,13 10.5,9 C13,10 14.5,7 15,3Z" fill="currentColor"/><path d="M15,14 C16,17 18.5,17.5 18.5,20.5 A3.5,3.5 0 0 1 11.5,20.5 C11.5,18 14,17 15,14Z" fill="#ffd27a"/></svg></span>Enter survival</span></div>
+</div>
+  <aside class="lp-panel lp-ledger"><div class="lp-who"><span class="hc-fr hc-t-steel" style="--fs:calc(34*var(--u))"><i class="hc-fr-m"></i><i class="hc-fr-p" style="background-image:url(paladin.webp)"></i><svg class="hc-fr-o" viewBox="0 0 100 100"><use href="#hc-o-steel"/></svg></span><h3>Tavros</h3></div><div class="lp-sec"><h4>Quests</h4><small>New in 6h 58m</small></div>
+  <ul class="lp-quests">
+    
+  <li class="lp-quest">
+    <div class="lp-quest-top"><span>Play 3 battles</span><b>1/3</b></div>
+    <div class="lp-quest-foot"><span class="lp-qbar"><i style="width:33%"></i></span><span class="lp-rew"><svg class="lp-coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#cfa95f" stroke="#6e5629" stroke-width="1.5"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#6e5629" stroke-width="1.2"/></svg>10 · 15 XP</span></div></li>
+    
+  <li class="lp-quest lp-done">
+    <div class="lp-quest-top"><span>Win 2 battles</span><b>✓</b></div>
+    <div class="lp-quest-foot"><span class="lp-qbar"><i style="width:100%"></i></span><span class="lp-rew"><svg class="lp-coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#cfa95f" stroke="#6e5629" stroke-width="1.5"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#6e5629" stroke-width="1.2"/></svg>10 · 15 XP</span></div></li>
+    
+  <li class="lp-quest">
+    <div class="lp-quest-top"><span>Deal 40 damage</span><b>26/40</b></div>
+    <div class="lp-quest-foot"><span class="lp-qbar"><i style="width:65%"></i></span><span class="lp-rew"><svg class="lp-coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#cfa95f" stroke="#6e5629" stroke-width="1.5"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#6e5629" stroke-width="1.2"/></svg>10 · 15 XP</span></div></li>
+    
+  <li class="lp-quest lp-weekly"><em class="lp-when">This week · 6 days left</em>
+    <div class="lp-quest-top"><span>Win 10 battles</span><b>7/10</b></div>
+    <div class="lp-quest-foot"><span class="lp-qbar"><i style="width:70%"></i></span><span class="lp-rew"><svg class="lp-coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#cfa95f" stroke="#6e5629" stroke-width="1.5"/><circle cx="10" cy="10" r="5.5" fill="none" stroke="#6e5629" stroke-width="1.2"/></svg>50 · 50 XP</span></div></li>
+  </ul>
+  <div class="lp-tiles"><span class="lp-tile"><svg class="lp-tile-ico" viewBox="0 0 24 24"><path d="M3,9 L5,3 H19 L21,9 Z" fill="#c4482f" stroke="#0b1311"/><rect x="4.5" y="9" width="15" height="11" fill="#33261d" stroke="#6e5629"/><rect x="10" y="13" width="4" height="7" fill="#cfa95f"/></svg>Shop</span><span class="lp-tile"><svg class="lp-tile-ico" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2" fill="#c4482f" stroke="#0b1311"/><rect x="4" y="3" width="4" height="18" fill="#7c2f22"/><rect x="11" y="8" width="6" height="5" fill="#cfa95f" stroke="#6e5629"/></svg>Binder</span></div></aside></div></div>
+  </div></div></div></div>
+    <div class="card-body"><h3>No hero on phones</h3><p>The ladder takes the hero's place; quests and buttons keep today's size. Top 5 and your row.</p></div>
+  </div>
+</div>

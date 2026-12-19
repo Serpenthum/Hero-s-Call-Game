@@ -1,0 +1,67 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="font-family:sans-serif;margin:24px">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@400;500;600&family=IM+Fell+English:ital@0;1&family=Alegreya+Sans:wght@400;500;700;800&display=swap');
+.rb2-root { --felt:#101b18; --felt-deep:#0b1311; --walnut:#241a14; --leather:#33261d; --leather-hi:#40322a;
+  --brass:#b08a45; --brass-hi:#cfa95f; --brass-dim:#6e5629; --bone:#e6dfcf; --bone-dim:#a89f8c;
+  --disp:'Grenze Gotisch',Georgia,serif; --lab:'IM Fell English',Georgia,serif; --ui:'Alegreya Sans','Segoe UI',system-ui,sans-serif;
+  color:var(--bone); font:400 15px/1.3 var(--ui); border-radius:10px; overflow:hidden; border:1px solid var(--brass-dim); }
+.rb2-t-wood{--tc:#b98a55}.rb2-t-stone{--tc:#aaa89c}.rb2-t-iron{--tc:#a3acb7}.rb2-t-steel{--tc:#d3dde6}.rb2-t-mithril{--tc:#b7e3f7}.rb2-t-adamant{--tc:#a98bea}.rb2-t-mythic{--tc:#e9c46a}
+/* frame: --fs is the frame's outer square; the image is 1.25x that so ornament can overhang */
+.rb2-fr { position:relative; display:inline-block; flex:none; width:var(--fs); height:var(--fs); line-height:0; }
+.rb2-p { position:absolute; inset:13.5%; background:#0b1311 50% 18% / 190% no-repeat; }
+.rb2-f, .rb2-sweep { position:absolute; left:-12.5%; top:-12.5%; width:125%; height:125%; max-width:none; pointer-events:none; }
+.rb2-sweep { -webkit-mask:url(frame2-mythic.webp) center / 100% 100% no-repeat; mask:url(frame2-mythic.webp) center / 100% 100% no-repeat; mask-mode:luminance;
+  background:linear-gradient(115deg, transparent 42%, rgb(255 244 205 / .55) 50%, transparent 58%) 130% 0 / 320% 100% no-repeat;
+  mix-blend-mode:screen; animation:rb2-sweep 7s ease-in-out infinite; }
+.rb2-sm .rb2-sweep { -webkit-mask-image:url(frame2-mythic-sm.webp); mask-image:url(frame2-mythic-sm.webp); }
+@keyframes rb2-sweep { 0%,35% { background-position:130% 0; } 75%,100% { background-position:-30% 0; } }
+@media (prefers-reduced-motion: reduce) { .rb2-sweep { animation:none; display:none; } }
+.rb2-felt { background:radial-gradient(ellipse at 50% 30%, #17302a, var(--felt) 55%, var(--felt-deep)); padding:44px 20px 30px; }
+.rb2-big { display:grid; grid-template-columns:repeat(7,1fr); justify-items:center; gap:10px; }
+.rb2-big figure { margin:0; display:flex; flex-direction:column; align-items:center; gap:30px; }
+.rb2-big .rb2-fr { --fs:clamp(84px, 10.4vw, 150px); }
+.rb2-big figcaption, .rb2-tn { font-family:var(--disp); font-weight:500; color:var(--tc); text-shadow:0 2px 0 #000; }
+.rb2-big figcaption { font-size:clamp(18px,2.3vw,30px); line-height:1; }
+.rb2-wal { background:var(--walnut); border-top:1px solid var(--brass-dim); padding:18px 20px; }
+.rb2-rows { display:grid; grid-template-columns:repeat(7,1fr); gap:8px; }
+.rb2-row { display:flex; align-items:center; gap:9px; min-width:0; height:38px; padding:0 8px 0 9px; background:color-mix(in srgb, var(--walnut) 55%, #000); border:1px solid var(--brass-dim); border-radius:5px; }
+.rb2-row b { flex:1; min-width:0; font:700 14px/1 var(--ui); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.rb2-row .rb2-tn { font-size:16px; }
+.rb2-cards { display:flex; flex-wrap:wrap; gap:26px; justify-content:center; background:var(--felt); border-top:1px solid var(--brass-dim); padding:26px 20px 30px; }
+.rb2-card { display:flex; align-items:center; gap:22px; width:330px; padding:16px 16px 16px 22px; background:var(--leather); border:1px solid var(--brass); border-radius:7px; box-shadow:0 6px 18px rgb(0 0 0 / .45), inset 0 0 0 1px rgb(0 0 0 / .35); }
+.rb2-card-t { flex:1; min-width:0; display:flex; flex-direction:column; gap:10px; }
+.rb2-card-top { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+.rb2-card .rb2-tn { font-size:34px; line-height:.9; }
+.rb2-card em { font:italic 400 14px/1 var(--lab); color:var(--bone-dim); white-space:nowrap; }
+.rb2-bar { display:block; height:11px; overflow:hidden; background:#0e0a08; border:1px solid var(--brass-dim); border-radius:99px; }
+.rb2-bar > i { display:block; height:100%; border-radius:99px; background:linear-gradient(90deg, color-mix(in srgb, var(--tc) 45%, #000), var(--tc)); box-shadow:inset 0 1px 0 rgb(255 255 255 / .35); }
+.rb2-cap { margin:10px 2px 0; color:#666; font-size:13px; }
+@media (max-width:760px) { .rb2-rows { grid-template-columns:repeat(4,1fr); } .rb2-row .rb2-tn { display:none; } }
+</style>
+<h2>The 7 rank borders</h2>
+<p class="subtitle">Wood at the bottom, Mythic at the top.</p>
+<div class="rb2-root">
+<div class="rb2-felt"><div class="rb2-big">
+<figure class="rb2-t-wood"><span class="rb2-fr rb2-t-wood"><i class="rb2-p" style="background-image:url(monk.webp)"></i><img class="rb2-f" src="frame2-wood.webp" alt=""></span><figcaption>Wood</figcaption></figure>
+<figure class="rb2-t-stone"><span class="rb2-fr rb2-t-stone"><i class="rb2-p" style="background-image:url(warden.webp)"></i><img class="rb2-f" src="frame2-stone.webp" alt=""></span><figcaption>Stone</figcaption></figure>
+<figure class="rb2-t-iron"><span class="rb2-fr rb2-t-iron"><i class="rb2-p" style="background-image:url(champion.webp)"></i><img class="rb2-f" src="frame2-iron.webp" alt=""></span><figcaption>Iron</figcaption></figure>
+<figure class="rb2-t-steel"><span class="rb2-fr rb2-t-steel"><i class="rb2-p" style="background-image:url(paladin.webp)"></i><img class="rb2-f" src="frame2-steel.webp" alt=""></span><figcaption>Steel</figcaption></figure>
+<figure class="rb2-t-mithril"><span class="rb2-fr rb2-t-mithril"><i class="rb2-p" style="background-image:url(angel.webp)"></i><img class="rb2-f" src="frame2-mithril.webp" alt=""></span><figcaption>Mithril</figcaption></figure>
+<figure class="rb2-t-adamant"><span class="rb2-fr rb2-t-adamant"><i class="rb2-p" style="background-image:url(reaper.webp)"></i><img class="rb2-f" src="frame2-adamant.webp" alt=""></span><figcaption>Adamant</figcaption></figure>
+<figure class="rb2-t-mythic"><span class="rb2-fr rb2-t-mythic"><i class="rb2-p" style="background-image:url(pyromancer.webp)"></i><img class="rb2-f" src="frame2-mythic.webp" alt=""><i class="rb2-sweep"></i></span><figcaption>Mythic</figcaption></figure>
+</div></div>
+<div class="rb2-wal"><div class="rb2-rows">
+<div class="rb2-row rb2-t-wood"><span class="rb2-fr rb2-t-wood rb2-sm" style="--fs:28px"><i class="rb2-p" style="background-image:url(monk.webp)"></i><img class="rb2-f" src="frame2-wood-sm.webp" alt=""></span><b>Brom</b><span class="rb2-tn">Wood</span></div>
+<div class="rb2-row rb2-t-stone"><span class="rb2-fr rb2-t-stone rb2-sm" style="--fs:28px"><i class="rb2-p" style="background-image:url(warden.webp)"></i><img class="rb2-f" src="frame2-stone-sm.webp" alt=""></span><b>Hilda</b><span class="rb2-tn">Stone</span></div>
+<div class="rb2-row rb2-t-iron"><span class="rb2-fr rb2-t-iron rb2-sm" style="--fs:28px"><i class="rb2-p" style="background-image:url(champion.webp)"></i><img class="rb2-f" src="frame2-iron-sm.webp" alt=""></span><b>Garrick</b><span class="rb2-tn">Iron</span></div>
+<div class="rb2-row rb2-t-steel"><span class="rb2-fr rb2-t-steel rb2-sm" style="--fs:28px"><i class="rb2-p" style="background-image:url(paladin.webp)"></i><img class="rb2-f" src="frame2-steel-sm.webp" alt=""></span><b>Tavros</b><span class="rb2-tn">Steel</span></div>
+<div class="rb2-row rb2-t-mithril"><span class="rb2-fr rb2-t-mithril rb2-sm" style="--fs:28px"><i class="rb2-p" style="background-image:url(angel.webp)"></i><img class="rb2-f" src="frame2-mithril-sm.webp" alt=""></span><b>Kyrah</b><span class="rb2-tn">Mithril</span></div>
+<div class="rb2-row rb2-t-adamant"><span class="rb2-fr rb2-t-adamant rb2-sm" style="--fs:28px"><i class="rb2-p" style="background-image:url(reaper.webp)"></i><img class="rb2-f" src="frame2-adamant-sm.webp" alt=""></span><b>Zantor</b><span class="rb2-tn">Adamant</span></div>
+<div class="rb2-row rb2-t-mythic"><span class="rb2-fr rb2-t-mythic rb2-sm" style="--fs:28px"><i class="rb2-p" style="background-image:url(pyromancer.webp)"></i><img class="rb2-f" src="frame2-mythic-sm.webp" alt=""><i class="rb2-sweep"></i></span><b>Vexo</b><span class="rb2-tn">Mythic</span></div>
+</div></div>
+<div class="rb2-cards">
+<div class="rb2-card rb2-t-steel"><span class="rb2-fr rb2-t-steel" style="--fs:76px"><i class="rb2-p" style="background-image:url(paladin.webp)"></i><img class="rb2-f" src="frame2-steel.webp" alt=""></span><div class="rb2-card-t"><div class="rb2-card-top"><span class="rb2-tn">Steel</span><em>Trial season</em></div><span class="rb2-bar"><i style="width:60%"></i></span></div></div>
+<div class="rb2-card rb2-t-mythic"><span class="rb2-fr rb2-t-mythic" style="--fs:76px"><i class="rb2-p" style="background-image:url(pyromancer.webp)"></i><img class="rb2-f" src="frame2-mythic.webp" alt=""><i class="rb2-sweep"></i></span><div class="rb2-card-t"><div class="rb2-card-top"><span class="rb2-tn">Mythic</span><em>#1 this season</em></div><span class="rb2-bar"><i style="width:100%"></i></span></div></div>
+</div>
+</div>
+<p class="rb2-cap">Top: full size. Middle: leaderboard rows. Bottom: the lobby rank card. Only Mythic moves — one slow glint.</p>
