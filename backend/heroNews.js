@@ -71,7 +71,7 @@ const RELEASES = [
       Ability: [{ name: 'Chromatic Orb', description: 'Deal 1D8 damage.' }],
       Special: { name: 'Twin Spell', description: 'Once per round, when Sorcerer\'s ability hits, it can use its ability again.' } } },
     { hero: 'Mech', text: 'buff', before: { HP: 23, Defense: 7, Accuracy: '+2', BasicAttack: '1D6',
-      Ability: [{ name: 'Charged Fist', description: 'Deal 1D4 damage to the target and 1D4 damage to the enemy on its left. Each enemy hit is Taunted: it must Focus Mech on its next turn.' }],
+      Ability: [{ name: 'Charged Fist', description: 'Deal 1D4 damage to the target and 1D4 damage to the enemy on its left. Each enemy hit is Taunted.' }],
       Special: { name: 'Self Destruct', description: 'Mech can destroy itself to deal 2D6 damage to all heroes, including allies.' } } },
   ] },
   { id: '2026-12-balance-5b', newHeroes: [], changes: [
