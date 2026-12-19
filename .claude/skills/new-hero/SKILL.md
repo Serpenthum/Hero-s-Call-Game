@@ -37,7 +37,7 @@ The standard is `docs/superpowers/specs/2026-11-22-badges-wording-design.md`, se
   - Keywords with a capital: Focus, Taunt, Poison, Silence, Disarm, Stun, Defense, Accuracy, HP, Turret, Totem,
     Beast, Med Bot.
   - **Silence / Silenced** = can't use abilities. **Disarm / Disarmed** = can't make basic attacks. **Stun /
-    Stunned** = both. Taunt reads "it must Focus Warden on its next turn".
+    Stunned** = both. Taunt is a keyword and stands alone: "Taunt the target.", never "it must Focus Warden on its next turn".
   - Dice with a capital D: "1D4", "2D6". Always "Deal 1D6 damage." / "an extra 1D4 damage".
   - The hero's own name, then "it". No "you", "he", "she". "enemy" and "ally" only; "the target" = the Focused
     enemy. "Can't", never "cannot". "HP", never "health". "Accuracy", never "to hit". No "untargetable". Short

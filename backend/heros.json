@@ -212,7 +212,7 @@
     "Special": {
       "category": "reactive",
       "name": "Shield of Faith",
-      "description": "When an enemy damages an ally adjacent to Paladin, Taunt that enemy: it must Focus Paladin on its next turn.",
+      "description": "When an enemy damages an ally adjacent to Paladin, Taunt that enemy.",
       "trigger": "ally_attacked_adjacent",
       "effects": [
         {
@@ -659,7 +659,7 @@
       {
         "category": "single_target_damage",
         "name": "Compel Duel",
-        "description": "Deal 1D4 damage and Taunt the target: it must Focus Warden on its next turn.",
+        "description": "Deal 1D4 damage and Taunt the target.",
         "target_type": "single_target",
         "primary_effects": [
           {
@@ -1444,7 +1444,7 @@
       {
         "category": "multi_target_damage",
         "name": "Charged Fist",
-        "description": "Deal 1D6 damage to the target and 1D6 damage to the enemy on its left. Each enemy hit is Taunted: it must Focus Mech on its next turn.",
+        "description": "Deal 1D6 damage to the target and 1D6 damage to the enemy on its left. Each enemy hit is Taunted.",
         "target_type": "multi_target",
         "primary_effects": [
           {
@@ -1788,7 +1788,7 @@
     "Special": {
       "category": "reaction",
       "name": "Protect",
-      "description": "When an enemy attacks an ally adjacent to Guardian, Taunt that enemy: it must Focus Guardian on its next turn.",
+      "description": "When an enemy attacks an ally adjacent to Guardian, Taunt that enemy.",
       "trigger": "on_enemy_targets_adjacent_ally",
       "trigger_timing": "before_attack_resolves",
       "effects": [
